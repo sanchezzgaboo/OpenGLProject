@@ -1,0 +1,5 @@
+.vscode/
+
+build/*
+
+my_app
