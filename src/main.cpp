@@ -308,7 +308,7 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos)
         lastX = xpos;
         lastY = ypos;
 
-        float speed = 0.05f * zoom2D;
+        float speed = 1.0f / (zoom2D * 50.0f);
 
         pan2D.x -= dx * speed;
         pan2D.y += dy * speed;
@@ -336,8 +336,34 @@ void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
         return;
     if(is2D)
     {
+        /* Linear zooming
         zoom2D -= yoffset * 0.1f;
         zoom2D = glm::clamp(zoom2D, 0.1f, 10.0f);
+        */
+        // before zoom
+        double mouseX, mouseY;
+        glfwGetCursorPos(window, &mouseX, &mouseY);
+
+        // convert to world BEFORE zoom
+        float shaderZoom = zoom2D * 50.0f;
+
+        glm::vec2 worldBefore;
+        worldBefore.x = (mouseX - 800.0f * 0.5f) / shaderZoom + pan2D.x;
+        worldBefore.y = (600.0f * 0.5f - mouseY) / shaderZoom + pan2D.y;
+
+        // apply zoom
+        zoom2D *= (1.0f - yoffset * 0.1f);
+        zoom2D = glm::clamp(zoom2D, 0.1f, 10.0f);
+
+        // AFTER zoom
+        shaderZoom = zoom2D * 50.0f;
+
+        glm::vec2 worldAfter;
+        worldAfter.x = (mouseX - 800.0f * 0.5f) / shaderZoom + pan2D.x;
+        worldAfter.y = (600.0f * 0.5f - mouseY) / shaderZoom + pan2D.y;
+
+        // adjust pan so point stays fixed
+        pan2D += (worldBefore - worldAfter);
     }
     else
     {
@@ -443,6 +469,26 @@ int main(void){
     glVertexAttribPointer(0,3,GL_FLOAT, GL_FALSE,sizeof(float)*3,(void*)0); //Tell OpenGL how to interpret the buffer data (location 0, 2 floats per vertex, not normalized, stride of 2 floats, offset 0)
     glEnableVertexAttribArray(0); //Enable the vertex attribute array at location 0
 
+
+    float quadVertices[] = {
+    -1.0f, -1.0f,
+     1.0f, -1.0f,
+     1.0f,  1.0f,
+    -1.0f, -1.0f,
+     1.0f,  1.0f,
+    -1.0f,  1.0f
+    };
+
+    unsigned int quadVAO, quadVBO;
+    glGenVertexArrays(1, &quadVAO);
+    glGenBuffers(1, &quadVBO);
+
+    glBindVertexArray(quadVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, quadVBO);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(quadVertices), quadVertices, GL_STATIC_DRAW);
+
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
     /*
     unsigned int buffer;
     glGenBuffers(1, &buffer); //Create buffer at 1 location
@@ -457,6 +503,10 @@ int main(void){
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, 6 * sizeof(unsigned int), indices, GL_STATIC_DRAW);
 */
     ShaderProgramSource source = ParseShader("./res/shaders/Basic.shader");
+    
+    ShaderProgramSource source2 = ParseShader("./res/shaders/Grid.shader");
+
+    
     /*
     std::cout << "VERTEX" << std::endl;
     std::cout << source.VertexSource << std::endl;
@@ -464,6 +514,7 @@ int main(void){
     std::cout << source.FragmentSource << std::endl;*/
 
     unsigned int shader = CreateShader(source.VertexSource, source.FragmentSource);
+    unsigned int gridshader = CreateShader(source2.VertexSource, source2.FragmentSource);
 
     glUseProgram(shader);
 
@@ -471,6 +522,10 @@ int main(void){
     // Set uniform color from HERE
     GLCall(int colorLocation = glGetUniformLocation(shader, "u_Color"));
     ASSERT(colorLocation != -1);
+
+    //GLCall(int axis2DLocation = glGetUniformLocation(gridshader, "u_Color"));
+    //ASSERT(axis2DLocation != -1);
+
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
     float aspect = (float)width / height;
@@ -524,6 +579,16 @@ int main(void){
 
         if(is2D)
         {
+            glUseProgram(gridshader);
+            //GLCall(glUniform4f(axis2DLocation, color2[0], color2[1],color2[2],color2[3])); // AXES
+
+            glUniform2f(glGetUniformLocation(gridshader, "u_resolution"), width, height);
+            glUniform2f(glGetUniformLocation(gridshader, "u_pan"), pan2D.x, pan2D.y);
+            glUniform1f(glGetUniformLocation(gridshader, "u_zoom"), zoom2D * 50.0f);
+
+            glBindVertexArray(quadVAO);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+            /*
             // 2D mode: orthographic view with +X to the right and +Y up.
             //proj = glm::ortho(-float(GRID_SIZE), float(GRID_SIZE), -float(GRID_SIZE), float(GRID_SIZE), -10.0f, 10.0f);
             float halfSize = GRID_SIZE * zoom2D;
@@ -541,7 +606,7 @@ int main(void){
                 glm::vec3(0, 1, 0)
             );
             // No model rotation needed; grid is already in the XY plane.
-            model = glm::mat4(1.0f);
+            model = glm::mat4(1.0f);*/
         }
         else
         {
