@@ -1,8 +1,9 @@
 #ifndef GL_DEBUG_H
 #define GL_DEBUG_H
 
+#include <cstdlib>
 #include <iostream>
-#include <GL/glew.h>
+#include <glad/gl.h>
 
 // Assert macro: stops program if condition is false
 #define ASSERT(x) \
@@ -11,16 +12,20 @@
             std::cerr << "Assertion failed: " << #x \
                       << ", file " << __FILE__ \
                       << ", line " << __LINE__ << std::endl; \
-            __builtin_trap(); \
+            std::abort(); \
         } \
     } while(0)
 
-// GLCall macro: clears errors, executes x, asserts that no errors occurred
+// GLCall macro: clears errors, executes x, asserts that no errors occurred.
+// Asking for errors is slow, so the released program only executes x.
+#ifdef NDEBUG
+#define GLCall(x) x
+#else
 #define GLCall(x) GLClearError(); \
     x; \
     ASSERT(GLLogCall())
+#endif
 
-// Function declarations
 void GLClearError();
 bool GLLogCall();
 

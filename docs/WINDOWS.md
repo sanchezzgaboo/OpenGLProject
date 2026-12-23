@@ -1,0 +1,42 @@
+# OpenGL Grapher on Windows
+
+It works on Windows 10 and Windows 11, 64 bits.
+
+## Install
+
+1. Open the [latest release](https://github.com/sanchezzgaboo/OpenGLProject/releases/latest).
+2. Under **Assets**, click `OpenGLGrapher-Setup-1.0.0.exe`. The browser saves it in your Downloads folder.
+3. Open the file.
+4. If a blue window says **Windows protected your PC**, click **More info** and then **Run anyway**. Windows shows it for programs without a paid signature. Continue only if you downloaded the file from the page of step 1.
+5. Choose the language, English or Spanish.
+6. Mark **Create a desktop shortcut** if you want one, and click **Next** and **Install**.
+7. Click **Finish**. The program opens.
+
+It installs only for your user, so it does not ask for an administrator password. To open it again, search for "OpenGL Grapher" in the Start menu.
+
+## First graph
+
+1. Click **Clear all**, at the bottom of the list.
+2. Click the first line and write `y = a sin(x)`.
+3. The program does not know `a`, so it offers a slider. Click the button **a**.
+4. Move the slider, or press the triangle to move it automatically.
+5. Click **3D** at the top. Click **Examples** and choose **Ripples**. Drag the graph to turn it.
+
+**Undo** brings back the list that was there before **Clear all** or an example.
+
+## If something fails
+
+| Problem | Solution |
+|---|---|
+| "This computer could not open an OpenGL 3.3 window" | Update the graphics driver from the page of its maker: Intel, AMD or NVIDIA. It can also happen inside a remote desktop or a virtual machine. |
+| It is slow | Make the window smaller, or hide some lines by clicking their color. Equations in 3D are the heaviest. |
+| A line has a red message | The message says what is missing. **Help** shows examples of what you can write. |
+| You want to start from zero | Close the program and delete the folder `%APPDATA%\OpenGL Grapher`. |
+
+## Uninstall
+
+Open **Settings**, **Apps**, search for "OpenGL Grapher" and click **Uninstall**. Your saved list stays in `%APPDATA%\OpenGL Grapher`; delete that folder too if you do not want it.
+
+## Without installing
+
+`OpenGLGrapher.exe` works alone. If the release includes it, download it, put it in any folder and open it.

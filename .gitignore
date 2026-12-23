@@ -1,5 +1,4 @@
 .vscode/
-
-build/*
-
-my_app
+build*/
+dist/
+imgui.ini
