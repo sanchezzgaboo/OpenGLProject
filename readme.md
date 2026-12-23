@@ -28,10 +28,28 @@ Windows can show the message "Windows protected your PC", because the installer 
 | `y = sum_(n=1)^N sin(n x)/n` | A sum. `prod_(n=1)^N` is a product |
 | `y = int_0^x sin(t^2) dt` | An integral |
 | `stem_(n=-9)^9 abs(c(n))` | One value for each n, to see a spectrum |
-| `w = 3 + 4i` | A complex number, with its magnitude and argument |
+| `w = 3 + 4j` | A complex number, with its magnitude and argument |
 | `abs(w)`, `arg(w)`, `re(w)`, `im(w)`, `conj(w)` | Parts of a complex number |
 
-Sums copied from LaTeX, such as `\sum_{n=1}^{10} n`, also work.
+## Formulas
+
+Formulas are drawn while you type, like in Desmos:
+
+| Keys | Result |
+|---|---|
+| `/` | A fraction with what is at the left |
+| `^` and `_` | Exponent and subscript. `x2` also writes a subscript |
+| `sqrt`, `cbrt`, `nthroot` | Roots |
+| `sum`, `prod`, `int`, `stem` | The symbol, with its two limits to fill |
+| `pi`, `omega`, `theta`, `tau`... | Greek letters |
+| Right or Tab | Leave a fraction, an exponent, a root or a limit |
+| Up and Down | Move between the parts, or to another line |
+
+For example, `sum`, `1`, Right, `9`, Right, `1/n` is the sum of 1/n from n = 1 to 9. Copying gives LaTeX, and LaTeX or plain text such as the examples of this page can be pasted.
+
+## Complex numbers
+
+`j` is always the imaginary unit, and complex numbers appear by themselves: `sqrt(-1)` is `j` and `ln(-1)` is `3.14159j`. A curve such as `y = sqrt(x)` is drawn only where it is real. In Settings, `i` can also be the imaginary unit.
 
 The buttons **Functions** and **Examples** show everything that is available. The list is saved when you close the program.
 
@@ -45,9 +63,9 @@ These four lines rebuild a function from its coefficients. Change `f`, or move t
 
 ```
 f(x) = sign(sin(x))
-c(n) = 1/(2pi) int_-pi^pi f(t) e^(-i n t) dt
+c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt
 N = 5
-g(x) = sum_(n=-N)^N c(n) e^(i n x)
+g(x) = sum_(n=-N)^N c(n) e^(j n x)
 ```
 
 ![Fourier series](docs/fourier.png)
@@ -58,7 +76,7 @@ g(x) = sum_(n=-N)^N c(n) e^(i n x)
 
 ## Settings
 
-The button with a gear, or Ctrl and the comma key, opens the settings: themes (One Dark, from the Atom editor, is the first one), all the colors, sizes, lines, grid, numbers, `i` or `j` as the imaginary unit, radians or degrees, sliders and mouse. Changes are seen at once and are saved.
+The button with a gear, or Ctrl and the comma key, opens the settings: themes (One Dark, from the Atom editor, is the first one), all the colors, sizes, lines, grid, numbers, radians or degrees, sliders and mouse. Changes are seen at once and are saved.
 
 ![Settings](docs/settings.png)
 
@@ -115,19 +133,20 @@ make
 |---|---|
 | `src/main.cpp` | Window and main loop |
 | `src/ui.cpp` | List of expressions, buttons, mouse and numbers of the axes |
+| `src/mathfield.cpp`, `src/math_view.cpp` | Formula editor and its drawing |
 | `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
 | `src/renderer.cpp` | 2D and 3D drawing |
 | `src/graph.cpp` | Meaning of each line, sliders and saved list |
 | `src/expression.cpp` | Parser, evaluation and translation to GLSL |
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
-| `tests/` | Tests of the parser and the list |
+| `tests/` | Tests of the parser, the list and the formula editor |
 | `packaging/` | Windows script, installer and icon |
 
 ## Credits
 
 - I learned the basics of OpenGL with the [OpenGL series](https://www.youtube.com/playlist?list=PLlrATfBNZ98foTJPJ_Ev03o2oq3-GGOS2) by The Cherno. The shader files with `#shader` sections, their parser and the `GLCall` error checking follow that series.
-- The interface is inspired by [Desmos](https://www.desmos.com). This project is not related to Desmos.
+- The interface is inspired by [Desmos](https://www.desmos.com). The formula editor follows the behavior of its editor, [MathQuill](https://github.com/desmosinc/mathquill), but has no code from it. This project is not related to Desmos.
 - The themes One Dark and One Light use the colors of the [Atom](https://github.com/atom/atom) editor.
 - Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, and [GLM](https://github.com/g-truc/glm).
 
@@ -136,7 +155,7 @@ make
 - A curve that repeats several times inside one pixel, such as `y = tan(x)` zoomed far out, is drawn with broken lines.
 - The graphics card uses numbers with about 7 digits, so curves lose precision when zooming in very far from the origin.
 - Inequalities and stems are only drawn in 2D.
-- `sqrt(-1)` has no value, because it is a real number for the program. Write `sqrt(-1 + 0i)`.
+- `\sqrt[3]{-8}` is -2, the real root. Desmos gives the complex one in its complex mode, which here is `(-8)^(1/3)`.
 - An integral with x inside uses 200 fixed points, so it is less exact than the ones without x.
 - Each sum has a maximum of 500 terms in a graph, which can be changed in Settings.
 
@@ -151,6 +170,7 @@ make
 - [x] Add a CMake build that also works on Windows
 - [x] Sums, integrals and complex numbers
 - [x] Settings and themes
+- [x] Formulas drawn while typing
 - [ ] Test the build on Linux
 - [ ] Parametric and polar curves
 - [ ] Points and tables of data

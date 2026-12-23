@@ -2,7 +2,6 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"
-#include "misc/cpp/imgui_stdlib.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,13 +24,13 @@ const std::vector<Example>& examples(bool is3D) {
         {"Circle and heart", {"x^2 + y^2 = 16", "(x^2 + y^2 - 4)^3 = x^2 y^3"}},
         {"Regions", {"y > x^2 - 3", "y <= x + 1", "x^2 + y^2 < 9"}},
         {"Curves with jumps", {"y = tan(x)", "y = floor(x)", "y = 1/x"}},
-        {"Fourier: square wave", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-i n t) dt", "N = 5",
-                                  "g(x) = sum_(n=-N)^N c(n) e^(i n x)"}},
-        {"Fourier: any period", {"T = 4", "f(x) = mod(x, T)", "c(n) = 1/T int_0^T f(t) e^(-2pi i n t/T) dt", "N = 8",
-                                 "g(x) = sum_(n=-N)^N c(n) e^(2pi i n x/T)"}},
-        {"Fourier: magnitudes", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-i n t) dt", "stem_(n=-9)^9 |c(n)|", "c(1)"}},
-        {"Fourier: arguments", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-i n t) dt", "stem_(n=-9)^9 arg(c(n))"}},
-        {"Complex plane", {"|x + i y - 3| + |x + i y + 3| = 8", "|x + i y - w| < 1", "w = 2 + i", "|w|", "arg(w)"}},
+        {"Fourier: square wave", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "N = 5",
+                                  "g(x) = sum_(n=-N)^N c(n) e^(j n x)"}},
+        {"Fourier: any period", {"T = 4", "f(x) = mod(x, T)", "c(n) = 1/T int_0^T f(t) e^(-j 2pi n t/T) dt", "N = 8",
+                                 "g(x) = sum_(n=-N)^N c(n) e^(j 2pi n x/T)"}},
+        {"Fourier: magnitudes", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "stem_(n=-9)^9 |c(n)|", "c(1)"}},
+        {"Fourier: arguments", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "stem_(n=-9)^9 arg(c(n))"}},
+        {"Complex plane", {"|x + j y - 3| + |x + j y + 3| = 8", "|x + j y - w| < 1", "w = 2 + j", "|w|", "arg(w)"}},
         {"Damped oscillation", {"y = 4e^(-a|x|)cos(b x)", "a = 0.3", "b = 5"}},
     };
     static const std::vector<Example> space = {
@@ -40,7 +39,7 @@ const std::vector<Example>& examples(bool is3D) {
         {"Sphere and plane", {"x^2 + y^2 + z^2 = 9", "z = x/2"}},
         {"Torus", {"(sqrt(x^2 + y^2) - 3)^2 + z^2 = a^2", "a = 1.2"}},
         {"Your own function", {"f(x, y) = sin(x) + cos(y)", "z = f(x, y) - 3"}},
-        {"Magnitude of a complex function", {"z = |sin(x + i y)|"}},
+        {"Magnitude of a complex function", {"z = |sin(x + j y)|"}},
         {"Gyroid", {"sin(x)cos(y) + sin(y)cos(z) + sin(z)cos(x) = 0"}},
     };
     return is3D ? space : flat;
@@ -85,8 +84,10 @@ void UI::loadFonts() {
     if (!load({"C:/Windows/Fonts/segoeui.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
                "/usr/share/fonts/noto/NotoSans-Regular.ttf"}))
         ImGui::GetIO().Fonts->AddFontDefault();
-    codeFont_ = load({"C:/Windows/Fonts/consola.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-                      "/usr/share/fonts/TTF/DejaVuSansMono.ttf", "/usr/share/fonts/noto/NotoSansMono-Regular.ttf"});
+    textItalic_ = load({"C:/Windows/Fonts/segoeuii.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf", "/usr/share/fonts/TTF/DejaVuSans-Oblique.ttf"});
+    // Formulas: Cambria has the letters and signs of mathematics
+    mathFont_ = load({"C:/Windows/Fonts/cambria.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", "/usr/share/fonts/TTF/DejaVuSerif.ttf"});
+    mathItalic_ = load({"C:/Windows/Fonts/cambriai.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf", "/usr/share/fonts/TTF/DejaVuSerif-Italic.ttf"});
 }
 
 void UI::prepare(float dpi) {
@@ -148,23 +149,26 @@ std::string UI::number(const Value& v) const {
     // A rounding error next to a much larger part is not shown
     const double size = std::hypot(v.re, v.im) * 1e-14;
     const double re = std::fabs(v.re) < size ? 0 : v.re, im = std::fabs(v.im) < size ? 0 : v.im;
-    const std::string part = (std::fabs(im) == 1 ? "" : real(std::fabs(im))) + settings.math.imaginary;
+    const std::string part = (std::fabs(im) == 1 ? "" : real(std::fabs(im))) + "j";
     if (re == 0) return im == 0 ? "0" : (im < 0 ? "-" : "") + part;
     return im == 0 ? real(re) : real(re) + (im < 0 ? " - " : " + ") + part;
 }
 
-// The text of an expression with a color for each kind of piece, like a code editor
-void UI::colorText(const std::string& text, float x, float y, float right, float scroll) {
-    ImDrawList* list = ImGui::GetWindowDrawList();
-    list->PushClipRect({x, y - 4 * scale_}, {right, y + ImGui::GetFontSize() + 4 * scale_}, true);
-    size_t i = 0;
-    for (const auto& [length, piece] : highlight(text, settings.math)) {
-        const char *from = text.data() + i, *to = from + length;
-        // Measured from the start, so it matches the cursor of the text field
-        list->AddText({x - scroll + ImGui::CalcTextSize(text.data(), from).x, y}, color(theme_.syntax[(int)piece]), from, to);
-        i += length;
-    }
-    list->PopClipRect();
+MathView UI::mathView() const {
+    MathView view;
+    ImFont* text = ImGui::GetIO().Fonts->Fonts[0];
+    view.regular = settings.mathFont && mathFont_ ? mathFont_ : text;
+    view.italic = settings.mathFont && mathItalic_ ? mathItalic_ : textItalic_ ? textItalic_ : text;
+    view.theme = &theme_;
+    view.colored = settings.highlight;
+    return view;
+}
+
+// The formula of an expression, read again if the text changed in another place, such as a slider
+UI::Field& UI::field(const Expression& e) {
+    Field& f = fields_[e.id];
+    if (f.text != e.text) { f.text = e.text; f.math.set(e.text); }
+    return f;
 }
 
 bool UI::animating() const {
@@ -183,6 +187,7 @@ void UI::replaceAll(const std::vector<std::string>& texts) {
     previous_ = graph.expressions;
     graph.expressions.clear();
     for (const std::string& t : texts) graph.add(t);
+    fields_.clear();
     changed_ = true;
 }
 
@@ -203,14 +208,17 @@ void UI::set3D(bool is3D) {
     changed_ = true;
 }
 
-void UI::insert(const std::string& text) {
+void UI::insert(const std::string& keys) {
     int index = -1;
     for (int i = 0; i < (int)graph.expressions.size(); i++)
         if (graph.expressions[i].id == activeId_) index = i;
     if (index < 0) index = graph.add("");
     Expression& e = graph.expressions[index];
-    e.text += text;
-    activeId_ = focusId_ = caretId_ = e.id;
+    Field& f = field(e);
+    f.math.type(keys);
+    f.text = e.text = f.math.latex();
+    activeId_ = focusId_ = e.id;
+    caretTime_ = lastEdit_ = ImGui::GetTime();
     changed_ = true;
 }
 
@@ -222,7 +230,7 @@ void UI::frame(double seconds) {
     if (first) resetView();
 
     const MathOptions &a = settings.math, &b = graph.options;
-    if (a.imaginary != b.imaginary || a.degrees != b.degrees || a.complexAs != b.complexAs || a.maxTerms != b.maxTerms) changed_ = true;
+    if (a.alsoI != b.alsoI || a.degrees != b.degrees || a.complexAs != b.complexAs || a.maxTerms != b.maxTerms) changed_ = true;
     graph.options = settings.math;
     graph.defaultMin = settings.sliderMin; graph.defaultMax = settings.sliderMax; graph.sweepTime = settings.sweepTime;
 
@@ -337,7 +345,13 @@ bool UI::row(int index, float width) {
     bool keep = true;
     ImGui::PushID(e.id);
     const ImVec2 start = ImGui::GetCursorScreenPos();
-    const float side = 44 * scale_, line = ImGui::GetFrameHeight() + 12 * scale_, close = 32 * scale_;
+    const float side = 44 * scale_, close = 32 * scale_;
+    // The row is as high as its formula
+    const MathView view = mathView();
+    Field& f = field(e);
+    view.layout(f.math, formulaSize());
+    const float up = f.math.root().ascent + 13 * scale_, down = f.math.root().descent + 11 * scale_, line = up + down;
+    const float baseline = std::round(start.y + up), middle = baseline - 5 * scale_;
     const bool draws = (e.function && e.kind != Kind::Definition) || e.kind == Kind::Stem;
 
     // Color: click to show or hide, right click to change it
@@ -345,14 +359,14 @@ bool UI::row(int index, float width) {
         if (ImGui::InvisibleButton("##color", {side, line})) { e.visible = !e.visible; changed_ = true; }
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("palette");
         tooltip("Click: show or hide\nRight click: change the color");
-        const ImVec2 c = {start.x + side / 2, start.y + line / 2};
+        const ImVec2 c = {start.x + side / 2, middle};
         if (e.visible) list->AddCircleFilled(c, 10 * scale_, color(t.palette[e.color]));
         else list->AddCircle(c, 9 * scale_, color(t.palette[e.color], 0.7f), 0, 2 * scale_);
     } else {
         ImGui::Dummy({side, line});
         const std::string number = std::to_string(index + 1);
         const ImVec2 size = ImGui::CalcTextSize(number.c_str());
-        list->AddText({start.x + (side - size.x) / 2, start.y + (line - size.y) / 2}, color(t.text, 0.45f), number.c_str());
+        list->AddText({start.x + (side - size.x) / 2, middle - size.y / 2}, color(t.text, 0.45f), number.c_str());
     }
     if (ImGui::BeginPopup("palette")) {
         for (int i = 0; i < PALETTE_SIZE; i++) {
@@ -367,65 +381,84 @@ bool UI::row(int index, float width) {
         ImGui::EndPopup();
     }
 
-    // Text
-    ImGui::SetCursorScreenPos({start.x + side, start.y + 6 * scale_});
-    ImGui::SetNextItemWidth(width - side - close);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
-    if (settings.codeFont && codeFont_) ImGui::PushFont(codeFont_, 0);
-    if (settings.highlight && !e.text.empty()) ImGui::PushStyleColor(ImGuiCol_Text, 0);   // colorText draws it
-    const bool colored = settings.highlight && !e.text.empty();
-    const ImVec2 field = ImGui::GetCursorScreenPos();
-    if (focusId_ == e.id) { ImGui::SetKeyboardFocusHere(); focusId_ = 0; }
-    const bool wasEmpty = e.text.empty();
-    rowId_ = e.id;
-    auto moveCaret = [](ImGuiInputTextCallbackData* data) {
-        UI* ui = (UI*)data->UserData;
-        if (ui->caretId_ == ui->rowId_) {   // focusing selects everything: typing would delete the text
-            data->CursorPos = data->SelectionStart = data->SelectionEnd = data->BufTextLen;
-            ui->caretId_ = 0;
+    // Formula
+    const ImVec2 origin = {start.x + side + 6 * scale_, baseline};
+    const float visible = width - side - close - 12 * scale_;
+    ImGui::SetCursorScreenPos({start.x + side, start.y});
+    ImGui::InvisibleButton("##formula", {width - side - close, line});
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !hovered && focused_ == e.id) focused_ = 0;
+    // The key that moved here from another row must not be read again in this one
+    const bool reads = focused_ == e.id;
+    if (focusId_ == e.id) { focused_ = activeId_ = e.id; focusId_ = 0; caretTime_ = ImGui::GetTime(); ImGui::ClearActiveID(); ImGui::SetScrollHereY(0.5f); }
+    if (caretId_ == e.id) { f.math.end(); caretId_ = 0; }
+    if (ImGui::IsItemActive()) {
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const MathCursor c = MathView::hit(f.math, {mouse.x - origin.x + f.scroll, mouse.y - origin.y});
+        if (ImGui::IsItemActivated()) { focused_ = activeId_ = e.id; f.math.setCursor(c, ImGui::GetIO().KeyShift); caretTime_ = ImGui::GetTime(); }
+        else if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3)) f.math.setCursor(c, true);
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) f.math.selectAll();
+    }
+    const bool active = focused_ == e.id;
+    Key action = Key::None;
+    if (active && reads && !ImGui::GetIO().WantTextInput) {
+        action = keyboard(f.math);
+        const std::string text = f.math.latex();
+        if (action == Key::None && text != f.text && text != MathField(f.text).latex()) {
+            f.text = e.text = text;
+            e.playing = false;
+            changed_ = true;
+            lastEdit_ = ImGui::GetTime();
         }
-        return 0;
-    };
-    const char* hint = index == 0 ? (graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2") : "";
-    if (ImGui::InputTextWithHint("##text", hint, &e.text, ImGuiInputTextFlags_CallbackAlways, moveCaret, this)) {
-        e.playing = false;
-        changed_ = true;
-        lastEdit_ = ImGui::GetTime();
+        view.layout(f.math, formulaSize());
     }
-    if (colored) ImGui::PopStyleColor();
-    if (colored) {
-        const ImGuiInputTextState* state = ImGui::GetInputTextState(ImGui::GetItemID());
-        const ImVec2 padding = ImGui::GetStyle().FramePadding;
-        colorText(e.text, field.x + padding.x, field.y + padding.y, ImGui::GetItemRectMax().x - padding.x,
-                  state && ImGui::IsItemActive() ? state->Scroll.x : 0);
-        // The whole expression, when it does not fit
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && ImGui::CalcTextSize(e.text.c_str()).x > ImGui::GetItemRectSize().x - 2 * padding.x)
-            ImGui::SetTooltip("%s", e.text.c_str());
+    // Long formulas move so the cursor is always visible
+    const float total = f.math.root().width;
+    if (active) {
+        const float x = MathView::cursorX(f.math.cursor()), margin = 12 * scale_;
+        if (x - f.scroll > visible - margin) f.scroll = x - visible + margin;
+        if (x - f.scroll < margin) f.scroll = x - margin;
+    } else f.scroll = 0;
+    f.scroll = std::clamp(f.scroll, 0.0f, std::max(total - visible + 12 * scale_, 0.0f));
+    const ImVec2 position = {origin.x - f.scroll, origin.y};
+    list->PushClipRect({start.x + side, start.y}, {start.x + width - close, start.y + line}, true);
+    view.drawSelection(list, f.math, position, active ? ImGui::GetColorU32(ImGuiCol_TextSelectedBg) : 0);
+    view.draw(list, f.math, position);
+    if (f.math.empty() && index == 0 && graph.expressions.size() == 1) {
+        MathField example(graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
+        view.layout(example, formulaSize());
+        view.draw(list, example, {position.x + 4 * scale_, position.y}, 0.35f);
     }
-    if (settings.codeFont && codeFont_) ImGui::PopFont();
-    ImGui::PopStyleColor();
-    const bool active = ImGui::IsItemActive();
-    if (ImGui::IsItemActivated()) activeId_ = e.id;
-    if (ImGui::IsItemDeactivated() && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))) {
+    if (active && std::fmod(ImGui::GetTime() - caretTime_, 1.0) < 0.6)
+        view.drawCursor(list, f.math, position, ImGui::GetColorU32(ImGuiCol_InputTextCursor), std::max(1.5f * scale_, 1.0f));
+    list->PopClipRect();
+    // The whole formula, when it does not fit
+    if (hovered && !active && total > visible && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && ImGui::BeginTooltip()) {
+        const MathBlock& b = f.math.root();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        view.draw(ImGui::GetWindowDrawList(), f.math, {p.x, p.y + b.ascent});
+        ImGui::Dummy({b.width, b.ascent + b.descent});
+        ImGui::EndTooltip();
+    }
+    if (action == Key::Enter) {
         const int next = graph.add("", index + 1);   // e is not valid after this line
         activeId_ = focusId_ = graph.expressions[next].id;
         changed_ = true;
         ImGui::PopID();
         return true;
     }
-    if (active && wasEmpty && ImGui::IsKeyPressed(ImGuiKey_Backspace) && graph.expressions.size() > 1) keep = false;
-    if (active) {
-        const int step = ImGui::IsKeyPressed(ImGuiKey_DownArrow) - ImGui::IsKeyPressed(ImGuiKey_UpArrow);
-        const int next = index + step;
-        if (step && next >= 0 && next < (int)graph.expressions.size())
-            activeId_ = focusId_ = caretId_ = graph.expressions[next].id;
+    if (action == Key::Delete && graph.expressions.size() > 1) keep = false;
+    if (action == Key::Up || action == Key::Down) {
+        const int next = index + (action == Key::Down ? 1 : -1);
+        if (next >= 0 && next < (int)graph.expressions.size()) activeId_ = focusId_ = caretId_ = graph.expressions[next].id;
     }
 
     // Delete
     ImGui::SetCursorScreenPos({start.x + width - close, start.y});
     if (ImGui::InvisibleButton("##delete", {close - 4 * scale_, line})) keep = false;
     const float cross = ImGui::IsItemHovered() ? 1.0f : 0.4f, arm = 4.5f * scale_;
-    const ImVec2 c = {start.x + width - close / 2 - 2 * scale_, start.y + line / 2};
+    const ImVec2 c = {start.x + width - close / 2 - 2 * scale_, middle};
     list->AddLine({c.x - arm, c.y - arm}, {c.x + arm, c.y + arm}, color(t.text, cross), 1.5f * scale_);
     list->AddLine({c.x - arm, c.y + arm}, {c.x + arm, c.y - arm}, color(t.text, cross), 1.5f * scale_);
     tooltip("Delete");
@@ -448,18 +481,22 @@ bool UI::row(int index, float width) {
     } else if (e.kind == Kind::Error) {
         if (!e.missing.empty()) {
             const std::vector<std::string> missing = e.missing;
+            ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("Add slider:");
             for (const std::string& name : missing) {
                 ImGui::SameLine();
-                if (ImGui::SmallButton(name.c_str())) {
+                // x_12 needs braces to keep the subscript together
+                const size_t mark = name.find('_');
+                const std::string latex = mark == std::string::npos ? name : name.substr(0, mark) + "_{" + name.substr(mark + 1) + "}";
+                if (mathButton(latex.c_str(), 0)) {
                     const int position = index + 1;
-                    graph.add(name + " = 1", position);
+                    graph.add(latex + " = 1", position);
                     changed_ = true;
                     ImGui::PopID();
                     return true;
                 }
             }
-        } else if (!active || e.text.size() > 2) {
+        } else if (!active || ImGui::GetTime() - lastEdit_ > 0.8) {   // not while a formula is being written
             ImGui::PushStyleColor(ImGuiCol_Text, vec(t.error));
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - side - 12 * scale_);
             ImGui::TextUnformatted(e.error.c_str());
@@ -483,6 +520,66 @@ bool UI::row(int index, float width) {
     ImGui::SetCursorScreenPos({start.x, bottom + 1});
     ImGui::PopID();
     return keep;
+}
+
+UI::Key UI::keyboard(MathField& math) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool shift = io.KeyShift, control = io.KeyCtrl && !io.KeyAlt;     // Ctrl + Alt writes characters in many keyboards
+    auto pressed = [](ImGuiKey key) { return ImGui::IsKeyPressed(key); };
+    const MathCursor before = math.cursor();
+    Key action = Key::None;
+    if (control) {
+        if (pressed(ImGuiKey_A)) math.selectAll();
+        if (pressed(ImGuiKey_C) || pressed(ImGuiKey_X)) {
+            const std::string text = math.selectedLatex();
+            if (!text.empty()) ImGui::SetClipboardText(text.c_str());
+            if (!text.empty() && ImGui::IsKeyDown(ImGuiKey_X)) math.removeSelection();
+        }
+        if (pressed(ImGuiKey_V)) if (const char* text = ImGui::GetClipboardText()) math.insert(text);
+        if (pressed(ImGuiKey_Z)) shift ? math.redo() : math.undo();
+        if (pressed(ImGuiKey_Y)) math.redo();
+    } else {
+        for (const ImWchar c : io.InputQueueCharacters) {
+            // In Spanish and Portuguese keyboards, ^ followed by e gives one character
+            static const std::pair<ImWchar, const char*> accents[] = {{0xE2, "^a"}, {0xEA, "^e"}, {0xEE, "^i"}, {0xF4, "^o"}, {0xFB, "^u"},
+                                                                      {0xC2, "^A"}, {0xCA, "^E"}, {0xCE, "^I"}, {0xD4, "^O"}, {0xDB, "^U"}};
+            const char* keys = nullptr;
+            for (const auto& [accent, text] : accents) if (accent == c) keys = text;
+            if (keys) math.type(keys);
+            else if (c < 128) math.type(std::string(1, (char)c));
+            else {
+                char text[5] = "";
+                ImTextCharToUtf8(text, c);
+                if (symbolsToLatex(text) != text) math.insert(text);     // such as Ï
+            }
+        }
+    }
+    if (pressed(ImGuiKey_LeftArrow)) math.left(shift);
+    if (pressed(ImGuiKey_RightArrow)) math.right(shift);
+    if (pressed(ImGuiKey_Home)) math.home(shift);
+    if (pressed(ImGuiKey_End)) math.end(shift);
+    if (pressed(ImGuiKey_Tab)) math.tab(shift);
+    if (pressed(ImGuiKey_UpArrow) && !math.up()) action = Key::Up;
+    if (pressed(ImGuiKey_DownArrow) && !math.down()) action = Key::Down;
+    if (pressed(ImGuiKey_Delete)) math.remove();
+    if (pressed(ImGuiKey_Backspace)) { if (math.empty()) action = Key::Delete; else math.backspace(); }
+    if (pressed(ImGuiKey_Enter) || pressed(ImGuiKey_KeypadEnter)) action = Key::Enter;
+    if (before.block != math.cursor().block || before.at != math.cursor().at || !io.InputQueueCharacters.empty()) caretTime_ = ImGui::GetTime();
+    return action;
+}
+
+// Button with a formula. A width of 0 is the one of the formula
+bool UI::mathButton(const char* latex, float width) {
+    MathField math(latex);
+    const MathView view = mathView();
+    view.layout(math, formulaSize() * 0.86f);
+    const MathBlock& b = math.root();
+    ImGui::PushID(latex);
+    const ImVec2 p = ImGui::GetCursorScreenPos(), size = {width > 0 ? width : b.width + 14 * scale_, width > 0 ? 44 * scale_ : ImGui::GetFrameHeight()};
+    const bool clicked = ImGui::Button("##button", size);
+    view.draw(ImGui::GetWindowDrawList(), math, {p.x + (size.x - b.width) / 2, p.y + (size.y + b.ascent - b.descent) / 2});
+    ImGui::PopID();
+    return clicked;
 }
 
 void UI::sliderRow(Expression& e, float width) {
@@ -534,22 +631,25 @@ void UI::functionsPopup() {
     ImGui::SetNextWindowPos({area_.x + 8 * scale_, popupY_}, ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("functions")) return;
     ImGui::TextDisabled("Click to add it to the expression");
-    const char* imaginary = settings.math.imaginary == 'j' ? "j" : "i";
-    const std::pair<const char*, std::vector<const char*>> groups[] = {
-        {"Variables", {"x", "y", "z", "pi", "e", imaginary}},
-        {"Sums and integrals", {"sum_(n=1)^10 ", "prod_(n=1)^5 ", "int_0^1 t^2 dt", "stem_(n=0)^9 "}},
-        {"Complex numbers", {"re(", "im(", "abs(", "arg(", "conj("}},
-        {"Operations", {"+", "-", "*", "/", "^", "^2", "(", ")", "|", "=", "<", ">"}},
-        {"Trigonometry", {"sin(", "cos(", "tan(", "asin(", "acos(", "atan("}},
-        {"More functions", {"sqrt(", "cbrt(", "exp(", "ln(", "log(", "abs(", "floor(", "ceil(", "round(", "sign(", "min(", "max(", "mod(", "sinh(", "cosh(", "tanh("}},
+    struct Item { const char* latex; const char* keys; };      // what the button shows, and what it types
+    static const std::pair<const char*, std::vector<Item>> groups[] = {
+        {"Formulas", {{"\\frac{ }{ }", "/"}, {"x^{ }", "^"}, {"x_{ }", "_"}, {"\\sqrt{ }", "sqrt"}, {"\\sqrt[ ]{ }", "nthroot"}, {"\\left| \\right|", "|"},
+                      {"\\sum_{ }^{ }", "sum"}, {"\\prod_{ }^{ }", "prod"}, {"\\int_{ }^{ }", "int"}, {"\\operatorname{stem}", "stem"}, {"\\log_{ }", "log_"}, {"n!", "!"}}},
+        {"Variables and constants", {{"x", "x"}, {"y", "y"}, {"z", "z"}, {"\\pi", "pi"}, {"e", "e"}, {"j", "j"},
+                      {"\\theta", "theta"}, {"\\omega", "omega"}, {"\\phi", "phi"}, {"\\tau", "tau"}, {"\\alpha", "alpha"}, {"\\beta", "beta"}}},
+        {"Complex numbers", {{"\\operatorname{re}", "re("}, {"\\operatorname{im}", "im("}, {"\\operatorname{abs}", "abs("}, {"\\arg", "arg("}, {"\\operatorname{conj}", "conj("}}},
+        {"Functions", {{"\\sin", "sin("}, {"\\cos", "cos("}, {"\\tan", "tan("}, {"\\arcsin", "arcsin("}, {"\\arccos", "arccos("}, {"\\arctan", "arctan("},
+                      {"\\sinh", "sinh("}, {"\\cosh", "cosh("}, {"\\tanh", "tanh("}, {"\\exp", "exp("}, {"\\ln", "ln("}, {"\\log", "log("},
+                      {"\\operatorname{floor}", "floor("}, {"\\operatorname{ceil}", "ceil("}, {"\\operatorname{round}", "round("},
+                      {"\\operatorname{sign}", "sign("}, {"\\operatorname{mod}", "mod("}, {"\\min", "min("}, {"\\max", "max("}}},
+        {"Signs", {{"=", "="}, {"<", "<"}, {">", ">"}, {"\\le", "<="}, {"\\ge", ">="}, {"\\cdot", "*"}}},
     };
     for (const auto& [name, items] : groups) {
         ImGui::SeparatorText(name);
         int column = 0;
-        for (const char* item : items) {
-            const bool wide = std::string(item).size() > 7;
-            if (column++ % (wide ? 3 : 6)) ImGui::SameLine();
-            if (ImGui::Button(item, {(wide ? 132 : 62) * scale_, 0})) { insert(item); }
+        for (const Item& item : items) {
+            if (column++ % 6) ImGui::SameLine(0, 5 * scale_);
+            if (mathButton(item.latex, 66 * scale_)) insert(item.keys);
         }
     }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
@@ -588,12 +688,15 @@ void UI::helpPopup() {
         {"y = x^2", "A curve"}, {"f(x) = 2x + 1", "A function to use in other lines"},
         {"a = 2", "A slider"}, {"x^2 + y^2 = 9", "Any equation with x and y"},
         {"y < x", "A region"}, {"z = x*y", "A surface, in 3D"}, {"x^2 + y^2 + z^2 = 9", "Any equation, in 3D"}});
-    table("Sums and complex numbers", {
-        {"sum_(n=1)^N sin(n x)/n", "A sum. Also prod_(n=1)^N"}, {"int_0^1 t^2 dt", "An integral"},
-        {"stem_(n=1)^9 1/n", "A value for each n"}, {"w = 3 + 4i", "A complex number"},
-        {"|w|, arg(w), re(w), im(w)", "Its parts"}});
+    table("Formulas are drawn while you type", {
+        {"/  ^  _", "Fraction, exponent, subscript"}, {"sqrt  sum  prod  int  pi", "Change into their symbols"},
+        {"Right or Tab", "Leave a fraction, exponent or root"}, {"Up and Down", "Move between the parts"},
+        {"sum, then 1, Right, 9, Right", "A sum from n = 1 to 9"}, {"int, 0, Right, 1, Right, t dt", "An integral"},
+        {"stem", "Like sum, but draws each value"}});
+    table("Complex numbers", {
+        {"j", "Imaginary unit: sqrt(-1) = j"}, {"w = 3 + 4j", "A complex number"}, {"|w|, arg(w), re(w), im(w)", "Its parts"}});
     table("Mouse", {{"Drag", "Move in 2D, turn in 3D"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}});
-    table("Keyboard", {{"Enter", "New expression"}, {"Up and Down", "Change line"}, {"Backspace", "Delete an empty line"}});
+    table("Keyboard", {{"Enter", "New expression"}, {"Ctrl + Z, C, X, V", "Undo and clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}});
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }

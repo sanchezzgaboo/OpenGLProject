@@ -141,6 +141,7 @@ void Graph::analyze() {
         if (e.error.empty() && !e.missing.empty()) {
             e.error = "No value for ";
             for (size_t k = 0; k < e.missing.size(); k++) e.error += (k ? ", " : "") + e.missing[k];
+            if (std::count(e.missing.begin(), e.missing.end(), "i")) e.note = "The imaginary unit is j";
         }
     }
 
@@ -156,7 +157,11 @@ void Graph::analyze() {
         for (const std::string& v : needs[it->second]) ok = ok && resolve(v);
         visiting.erase(name);
         if (!ok) return false;
-        try { constants[name] = compute(statements[it->second].lhs, constants, functions); }
+        try {
+            Value v = compute(statements[it->second].lhs, constants, functions);
+            if (v.complex && v.im == 0) v = v.re;
+            constants[name] = v;
+        }
         catch (const ExpressionError& error) { e.error = error.what(); return false; }
         return true;
     };
@@ -215,7 +220,12 @@ void Graph::interpret(Expression& e, const Statement& s) {
     }
     if (s.relation.empty() && s.lhs->type == Node::Type::Loop && s.lhs->op == 'L') { calculateStems(e, s.lhs); return; }
     if (s.relation.empty()) {                      // only an expression
-        if (!x && !y && !z) { e.kind = Kind::Constant; e.value = compute(s.lhs, constants, functions); return; }
+        if (!x && !y && !z) {
+            e.kind = Kind::Constant;
+            e.value = compute(s.lhs, constants, functions);
+            if (e.value.complex && e.value.im == 0) e.value = e.value.re;
+            return;
+        }
         if (z) { e.error = is3D ? "Write an equation, such as z = x + y" : only3D; return; }
         if (y && !is3D) { e.error = "Write an equation, or switch to 3D"; return; }
         e.kind = is3D ? Kind::Surface : Kind::CurveY;
@@ -273,7 +283,7 @@ void Graph::generate(Expression& e) {
 void Graph::calculateStems(Expression& e, const NodePtr& loop) {
     if (is3D) throw ExpressionError("Stems are only drawn in 2D");
     const Value first = compute(loop->args[0], constants, functions), last = compute(loop->args[1], constants, functions);
-    if (first.complex || last.complex) throw ExpressionError("The limits must be real numbers");
+    if (first.im != 0 || last.im != 0) throw ExpressionError("The limits must be real numbers");
     std::set<std::string> names;
     collectVariables(loop, names);
     for (const std::string& name : names)
@@ -289,7 +299,7 @@ void Graph::calculateStems(Expression& e, const NodePtr& loop) {
         auto call = std::make_shared<Node>();
         call->type = Node::Type::UserCall; call->name = "stem"; call->args = {index};
         Value v = compute(call, constants, all);
-        if (v.complex) {
+        if (v.complex && v.im != 0) {
             v = compute(callBuiltin(PROJECTIONS[options.complexAs], call), constants, all);
             e.note = PROJECTION_NOTES[options.complexAs];
         }
@@ -311,7 +321,9 @@ void Graph::setSlider(Expression& e, double value) {
         if (number.back() == '.') number.pop_back();
     }
     if (number == "-0") number = "0";
-    e.text = e.name + " = " + number;
+    // Braces keep a long subscript together: x_{12}
+    const size_t subscript = e.name.find('_');
+    e.text = (subscript == std::string::npos ? e.name : e.name.substr(0, subscript) + "_{" + e.name.substr(subscript + 1) + "}") + " = " + number;
 }
 
 bool Graph::animate(double seconds) {

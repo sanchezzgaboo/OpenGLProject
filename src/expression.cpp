@@ -29,34 +29,49 @@ struct Builtin {
 
 double sign(double a) { return (a > 0) - (a < 0); }
 
+// The sum of 0 changes -0 to 0: without it, sqrt(-4) could be -2j
+Complex positiveZero(const Complex& a) { return {a.real() + 0.0, a.imag() + 0.0}; }
+Complex root(const Complex& a) { return std::sqrt(positiveZero(a)); }
+Complex logarithm(const Complex& a) { return std::log(positiveZero(a)); }
+Complex timesJ(const Complex& a) { return {-a.imag(), a.real()}; }
+Complex arcsine(const Complex& a) {
+    const Complex r = logarithm(timesJ(a) + root(1.0 - a * a));
+    return {r.imag(), -r.real()};
+}
+Complex arctangent(const Complex& a) {
+    const Complex r = logarithm(1.0 - timesJ(a)) - logarithm(1.0 + timesJ(a));
+    return {-r.imag() / 2, r.real() / 2};
+}
+
 #define REAL [](double a) -> double
 #define COMPLEX [](const Complex& a) -> Complex
 const Builtin BUILTINS[] = {
     {"sin", "sin", 1, 1, REAL { return std::sin(a); }, "c_sin", COMPLEX { return std::sin(a); }},
     {"cos", "cos", 1, 1, REAL { return std::cos(a); }, "c_cos", COMPLEX { return std::cos(a); }},
     {"tan", "tan", 1, 1, REAL { return std::tan(a); }, "c_tan", COMPLEX { return std::tan(a); }},
-    {"sec", "m_sec", 1, 1, REAL { return 1 / std::cos(a); }},
-    {"csc", "m_csc", 1, 1, REAL { return 1 / std::sin(a); }},
-    {"cot", "m_cot", 1, 1, REAL { return std::cos(a) / std::sin(a); }},
-    {"asin", "m_asin", 1, 1, REAL { return std::asin(a); }},
-    {"acos", "m_acos", 1, 1, REAL { return std::acos(a); }},
-    {"atan", "m_atan", 1, 2, REAL { return std::atan(a); }},
-    {"arcsin", "m_asin", 1, 1, REAL { return std::asin(a); }},
-    {"arccos", "m_acos", 1, 1, REAL { return std::acos(a); }},
-    {"arctan", "m_atan", 1, 2, REAL { return std::atan(a); }},
+    {"sec", "m_sec", 1, 1, REAL { return 1 / std::cos(a); }, "c_sec", COMPLEX { return 1.0 / std::cos(a); }},
+    {"csc", "m_csc", 1, 1, REAL { return 1 / std::sin(a); }, "c_csc", COMPLEX { return 1.0 / std::sin(a); }},
+    {"cot", "m_cot", 1, 1, REAL { return std::cos(a) / std::sin(a); }, "c_cot", COMPLEX { return std::cos(a) / std::sin(a); }},
+    {"asin", "m_asin", 1, 1, REAL { return std::asin(a); }, "c_asin", COMPLEX { return arcsine(a); }},
+    {"acos", "m_acos", 1, 1, REAL { return std::acos(a); }, "c_acos", COMPLEX { return PI / 2 - arcsine(a); }},
+    {"atan", "m_atan", 1, 2, REAL { return std::atan(a); }, "c_atan", COMPLEX { return arctangent(a); }},
+    {"arcsin", "m_asin", 1, 1, REAL { return std::asin(a); }, "c_asin", COMPLEX { return arcsine(a); }},
+    {"arccos", "m_acos", 1, 1, REAL { return std::acos(a); }, "c_acos", COMPLEX { return PI / 2 - arcsine(a); }},
+    {"arctan", "m_atan", 1, 2, REAL { return std::atan(a); }, "c_atan", COMPLEX { return arctangent(a); }},
     {"sinh", "sinh", 1, 1, REAL { return std::sinh(a); }, "c_sinh", COMPLEX { return std::sinh(a); }},
     {"cosh", "cosh", 1, 1, REAL { return std::cosh(a); }, "c_cosh", COMPLEX { return std::cosh(a); }},
     {"tanh", "m_tanh", 1, 1, REAL { return std::tanh(a); }, "c_tanh", COMPLEX { return std::tanh(a); }},
     {"exp", "exp", 1, 1, REAL { return std::exp(a); }, "c_exp", COMPLEX { return std::exp(a); }},
-    {"ln", "m_ln", 1, 1, REAL { return std::log(a); }, "c_ln", COMPLEX { return std::log(a); }},
-    {"log", "m_log", 1, 2, REAL { return std::log10(a); }},
-    {"sqrt", "m_sqrt", 1, 1, REAL { return std::sqrt(a); }, "c_sqrt", COMPLEX { return std::sqrt(a); }},
+    {"ln", "m_ln", 1, 1, REAL { return std::log(a); }, "c_ln", COMPLEX { return logarithm(a); }},
+    {"log", "m_log", 1, 2, REAL { return std::log10(a); }, "c_log", COMPLEX { return logarithm(a) / std::log(10.0); }},
+    {"sqrt", "m_sqrt", 1, 1, REAL { return std::sqrt(a); }, "c_sqrt", COMPLEX { return root(a); }},
     {"cbrt", "m_cbrt", 1, 1, REAL { return std::cbrt(a); }},
     {"abs", "abs", 1, 1, REAL { return std::fabs(a); }, "length", COMPLEX { return std::abs(a); }, true},
     {"floor", "floor", 1, 1, REAL { return std::floor(a); }},
     {"ceil", "ceil", 1, 1, REAL { return std::ceil(a); }},
     {"round", "m_round", 1, 1, REAL { return std::floor(a + 0.5); }},
     {"sign", "sign", 1, 1, REAL { return sign(a); }},
+    {"fact", "m_fact", 1, 1, REAL { return a < 0 && a == std::floor(a) ? NOT_A_NUMBER : std::tgamma(a + 1); }},   // n!
     {"min", "min", 2, 2, nullptr}, {"max", "max", 2, 2, nullptr}, {"mod", "mod", 2, 2, nullptr},
     // Complex numbers
     {"re", "m_re", 1, 1, REAL { return a; }, "c_re", COMPLEX { return a.real(); }, true},
@@ -109,23 +124,47 @@ struct Token {
 bool isLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
-// Characters that people paste from other programs
-std::string normalize(std::string s) {
+void replaceAll(std::string& s, const std::string& from, const std::string& to) {
+    for (size_t p = 0; (p = s.find(from, p)) != std::string::npos; p += to.size()) s.replace(p, from.size(), to);
+}
+
+// LaTeX to the names and signs that the parser reads
+std::string normalize(const std::string& text) {
     static const std::pair<const char*, const char*> table[] = {
-        {"\xCF\x80", " pi "}, {"\xCE\xB8", " theta "}, {"\xC2\xB2", "^2"}, {"\xC2\xB3", "^3"},
-        {"\xC2\xB7", "*"}, {"\xE2\x8B\x85", "*"}, {"\xC3\x97", "*"}, {"\xC3\xB7", "/"},
-        {"\xE2\x88\x92", "-"}, {"\xE2\x89\xA4", "<="}, {"\xE2\x89\xA5", ">="}, {"\xE2\x88\x9A", " sqrt "},
-        {"\xE2\x88\x91", " sum"}, {"\xCE\xA3", " sum"}, {"\xE2\x88\x8F", " prod"}, {"\xE2\x88\xAB", " int"},
-        {"{", "("}, {"}", ")"}, {"\\", " "},   // sums copied from LaTeX
+        {"\\left|", " abs("}, {"\\right|", ")"}, {"\\left", ""}, {"\\right", ""}, {"\\cdot", "*"}, {"\\times", "*"},
+        {"\\leq", "<="}, {"\\geq", ">="}, {"\\le", "<="}, {"\\ge", ">="}, {"\\dfrac", " frac"}, {"\\tfrac", " frac"},
+        {"\\,", " "}, {"\\;", " "}, {"\\", " "},
     };
-    for (const auto& [from, to] : table)
-        for (size_t p = 0; (p = s.find(from, p)) != std::string::npos; p += std::string(to).size())
-            s.replace(p, std::string(from).size(), to);
+    std::string s = symbolsToLatex(text);
+    for (const std::string name : {"\\operatorname{", "\\mathrm{"})
+        for (size_t p = 0; (p = s.find(name, p)) != std::string::npos;) {
+            s.replace(p, name.size(), " ");
+            if (const size_t end = s.find('}', p); end != std::string::npos) s.erase(end, 1);
+        }
+    for (const auto& [from, to] : table) replaceAll(s, from, to);
     return s;
 }
 
-// Longest known word at position i, or an empty string
-std::string longestName(const std::string& s, size_t i) {
+} // namespace
+
+const std::vector<std::string> GREEK_LETTERS = {"pi", "theta", "alpha", "beta", "gamma", "delta", "epsilon", "lambda",
+                                                "mu", "rho", "sigma", "tau", "phi", "omega", "Delta", "Omega"};
+
+// Characters that people paste from other programs
+std::string symbolsToLatex(std::string s) {
+    static const char* const letters[] = {"\xCF\x80", "\xCE\xB8", "\xCE\xB1", "\xCE\xB2", "\xCE\xB3", "\xCE\xB4", "\xCE\xB5", "\xCE\xBB",
+                                          "\xCE\xBC", "\xCF\x81", "\xCF\x83", "\xCF\x84", "\xCF\x86", "\xCF\x89", "\xCE\x94", "\xCE\xA9"};
+    static const std::pair<const char*, const char*> table[] = {
+        {"\xC2\xB2", "^2"}, {"\xC2\xB3", "^3"}, {"\xC2\xB7", "*"}, {"\xE2\x8B\x85", "*"}, {"\xC3\x97", "*"}, {"\xC3\xB7", "/"},
+        {"\xE2\x88\x92", "-"}, {"\xE2\x89\xA4", "<="}, {"\xE2\x89\xA5", ">="}, {"\xE2\x88\x9A", "\\sqrt "}, {"\xE2\x88\x91", "\\sum "},
+        {"\xCE\xA3", "\\sum "}, {"\xE2\x88\x8F", "\\prod "}, {"\xE2\x88\xAB", "\\int "}, {"\xE2\x88\x9E", "\\infty "}, {"\xC2\xB5", "\\mu "},
+    };
+    for (size_t i = 0; i < GREEK_LETTERS.size(); i++) replaceAll(s, letters[i], "\\" + GREEK_LETTERS[i] + " ");
+    for (const auto& [from, to] : table) replaceAll(s, from, to);
+    return s;
+}
+
+std::string knownWord(const std::string& s, size_t i) {
     std::string best;
     auto test = [&](const std::string& word, const char* next) {
         if (word.size() <= best.size() || s.compare(i, word.size(), word) != 0) return;
@@ -135,15 +174,20 @@ std::string longestName(const std::string& s, size_t i) {
         }
         best = word;
     };
-    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj"};
-    for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "(" : nullptr);
+    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact"};
+    for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : nullptr);
     for (const char* loop : LOOPS) test(loop, "(_");
-    test("pi", nullptr); test("theta", nullptr);
+    test("frac", "{(");
+    for (const std::string& letter : GREEK_LETTERS) test(letter, nullptr);
     return best;
 }
 
+namespace {
+
+bool isGreek(const std::string& name) { return std::find(GREEK_LETTERS.begin(), GREEK_LETTERS.end(), name) != GREEK_LETTERS.end(); }
+
 std::vector<Token> tokenize(const std::string& input) {
-    if (input.find("\xE2\x88\x9E") != std::string::npos)
+    if (symbolsToLatex(input).find("\\infty") != std::string::npos)
         throw ExpressionError("Infinity cannot be calculated. Use a large number, such as 50");
     const std::string s = normalize(input);
     std::vector<Token> out;
@@ -161,18 +205,24 @@ std::vector<Token> tokenize(const std::string& input) {
             t.value = std::strtod(t.text.c_str(), nullptr);
         } else if (isLetter(c)) {
             t.type = Token::Type::Name;
-            t.text = longestName(s, i);
+            t.text = knownWord(s, i);
             if (t.text.empty()) t.text = std::string(1, c);
             i += t.text.size();
-            // Subscripts: a_1, v_max
-            if (t.text.size() == 1 && i + 1 < s.size() && s[i] == '_' && (isLetter(s[i + 1]) || isDigit(s[i + 1]))) {
+            // Subscripts: a_1, v_max, x_{12}
+            const bool canHave = t.text.size() == 1 || (isGreek(t.text) && t.text != "pi");
+            size_t inside = i + 2;
+            if (canHave && s.compare(i, 2, "_{") == 0) while (inside < s.size() && (isLetter(s[inside]) || isDigit(s[inside]))) inside++;
+            if (inside > i + 2 && inside < s.size() && s[inside] == '}') {
+                t.text += "_" + s.substr(i + 2, inside - i - 2);
+                i = inside + 1;
+            } else if (canHave && i + 1 < s.size() && s[i] == '_' && (isLetter(s[i + 1]) || isDigit(s[i + 1]))) {
                 t.text += s[i++];
                 const bool digits = isDigit(s[i]);  // a_1x is a_1 times x
                 while (i < s.size() && (isDigit(s[i]) || (!digits && isLetter(s[i])))) t.text += s[i++];
             }
-        } else if (std::string("+-*/^(),|=<>_").find(c) != std::string::npos) {
+        } else if (std::string("+-*/^(),|=<>_{}[]!").find(c) != std::string::npos) {
             t.type = Token::Type::Symbol;
-            t.text = std::string(1, c);
+            t.text = std::string(1, c == '{' ? '(' : c == '}' ? ')' : c);
             i++;
             if ((c == '<' || c == '>') && i < s.size() && s[i] == '=') { t.text += '='; i++; }
         } else {
@@ -249,6 +299,7 @@ private:
 
     NodePtr power() {
         NodePtr base = primary();
+        while (accept("!")) base = makeCall(findBuiltin("fact"), {base});
         if (accept("^")) return binary('^', base, unary());
         return base;
     }
@@ -275,6 +326,15 @@ private:
             position++;
             const bool isBound = std::find(bound.begin(), bound.end(), t.text) != bound.end();
             if (isLoop(t.text)) return loop(t.text);
+            if (t.text == "frac") {
+                NodePtr top = group();
+                return binary('/', top, group());
+            }
+            if (t.text == "sqrt" && accept("[")) {     // the root of order n
+                NodePtr order = sum();
+                if (!accept("]")) throw ExpressionError("A closing ] is missing");
+                return nthRoot(order, group());
+            }
             if (findBuiltin(t.text)) return builtinCall(t.text);
             if (isBound) return make(Node::Type::Variable, t.text, {});
             if (functions_.count(t.text) && is("("))
@@ -282,11 +342,33 @@ private:
             if (functions_.count(t.text)) throw ExpressionError(t.text + " is a function, write " + t.text + "(x)");
             if (t.text == "pi") return number(PI);
             if (t.text == "e") return number(E);
-            if (t.text == std::string(1, options_.imaginary)) return make(Node::Type::Imaginary, "", {});
+            if (t.text == "j" || (options_.alsoI && t.text == "i")) return make(Node::Type::Imaginary, "", {});
             return make(Node::Type::Variable, t.text, {});
         }
         if (t.type == Token::Type::End) throw ExpressionError("The expression is not finished");
+        if (t.text == ")" || t.text == "]") throw ExpressionError("Something is missing. Fill the empty space");
         throw ExpressionError("Unexpected \"" + t.text + "\"");
+    }
+
+    // { a }
+    NodePtr group() {
+        if (!accept("(")) throw ExpressionError("The expression is not finished");
+        const int saved = absDepth_;
+        absDepth_ = 0;
+        NodePtr n = sum();
+        absDepth_ = saved;
+        if (!accept(")")) throw ExpressionError("A closing } is missing");
+        return n;
+    }
+
+    // An odd root of a real number is real, such as the cube root of -8. Its power of 1/3 is complex.
+    static NodePtr nthRoot(const NodePtr& order, const NodePtr& n) {
+        const double k = order->type == Node::Type::Number ? order->value : 0;
+        if (k == 2) return makeCall(findBuiltin("sqrt"), {n});
+        if (k == 3) return makeCall(findBuiltin("cbrt"), {n});
+        if (k > 3 && k < 1000 && std::fmod(k, 2) == 1)
+            return binary('*', makeCall(findBuiltin("sign"), {n}), binary('^', makeCall(findBuiltin("abs"), {n}), number(1 / k)));
+        return binary('^', n, binary('/', number(1), order));
     }
 
     std::vector<NodePtr> arguments() {
@@ -334,7 +416,7 @@ private:
     // sum_(n=1)^N body    sum(n=1, N, body)    int_0^1 body dt    int(t=0, 1, body)
     NodePtr loop(const std::string& name) {
         const char op = name == "sum" ? '+' : name == "prod" ? '*' : name == "int" ? 'S' : 'L';
-        const std::string help = op == 'S' ? "Write it as int_0^1 t^2 dt" : "Write it as " + name + "_(n=1)^10 n^2";
+        const std::string help = op == 'S' ? "Write the limits, and dt at the end" : "Write a letter with its first value below, such as n = 1, and the last value above";
         const int saved = absDepth_;
         absDepth_ = 0;
         NodePtr first, last, body;
@@ -394,25 +476,37 @@ private:
     NodePtr builtinCall(std::string name) {
         NodePtr exponent;
         if (accept("^")) {  // sin^2(x), and sin^-1(x) as the inverse
-            const bool negative = accept("-");
+            const bool braces = accept("("), negative = accept("-");
             const Token t = peek();
             if (t.type != Token::Type::Number) throw ExpressionError("Write a number after " + name + "^");
             position++;
+            if (braces && !accept(")")) throw ExpressionError("Write only a number after " + name + "^");
             if (negative && t.value == 1 && (name == "sin" || name == "cos" || name == "tan")) name = "a" + name;
             else exponent = number(negative ? -t.value : t.value);
         }
+        NodePtr base;                               // log_2(8)
+        if (name == "log" && accept("_")) base = primary();
         std::vector<NodePtr> args;
         if (is("(")) {
             args = arguments();
         } else if (startsFactor() || is("-")) {  // sin 2x
             NodePtr n = is("-") ? unary() : power();
-            while (peek().type == Token::Type::Number ||
-                   (peek().type == Token::Type::Name && !findBuiltin(peek().text) && !isLoop(peek().text)))
+            // Like in Desmos, sin 2 pi x and sin 2 * x take everything up to the next function
+            auto continues = [&](size_t i) {
+                const Token& t = tokens_[i];
+                return t.type == Token::Type::Number || (t.type == Token::Type::Name && !findBuiltin(t.text) && !isLoop(t.text)) ||
+                       (t.type == Token::Type::Symbol && t.text == "(");
+            };
+            for (;;) {
+                if (is("*") && continues(position + 1)) position++;
+                else if (!continues(position)) break;
                 n = binary('*', n, power());
+            }
             args = {n};
         } else {
             throw ExpressionError("Write what goes inside " + name + "( )");
         }
+        if (base) args.push_back(base);
         const Builtin* b = findBuiltin(name);
         const int count = (int)args.size();
         if (count < b->minArgs || count > b->maxArgs)
@@ -429,14 +523,14 @@ private:
 };
 
 bool isReserved(const std::string& name) {
-    return name == "x" || name == "y" || name == "z" || name == "e" || name == "pi";
+    return name == "x" || name == "y" || name == "z" || name == "e" || name == "pi" || name == "j";
 }
 
 // Checks the tokens "f ( x , y ) =". Returns the position after "=", or 0.
 size_t readHeader(const std::vector<Token>& t, const MathOptions& options, std::string& name, std::vector<std::string>& params) {
     auto symbol = [&](size_t i, const char* s) { return t[i].type == Token::Type::Symbol && t[i].text == s; };
     auto isName = [&](size_t i) { return t[i].type == Token::Type::Name && !findBuiltin(t[i].text) && !isLoop(t[i].text); };
-    if (!isName(0) || isReserved(t[0].text) || t[0].text == std::string(1, options.imaginary) || !symbol(1, "(")) return 0;
+    if (!isName(0) || isReserved(t[0].text) || (options.alsoI && t[0].text == "i") || !symbol(1, "(")) return 0;
     size_t i = 2;
     params.clear();
     for (;;) {
@@ -462,16 +556,16 @@ Statement parseStatement(const std::string& text, const std::set<std::string>& f
     const std::vector<Token> tokens = tokenize(text);
     Statement s;
     Parser parser(tokens, functions, options);
-    const std::string imaginary(1, options.imaginary);
-    if (tokens[0].text == imaginary && tokens.size() > 1 && (tokens[1].text == "=" || tokens[1].text == "(") &&
+    const std::string imaginary = tokens[0].text;
+    if ((imaginary == "j" || (options.alsoI && imaginary == "i")) && tokens.size() > 1 && (tokens[1].text == "=" || tokens[1].text == "(") &&
         text.find('=') != std::string::npos)
-        throw ExpressionError(imaginary + " is the imaginary unit. Use another letter, or change it in Settings");
+        throw ExpressionError(imaginary + " is the imaginary unit. Use another letter");
 
     if (const size_t start = readHeader(tokens, options, s.defines, s.params)) {
         if (std::set<std::string>(s.params.begin(), s.params.end()).size() != s.params.size())
             throw ExpressionError("The variables of a function must have different names");
         for (const std::string& p : s.params)
-            if (p == "e" || p == "pi") throw ExpressionError(p + " is a constant, use another name");
+            if (p == "e" || p == "pi" || p == "j") throw ExpressionError(p + " is a constant, use another name");
         parser.position = start;
         parser.bound = s.params;
         s.lhs = parser.sum();
@@ -524,9 +618,15 @@ namespace {
 const char* const STEM_ERROR = "stem must be alone in its line";
 const char* const LIMITS_ERROR = "The limits must be real numbers";
 
-Complex toComplex(const Value& v) { return {v.re, v.im}; }
+Complex toComplex(const Value& v) { return {v.re, v.im + 0.0}; }
 Value fromComplex(const Complex& c) { return {c.real(), c.imag()}; }
 bool isInteger(double v) { return std::fabs(v) < 1e15 && v == std::floor(v); }
+
+// The real number, also when a complex calculation gave a real result
+double onlyReal(const Value& v, const std::string& error) {
+    if (v.complex && std::fabs(v.im) > 1e-12 * std::fabs(v.re)) throw ExpressionError(error);
+    return v.re;
+}
 
 double twoValues(const char* name, double a, double b) {
     const std::string f = name;
@@ -538,7 +638,14 @@ double twoValues(const char* name, double a, double b) {
 }
 
 Value power(const Value& a, const Value& b) {
-    if (!a.complex && !b.complex) return std::pow(a.re, b.re);
+    if (!a.complex && !b.complex) {
+        const double r = std::pow(a.re, b.re);
+        if (!std::isnan(r) || std::isnan(a.re) || std::isnan(b.re)) return r;
+        const double size = std::pow(-a.re, b.re);      // (-1)^0.5 = j
+        const double quarter = std::fmod(b.re, 2) * 2;  // exact for square roots
+        if (quarter == std::floor(quarter)) return Value(0, std::fabs(quarter) == 1 ? size * quarter : -size * quarter / 3);
+        return Value(size * std::cos(PI * b.re), size * std::sin(PI * b.re));
+    }
     if (!b.complex && isInteger(b.re) && std::fabs(b.re) <= 64) {   // exact: i^2 = -1
         Complex r = 1;
         for (int i = 0; i < (int)std::fabs(b.re); i++) r *= toComplex(a);
@@ -546,7 +653,7 @@ Value power(const Value& a, const Value& b) {
     }
     if (a.re == E && a.im == 0) return fromComplex(std::exp(toComplex(b)));
     if (a.re == 0 && a.im == 0) return Value(b.re == 0 && b.im == 0 ? 1 : 0, 0);
-    return fromComplex(std::exp(toComplex(b) * std::log(toComplex(a))));
+    return fromComplex(std::exp(toComplex(b) * logarithm(toComplex(a))));
 }
 
 Value arithmetic(char op, const Value& a, const Value& b) {
@@ -594,9 +701,7 @@ public:
     }
 
     double limit(const NodePtr& n) {
-        const Value v = eval(n);
-        if (v.complex) throw ExpressionError(LIMITS_ERROR);
-        return v.re;
+        return onlyReal(eval(n), LIMITS_ERROR);
     }
 
 private:
@@ -705,11 +810,18 @@ private:
             const Value a = run(*s.args[0], base);
             if (s.args.size() == 2) {
                 const Value second = run(*s.args[1], base);
-                if (a.complex || second.complex) throw ExpressionError(b.name + std::string(" does not accept complex numbers"));
-                return twoValues(b.name, a.re, second.re);
+                const std::string error = b.name + std::string(" does not accept complex numbers");
+                if (std::strcmp(b.name, "log") == 0) {
+                    const Complex r = logarithm(toComplex(a)) / logarithm(toComplex(second));
+                    return !a.complex && !second.complex && a.re >= 0 && second.re >= 0 ? twoValues(b.name, a.re, second.re) : fromComplex(r);
+                }
+                return twoValues(b.name, onlyReal(a, error), onlyReal(second, error));
             }
-            if (!a.complex) return b.real(a.re);
-            if (!b.complex) throw ExpressionError(b.name + std::string(" does not accept complex numbers"));
+            if (!a.complex) {
+                const double r = b.real(a.re);
+                if (!std::isnan(r) || std::isnan(a.re) || !b.complex) return r;   // sqrt(-1) continues
+            }
+            if (!b.complex) return b.real(onlyReal(a, b.name + std::string(" does not accept complex numbers")));
             const Complex r = b.complex(toComplex(a));
             return b.realResult ? Value(r.real()) : fromComplex(r);
         }
@@ -733,9 +845,7 @@ private:
     }
 
     double limit(const Step& s, Value* base) {
-        const Value v = run(s, base);
-        if (v.complex) throw ExpressionError(LIMITS_ERROR);
-        return v.re;
+        return onlyReal(run(s, base), LIMITS_ERROR);
     }
 
     Value sum(const Step& s, Value* base) {
@@ -874,7 +984,7 @@ Value compute(const NodePtr& node, const Values& values, const Functions& functi
 double evaluate(const NodePtr& node, const Values& values, const Functions& functions) {
     try {
         const Value v = compute(node, values, functions);
-        return v.complex ? NOT_A_NUMBER : v.re;
+        return onlyReal(v, "");
     } catch (const ExpressionError&) {
         return NOT_A_NUMBER;
     }
@@ -886,8 +996,11 @@ namespace {
 
 class Emitter {
 public:
-    struct Code { std::string text; bool complex = false; double terms = 0; };
-    using Locals = std::map<std::string, bool>;          // name -> is complex
+    // Partial: complex only because a real function left its domain, such as sqrt(x) with x < 0
+    enum Type { Real, Partial, Full };
+    struct Code { std::string text; Type type = Real; double terms = 0; bool complex() const { return type != Real; } };
+    struct Local { Type type = Real; bool integer = false; };
+    using Locals = std::map<std::string, Local>;
 
     Emitter(const Values& constants, const Functions& functions, const MathOptions& options)
         : constants_(constants), functions_(functions), options_(options), evaluator_(constants, functions) {}
@@ -901,17 +1014,17 @@ public:
         if (calculated(n, locals, table)) return table;
         switch (n->type) {
         case Node::Type::Number: return {literal(n->value)};
-        case Node::Type::Imaginary: return {"vec2(0.0, 1.0)", true};
+        case Node::Type::Imaginary: return {"vec2(0.0, 1.0)", Full};
         case Node::Type::Variable: {
             const auto it = locals.find(n->name);
-            if (it != locals.end()) return {"v_" + n->name, it->second};
+            if (it != locals.end()) return {"v_" + n->name, it->second.type};
             uniforms.insert(n->name);
             const auto constant = constants_.find(n->name);
-            return {"u_" + n->name, constant != constants_.end() && constant->second.complex};
+            return {"u_" + n->name, constant != constants_.end() && constant->second.complex ? Full : Real};
         }
         case Node::Type::Negate: {
             const Code a = emit(n->args[0], locals);
-            return {"(-" + a.text + ")", a.complex, a.terms};
+            return {"(-" + a.text + ")", a.type, a.terms};
         }
         case Node::Type::Binary: return arithmetic(*n, locals);
         case Node::Type::Call: return call(*n, locals);
@@ -939,8 +1052,37 @@ private:
         if (s.find_first_of(".e") == std::string::npos) s += ".0";
         return s;
     }
-    static std::string asComplex(const Code& c) { return c.complex ? c.text : "vec2(" + c.text + ", 0.0)"; }
-    static const char* typeName(bool complex) { return complex ? "vec2" : "float"; }
+    static std::string asComplex(const Code& c) { return c.complex() ? c.text : "vec2(" + c.text + ", 0.0)"; }
+    static const char* typeName(Type type) { return type != Real ? "vec2" : "float"; }
+
+    static bool integer(const NodePtr& n, const Locals& locals) {
+        if (n->type == Node::Type::Number) return isInteger(n->value);
+        if (n->type == Node::Type::Variable) { const auto it = locals.find(n->name); return it != locals.end() && it->second.integer; }
+        if (n->type == Node::Type::Negate || (n->type == Node::Type::Binary && std::strchr("+-*", n->op)))
+            return std::all_of(n->args.begin(), n->args.end(), [&](const NodePtr& a) { return integer(a, locals); });
+        return false;
+    }
+
+    // True when the value is surely real and not negative, so its root needs no complex numbers
+    bool notNegative(const NodePtr& n, const Locals& locals) const {
+        auto both = [&] { return notNegative(n->args[0], locals) && notNegative(n->args[1], locals); };
+        switch (n->type) {
+        case Node::Type::Number: return n->value >= 0;
+        case Node::Type::Variable: {
+            const auto it = constants_.find(n->name);
+            return !locals.count(n->name) && it != constants_.end() && !it->second.complex && it->second.re >= 0;
+        }
+        case Node::Type::Binary:
+            if (n->op == '^') {
+                const NodePtr& power = n->args[1];
+                if (notNegative(n->args[0], locals)) return true;
+                return power->type == Node::Type::Number && isInteger(power->value / 2);
+            }
+            return n->op != '-' && both();
+        case Node::Type::Call: return n->name == "abs";
+        default: return false;
+        }
+    }
 
     bool hasLoop(const NodePtr& n) const {
         if (n->type == Node::Type::Loop) return true;
@@ -968,11 +1110,11 @@ private:
         std::vector<float> row{(float)index.first, 0};
         for (int k = 0; k < index.count; k++) {
             const Value v = evaluator_.eval(n, local, index.first + k);
-            out.complex = v.complex;
+            if (v.complex && v.im != 0) out.type = Full;
             row.push_back((float)v.re);
             row.push_back((float)v.im);
         }
-        out.text = "m_table(" + std::to_string(tables.size()) + ", " + (local.empty() ? "0.0" : "v_" + local) + ")" + (out.complex ? "" : ".x");
+        out.text = "m_table(" + std::to_string(tables.size()) + ", " + (local.empty() ? "0.0" : "v_" + local) + ")" + (out.complex() ? "" : ".x");
         tables.push_back(row);
         return true;
     }
@@ -980,20 +1122,30 @@ private:
     Code arithmetic(const Node& n, const Locals& locals) {
         const Code a = emit(n.args[0], locals), b = emit(n.args[1], locals);
         const double terms = a.terms + b.terms;
-        const bool complex = a.complex || b.complex;
+        const Type type = std::max(a.type, b.type);
         const NodePtr &base = n.args[0], &power = n.args[1];
         if (n.op == '^') {
             if (base->type == Node::Type::Number && base->value == E)
-                return {(b.complex ? "c_exp(" : "exp(") + b.text + ")", complex, terms};
+                return {(b.complex() ? "c_exp(" : "exp(") + b.text + ")", type, terms};
             const bool small = power->type == Node::Type::Number && isInteger(power->value) && power->value >= 1 && power->value <= 4;
-            if (!complex && small) return {"m_pow" + std::to_string((int)power->value) + "(" + a.text + ")", false, terms};
-            if (!complex) return {"m_pow(" + a.text + ", " + b.text + ")", false, terms};
-            return {"c_pow(" + asComplex(a) + ", " + b.text + ")", true, terms};
+            if (type == Real && small) return {"m_pow" + std::to_string((int)power->value) + "(" + a.text + ")", Real, terms};
+            if (type == Real) {
+                const bool real = integer(power, locals) || notNegative(base, locals);
+                return {(real ? "m_pow(" : "r_pow(") + a.text + ", " + b.text + ")", real ? Real : Partial, terms};
+            }
+            if (small && power->value == 2) return {"c_square(" + a.text + ")", type, terms};
+            return {"c_pow(" + asComplex(a) + ", " + b.text + ")", type, terms};
         }
-        if (n.op == '*' && a.complex && b.complex) return {"c_mul(" + a.text + ", " + b.text + ")", true, terms};
-        if (n.op == '/' && b.complex) return {"c_div(" + asComplex(a) + ", " + b.text + ")", true, terms};
-        if ((n.op == '+' || n.op == '-') && complex) return {"(" + asComplex(a) + " " + n.op + " " + asComplex(b) + ")", true, terms};
-        return {"(" + a.text + " " + n.op + " " + b.text + ")", complex, terms};
+        if (n.op == '*' && a.complex() && b.complex()) return {"c_mul(" + a.text + ", " + b.text + ")", type, terms};
+        if (n.op == '/' && b.complex()) return {"c_div(" + asComplex(a) + ", " + b.text + ")", type, terms};
+        if ((n.op == '+' || n.op == '-') && type != Real) return {"(" + asComplex(a) + " " + n.op + " " + asComplex(b) + ")", type, terms};
+        return {"(" + a.text + " " + n.op + " " + b.text + ")", type, terms};
+    }
+
+    // For the functions that only accept real numbers
+    static Code onlyReal(const Code& a, const std::string& function) {
+        if (a.type == Full) throw ExpressionError(function + " does not accept complex numbers");
+        return a.type == Real ? a : Code{"c_real(" + a.text + ")", Real, a.terms};
     }
 
     Code call(const Node& n, const Locals& locals) {
@@ -1001,11 +1153,18 @@ private:
         const Code first = emit(n.args[0], locals);
         if (n.args.size() == 2) {
             const Code second = emit(n.args[1], locals);
-            if (first.complex || second.complex) throw ExpressionError(n.name + " does not accept complex numbers");
-            return {b.glsl + ("(" + first.text) + ", " + second.text + ")", false, first.terms + second.terms};
+            const double terms = first.terms + second.terms;
+            if (n.name == "log" && (first.complex() || second.complex() || !notNegative(n.args[0], locals) || !notNegative(n.args[1], locals)))
+                return {"c_div(c_ln(" + asComplex(first) + "), c_ln(" + asComplex(second) + "))", std::max({first.type, second.type, Partial}), terms};
+            return {b.glsl + ("(" + onlyReal(first, n.name).text) + ", " + onlyReal(second, n.name).text + ")", Real, terms};
         }
-        if (first.complex && !b.glslComplex) throw ExpressionError(n.name + " does not accept complex numbers");
-        return {(first.complex ? b.glslComplex : b.glsl) + ("(" + first.text + ")"), first.complex && !b.realResult, first.terms};
+        if (!first.complex()) {
+            const bool root = n.name == "sqrt" || n.name == "ln" || n.name == "log";
+            const bool arc = n.name == "asin" || n.name == "arcsin" || n.name == "acos" || n.name == "arccos";
+            if (arc || (root && !notNegative(n.args[0], locals))) return {b.glslComplex + ("(vec2(" + first.text + ", 0.0))"), Partial, first.terms};
+        }
+        if (!b.glslComplex) return {b.glsl + ("(" + onlyReal(first, n.name).text + ")"), Real, first.terms};
+        return {(first.complex() ? b.glslComplex : b.glsl) + ("(" + first.text + ")"), b.realResult ? Real : first.type, first.terms};
     }
 
     void define(const std::string& header, const std::string& body) {
@@ -1021,28 +1180,31 @@ private:
         for (size_t i = 0; i < n.args.size(); i++) {
             const Code a = emit(n.args[i], locals);
             terms += a.terms;
-            inner[f.params[i]] = a.complex;
-            types += a.complex ? 'c' : 'r';
+            const bool whole = a.type == Real && integer(n.args[i], locals);
+            inner[f.params[i]] = {a.type, whole};
+            types += whole ? 'i' : "rpc"[a.type];
             values += (i ? ", " : "") + a.text;
-            params += (i ? ", " : "") + std::string(typeName(a.complex)) + " v_" + f.params[i];
+            params += (i ? ", " : "") + std::string(typeName(a.type)) + " v_" + f.params[i];
         }
-        if (types.find('c') != std::string::npos) name += "_" + types;
+        if (types.find_first_not_of('r') != std::string::npos) name += "_" + types;
         auto instance = instances_.find(name);
         if (instance == instances_.end()) {
             std::vector<Index> outside;
             outside.swap(indices_);                      // the function does not see the sums around the call
             const Code body = emit(f.body, inner);
             outside.swap(indices_);
-            define(std::string(typeName(body.complex)) + " " + name + "(" + params + ")", "return " + body.text + ";");
+            define(std::string(typeName(body.type)) + " " + name + "(" + params + ")", "return " + body.text + ";");
             instance = instances_.emplace(name, body).first;
         }
-        return {name + "(" + values + ")", instance->second.complex, terms + instance->second.terms};
+        return {name + "(" + values + ")", instance->second.type, terms + instance->second.terms};
     }
 
     Code loop(const Node& n, const Locals& locals) {
         if (n.op == 'L') throw ExpressionError(STEM_ERROR);
-        const Code first = emit(n.args[0], locals), last = emit(n.args[1], locals);
-        if (first.complex || last.complex) throw ExpressionError(LIMITS_ERROR);
+        Code first = emit(n.args[0], locals), last = emit(n.args[1], locals);
+        if (first.type == Full || last.type == Full) throw ExpressionError(LIMITS_ERROR);
+        first = onlyReal(first, n.name);
+        last = onlyReal(last, n.name);
 
         // Number of terms, when it does not depend on x
         Index index{n.name, 0, -1};
@@ -1063,19 +1225,19 @@ private:
             index.count = (int)count;
         }
         Locals inner = locals;
-        inner[n.name] = false;
+        inner[n.name] = {Real, n.op != 'S'};
         indices_.push_back(index);
         const Code body = emit(n.args[2], inner);
         indices_.pop_back();
 
-        const std::string name = "s_" + std::to_string(loops_++), type = typeName(body.complex), variable = "v_" + n.name;
+        const std::string name = "s_" + std::to_string(loops_++), type = typeName(body.type), variable = "v_" + n.name;
         std::string params = "float first, float last", values = first.text + ", " + last.text;
-        for (const auto& [local, complex] : locals) {
+        for (const auto& [local, information] : locals) {
             if (local == n.name) continue;
-            params += std::string(", ") + typeName(complex) + " v_" + local;
+            params += std::string(", ") + typeName(information.type) + " v_" + local;
             values += ", v_" + local;
         }
-        std::string code = type + " total = " + type + (n.op == '*' ? (body.complex ? "(1.0, 0.0)" : "(1.0)") : "(0.0)") + ";\n";
+        std::string code = type + " total = " + type + (n.op == '*' ? (body.complex() ? "(1.0, 0.0)" : "(1.0)") : "(0.0)") + ";\n";
         if (n.op == 'S') {
             code += "    float h = 0.5 * (last - first) / 40.0;\n"
                     "    for (int k = 0; k < 40; k++) for (int j = 0; j < 5; j++) {\n"
@@ -1086,11 +1248,11 @@ private:
                     "    if (!(count <= " + literal(options_.maxTerms) + ")) return " + type + "(m_nan());\n"
                     "    for (int k = 0; float(k) < count; k++) {\n"
                     "        float " + variable + " = first + float(k);\n        " +
-                    (n.op == '+' ? "total += " + body.text : body.complex ? "total = c_mul(total, " + body.text + ")" : "total *= " + body.text) +
+                    (n.op == '+' ? "total += " + body.text : body.complex() ? "total = c_mul(total, " + body.text + ")" : "total *= " + body.text) +
                     ";\n    }\n    return total;";
         }
         define(type + " " + name + "(" + params + ")", code);
-        return {name + "(" + values + ")", body.complex, first.terms + last.terms + count * std::max(1.0, body.terms)};
+        return {name + "(" + values + ")", body.type, first.terms + last.terms + count * std::max(1.0, body.terms)};
     }
 };
 
@@ -1099,10 +1261,11 @@ private:
 ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions& functions,
                   const MathOptions& options, const std::string& projection) {
     Emitter emitter(constants, functions, options);
-    Emitter::Code code = emitter.emit(node, {{"x", false}, {"y", false}, {"z", false}});
+    Emitter::Code code = emitter.emit(node, {{"x", {}}, {"y", {}}, {"z", {}}});
     ShaderCode out;
-    out.complex = code.complex;
-    if (code.complex) {
+    out.complex = code.type == Emitter::Full;
+    if (code.type == Emitter::Partial) code.text = "c_real(" + code.text + ")";
+    if (out.complex) {
         if (projection.empty()) throw ExpressionError("Both sides must be real. Use abs( ), arg( ), re( ) or im( )");
         code.text = findBuiltin(projection)->glslComplex + ("(" + code.text + ")");
     }
@@ -1115,40 +1278,6 @@ ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions&
     out.uniforms = emitter.uniforms;
     out.tables = emitter.tables;
     out.terms = code.terms;
-    return out;
-}
-
-std::vector<std::pair<size_t, Piece>> highlight(const std::string& s, const MathOptions& options) {
-    std::vector<std::pair<size_t, Piece>> out;
-    for (size_t i = 0; i < s.size();) {
-        size_t length = 1;
-        Piece piece = Piece::Text;
-        const char c = s[i];
-        if (isDigit(c) || c == '.') {
-            piece = Piece::Number;
-            while (i + length < s.size() && (isDigit(s[i + length]) || s[i + length] == '.')) length++;
-        } else if (isLetter(c)) {
-            const std::string word = longestName(s, i);
-            length = std::max<size_t>(word.size(), 1);
-            if (isLoop(word)) piece = Piece::Keyword;
-            else if (findBuiltin(word)) piece = Piece::Function;
-            else if (word == "pi" || c == 'e' || c == options.imaginary) piece = Piece::Constant;
-            else if (word.empty()) piece = c >= 'x' && c <= 'z' ? Piece::Variable : Piece::Text;
-            if (word.empty() && i + 2 < s.size() && s[i + 1] == '_' && (isLetter(s[i + 2]) || isDigit(s[i + 2]))) {
-                length = 3;
-                piece = Piece::Text;
-                const bool digits = isDigit(s[i + 2]);
-                while (i + length < s.size() && (isDigit(s[i + length]) || (!digits && isLetter(s[i + length])))) length++;
-            }
-        } else if (std::strchr("+-*/^=<>|_", c)) {
-            piece = Piece::Operator;
-        } else if ((c & 0xC0) == 0xC0) {               // a character of several bytes
-            while (i + length < s.size() && (s[i + length] & 0xC0) == 0x80) length++;
-            piece = Piece::Operator;
-        }
-        out.push_back({length, piece});
-        i += length;
-    }
     return out;
 }
 
@@ -1183,6 +1312,13 @@ float m_sec(float a) { return 1.0 / cos(a); }
 float m_csc(float a) { return 1.0 / sin(a); }
 float m_cot(float a) { return cos(a) / sin(a); }
 float m_round(float a) { return floor(a + 0.5); }
+float m_fact(float a) {                     // Stirling, after moving to larger numbers
+    if (a < -30.0 || (a < 0.0 && a == floor(a))) return m_nan();
+    float x = a + 1.0, p = 1.0;
+    for (int i = 0; i < 40 && x < 7.0; i++) { p *= x; x += 1.0; }
+    float r = exp((x - 0.5) * log(x) - x + 0.918938533 + 1.0 / (12.0 * x) - 1.0 / (360.0 * x * x * x)) / p;
+    return a == floor(a) && r < 1e6 ? m_round(r) : r;
+}
 
 // Complex numbers are vec2(real part, imaginary part)
 float m_re(float a) { return a; }
@@ -1190,25 +1326,47 @@ float m_im(float a) { return 0.0; }
 float m_arg(float a) { return a < 0.0 ? 3.141592654 : 0.0; }
 float c_re(vec2 a) { return a.x; }
 float c_im(vec2 a) { return a.y; }
-float c_arg(vec2 a) { return a == vec2(0.0) ? 0.0 : atan(a.y, a.x); }
+float c_arg(vec2 a) { return a.y == 0.0 ? (a.x < 0.0 ? 3.141592654 : 0.0) : atan(a.y, a.x); }
+// The value where it is real: what a curve such as sqrt(x) can show
+float c_real(vec2 a) { return abs(a.y) <= 1e-5 * abs(a.x) ? a.x : m_nan(); }
 vec2 c_conj(vec2 a) { return vec2(a.x, -a.y); }
 vec2 c_mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
 vec2 c_div(vec2 a, vec2 b) { return vec2(dot(a, b), a.y * b.x - a.x * b.y) / dot(b, b); }
 vec2 c_exp(vec2 a) { return exp(a.x) * vec2(cos(a.y), sin(a.y)); }
-vec2 c_ln(vec2 a) { return vec2(log(length(a)), c_arg(a)); }
+vec2 c_square(vec2 a) { return vec2(a.x * a.x - a.y * a.y, 2.0 * a.x * a.y); }
+vec2 c_ln(vec2 a) { return a == vec2(0.0) ? vec2(m_nan(), 0.0) : vec2(log(length(a)), c_arg(a)); }
+vec2 c_log(vec2 a) { return c_ln(a) / 2.302585093; }
 vec2 c_sqrt(vec2 a) {
+    if (a.y == 0.0) return a.x >= 0.0 ? vec2(sqrt(a.x), 0.0) : vec2(0.0, sqrt(-a.x));
     float s = sqrt(0.5 * (length(a) + abs(a.x)));
     if (s == 0.0) return vec2(0.0);
     return a.x >= 0.0 ? vec2(s, 0.5 * a.y / s) : vec2(0.5 * abs(a.y) / s, a.y < 0.0 ? -s : s);
 }
 vec2 c_pow(vec2 a, vec2 b) { return a == vec2(0.0) ? vec2(b == vec2(0.0) ? 1.0 : 0.0, 0.0) : c_exp(c_mul(b, c_ln(a))); }
-vec2 c_pow(vec2 a, float b) { return c_pow(a, vec2(b, 0.0)); }
+vec2 r_pow(float a, float b) {              // of real numbers, also when the result is complex
+    if (a >= 0.0 || b == floor(b)) return vec2(m_pow(a, b), 0.0);
+    return pow(-a, b) * vec2(cos(3.141592654 * b), sin(3.141592654 * b));
+}
+vec2 c_pow(vec2 a, float b) { return a.y == 0.0 ? r_pow(a.x, b) : c_pow(a, vec2(b, 0.0)); }
 vec2 c_sinh(vec2 a) { return vec2(sinh(a.x) * cos(a.y), cosh(a.x) * sin(a.y)); }
 vec2 c_cosh(vec2 a) { return vec2(cosh(a.x) * cos(a.y), sinh(a.x) * sin(a.y)); }
 vec2 c_tanh(vec2 a) { return c_div(c_sinh(a), c_cosh(a)); }
 vec2 c_sin(vec2 a) { return vec2(sin(a.x) * cosh(a.y), cos(a.x) * sinh(a.y)); }
 vec2 c_cos(vec2 a) { return vec2(cos(a.x) * cosh(a.y), -sin(a.x) * sinh(a.y)); }
 vec2 c_tan(vec2 a) { return c_div(c_sin(a), c_cos(a)); }
+vec2 c_sec(vec2 a) { return c_div(vec2(1.0, 0.0), c_cos(a)); }
+vec2 c_csc(vec2 a) { return c_div(vec2(1.0, 0.0), c_sin(a)); }
+vec2 c_cot(vec2 a) { return c_div(c_cos(a), c_sin(a)); }
+vec2 c_asin(vec2 a) {
+    if (a.y == 0.0 && abs(a.x) <= 1.0) return vec2(asin(a.x), 0.0);
+    vec2 r = c_ln(vec2(-a.y, a.x) + c_sqrt(vec2(1.0, 0.0) - c_square(a)));
+    return vec2(r.y, -r.x);
+}
+vec2 c_acos(vec2 a) { return a.y == 0.0 && abs(a.x) <= 1.0 ? vec2(acos(a.x), 0.0) : vec2(1.570796327, 0.0) - c_asin(a); }
+vec2 c_atan(vec2 a) {
+    vec2 r = c_ln(vec2(1.0 + a.y, -a.x)) - c_ln(vec2(1.0 - a.y, a.x));
+    return 0.5 * vec2(-r.y, r.x);
+}
 
 // Values that do not depend on x, y or z, such as Fourier coefficients: the processor
 // calculates them once. Each row has the first index and then one value for each index.

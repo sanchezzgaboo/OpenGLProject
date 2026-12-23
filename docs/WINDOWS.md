@@ -22,6 +22,8 @@ It installs only for your user, so it does not ask for an administrator password
 4. Move the slider, or press the triangle to move it automatically.
 5. Click **3D** at the top. Click **Examples** and choose **Ripples**. Drag the graph to turn it.
 
+Formulas are drawn while you type: `/` makes a fraction, and `sqrt`, `sum`, `int` and `pi` change into their symbols. Press the right arrow to leave a fraction, an exponent or a limit. **Functions** has a button for each one.
+
 For a Fourier series, click **Examples** and choose **Fourier: square wave**. Move the slider `N` to add terms. The gear at the right opens the settings, with the themes and colors.
 
 **Undo** brings back the list that was there before **Clear all** or an example.

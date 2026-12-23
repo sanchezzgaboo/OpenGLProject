@@ -32,10 +32,9 @@ add_custom_command(OUTPUT ${SHADERS_HEADER}
 set(IMGUI external/imgui)
 add_executable(OpenGLGrapher WIN32
     src/main.cpp src/ui.cpp src/settings_window.cpp src/renderer.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp src/expression.cpp
-    src/settings.cpp src/theme.cpp
+    src/settings.cpp src/theme.cpp src/mathfield.cpp src/math_view.cpp
     ${SHADERS_HEADER}
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
-    ${IMGUI}/misc/cpp/imgui_stdlib.cpp
     ${IMGUI}/backends/imgui_impl_glfw.cpp ${IMGUI}/backends/imgui_impl_opengl3.cpp)
 target_include_directories(OpenGLGrapher PRIVATE include ${CMAKE_BINARY_DIR}/generated ${IMGUI} ${glfw_SOURCE_DIR}/deps)
 target_link_libraries(OpenGLGrapher PRIVATE glfw glm::glm)
@@ -43,6 +42,8 @@ target_link_libraries(OpenGLGrapher PRIVATE glfw glm::glm)
 add_executable(tests EXCLUDE_FROM_ALL tests/test_expression.cpp src/graph.cpp src/expression.cpp src/settings.cpp src/theme.cpp)
 target_link_libraries(tests PRIVATE glm::glm)
 target_include_directories(tests PRIVATE include)
+add_executable(tests_mathfield EXCLUDE_FROM_ALL tests/test_mathfield.cpp src/mathfield.cpp src/expression.cpp)
+target_include_directories(tests_mathfield PRIVATE include)
 
 if(MSVC)
     add_compile_options(/utf-8)

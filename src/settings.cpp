@@ -12,14 +12,14 @@
 template <class S, class F>
 static void eachSetting(S& s, F f) {
     f("theme", s.theme); f("accent", s.accent); f("interfaceSize", s.interfaceSize); f("panelWidth", s.panelWidth);
-    f("codeFont", s.codeFont); f("highlight", s.highlight);
+    f("mathFont", s.mathFont); f("highlight", s.highlight);
     for (int i = 0; i < THEME_COLORS + PALETTE_SIZE; i++) f(("color" + std::to_string(i)).c_str(), s.colors[i]);
     f("lineWidth", s.lineWidth); f("regionOpacity", s.regionOpacity); f("minorGrid", s.minorGrid); f("majorGrid", s.majorGrid);
     f("axes", s.axes); f("numbers", s.numbers); f("trace", s.trace); f("gridSpacing", s.gridSpacing);
     f("box", s.box); f("floorGrid", s.floorGrid); f("axes3D", s.axes3D); f("numbers3D", s.numbers3D);
     f("surfaceLines", s.surfaceLines); f("meshSize", s.meshSize); f("fieldOfView", s.fieldOfView);
     f("zoomSpeed", s.zoomSpeed); f("turnSpeed", s.turnSpeed); f("invertWheel", s.invertWheel);
-    f("imaginary", s.math.imaginary); f("degrees", s.math.degrees); f("complexAs", s.math.complexAs); f("maxTerms", s.math.maxTerms);
+    f("alsoI", s.math.alsoI); f("degrees", s.math.degrees); f("complexAs", s.math.complexAs); f("maxTerms", s.math.maxTerms);
     f("digits", s.digits); f("polar", s.polar); f("sliderMin", s.sliderMin); f("sliderMax", s.sliderMax); f("sweepTime", s.sweepTime);
     f("vsync", s.vsync); f("restore", s.restore);
 }
@@ -46,7 +46,6 @@ void Settings::correct() {
     for (int& c : colors) limit(c, -1, 0xFFFFFF);
     limit(lineWidth, 1.0f, 8.0f); limit(regionOpacity, 0.05f, 0.8f); limit(gridSpacing, 50.0f, 200.0f);
     limit(meshSize, 60, 480); limit(fieldOfView, 20.0f, 90.0f); limit(zoomSpeed, 0.2f, 4.0f); limit(turnSpeed, 0.2f, 4.0f);
-    if (math.imaginary != 'j') math.imaginary = 'i';
     limit(math.complexAs, 0, 3); limit(math.maxTerms, 10, 5000); limit(digits, 2, 15); limit(sweepTime, 1.0, 60.0);
     if (!(sliderMin < sliderMax) || !std::isfinite(sliderMax - sliderMin)) { sliderMin = -10; sliderMax = 10; }
 }

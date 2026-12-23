@@ -28,7 +28,7 @@ struct ExpressionError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
-// Real or complex number. The flag is part of the type: sqrt(-1) has no real value, sqrt(-1 + 0i) is i
+// Real or complex number. A real calculation without a real result, such as sqrt(-1), gives a complex one
 struct Value {
     double re = 0, im = 0;
     bool complex = false;
@@ -37,7 +37,7 @@ struct Value {
 };
 
 struct MathOptions {
-    char imaginary = 'i';          // or j
+    bool alsoI = false;            // j is always the imaginary unit, and with this also i
     bool degrees = false;
     int complexAs = 0;             // what a curve shows of a complex value: 0 re, 1 im, 2 abs, 3 arg
     int maxTerms = 500;            // of each sum in the graphics card
@@ -84,16 +84,21 @@ struct ShaderCode {
     std::string source;                        // uniforms and functions, with float F(float v_x, float v_y, float v_z)
     std::set<std::string> uniforms;            // constants, written as u_name
     std::vector<std::vector<float>> tables;    // see u_tables in GLSL_LIBRARY
-    bool complex = false;                      // the result was complex, and projection was applied
+    bool complex = false;                      // it has complex numbers, and projection was applied
     double terms = 0;                          // of all the nested sums, for each point
 };
+// A curve such as sqrt(x) exists only where the result is real. The ones written with complex
+// numbers show one of their parts.
 // projection: function applied to a complex result, or empty to reject it
 ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions& functions,
                   const MathOptions& options, const std::string& projection);
 
-// Pieces of the text with their meaning, to color it
-enum class Piece { Text, Number, Function, Keyword, Constant, Variable, Operator };
-std::vector<std::pair<size_t, Piece>> highlight(const std::string& text, const MathOptions& options);
+// Greek letters that can be used as names, written omega or \omega
+extern const std::vector<std::string> GREEK_LETTERS;
+// Symbols pasted from other programs, as LaTeX commands
+std::string symbolsToLatex(std::string text);
+// Known word at position i of the text, such as sin or omega, or an empty string
+std::string knownWord(const std::string& text, size_t i);
 
 // GLSL functions that the generated code needs
 extern const char* const GLSL_LIBRARY;

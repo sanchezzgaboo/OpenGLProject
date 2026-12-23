@@ -53,31 +53,51 @@ static Value last(std::vector<std::string> texts) {
 
 static void testComplexAndSums() {
     const double pi = std::acos(-1.0);
-    near("i^2", {-1, 0}, 1e-15);      near("(1+2i)(3-i)", {5, 5});     near("(1+2i)/(3-4i)", {-0.2, 0.4});
-    near("|3+4i|", 5);                near("abs(3+4i)", 5);            near("arg(-1+0i)", pi);  near("arg(-2)", pi);
-    near("arg(1+i)", pi / 4);         near("re(3+4i)", 3);             near("im(3+4i)", 4);     near("imag(5)", 0);
-    near("conj(3+4i)", {3, -4});      near("e^(i pi)", {-1, 0});       near("exp(2i)", {std::cos(2.0), std::sin(2.0)});
-    near("sqrt(-4+0i)", {0, 2});      near("ln(-1+0i)", {0, pi});      near("i^i", {std::exp(-pi / 2), 0}); near("|w|", 5);
-    near("sin(i)", {0, std::sinh(1.0)}); near("2^(1+i)", {2 * std::cos(std::log(2.0)), 2 * std::sin(std::log(2.0))});
-    expect(std::isnan(number("im x").im), "im without ( is i times m times x, and m has no value");
-    MathOptions j; j.imaginary = 'j'; near("j^2", {-1, 0}, 1e-9, j);
+    near("j^2", {-1, 0}, 1e-15);      near("(1+2j)(3-j)", {5, 5});     near("(1+2j)/(3-4j)", {-0.2, 0.4});
+    near("|3+4j|", 5);                near("abs(3+4j)", 5);            near("arg(-1+0j)", pi);  near("arg(-2)", pi);
+    near("arg(1+j)", pi / 4);         near("re(3+4j)", 3);             near("im(3+4j)", 4);     near("imag(5)", 0);
+    near("conj(3+4j)", {3, -4});      near("e^(j pi)", {-1, 0});       near("exp(2j)", {std::cos(2.0), std::sin(2.0)});
+    near("sqrt(-4+0j)", {0, 2});      near("ln(-1+0j)", {0, pi});      near("j^j", {std::exp(-pi / 2), 0}); near("|w|", 5);
+    near("sin(j)", {0, std::sinh(1.0)}); near("2^(1+j)", {2 * std::cos(std::log(2.0)), 2 * std::sin(std::log(2.0))});
+    expect(std::isnan(number("im x").re), "im without ( is i times m times x, and m has no value");
+    MathOptions both; both.alsoI = true; near("i^2 + j^2", {-2, 0}, 1e-9, both);
     MathOptions degrees; degrees.degrees = true;
-    near("sin(90)", 1, 1e-9, degrees); near("arg(i)", 90, 1e-9, degrees); near("atan(1)", 45, 1e-9, degrees); near("e^(i pi)", {-1, 0}, 1e-9, degrees);
+    near("sin(90)", 1, 1e-9, degrees); near("arg(j)", 90, 1e-9, degrees); near("atan(1)", 45, 1e-9, degrees); near("e^(j pi)", {-1, 0}, 1e-9, degrees);
 
     near("sum(n=1, 10, n)", 55);      near("sum(n, 1, 10, n^2)", 385); near("sum_(n=1)^10 n", 55);
     near("sum_(n=1)^N n + 100", 110); near("sum_(n=1)^(2N) n", 36);    near("sum_(n=-2)^2 n^2", 10);
     near("\\sum_{n=1}^{10} n", 55);   near("\xCE\xA3_(n=1)^10 n", 55); near("2sum_(n=1)^3 2n", 24);
     near("prod_(n=1)^5 n", 120);      near("sum_(n=1)^3 sum_(k=1)^n k", 10); near("sum_(n=5)^1 n", 0);
-    near("sum_(i=1)^3 i", 6);         near("sum_(n=0)^3 i^n", {0, 0});  near("sum_(n=1)^3 (-1)^n n", -2);
+    near("sum_(i=1)^3 i", 6);         near("sum_(n=0)^3 j^n", {0, 0});  near("sum_(n=1)^3 (-1)^n n", -2);
     near("int_0^1 t^2 dt", 1.0 / 3);  near("int_0^pi sin(t) dt", 2);   near("int(t=0, 1, t^2)", 1.0 / 3); near("int_(t=0)^1 t^2", 1.0 / 3);
     near("int_0^1 t + 1 dt", 1.5);    near("int_1^0 t dt", -0.5);      near("int_-1^1 |t| dt", 1);
-    near("int_0^1 int_0^2 x y dx dy", 1); near("int_0^3 floor(t) dt", 3, 1e-8); near("int_0^1 e^(2 pi i t) dt", {0, 0});
+    near("int_0^1 int_0^2 x y dx dy", 1); near("int_0^3 floor(t) dt", 3, 1e-8); near("int_0^1 e^(2 pi j t) dt", {0, 0});
     near("int_0^10 sign(t - 3.3) dt", 3.4, 1e-8);
+    // Complex numbers appear by themselves. The values are the ones of Desmos
+    near("sqrt(-1)", {0, 1}, 1e-15);  near("sqrt(-4)+1", {1, 2});      near("(-8)^(1/3)", {1, std::sqrt(3.0)}); near("cbrt(-8)", -2);
+    near("ln(-1)", {0, pi});          near("arcsin(2)", {1.5707963267948966, -1.3169578969248166}); near("arccos(-2)", {pi, -1.3169578969248166});
+    near("log(-10)", {1, 1.3643763538418412}); near("sqrt(-1)^2", {-1, 0}, 1e-15); near("arctan(1+j)", {1.0172219678978514, 0.40235947810852507});
+    near("arcsin(1+j)", {0.6662394324925153, 1.0612750619050357}); near("sec(1+j)", {0.4983370305551869, 0.5910838417210451});
+    near("floor(sqrt(-4)^2)", -4);    near("5!", 120);                 near("0.5!", 0.8862269254527579);   near("-3!", -6);
+    near("int_0^1 sqrt(t-1) dt", {0, 2.0 / 3}, 1e-7);
+    kind({"y = sqrt(x)"}, Kind::CurveY); expect(line({"y = sqrt(x)"}).note.empty(), "sqrt(x) is drawn where it is real");
+    kind({"y = floor(sqrt(x))"}, Kind::CurveY); kind({"y = abs(sqrt(x))"}, Kind::CurveY);
+    expect(line({"y = sqrt(x^2 + 1)"}).glsl.find("c_sqrt") == std::string::npos, "a root that is always real");
+    expect(line({"y = sum_(n=1)^3 (-1)^n x"}).glsl.find("vec2 total") == std::string::npos, "integer powers are real");
+    expect(line({"a = -4", "b = sqrt(a)", "y = b x"}, false, 1).value.im == 2, "sqrt of a slider");
+    // LaTeX
+    near("\\frac{1}{2}", 0.5);        near("\\sqrt[3]{-8}", -2);       near("\\sqrt[4]{16}", 2);        near("\\sqrt{-4}", {0, 2});
+    near("\\left|3+4j\\right|^{2}", 25); near("\\log_{2}8", 3);        near("\\sin^{2}\\left(1\\right)", std::pow(std::sin(1.0), 2));
+    near("\\sin^{-1}\\left(1\\right)", pi / 2); near("2\\cdot\\pi", 2 * pi); near("\\operatorname{abs}\\left(-2\\right)", 2);
+    near("\\int_{0}^{1}t^{2}dt", 1.0 / 3); near("\\sum_{n=1}^{5}n^{2}+1", 56); near("2^{-1}4", 2); near("\\sin2\\cdot3", std::sin(6.0));
+    expect(last({"x_{12} = 4", "\\omega_{0} = 3", "x_{12}\\omega_{0}"}).re == 12, "long subscripts and greek letters");
+    for (const char* t : {"\\frac{1}{ }", "\\sum_{n=}^{ }", "\\sqrt{ }", "x^{ }", "\\frac{1}", "[1,2]"}) rejected(t);
+
     for (const char* t : {"sum", "sum(n)", "sum_(n=1)", "sum_(n=1)^3", "sum_(2=1)^3 n", "sum_1^3 n", "int_0^1 t^2", "int_0^1", "stem", "sum(n=1,3,n", "sum_(e=1)^3 e", "a_(2)", "sum_(n=1)^\xE2\x88\x9E n"})
         rejected(t);
 
     // Fourier coefficients of a square wave: 2/(i pi n) for odd n, and zero for even n
-    const std::vector<std::string> square = {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-i n t) dt"};
+    const std::vector<std::string> square = {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt"};
     auto with = [&](std::vector<std::string> more) { std::vector<std::string> all = square; all.insert(all.end(), more.begin(), more.end()); return last(all); };
     for (int n = -9; n <= 9; n += 2) {
         const Value c = with({"c(" + std::to_string(n) + ")"});
@@ -86,16 +106,16 @@ static void testComplexAndSums() {
     expect(std::fabs(with({"|c(4)|"}).re) < 1e-8, "c(4) of a square wave");
     expect(std::fabs(with({"arg(c(3))"}).re + pi / 2) < 1e-7, "argument of c(3)");
     // The complex reconstruction is the same as the series of sines
-    const Value g = with({"N = 7", "g(x) = sum_(n=-N)^N c(n) e^(i n x)", "g(1.3)"});
+    const Value g = with({"N = 7", "g(x) = sum_(n=-N)^N c(n) e^(j n x)", "g(1.3)"});
     double sines = 0;
     for (int n = 1; n <= 7; n += 2) sines += 4 / (pi * n) * std::sin(n * 1.3);
     expect(std::fabs(g.re - sines) < 1e-8 && std::fabs(g.im) < 1e-8, "g(1.3) = " + std::to_string(g.re) + " and not " + std::to_string(sines));
     // Sawtooth of any period, with the limits in other lines
-    expect(std::fabs(last({"T = 3", "s(x) = mod(x, T)", "a(n) = 1/T int_0^T s(t) e^(-2 pi i n t/T) dt", "im(a(2))"}).re - 3 / (4 * pi)) < 1e-8, "sawtooth");
+    expect(std::fabs(last({"T = 3", "s(x) = mod(x, T)", "a(n) = 1/T int_0^T s(t) e^(-2 pi j n t/T) dt", "im(a(2))"}).re - 3 / (4 * pi)) < 1e-8, "sawtooth");
 
     // Drawing: the coefficients are calculated once and saved in a table
     std::vector<std::string> list = square;
-    list.insert(list.end(), {"N = 7", "g(x) = sum_(n=-N)^N c(n) e^(i n x)", "stem_(n=-3)^3 |c(n)|"});
+    list.insert(list.end(), {"N = 7", "g(x) = sum_(n=-N)^N c(n) e^(j n x)", "stem_(n=-3)^3 |c(n)|"});
     Expression e = line(list, false, 3);
     expect(e.kind == Kind::CurveY && !e.note.empty() && e.tables.size() == 1 && e.tables[0].size() == 32, "table of coefficients " + e.error);
     expect(std::fabs(e.tables[0][0] + 7) < 1e-6 && std::fabs(e.tables[0][2 * 8 + 3] + 2 / pi) < 1e-6, "values of the table");
@@ -109,13 +129,13 @@ static void testComplexAndSums() {
     expect(last({"f(x) = sum_(n=1)^3 g(n + x) + x", "g(n) = n + sum_(x=1)^2 x n", "f(10)"}).re == 154, "nested names");
     expect(last({"h(a, b) = a - b", "k(a, b) = h(b, h(a, b))", "k(5, 3)"}).re == 1, "arguments");
     kind({"y = int_0^x sin(t) dt"}, Kind::CurveY);       kind({"y = sum_(n=1)^5 sin(n x)/n"}, Kind::CurveY);
-    kind({"|x + i y| = 2"}, Kind::Implicit);             kind({"x + i y = 2"}, Kind::Error);
-    kind({"z = |sin(x + i y)|"}, Kind::Surface, true);   kind({"y = floor(i x)"}, Kind::Error);
+    kind({"|x + j y| = 2"}, Kind::Implicit);             kind({"x + j y = 2"}, Kind::Error);
+    kind({"z = |sin(x + j y)|"}, Kind::Surface, true);   kind({"y = floor(j x)"}, Kind::Error);
     kind({"y = sum_(n=1)^M x^n"}, Kind::Error);          kind({"y = sum_(n=1)^5000 x^n"}, Kind::Error);
-    kind({"i = 2"}, Kind::Error);                        kind({"y = 2 + stem_(n=1)^3 n"}, Kind::Error);
+    kind({"j = 2"}, Kind::Error);                        kind({"y = 2 + stem_(n=1)^3 n"}, Kind::Error);
     kind({"sum_(n=1)^3 sum_(k=1)^400 sin(k x + y) = 0"}, Kind::Error);
-    kind({"stem_(n=1)^3 x n"}, Kind::Error);             kind({"y = sum_(n=1)^3 h(n x)", "h(x) = x + i"}, Kind::CurveY);
-    kind({"y = sum_(n=1)^i n x"}, Kind::Error);          kind({"sum_(n=1)^100000000 1/n"}, Kind::Error);
+    kind({"stem_(n=1)^3 x n"}, Kind::Error);             kind({"y = sum_(n=1)^3 h(n x)", "h(x) = x + j"}, Kind::CurveY);
+    kind({"y = sum_(n=1)^j n x"}, Kind::Error);          kind({"sum_(n=1)^100000000 1/n"}, Kind::Error);
     kind({"sum_(n=1)^100000 sum_(k=1)^100000 1/(n k)"}, Kind::Error);
 }
 
@@ -142,7 +162,7 @@ int main() {
     equal("|(|x|)-5|", 2, 3);
     // Characters pasted from other programs
     equal("x\xC2\xB2", 9, 3);  equal("2\xCF\x80", 2 * pi); equal("\xE2\x88\x9A(9)", 3); equal("3\xC2\xB7" "4", 12);
-    expect(std::isnan(value("sqrt(-1)")), "sqrt(-1)");
+    expect(std::isnan(value("sqrt(-1)")), "sqrt(-1) is not real");
     // Errors must be reported, never crash
     for (const char* t : {"2+", "(x", "x)", "sin", "sin()", "2**3", "|x", "x = = 2", "x $ 2", "min(1)", "=", ")", "^2", "x = 1 = 2", "sin(1,2)"})
         rejected(t);
@@ -183,11 +203,11 @@ int main() {
 
     // Settings
     Settings settings;
-    expect(settings.set("theme", "2") && settings.set("lineWidth", "99") && settings.set("imaginary", "j") && !settings.set("nothing", "1"), "set");
+    expect(settings.set("theme", "2") && settings.set("lineWidth", "99") && settings.set("alsoI", "1") && !settings.set("nothing", "1"), "set");
     expect(settings.save("test_settings.txt"), "save settings");
     Settings loaded;
     loaded.load("test_settings.txt");
-    expect(loaded.theme == 2 && loaded.lineWidth == 8 && loaded.math.imaginary == 'j' && loaded.colors[3] == -1, "load settings");
+    expect(loaded.theme == 2 && loaded.lineWidth == 8 && loaded.math.alsoI && loaded.colors[3] == -1, "load settings");
     std::remove("test_settings.txt");
 
     // Sliders and files

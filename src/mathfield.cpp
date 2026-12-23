@@ -1,0 +1,759 @@
+#include "mathfield.h"
+#include "expression.h"
+
+#include <algorithm>
+#include <cstring>
+
+using Type = MathItem::Type;
+using ItemPtr = std::unique_ptr<MathItem>;
+
+namespace {
+
+bool isLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
+
+// Names that LaTeX has. The others need \operatorname
+const std::vector<std::string> LATEX_WORDS = {"sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
+                                              "exp", "ln", "log", "min", "max", "arg"};
+const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj"};
+const std::vector<std::string> BIG = {"sum", "prod", "int", "stem"};
+
+bool contains(const std::vector<std::string>& list, const std::string& s) { return std::find(list.begin(), list.end(), s) != list.end(); }
+
+ItemPtr make(Type type, const std::string& text = "") {
+    auto item = std::make_unique<MathItem>();
+    item->type = type;
+    item->text = text;
+    return item;
+}
+MathBlock& part(MathItem& item, int i) {
+    if (!item.parts[i]) {
+        item.parts[i] = std::make_unique<MathBlock>();
+        item.parts[i]->parent = &item;
+    }
+    return *item.parts[i];
+}
+MathItem* insertAt(MathBlock& block, int at, ItemPtr item) {
+    item->block = &block;
+    return block.items.insert(block.items.begin() + at, std::move(item))->get();
+}
+MathItem* append(MathBlock& block, ItemPtr item) { return insertAt(block, (int)block.items.size(), std::move(item)); }
+void moveItems(MathBlock& from, int first, int last, MathBlock& to, int at) {
+    std::vector<ItemPtr> moved;
+    for (int i = first; i < last; i++) moved.push_back(std::move(from.items[i]));
+    from.items.erase(from.items.begin() + first, from.items.begin() + last);
+    for (ItemPtr& item : moved) insertAt(to, at++, std::move(item));
+}
+int size(const MathBlock& b) { return (int)b.items.size(); }
+int position(const MathItem& item) {
+    for (int i = 0; i < size(*item.block); i++) if (item.block->items[i].get() == &item) return i;
+    return 0;
+}
+bool isPart(const MathBlock& b, Type type, int i) { return b.parent && b.parent->type == type && b.parent->parts[i].get() == &b; }
+bool isLetterItem(const MathItem& i) { return i.type == Type::Symbol && i.text.size() == 1 && isLetter(i.text[0]); }
+bool isDigits(const MathBlock& b) {
+    return size(b) && std::all_of(b.items.begin(), b.items.end(), [](const ItemPtr& i) { return i->type == Type::Symbol && isDigit(i->text[0]); });
+}
+bool isGreek(const std::string& name) { return contains(GREEK_LETTERS, name); }
+
+std::unique_ptr<MathItem> makeFraction() { auto f = make(Type::Fraction); part(*f, 0); part(*f, 1); return f; }
+std::unique_ptr<MathItem> makeBig(const std::string& name) { auto b = make(Type::Big, name); part(*b, 0); part(*b, 1); return b; }
+
+// First item of the numerator when "/" is written at this position
+int numeratorStart(const MathBlock& b, int at) {
+    while (at > 0 && b.items[at - 1]->type != Type::Big && !isOperator(*b.items[at - 1])) at--;
+    return at;
+}
+
+// Without this, "\pi x" would be the command \pix
+void add(std::string& out, const std::string& text) {
+    if (text.empty()) return;
+    size_t i = out.size();
+    while (i > 0 && isLetter(out[i - 1])) i--;
+    if (i > 0 && i < out.size() && out[i - 1] == '\\' && isLetter(text[0])) out += ' ';
+    out += text;
+}
+
+std::string write(const MathBlock& b, int first, int last);
+std::string braces(const MathBlock& b) { return size(b) ? "{" + write(b, 0, size(b)) + "}" : "{ }"; }
+
+std::string write(const MathBlock& b, int first, int last) {
+    std::string out;
+    for (int i = first; i < last; i++) {
+        const MathItem& item = *b.items[i];
+        switch (item.type) {
+        case Type::Symbol: add(out, item.text); break;
+        case Type::Word: add(out, contains(LATEX_WORDS, item.text) ? "\\" + item.text : "\\operatorname{" + item.text + "}"); break;
+        case Type::Fraction: add(out, "\\frac" + braces(*item.parts[0]) + braces(*item.parts[1])); break;
+        case Type::Root:
+            add(out, "\\sqrt" + (item.parts[0] ? "[" + write(*item.parts[0], 0, size(*item.parts[0])) + "]" : "") + braces(*item.parts[1]));
+            break;
+        case Type::Script:
+            if (item.parts[0]) add(out, "_" + braces(*item.parts[0]));
+            if (item.parts[1]) add(out, "^" + braces(*item.parts[1]));
+            break;
+        case Type::Big:
+            add(out, (item.text == "stem" ? "\\operatorname{stem}" : "\\" + item.text) + "_" + braces(*item.parts[0]) + "^" + braces(*item.parts[1]));
+            break;
+        case Type::Bracket:
+            add(out, "\\left" + item.text);
+            add(out, write(*item.parts[0], 0, size(*item.parts[0])));
+            add(out, item.text == "(" ? "\\right)" : "\\right|");
+            break;
+        }
+    }
+    return out;
+}
+
+// LaTeX, or plain text such as 1/2 x^10, to items
+class Reader {
+public:
+    explicit Reader(const std::string& text) : s(text) {}
+
+    // Until one of these characters, which is not read
+    void block(MathBlock& out, const char* stops = "") {
+        const bool subscript = subscript_;           // a_{max} has letters, not the function max
+        subscript_ = false;
+        for (;;) {
+            spaces();
+            if (i >= s.size() || at("\\right")) return;
+            const char c = s[i];
+            const bool ended = size(out) && !isOperator(*out.items.back());
+            if (std::strchr(stops, c) && (c != '|' || ended)) return;
+            if (c == '^' || c == '_') scripts(out);
+            else if (subscript && isLetter(c)) append(out, make(Type::Symbol, std::string(1, s[i++])));
+            else if (c == '/') {
+                i++;
+                auto f = makeFraction();
+                const int start = numeratorStart(out, size(out));
+                moveItems(out, start, size(out), *f->parts[0], 0);
+                strip(*f->parts[0]);
+                MathItem* fraction = append(out, std::move(f));
+                unit(*fraction->parts[1]);
+            } else atom(out);
+        }
+    }
+
+private:
+    const std::string& s;
+    size_t i = 0;
+    bool subscript_ = false;                       // the next block is a subscript
+
+    void spaces() { while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) i++; }
+    bool at(const char* text) const { return s.compare(i, std::strlen(text), text) == 0; }
+    bool accept(const char* text) {
+        if (!at(text)) return false;
+        i += std::strlen(text);
+        return true;
+    }
+    static void strip(MathBlock& b) {              // (x + 1) -> x + 1
+        if (size(b) != 1 || b.items[0]->type != Type::Bracket || b.items[0]->text != "(") return;
+        ItemPtr bracket = std::move(b.items[0]);
+        b.items.clear();
+        moveItems(*bracket->parts[0], 0, size(*bracket->parts[0]), b, 0);
+    }
+    void group(MathBlock& out, bool power = true) {
+        spaces();
+        if (!accept("{")) { unit(out, power); return; }
+        block(out, "}");
+        accept("}");
+    }
+    MathItem& script(MathBlock& out, int i) {
+        if (!size(out) || out.items.back()->type != Type::Script || out.items.back()->parts[i]) append(out, make(Type::Script));
+        part(*out.items.back(), i);
+        return *out.items.back();
+    }
+    void scripts(MathBlock& out) {
+        const bool upper = s[i++] == '^';
+        const bool logarithm = size(out) && out.items.back()->type == Type::Word;
+        MathBlock& target = *script(out, upper).parts[upper];
+        spaces();
+        subscript_ = !upper;
+        if (upper || logarithm || at("{")) { group(target); subscript_ = false; return; }
+        subscript_ = false;
+        const bool digits = i < s.size() && isDigit(s[i]);         // a_1x is a_1 times x
+        while (i < s.size() && (isDigit(s[i]) || (!digits && isLetter(s[i])))) append(target, make(Type::Symbol, std::string(1, s[i++])));
+    }
+    // What "^" and "/" take from plain text: -2, x^2, f(x), (x + 1)
+    void unit(MathBlock& out, bool power = true) {
+        spaces();
+        while (i < s.size() && (s[i] == '-' || s[i] == '+')) { append(out, make(Type::Symbol, std::string(1, s[i++]))); spaces(); }
+        if (i >= s.size() || std::strchr(")}],|=<>*/", s[i])) { if (!at("|")) return; }
+        const int first = size(out);
+        atom(out);
+        const bool word = size(out) > first && out.items.back()->type == Type::Word;
+        const bool number = isDigit(s[i - 1]);
+        while (number && i < s.size() && (isDigit(s[i]) || s[i] == '.')) atom(out);
+        while (i < s.size() && (s[i] == '_' || s[i] == '!')) { if (s[i] == '_') scripts(out); else atom(out); }
+        size_t next = i;
+        while (next < s.size() && s[next] == ' ') next++;
+        if (power && next < s.size() && s[next] == '^') { i = next; scripts(out); }
+        else if (first == 0) strip(out);
+        if (word) unit(out);
+        else if (i < s.size() && s[i] == '(' && size(out) > first && isLetterItem(*out.items[first])) atom(out);   // f(x)
+    }
+    void bracket(MathBlock& out, char c, bool latex) {
+        MathItem* b = append(out, make(Type::Bracket, std::string(1, c)));
+        block(part(*b, 0), latex ? "" : c == '(' ? ")" : "|");
+        if (latex && accept("\\right")) i++;
+        else accept(c == '(' ? ")" : "|");
+    }
+    void big(MathBlock& out, const std::string& name) {
+        MathItem* b = append(out, makeBig(name));
+        spaces();
+        if (at("(")) {                                               // sum(n=1, 10, n^2)
+            std::vector<std::string> values(1);
+            int depth = 0;
+            size_t end = i;
+            for (; end < s.size(); end++) {
+                const char c = s[end];
+                if (c == '(' && depth++ == 0) continue;
+                if (c == ')' && --depth == 0) break;
+                if (c == ',' && depth == 1) values.emplace_back(); else values.back() += c;
+            }
+            if (values.size() == 4) { values[0] += "=" + values[1]; values.erase(values.begin() + 1); }
+            if (values.size() != 3) return;
+            i = std::min(end + 1, s.size());
+            Reader(values[0]).block(*b->parts[0]);
+            Reader(values[1]).block(*b->parts[1]);
+            MathItem* body = append(out, make(Type::Bracket, "("));
+            Reader(values[2]).block(part(*body, 0));
+            return;
+        }
+        for (int k = 0; k < 2; k++) {
+            spaces();
+            const bool upper = at("^");
+            if (!upper && !at("_")) return;
+            i++;
+            MathBlock& limit = *b->parts[upper];
+            spaces();
+            const bool latex = at("{");
+            group(limit, false);
+            if (!latex) strip(limit);
+        }
+    }
+    void word(MathBlock& out, std::string name) {
+        for (const char* f : {"sin", "cos", "tan"}) if (name == std::string("a") + f) name = std::string("arc") + f;
+        if (contains(BIG, name)) { big(out, name); return; }
+        if (name == "sqrt" || name == "cbrt") {
+            MathItem* root = append(out, make(Type::Root));
+            spaces();
+            if (name == "cbrt") append(part(*root, 0), make(Type::Symbol, "3"));
+            else if (accept("[")) { block(part(*root, 0), "]"); accept("]"); }
+            group(part(*root, 1));
+        } else if (name == "frac") {
+            MathItem* f = append(out, makeFraction());
+            group(*f->parts[0]);
+            group(*f->parts[1]);
+        } else if (isGreek(name) || name == "infty") append(out, make(Type::Symbol, "\\" + name));
+        else append(out, make(Type::Word, name));
+    }
+    void atom(MathBlock& out) {
+        const char c = s[i];
+        if (c == '\\') {
+            i++;
+            if (accept(" ")) { append(out, make(Type::Symbol, "\\ ")); return; }
+            std::string name;
+            while (i < s.size() && isLetter(s[i])) name += s[i++];
+            if (name.empty()) { i++; return; }
+            if (name == "left" && i < s.size()) { const char b = s[i++]; bracket(out, b == '|' ? '|' : '(', true); }
+            else if (name == "operatorname" || name == "mathrm") {
+                name.clear();
+                if (accept("{")) while (i < s.size() && s[i] != '}') name += s[i++];
+                accept("}");
+                if (!name.empty()) word(out, name);
+            }
+            else if (name == "cdot" || name == "times") append(out, make(Type::Symbol, "\\cdot"));
+            else if (name == "le" || name == "leq") append(out, make(Type::Symbol, "\\le"));
+            else if (name == "ge" || name == "geq") append(out, make(Type::Symbol, "\\ge"));
+            else if (name == "dfrac" || name == "tfrac") word(out, "frac");
+            else word(out, name);
+        } else if (isLetter(c)) {
+            const std::string name = knownWord(s, i);
+            i += std::max<size_t>(name.size(), 1);
+            if (name.empty()) append(out, make(Type::Symbol, std::string(1, c)));
+            else word(out, name);
+        } else {
+            i++;
+            if (c == '(' || c == '|') bracket(out, c, false);
+            else if (c == '{') { block(out, "}"); accept("}"); }
+            else if (c == '*') append(out, make(Type::Symbol, "\\cdot"));
+            else if ((c == '<' || c == '>') && accept("=")) append(out, make(Type::Symbol, c == '<' ? "\\le" : "\\ge"));
+            else append(out, make(Type::Symbol, std::string(1, c)));
+        }
+    }
+};
+
+} // namespace
+
+bool isOperator(const MathItem& i) {
+    if (i.type != Type::Symbol) return false;
+    return i.text == "\\cdot" || i.text == "\\le" || i.text == "\\ge" || (i.text.size() == 1 && std::strchr("+-=<>,", i.text[0]));
+}
+
+void MathField::set(const std::string& text) {
+    root_ = std::make_unique<MathBlock>();
+    const std::string s = symbolsToLatex(text);
+    Reader(s).block(*root_);
+    cursor_ = {root_.get(), size(*root_)};
+    anchor_ = {};
+}
+
+std::string MathField::latex() const { return write(*root_, 0, size(*root_)); }
+
+// ------------------------------------------------------------------ Cursor and selection
+
+MathItem* MathField::before() const { return cursor_.at > 0 ? cursor_.block->items[cursor_.at - 1].get() : nullptr; }
+
+void MathField::setCursor(MathCursor c, bool select) {
+    if (!select) anchor_ = {};
+    else if (!anchor_.block) anchor_ = cursor_;
+    cursor_ = c;
+}
+
+bool MathField::selection(MathBlock*& block, int& first, int& last) const {
+    if (!anchor_.block) return false;
+    // Climb from both ends to the first block that contains the two
+    struct Span { MathBlock* block; int first, last; };
+    auto climb = [](MathCursor c) {
+        std::vector<Span> out{{c.block, c.at, c.at}};
+        while (const MathItem* parent = out.back().block->parent) { const int p = position(*parent); out.push_back({parent->block, p, p + 1}); }
+        return out;
+    };
+    for (const Span& a : climb(anchor_))
+        for (const Span& b : climb(cursor_))
+            if (a.block == b.block) {
+                block = a.block; first = std::min(a.first, b.first); last = std::max(a.last, b.last);
+                return first < last;
+            }
+    return false;
+}
+
+std::string MathField::selectedLatex() const {
+    MathBlock* b; int first, last;
+    return selection(b, first, last) ? write(*b, first, last) : "";
+}
+
+void MathField::removeSelection() {
+    MathBlock* b; int first, last;
+    if (selection(b, first, last)) {
+        remember();
+        b->items.erase(b->items.begin() + first, b->items.begin() + last);
+        cursor_ = {b, first};
+    }
+    anchor_ = {};
+}
+
+void MathField::selectAll() { anchor_ = {root_.get(), 0}; cursor_ = {root_.get(), size(*root_)}; }
+void MathField::home(bool select) { setCursor({root_.get(), 0}, select); }
+void MathField::end(bool select) { setCursor({root_.get(), size(*root_)}, select); }
+
+void MathField::right(bool select) {
+    MathBlock* b; int first, last;
+    if (!select && selection(b, first, last)) { setCursor({b, last}, false); return; }
+    MathCursor c = cursor_;
+    if (c.at < size(*c.block)) {
+        const MathItem& next = *c.block->items[c.at];
+        const int order[2] = {next.type == Type::Script ? 1 : 0, next.type == Type::Script ? 0 : 1};
+        MathBlock* inside = next.parts[order[0]] ? next.parts[order[0]].get() : next.parts[order[1]].get();
+        c = inside && !select ? MathCursor{inside, 0} : MathCursor{c.block, c.at + 1};
+    } else if (MathItem* parent = c.block->parent) {
+        // The first value of a sum is followed by the last one. The rest go out, like in Desmos
+        const bool more = (parent->type == Type::Big || parent->type == Type::Root) && parent->parts[0].get() == c.block;
+        if (parent->type == Type::Bracket) parent->open = false;
+        c = more ? MathCursor{parent->parts[1].get(), 0} : MathCursor{parent->block, position(*parent) + 1};
+    }
+    setCursor(c, select);
+}
+
+void MathField::left(bool select) {
+    MathBlock* b; int first, last;
+    if (!select && selection(b, first, last)) { setCursor({b, first}, false); return; }
+    MathCursor c = cursor_;
+    if (c.at > 0) {
+        const MathItem& previous = *c.block->items[c.at - 1];
+        const int preferred = previous.type == Type::Fraction || previous.type == Type::Bracket ? 0 : 1;
+        MathBlock* inside = previous.parts[preferred] ? previous.parts[preferred].get() : previous.parts[1 - preferred].get();
+        c = inside && !select ? MathCursor{inside, size(*inside)} : MathCursor{c.block, c.at - 1};
+    } else if (MathItem* parent = c.block->parent) {
+        const bool more = (parent->type == Type::Big || parent->type == Type::Root) && parent->parts[1].get() == c.block && parent->parts[0];
+        c = more ? MathCursor{parent->parts[0].get(), size(*parent->parts[0])} : MathCursor{parent->block, position(*parent)};
+    }
+    setCursor(c, select);
+}
+
+// target: 0 or 1, the part that is above or below in each kind of item
+bool MathField::vertical(int direction) {
+    auto target = [&](const MathItem& i) -> MathBlock* {
+        const bool two = i.type == Type::Fraction || i.type == Type::Script || i.type == Type::Big;
+        const int up = i.type == Type::Fraction ? 0 : 1;
+        return two ? i.parts[direction < 0 ? up : 1 - up].get() : nullptr;
+    };
+    if (cursor_.at < size(*cursor_.block))
+        if (MathBlock* t = target(*cursor_.block->items[cursor_.at])) { setCursor({t, 0}, false); return true; }
+    if (const MathItem* i = before())
+        if (MathBlock* t = target(*i)) { setCursor({t, size(*t)}, false); return true; }
+    for (MathBlock* b = cursor_.block; b->parent; b = b->parent->block) {
+        MathBlock* t = target(*b->parent);
+        if (t && t != b) { setCursor({t, size(*t)}, false); return true; }
+        const bool leaves = b->parent->type == Type::Script && b == b->parent->parts[direction < 0 ? 0 : 1].get();
+        if (leaves) { setCursor({b->parent->block, position(*b->parent) + 1}, false); return true; }
+    }
+    return false;
+}
+bool MathField::up() { return vertical(-1); }
+bool MathField::down() { return vertical(1); }
+
+void MathField::tab(bool back) {
+    if (!cursor_.block->parent) return;
+    setCursor({cursor_.block, back ? 0 : size(*cursor_.block)}, false);
+    MathItem& parent = *cursor_.block->parent;
+    if (!back && parent.type == Type::Fraction && cursor_.block == parent.parts[0].get()) setCursor({parent.parts[1].get(), size(*parent.parts[1])}, false);
+    else back ? left() : right();
+}
+
+// ------------------------------------------------------------------ Undo
+
+std::vector<int> MathField::place(MathCursor c) const {
+    std::vector<int> out{c.at};
+    for (MathBlock* b = c.block; b->parent; b = b->parent->block) {
+        out.push_back(b == b->parent->parts[1].get());
+        out.push_back(position(*b->parent));
+    }
+    std::reverse(out.begin(), out.end());
+    return out;
+}
+
+MathCursor MathField::find(const std::vector<int>& p) const {
+    MathBlock* b = root_.get();
+    for (size_t i = 0; i + 2 < p.size(); i += 2) {
+        if (p[i] >= size(*b) || !b->items[p[i]]->parts[p[i + 1]]) return {b, size(*b)};
+        b = b->items[p[i]]->parts[p[i + 1]].get();
+    }
+    return {b, std::min(p.back(), size(*b))};
+}
+
+void MathField::remember() {
+    const State now{latex(), place(cursor_)};
+    if (undo_.empty() || undo_.back().text != now.text) undo_.push_back(now);
+    if (undo_.size() > 200) undo_.erase(undo_.begin());
+    redo_.clear();
+}
+
+bool MathField::undo() {
+    const State now{latex(), place(cursor_)};
+    while (!undo_.empty() && undo_.back().text == now.text) undo_.pop_back();
+    if (undo_.empty()) return false;
+    const State before = undo_.back();
+    undo_.pop_back();
+    redo_.push_back(now);
+    set(before.text);
+    cursor_ = find(before.place);
+    return true;
+}
+
+bool MathField::redo() {
+    if (redo_.empty()) return false;
+    undo_.push_back({latex(), place(cursor_)});
+    const State next = redo_.back();
+    redo_.pop_back();
+    set(next.text);
+    cursor_ = find(next.place);
+    return true;
+}
+
+// ------------------------------------------------------------------ Typing
+
+MathItem* MathField::put(ItemPtr item) { return insertAt(*cursor_.block, cursor_.at++, std::move(item)); }
+void MathField::symbol(const std::string& text) { put(make(Type::Symbol, text)); }
+
+void MathField::type(const std::string& characters) {
+    remember();
+    for (const char c : characters) key(c);
+}
+
+void MathField::insert(const std::string& text) {
+    remember();
+    removeSelection();
+    MathField other(text);
+    const int count = size(*other.root_);
+    moveItems(*other.root_, 0, count, *cursor_.block, cursor_.at);
+    cursor_.at += count;
+}
+
+// A sign after x^2 goes out of the exponent. Subscripts are shorter, so almost everything goes out
+void MathField::leaveScripts(bool superscript) {
+    for (;;) {
+        MathBlock& b = *cursor_.block;
+        const bool leaves = isPart(b, Type::Script, 0) || (superscript && isPart(b, Type::Script, 1));
+        if (!leaves || !size(b) || cursor_.at < size(b)) return;
+        cursor_ = {b.parent->block, position(*b.parent) + 1};
+    }
+}
+
+void MathField::key(char c) {
+    if (c == '/') { fraction(); return; }
+    if (c == '(' || c == '|') { openBracket(c); return; }
+    removeSelection();
+    if (isLetter(c)) letter(c);
+    else if (isDigit(c)) digit(c);
+    else if (c == ')') closeBracket(c);
+    else if (c == '^' || c == '_') script(c == '^');
+    else if (c == ' ') {
+        // After the last value of a sum, a space goes to what is added
+        if (isPart(*cursor_.block, Type::Big, 1) && size(*cursor_.block)) { right(); return; }
+        const MathItem* i = before();
+        if (i && !isOperator(*i) && i->type != Type::Word && i->type != Type::Big && i->text != "\\ ") symbol("\\ ");
+    } else if (std::strchr("+-*=<>,", c)) {
+        leaveScripts(true);
+        while (before() && before()->text == "\\ ") { cursor_.at--; cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at); }
+        if (c == '=' && before() && (before()->text == "<" || before()->text == ">")) before()->text = before()->text == "<" ? "\\le" : "\\ge";
+        else symbol(c == '*' ? "\\cdot" : std::string(1, c));
+    } else if (c > ' ' && c < 127 && !std::strchr("\\{}$%&#~", c)) symbol(std::string(1, c));
+}
+
+void MathField::letter(char c) {
+    symbol(std::string(1, c));
+    if (isPart(*cursor_.block, Type::Script, 0)) return;       // a_max is a name
+    if (!command()) findWords();
+}
+
+// Words that change at once: pi, sqrt, sum...
+bool MathField::command() {
+    std::string letters;
+    for (int i = cursor_.at - 1; i >= 0 && isLetterItem(*cursor_.block->items[i]); i--) letters.insert(0, cursor_.block->items[i]->text);
+    static const std::vector<std::string> others = {"sqrt", "cbrt", "nthroot", "sum", "prod", "int", "stem", "infty", "infinity"};
+    std::string name;
+    for (const auto* list : {&GREEK_LETTERS, &others})
+        for (const std::string& word : *list)
+            if (word.size() > name.size() && letters.size() >= word.size() && letters.compare(letters.size() - word.size(), word.size(), word) == 0) name = word;
+    if (name.empty()) return false;
+    cursor_.at -= (int)name.size();
+    cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at, cursor_.block->items.begin() + cursor_.at + name.size());
+    if (name == "sqrt" || name == "cbrt" || name == "nthroot") {
+        MathItem* root = put(make(Type::Root));
+        part(*root, 1);
+        if (name != "sqrt") part(*root, 0);
+        if (name == "cbrt") append(*root->parts[0], make(Type::Symbol, "3"));
+        cursor_ = {root->parts[name == "nthroot" ? 0 : 1].get(), 0};
+    } else if (contains(BIG, name)) {
+        MathItem* big = put(makeBig(name));
+        if (name != "int") for (const char* t : {"n", "="}) append(*big->parts[0], make(Type::Symbol, t));
+        cursor_ = {big->parts[0].get(), size(*big->parts[0])};
+    } else symbol(name[0] == 'i' ? "\\infty" : "\\" + name);
+    return true;
+}
+
+// Looks for sin, abs... in the letters around the cursor
+void MathField::findWords() {
+    MathBlock& b = *cursor_.block;
+    auto part = [&](int i) { return isLetterItem(*b.items[i]) || b.items[i]->type == Type::Word; };
+    int first = cursor_.at, last = cursor_.at;
+    while (first > 0 && part(first - 1)) first--;
+    while (last < size(b) && part(last)) last++;
+    std::string letters;
+    size_t caret = 0;
+    for (int i = first; i < last; i++) {
+        letters += b.items[i]->text;
+        if (i < cursor_.at) caret = letters.size();
+    }
+    std::vector<ItemPtr> items;
+    int at = first;
+    for (size_t i = 0; i < letters.size();) {
+        std::string word;
+        for (const auto* list : {&LATEX_WORDS, &OTHER_WORDS})
+            for (const std::string& w : *list) if (w.size() > word.size() && letters.compare(i, w.size(), w) == 0) word = w;
+        if (i < caret) at++;
+        items.push_back(word.empty() ? make(Type::Symbol, std::string(1, letters[i])) : make(Type::Word, word));
+        i += std::max<size_t>(word.size(), 1);
+    }
+    b.items.erase(b.items.begin() + first, b.items.begin() + last);
+    for (size_t i = 0; i < items.size(); i++) insertAt(b, first + (int)i, std::move(items[i]));
+    cursor_.at = at;
+}
+
+void MathField::digit(char c) {
+    const std::string text(1, c);
+    MathItem* i = before();
+    if (i && !isPart(*cursor_.block, Type::Script, 0)) {
+        // x2 is a name, x_2. But j2 and pi2 are products
+        const bool letter = isLetterItem(*i) && i->text != "j" && i->text != "e";
+        const bool greek = i->type == Type::Symbol && i->text.size() > 2 && isGreek(i->text.substr(1)) && i->text != "\\pi";
+        if (letter || greek) {
+            append(part(*put(make(Type::Script)), 0), make(Type::Symbol, text));
+            return;
+        }
+        const MathItem* base = cursor_.at > 1 ? cursor_.block->items[cursor_.at - 2].get() : nullptr;
+        if (i->type == Type::Script && !i->parts[1] && isDigits(*i->parts[0]) && base && base->type == Type::Symbol) { append(*i->parts[0], make(Type::Symbol, text)); return; }
+    }
+    symbol(text);
+}
+
+void MathField::openBracket(char c) {
+    MathBlock* b; int first, last;
+    if (selection(b, first, last)) {                           // around what is selected
+        anchor_ = {};
+        auto bracket = make(Type::Bracket, std::string(1, c));
+        moveItems(*b, first, last, part(*bracket, 0), 0);
+        insertAt(*b, first, std::move(bracket));
+        cursor_ = {b, first + 1};
+        return;
+    }
+    anchor_ = {};
+    if (c == '|') {
+        // The second | closes the first one
+        const MathItem* i = before();
+        if (i && !isOperator(*i))
+            for (MathBlock* up = cursor_.block; up->parent; up = up->parent->block)
+                if (up->parent->type == Type::Bracket && up->parent->text == "|" && up->parent->open) { closeBracket(c); return; }
+    }
+    if (c == '(' && isPart(*cursor_.block, Type::Big, 0) && !size(*cursor_.block)) {   // sum_(n=1): it is not needed
+        cursor_.block->parent->open = true;
+        return;
+    }
+    leaveScripts(false);
+    // re and im are functions only before a bracket
+    if (c == '(' && cursor_.at > 1 && (cursor_.at == 2 || !isLetterItem(*cursor_.block->items[cursor_.at - 3]))) {
+        auto& items = cursor_.block->items;
+        const std::string word = items[cursor_.at - 2]->text + items[cursor_.at - 1]->text;
+        if (word == "re" || word == "im") {
+            items.erase(items.begin() + cursor_.at - 2, items.begin() + cursor_.at);
+            cursor_.at -= 2;
+            put(make(Type::Word, word));
+        }
+    }
+    MathItem* bracket = put(make(Type::Bracket, std::string(1, c)));
+    bracket->open = true;
+    MathBlock& inside = part(*bracket, 0);
+    moveItems(*cursor_.block, cursor_.at, size(*cursor_.block), inside, 0);
+    cursor_ = {&inside, 0};
+}
+
+void MathField::closeBracket(char c) {
+    const std::string text = c == ')' ? "(" : "|";
+    int at = cursor_.at;                                       // what stays inside, in each block
+    for (MathBlock* b = cursor_.block; b->parent; at = position(*b->parent) + 1, b = b->parent->block) {
+        MathItem& bracket = *b->parent;
+        if (isPart(*b, Type::Big, 0) && bracket.open) { bracket.open = false; return; }
+        if (bracket.type != Type::Bracket || bracket.text != text || !bracket.open) continue;
+        bracket.open = false;
+        const int after = position(bracket) + 1;
+        moveItems(*b, at, size(*b), *bracket.block, after);
+        cursor_ = {bracket.block, after};
+        return;
+    }
+    for (MathBlock* b = cursor_.block; b->parent; b = b->parent->block) {
+        if (isPart(*b, Type::Big, 0) || isPart(*b, Type::Big, 1)) return;
+        if (b->parent->type == Type::Bracket && b->parent->text == text) { cursor_ = {b->parent->block, position(*b->parent) + 1}; return; }
+    }
+    if (before() && before()->type == Type::Bracket && before()->text == text) return;
+    auto bracket = make(Type::Bracket, text);                  // around everything at the left
+    moveItems(*cursor_.block, 0, cursor_.at, part(*bracket, 0), 0);
+    insertAt(*cursor_.block, 0, std::move(bracket));
+    cursor_.at = 1;
+}
+
+void MathField::fraction() {
+    MathBlock* b; int first, last;
+    if (selection(b, first, last)) cursor_ = {b, last};
+    else {
+        leaveScripts(false);
+        first = numeratorStart(*cursor_.block, cursor_.at);
+    }
+    anchor_ = {};
+    auto f = makeFraction();
+    MathBlock& from = *cursor_.block;
+    moveItems(from, first, cursor_.at, *f->parts[0], 0);
+    MathItem* fraction = insertAt(from, first, std::move(f));
+    cursor_ = {fraction->parts[size(*fraction->parts[0]) ? 1 : 0].get(), 0};
+}
+
+void MathField::script(int upper) {
+    // sum_(n=1)^10 also works: the cursor is already in the first value
+    if (isPart(*cursor_.block, Type::Big, 0)) {
+        MathItem& big = *cursor_.block->parent;
+        if (upper && !size(*big.parts[1])) cursor_ = {big.parts[1].get(), 0};
+        if (upper || cursor_.at == size(*cursor_.block)) {
+            const bool fresh = !upper && (size(*cursor_.block) == 0 || (size(*cursor_.block) == 2 && cursor_.block->items[1]->text == "="));
+            if (fresh) { cursor_.block->items.clear(); cursor_.at = 0; }
+            if (upper || fresh) return;
+        }
+    }
+    leaveScripts(false);
+    MathItem* target = before();
+    if (!target || target->type != Type::Script) {
+        const MathCursor c = cursor_;
+        const bool follows = c.at < size(*c.block) && c.block->items[c.at]->type == Type::Script;
+        target = follows ? c.block->items[c.at].get() : put(make(Type::Script));
+    }
+    MathBlock& p = part(*target, upper);
+    cursor_ = {&p, size(p)};
+}
+
+void MathField::unwrap() {
+    MathItem& parent = *cursor_.block->parent;
+    MathBlock& outside = *parent.block;
+    const int p = position(parent);
+    if (parent.type == Type::Script && parent.parts[0] && parent.parts[1]) {     // only this part
+        const int which = parent.parts[1].get() == cursor_.block;
+        const int count = size(*cursor_.block);
+        moveItems(*cursor_.block, 0, count, outside, p + 1);
+        parent.parts[which].reset();
+        cursor_ = {&outside, p + 1};
+        return;
+    }
+    ItemPtr item = std::move(outside.items[p]);
+    outside.items.erase(outside.items.begin() + p);
+    int at = p, caret = p;
+    const bool limits = item->type == Type::Big;                // the values of a sum go away with it
+    for (auto& inside : item->parts) {
+        if (!inside || limits) continue;
+        if (inside.get() == cursor_.block) caret = at;
+        const int count = size(*inside);
+        if (item->type == Type::Root && inside == item->parts[0] && inside.get() != cursor_.block) continue;
+        moveItems(*inside, 0, count, outside, at);
+        at += count;
+    }
+    cursor_ = {&outside, caret};
+}
+
+void MathField::backspace() {
+    MathBlock* b; int first, last;
+    if (selection(b, first, last)) { removeSelection(); return; }
+    anchor_ = {};
+    remember();
+    MathItem* i = before();
+    if (!i) {
+        if (cursor_.block->parent) unwrap();
+        return;
+    }
+    auto erase = [&] { cursor_.at--; cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at); };
+    if (i->type == Type::Symbol) { erase(); return; }
+    if (i->type == Type::Word) {
+        const std::string text = i->text;
+        erase();
+        for (size_t k = 0; k + 1 < text.size(); k++) symbol(std::string(1, text[k]));
+        return;
+    }
+    if (i->type == Type::Script && !i->parts[1]) {              // x_12 -> x_1 -> x
+        if (size(*i->parts[0])) i->parts[0]->items.pop_back();
+        if (!size(*i->parts[0])) erase();
+        return;
+    }
+    if (i->type == Type::Bracket) i->open = true;
+    MathBlock* inside = i->parts[1] ? i->parts[1].get() : i->parts[0].get();
+    cursor_ = {inside, size(*inside)};
+}
+
+void MathField::remove() {
+    MathBlock* b; int first, last;
+    if (selection(b, first, last)) { removeSelection(); return; }
+    anchor_ = {};
+    if (cursor_.at < size(*cursor_.block) && cursor_.block->items[cursor_.at]->type == Type::Symbol) {
+        remember();
+        cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at);
+    } else if (cursor_.at < size(*cursor_.block) && cursor_.block->items[cursor_.at]->type == Type::Word) {
+        cursor_.at++;
+        backspace();
+    } else right();
+}

@@ -211,7 +211,7 @@ void UI::settingsWindow() {
             }
         });
         tiles.tile("Colored expressions", "Functions, numbers and variables with different colors, like a code editor.", [&] { toggle("##highlight", settings.highlight); });
-        tiles.tile("Code font", "All the letters of an expression with the same width.", [&] { toggle("##font", settings.codeFont); });
+        tiles.tile("Math font", "Formulas with the letters of a book.", [&] { toggle("##font", settings.mathFont); });
         break;
     case 3:
         tiles.tile("Line width", "Thickness of the curves.", [&] { slider("##line", settings.lineWidth, 1, 8, "%.1f px"); });
@@ -241,10 +241,10 @@ void UI::settingsWindow() {
         tiles.tile("Numbers", "Values on the edges of the box.", [&] { toggle("##numbers3", settings.numbers3D); });
         break;
     case 5:
-        tiles.tile("Imaginary unit", "Letter for the square root of -1. The other one is free for your variables.", [&] {
-            int j = settings.math.imaginary == 'j';
-            choose("unit", j, {"i", "j"});
-            settings.math.imaginary = j ? 'j' : 'i';
+        tiles.tile("Imaginary unit", "The square root of -1. It is always j, and i can also be used.", [&] {
+            int both = settings.math.alsoI;
+            choose("unit", both, {"j", "j and i"});
+            settings.math.alsoI = both != 0;
         });
         tiles.tile("Angles", "For sin, cos, tan, their inverses and arg.", [&] {
             int degrees = settings.math.degrees;

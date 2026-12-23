@@ -16,7 +16,7 @@ struct Settings {
     int accent = 0;              // color of the buttons, position in the palette
     float interfaceSize = 1;
     int panelWidth = 440;
-    bool codeFont = true;        // expressions with a font for code
+    bool mathFont = true;        // expressions with letters like the ones of a book
     bool highlight = true;       // colors in the expressions
     int colors[THEME_COLORS + PALETTE_SIZE] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};  // 0xRRGGBB, or -1 for the ones of the theme
 

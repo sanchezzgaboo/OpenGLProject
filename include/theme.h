@@ -5,6 +5,9 @@
 
 #include <glm/glm.hpp>
 
+// Kinds of pieces of a formula, to color them
+enum class Piece { Text, Number, Function, Keyword, Constant, Variable, Operator };
+
 struct Theme {
     glm::vec3 graph[THEME_COLORS];        // background, small grid, large grid, axes and numbers
     glm::vec3 palette[PALETTE_SIZE];      // of the expressions

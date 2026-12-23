@@ -1,8 +1,10 @@
 #ifndef UI_H
 #define UI_H
 
+#include "math_view.h"
 #include "renderer.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -37,14 +39,17 @@ public:
 private:
     Viewport area_;
     Theme theme_ = baseTheme(0);
-    ImFont* codeFont_ = nullptr;
+    ImFont *mathFont_ = nullptr, *mathItalic_ = nullptr, *textItalic_ = nullptr;
+    struct Field { MathField math; std::string text; float scroll = 0; };   // text: the one that math contains
+    std::map<int, Field> fields_;         // formula of each expression, by its id
+    int focused_ = 0;                     // expression that has the keyboard
+    double caretTime_ = 0;                // of the last movement of the cursor, for the blinking
     float scale_ = 1, dpi_ = 0;
     bool restyle_ = true, saveSettings_ = false;
     std::optional<Settings> previousSettings_;  // for Undo
     float popupX_ = 0, popupY_ = 0;       // where the next menu opens
     int focusId_ = 0;                     // expression that will receive the keyboard
     int caretId_ = 0;                     // expression whose cursor moves to the end
-    int rowId_ = 0;                       // expression that is being drawn
     int activeId_ = 0;                    // last expression that was edited
     bool changed_ = true, saveRequest_ = false, dragging_ = false;
     double lastEdit_ = -1;                // when the text changed, in seconds
@@ -57,14 +62,19 @@ private:
     void examplesPopup();
     void helpPopup();
     void toolbar();
-    void colorText(const std::string& text, float x, float y, float right, float scroll);
+    enum class Key { None, Enter, Delete, Up, Down };   // what the row must do after the keyboard
+    Key keyboard(MathField& math);
+    MathView mathView() const;
+    Field& field(const Expression& e);
+    float formulaSize() const { return 21 * scale_; }
+    bool mathButton(const char* latex, float width);
     void settingsWindow();
     void settingChanged();
     std::string number(const Value& v) const;
     void mouse();
     void labels2D();
     void labels3D();
-    void insert(const std::string& text);
+    void insert(const std::string& keys);
     void replaceAll(const std::vector<std::string>& texts);
     void set3D(bool is3D);
     void resetView();

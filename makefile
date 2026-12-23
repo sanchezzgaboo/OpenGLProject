@@ -5,8 +5,9 @@ all:
 
 test: 
 	cmake -S . -B build
-	cmake --build build --target tests
+	cmake --build build --target tests tests_mathfield
 	./build/tests
+	./build/tests_mathfield
 
 clean:
 	rm -rf build
