@@ -47,6 +47,10 @@ make
 
 Run it from the root of the repository, because the shaders are loaded with a relative path.
 
+## Credits
+
+I learned the basics of OpenGL with the [OpenGL series](https://www.youtube.com/playlist?list=PLlrATfBNZ98foTJPJ_Ev03o2oq3-GGOS2) by The Cherno. The shader files with `#shader` sections, their parser and the `GLCall` error checking follow that series.
+
 ## Known issues
 
 - The curve breaks into dots where it is steep or when zoomed out, because its thickness is measured only in the vertical direction.
