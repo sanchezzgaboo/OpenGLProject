@@ -25,12 +25,42 @@ Windows can show the message "Windows protected your PC", because the installer 
 | `y < x + 1` | A region |
 | `z = sin(x) + cos(y)` | A surface, in 3D |
 | `x^2 + y^2 + z^2 = 9` | Any equation with x, y and z, in 3D |
+| `y = sum_(n=1)^N sin(n x)/n` | A sum. `prod_(n=1)^N` is a product |
+| `y = int_0^x sin(t^2) dt` | An integral |
+| `stem_(n=-9)^9 abs(c(n))` | One value for each n, to see a spectrum |
+| `w = 3 + 4i` | A complex number, with its magnitude and argument |
+| `abs(w)`, `arg(w)`, `re(w)`, `im(w)`, `conj(w)` | Parts of a complex number |
+
+Sums copied from LaTeX, such as `\sum_{n=1}^{10} n`, also work.
 
 The buttons **Functions** and **Examples** show everything that is available. The list is saved when you close the program.
 
 | 2D | 3D |
 |---|---|
 | ![2D](docs/2d.png) | ![3D](docs/3d.png) |
+
+## Fourier series
+
+These four lines rebuild a function from its coefficients. Change `f`, or move the slider `N` to add terms:
+
+```
+f(x) = sign(sin(x))
+c(n) = 1/(2pi) int_-pi^pi f(t) e^(-i n t) dt
+N = 5
+g(x) = sum_(n=-N)^N c(n) e^(i n x)
+```
+
+![Fourier series](docs/fourier.png)
+
+- `stem_(n=-9)^9 |c(n)|` draws the magnitudes and `stem_(n=-9)^9 arg(c(n))` the arguments.
+- A curve needs real numbers, so the program draws the real part of `g`. This can be changed in Settings, or with `im( )`, `abs( )` and `arg( )`.
+- The menu **Examples** has these graphs, and one for any period.
+
+## Settings
+
+The button with a gear, or Ctrl and the comma key, opens the settings: themes (One Dark, from the Atom editor, is the first one), all the colors, sizes, lines, grid, numbers, `i` or `j` as the imaginary unit, radians or degrees, sliders and mouse. Changes are seen at once and are saved.
+
+![Settings](docs/settings.png)
 
 ## Controls
 
@@ -44,6 +74,7 @@ The buttons **Functions** and **Examples** show everything that is available. Th
 | Enter | New line |
 | Up and Down | Go to another line |
 | Backspace on an empty line | Delete it |
+| Drag the edge of the list | Change its width |
 
 ## Build it yourself
 
@@ -77,12 +108,14 @@ make
 1. `expression.cpp` reads the text and translates it to GLSL, the language of the graphics card.
 2. `graph.cpp` decides what each line is: a curve, a slider, a function or a surface.
 3. `renderer.cpp` puts the GLSL inside a shader and compiles it. Moving a slider only changes a number, so it does not compile again.
-4. In 2D, the shader measures the distance from each pixel to the curve. In 3D, `z = f(x, y)` is a mesh and other equations are found by following a ray from each pixel.
+4. In 2D, one shader calculates the curve at four points for each pixel of its axis, and another one draws the line between them. So a sum with many terms is not repeated for every pixel. In 3D, `z = f(x, y)` is a mesh and other equations are found by following a ray from each pixel.
+5. Integrals and sums that do not depend on x, such as Fourier coefficients, are calculated once by the processor and sent to the graphics card in a table.
 
 | Path | Content |
 |---|---|
 | `src/main.cpp` | Window and main loop |
 | `src/ui.cpp` | List of expressions, buttons, mouse and numbers of the axes |
+| `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
 | `src/renderer.cpp` | 2D and 3D drawing |
 | `src/graph.cpp` | Meaning of each line, sliders and saved list |
 | `src/expression.cpp` | Parser, evaluation and translation to GLSL |
@@ -95,13 +128,17 @@ make
 
 - I learned the basics of OpenGL with the [OpenGL series](https://www.youtube.com/playlist?list=PLlrATfBNZ98foTJPJ_Ev03o2oq3-GGOS2) by The Cherno. The shader files with `#shader` sections, their parser and the `GLCall` error checking follow that series.
 - The interface is inspired by [Desmos](https://www.desmos.com). This project is not related to Desmos.
+- The themes One Dark and One Light use the colors of the [Atom](https://github.com/atom/atom) editor.
 - Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, and [GLM](https://github.com/g-truc/glm).
 
 ## Known issues
 
 - A curve that repeats several times inside one pixel, such as `y = tan(x)` zoomed far out, is drawn with broken lines.
 - The graphics card uses numbers with about 7 digits, so curves lose precision when zooming in very far from the origin.
-- Inequalities are only drawn in 2D.
+- Inequalities and stems are only drawn in 2D.
+- `sqrt(-1)` has no value, because it is a real number for the program. Write `sqrt(-1 + 0i)`.
+- An integral with x inside uses 200 fixed points, so it is less exact than the ones without x.
+- Each sum has a maximum of 500 terms in a graph, which can be changed in Settings.
 
 ## Pending
 
@@ -112,6 +149,8 @@ make
 - [x] Handle window resizing
 - [x] Register Dear ImGui as a proper submodule
 - [x] Add a CMake build that also works on Windows
+- [x] Sums, integrals and complex numbers
+- [x] Settings and themes
 - [ ] Test the build on Linux
 - [ ] Parametric and polar curves
 - [ ] Points and tables of data

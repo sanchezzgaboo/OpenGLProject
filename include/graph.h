@@ -1,7 +1,7 @@
 #ifndef GRAPH_H
 #define GRAPH_H
 
-#include "expression.h"
+#include "settings.h"
 
 // What an expression draws, after looking at the whole list
 enum class Kind {
@@ -13,6 +13,7 @@ enum class Kind {
     CurveY,       // y = f(x)
     CurveX,       // x = f(y)
     Implicit,     // F(x, y) = 0
+    Stem,         // stem_(n=1)^10 f(n)
     Surface,      // z = f(x, y)
     Implicit3D    // F(x, y, z) = 0
 };
@@ -32,11 +33,15 @@ struct Expression {
     std::string error;
     std::vector<std::string> missing;    // letters without a value
     std::string name;                    // constant or function that it defines
-    double value = 0;                    // Slider and Constant
+    Value value;                         // Slider and Constant
+    std::string note;                    // something that the user should know, not an error
+    std::vector<std::pair<double, double>> points;  // Stem
     int inequality = 0;                  // -1: fill where F < 0, 1: where F > 0
     NodePtr function;                    // f or F, see Kind
     std::string glsl;                    // functions and uniforms for the shaders, with F(x, y, z)
-    std::vector<std::string> uniforms;   // constants used by the code
+    std::set<std::string> uniforms;      // constants used by the code
+    std::vector<std::vector<float>> tables;  // values calculated by the processor, see GLSL_LIBRARY
+    bool integer = false;                // Slider that is the limit of a sum
 
     int id = 0;                          // does not change while the program runs
 };
@@ -45,7 +50,9 @@ class Graph {
 public:
     std::vector<Expression> expressions;
     bool is3D = false;
-    bool dark = false;                   // colors of the interface
+    MathOptions options;
+    double defaultMin = -10, defaultMax = 10;  // of new sliders
+    double sweepTime = 6;                // seconds that a playing slider takes from side to side
     Values constants;
     Functions functions;
 
@@ -61,8 +68,7 @@ private:
     int nextId_ = 1;
     void interpret(Expression& e, const Statement& s);
     void generate(Expression& e);
+    void calculateStems(Expression& e, const NodePtr& loop);
 };
-
-const int PALETTE_SIZE = 7;
 
 #endif // GRAPH_H

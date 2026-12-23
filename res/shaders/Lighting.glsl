@@ -1,3 +1,5 @@
+uniform float u_lines;                // 1 to draw lines on the surface
+
 // Color of a point p of a surface with normal n, with lines every u_step.
 // width: size of a pixel at that point, in units of the graph
 vec3 shade(vec3 p, vec3 n, vec2 width) {
@@ -9,5 +11,5 @@ vec3 shade(vec3 p, vec3 n, vec2 width) {
     float shine = pow(max(dot(n, normalize(light + view)), 0.0), 40.0);
     vec3 color = u_color * (0.45 + 0.6 * diffuse) + 0.12 * shine;
     vec2 d = abs(fract(p.xy / u_step - 0.5) - 0.5) * u_step / max(width, vec2(1e-6 * u_range));
-    return mix(color, color * 0.6, 0.6 * (1.0 - smoothstep(0.3, 1.3, min(d.x, d.y))));
+    return mix(color, color * 0.6, u_lines * 0.6 * (1.0 - smoothstep(0.3, 1.3, min(d.x, d.y))));
 }

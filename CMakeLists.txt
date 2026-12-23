@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Release or Debug")   # before project(), which chooses Debug in Windows
+endif()
 project(OpenGLGrapher VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-    set(CMAKE_BUILD_TYPE Release)
-endif()
 # The Windows program carries the C++ library inside, so it needs no other files
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
@@ -31,7 +31,8 @@ add_custom_command(OUTPUT ${SHADERS_HEADER}
 
 set(IMGUI external/imgui)
 add_executable(OpenGLGrapher WIN32
-    src/main.cpp src/ui.cpp src/renderer.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp src/expression.cpp
+    src/main.cpp src/ui.cpp src/settings_window.cpp src/renderer.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp src/expression.cpp
+    src/settings.cpp src/theme.cpp
     ${SHADERS_HEADER}
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
     ${IMGUI}/misc/cpp/imgui_stdlib.cpp
@@ -39,7 +40,8 @@ add_executable(OpenGLGrapher WIN32
 target_include_directories(OpenGLGrapher PRIVATE include ${CMAKE_BINARY_DIR}/generated ${IMGUI} ${glfw_SOURCE_DIR}/deps)
 target_link_libraries(OpenGLGrapher PRIVATE glfw glm::glm)
 
-add_executable(tests EXCLUDE_FROM_ALL tests/test_expression.cpp src/graph.cpp src/expression.cpp)
+add_executable(tests EXCLUDE_FROM_ALL tests/test_expression.cpp src/graph.cpp src/expression.cpp src/settings.cpp src/theme.cpp)
+target_link_libraries(tests PRIVATE glm::glm)
 target_include_directories(tests PRIVATE include)
 
 if(MSVC)
@@ -52,4 +54,5 @@ elseif(WIN32)
 endif()
 if(WIN32)
     target_sources(OpenGLGrapher PRIVATE packaging/app.rc)
+    target_link_libraries(OpenGLGrapher PRIVATE dwmapi)
 endif()

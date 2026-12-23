@@ -14,17 +14,33 @@ struct Node;
 using NodePtr = std::shared_ptr<const Node>;
 
 struct Node {
-    enum class Type { Number, Variable, Negate, Binary, Call, UserCall };
+    enum class Type { Number, Imaginary, Variable, Negate, Binary, Call, UserCall, Loop };
     Type type = Type::Number;
     double value = 0;              // Number
-    char op = 0;                   // Binary: + - * / ^
-    std::string name;              // Variable, Call, UserCall
-    std::vector<NodePtr> args;
+    char op = 0;                   // Binary: + - * / ^   Loop: + sum, * product, S integral, L stems
+    int builtin = -1;              // Call: position in the table of functions
+    std::string name;              // Variable, Call, UserCall, and the index of a Loop
+    std::vector<NodePtr> args;     // of a Loop: first value, last value, body
 };
 
 // The message of this error is shown to the user under the expression.
 struct ExpressionError : std::runtime_error {
     using std::runtime_error::runtime_error;
+};
+
+// Real or complex number. The flag is part of the type: sqrt(-1) has no real value, sqrt(-1 + 0i) is i
+struct Value {
+    double re = 0, im = 0;
+    bool complex = false;
+    Value(double r = 0) : re(r) {}
+    Value(double r, double i) : re(r), im(i), complex(true) {}
+};
+
+struct MathOptions {
+    char imaginary = 'i';          // or j
+    bool degrees = false;
+    int complexAs = 0;             // what a curve shows of a complex value: 0 re, 1 im, 2 abs, 3 arg
+    int maxTerms = 500;            // of each sum in the graphics card
 };
 
 // Function written by the user, such as f(x) = x^2
@@ -42,22 +58,42 @@ struct Statement {
 };
 
 // If the text defines a function, returns true with its name and parameters.
-bool functionHeader(const std::string& text, std::string& name, std::vector<std::string>& params);
+bool functionHeader(const std::string& text, std::string& name, std::vector<std::string>& params,
+                    const MathOptions& options = {});
 
 // functions: names that must be read as a function when followed by "("
-Statement parseStatement(const std::string& text, const std::set<std::string>& functions);
+Statement parseStatement(const std::string& text, const std::set<std::string>& functions, const MathOptions& options = {});
 
-bool isBuiltinFunction(const std::string& name);
-void collectVariables(const NodePtr& node, std::set<std::string>& variables);
+NodePtr callBuiltin(const std::string& name, const NodePtr& argument);
 void collectFunctions(const NodePtr& node, std::set<std::string>& functions);
 
-using Values = std::map<std::string, double>;
+using Values = std::map<std::string, Value>;
 using Functions = std::map<std::string, UserFunction>;
 
-double evaluate(const NodePtr& node, const Values& values, const Functions& functions, int depth = 0);
+// Names without a value inside the expression. The index of a sum is not one of them.
+// With functions, it also looks inside the functions that it calls.
+void collectVariables(const NodePtr& node, std::set<std::string>& variables, const Functions* functions = nullptr);
 
-// GLSL expression. locals are written as v_name and the other names as u_name.
-std::string toGLSL(const NodePtr& node, const std::set<std::string>& locals);
+// Throws ExpressionError. Integrals are remembered, because the same ones are needed many times.
+Value compute(const NodePtr& node, const Values& values, const Functions& functions);
+// The same for real results, without exceptions: any problem gives NaN
+double evaluate(const NodePtr& node, const Values& values, const Functions& functions);
+
+// Code for the graphics card
+struct ShaderCode {
+    std::string source;                        // uniforms and functions, with float F(float v_x, float v_y, float v_z)
+    std::set<std::string> uniforms;            // constants, written as u_name
+    std::vector<std::vector<float>> tables;    // see u_tables in GLSL_LIBRARY
+    bool complex = false;                      // the result was complex, and projection was applied
+    double terms = 0;                          // of all the nested sums, for each point
+};
+// projection: function applied to a complex result, or empty to reject it
+ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions& functions,
+                  const MathOptions& options, const std::string& projection);
+
+// Pieces of the text with their meaning, to color it
+enum class Piece { Text, Number, Function, Keyword, Constant, Variable, Operator };
+std::vector<std::pair<size_t, Piece>> highlight(const std::string& text, const MathOptions& options);
 
 // GLSL functions that the generated code needs
 extern const char* const GLSL_LIBRARY;

@@ -23,6 +23,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <dwmapi.h>
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
 #endif
 
 static const char* const TITLE = "OpenGL Grapher";
@@ -34,8 +37,8 @@ static void showError(const std::string& message) {
 #endif
 }
 
-// File where the list is kept between sessions
-static std::string sessionPath() {
+// File where the list or the settings are kept between sessions
+static std::string dataPath(const char* name) {
     std::filesystem::path folder;
 #ifdef _WIN32
     if (const wchar_t* appData = _wgetenv(L"APPDATA")) folder = appData;
@@ -47,7 +50,17 @@ static std::string sessionPath() {
     folder /= "OpenGL Grapher";
     std::error_code error;
     std::filesystem::create_directories(folder, error);
-    return error ? "" : (folder / "session.txt").u8string();
+    return error ? "" : (folder / name).u8string();
+}
+
+// The title bar of Windows follows the theme
+static void setTitleBar(GLFWwindow* window, bool dark) {
+#ifdef _WIN32
+    const BOOL value = dark;
+    DwmSetWindowAttribute(glfwGetWin32Window(window), 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &value, sizeof value);
+#else
+    (void)window; (void)dark;
+#endif
 }
 
 struct App {
@@ -55,6 +68,7 @@ struct App {
     UI ui;
     Renderer renderer;
     double lastTime = 0;
+    bool capturing = false;
 
     void draw() {
         int width, height, windowWidth, windowHeight;
@@ -64,6 +78,9 @@ struct App {
 
         const double now = glfwGetTime(), seconds = now - lastTime;
         lastTime = now;
+        float dpi = 1, dpiY = 1;
+        if (!capturing) glfwGetWindowContentScale(window, &dpi, &dpiY);
+        ui.prepare(dpi);
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
@@ -76,15 +93,13 @@ struct App {
         v = {(int)(v.x * ratio), (int)(v.y * ratio), 0, 0};
         v.width = width - v.x;
         v.height = height - v.y;
-        float scaleX = 1, scaleY = 1;
-        glfwGetWindowContentScale(window, &scaleX, &scaleY);
         renderer.typing = ui.typing();
         if (ui.graph.is3D) {
-            ui.shaderError = renderer.draw(ui.graph, ui.view3D, v, height, scaleX, ui.dark);
+            ui.shaderError = renderer.draw(ui.graph, ui.view3D, v, height, dpi, ui.settings);
         } else {
             View2D view = ui.view2D;
             view.unitsPerPixel /= ratio;
-            ui.shaderError = renderer.draw(ui.graph, view, v, height, scaleX, ui.dark);
+            ui.shaderError = renderer.draw(ui.graph, view, v, height, dpi, ui.settings);
         }
         glViewport(0, 0, width, height);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -106,7 +121,7 @@ struct App {
 
 int main(int argc, char** argv) {
     // For the images of the documentation:
-    // grapher --capture image.ppm [--size 1280x800] [--3d] [--dark] [--no-panel] [--zoom units per pixel] "y = x^2" ...
+    // grapher --capture image.ppm [--size 1280x800] [--3d] [--set name value] [--settings page] [--no-panel] [--zoom units per pixel] "y = x^2" ...
     std::string capturePath;
     std::vector<std::string> texts;
     int width = 1280, height = 800;
@@ -117,10 +132,15 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--size") && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &width, &height);
         else if (!std::strcmp(argv[i], "--zoom") && i + 1 < argc) unitsPerPixel = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--3d")) app.ui.graph.is3D = true;
-        else if (!std::strcmp(argv[i], "--dark")) app.ui.dark = true;
+        else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
+        else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
         else if (!std::strcmp(argv[i], "--no-panel")) app.ui.panelOpen = false;
         else texts.push_back(argv[i]);
     }
+
+    app.capturing = !capturePath.empty();
+    const std::string settingsPath = app.capturing ? "" : dataPath("settings.txt");
+    if (!settingsPath.empty()) app.ui.settings.load(settingsPath);
 
     glfwSetErrorCallback([](int code, const char* message) { std::cerr << "GLFW " << code << ": " << message << std::endl; });
     if (!glfwInit()) { showError("The window system could not start."); return 1; }
@@ -149,11 +169,12 @@ int main(int argc, char** argv) {
         wh = std::min(wh, h * 9 / 10 - top - bottom);
         glfwSetWindowSize(app.window, ww, wh);
         glfwSetWindowPos(app.window, x + (w - ww) / 2, y + (h - wh + top - bottom) / 2);
+        setTitleBar(app.window, baseTheme(app.ui.settings.theme).dark);
         glfwShowWindow(app.window);
     }
     glfwSetWindowSizeLimits(app.window, 480, 320, GLFW_DONT_CARE, GLFW_DONT_CARE);
     glfwMakeContextCurrent(app.window);
-    glfwSwapInterval(1); // Enable vsync
+    glfwSwapInterval(app.ui.settings.vsync);
     std::string error;
     if (!gladLoadGL(glfwGetProcAddress) || !app.renderer.create(error)) {
         showError("OpenGL could not start. " + error);
@@ -166,10 +187,6 @@ int main(int argc, char** argv) {
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
     app.ui.loadFonts();
-    float scale = 1, scaleY = 1;
-    glfwGetWindowContentScale(app.window, &scale, &scaleY);
-    if (!capturePath.empty()) scale = 1;
-    app.ui.applyStyle(scale);
     ImGui_ImplGlfw_InitForOpenGL(app.window, true);
     ImGui_ImplOpenGL3_Init("#version 330");
 
@@ -179,14 +196,11 @@ int main(int argc, char** argv) {
         ((App*)glfwGetWindowUserPointer(w))->draw();
         glfwSwapBuffers(w);
     });
-    glfwSetWindowContentScaleCallback(app.window, [](GLFWwindow* w, float x, float) {
-        ((App*)glfwGetWindowUserPointer(w))->ui.applyStyle(x);
-    });
 
     int result = 0;
-    const std::string session = capturePath.empty() ? sessionPath() : "";
+    const std::string session = capturePath.empty() ? dataPath("session.txt") : "";
     if (!texts.empty()) for (const std::string& t : texts) app.ui.graph.add(t);
-    else if (session.empty() || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.graph.is3D, 0);
+    else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.graph.is3D, 0);
 
     if (!capturePath.empty()) {
         if (unitsPerPixel > 0) { app.draw(); app.ui.view2D.unitsPerPixel = unitsPerPixel; app.ui.view3D.range = unitsPerPixel; }
@@ -215,6 +229,12 @@ int main(int argc, char** argv) {
             pending--;
             app.draw();
             glfwSwapBuffers(app.window);
+            if (app.ui.takeSettingsRequest()) {
+                app.ui.settings.save(settingsPath);
+                glfwSwapInterval(app.ui.settings.vsync);
+                setTitleBar(app.window, baseTheme(app.ui.settings.theme).dark);
+                pending = 5;
+            }
             unsaved |= app.ui.takeSaveRequest();
             if (unsaved && !session.empty() && glfwGetTime() - savedAt > 1) {
                 app.ui.graph.save(session);

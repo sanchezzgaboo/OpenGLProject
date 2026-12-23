@@ -44,6 +44,7 @@ int Graph::add(const std::string& text, int position) {
     Expression e;
     e.text = text;
     e.id = nextId_++;
+    e.sliderMin = defaultMin; e.sliderMax = defaultMax;
     // First color that no other expression uses
     int uses[PALETTE_SIZE] = {};
     for (const Expression& other : expressions) uses[other.color]++;
@@ -62,7 +63,7 @@ void Graph::analyze() {
     for (Expression& e : expressions) {
         std::string name;
         std::vector<std::string> params;
-        if (functionHeader(e.text, name, params)) names.insert(name);
+        if (functionHeader(e.text, name, params, options)) names.insert(name);
     }
 
     // 2. Syntax
@@ -71,11 +72,11 @@ void Graph::analyze() {
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
         e.error.clear(); e.missing.clear(); e.name.clear(); e.function = nullptr;
-        e.glsl.clear(); e.uniforms.clear(); e.inequality = 0; e.kind = Kind::Error;
+        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.note.clear(); e.value = {}; e.integer = false; e.inequality = 0; e.kind = Kind::Error;
         if (e.text.find_first_not_of(" \t") == std::string::npos) { e.kind = Kind::Empty; continue; }
         try {
             Statement& s = statements[i];
-            s = parseStatement(e.text, names);
+            s = parseStatement(e.text, names, options);
             if (!s.defines.empty()) {
                 if (!definedBy.emplace(s.defines, i).second)
                     throw ExpressionError(s.defines + " is already defined in another line");
@@ -110,17 +111,6 @@ void Graph::analyze() {
         }
         return "";
     };
-    // Letters that an expression needs, also inside the functions that it calls
-    std::function<void(const NodePtr&, const std::set<std::string>&, std::set<std::string>&)> freeVariables =
-        [&](const NodePtr& n, const std::set<std::string>& locals, std::set<std::string>& out) {
-        if (n->type == Node::Type::Variable && !locals.count(n->name)) out.insert(n->name);
-        if (n->type == Node::Type::UserCall) {
-            const UserFunction& f = functions.at(n->name);
-            freeVariables(f.body, {f.params.begin(), f.params.end()}, out);
-        }
-        for (const NodePtr& a : n->args) freeVariables(a, locals, out);
-    };
-
     std::vector<std::set<std::string>> needs(expressions.size());
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
@@ -131,9 +121,9 @@ void Graph::analyze() {
         e.error = check(s.lhs, stack);
         if (e.error.empty() && s.rhs) e.error = check(s.rhs, stack);
         if (!e.error.empty()) continue;
-        const std::set<std::string> locals(s.params.begin(), s.params.end());
-        freeVariables(s.lhs, locals, needs[i]);
-        if (s.rhs) freeVariables(s.rhs, locals, needs[i]);
+        collectVariables(s.lhs, needs[i], &functions);
+        for (const std::string& p : s.params) needs[i].erase(p);
+        if (s.rhs) collectVariables(s.rhs, needs[i], &functions);
         for (const std::string& v : needs[i]) {
             const bool coordinate = COORDINATES.count(v) != 0;
             if (coordinate && !s.params.empty()) {
@@ -165,20 +155,38 @@ void Graph::analyze() {
         bool ok = true;
         for (const std::string& v : needs[it->second]) ok = ok && resolve(v);
         visiting.erase(name);
-        if (ok) constants[name] = evaluate(statements[it->second].lhs, constants, functions);
-        return ok;
+        if (!ok) return false;
+        try { constants[name] = compute(statements[it->second].lhs, constants, functions); }
+        catch (const ExpressionError& error) { e.error = error.what(); return false; }
+        return true;
     };
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
         if (e.kind == Kind::Empty || !e.error.empty()) continue;
         for (const std::string& v : needs[i])
             if (!COORDINATES.count(v) && !resolve(v)) { e.error = "The definition of " + v + " has an error"; break; }
-        if (e.error.empty()) {
-            if (!statements[i].defines.empty() && statements[i].params.empty()) resolve(statements[i].defines);
-            interpret(e, statements[i]);
+        try {
+            if (e.error.empty() && !statements[i].defines.empty() && statements[i].params.empty()) resolve(statements[i].defines);
+            if (e.error.empty()) interpret(e, statements[i]);
+            if (e.error.empty() && e.function) generate(e);
+        } catch (const ExpressionError& error) {
+            e.error = error.what();
         }
-        if (e.error.empty() && e.function) generate(e);
         if (!e.error.empty()) e.kind = Kind::Error;
+    }
+
+    // 5. The limits of the sums are integers, so their sliders move from one to the next
+    std::set<std::string> limits;
+    std::function<void(const NodePtr&)> findLimits = [&](const NodePtr& n) {
+        if (!n) return;
+        if (n->type == Node::Type::Loop && n->op != 'S') { collectVariables(n->args[0], limits); collectVariables(n->args[1], limits); }
+        for (const NodePtr& a : n->args) findLimits(a);
+    };
+    for (const Statement& s : statements) { findLimits(s.lhs); findLimits(s.rhs); }
+    for (Expression& e : expressions) {
+        if (e.kind != Kind::Slider || !limits.count(e.name)) continue;
+        e.integer = true;
+        if (e.sliderMin == defaultMin && e.sliderMax == defaultMax) { e.sliderMin = 0; e.sliderMax = 50; }
     }
 }
 
@@ -191,6 +199,8 @@ void Graph::interpret(Expression& e, const Statement& s) {
 
     if (!s.params.empty()) {                       // f(x) = ... or f(x, y) = ...
         const size_t count = s.params.size();
+        // c(n) is a function to use in other lines, only the ones of x and y are drawn
+        if (s.params[0] != "x" || (count == 2 && s.params[1] != "y")) { e.kind = Kind::Definition; return; }
         if (count == 1 && !is3D) { e.kind = Kind::CurveY; e.function = callOf(s.defines, {"x"}); }
         else if (count == 1) { e.kind = Kind::Surface; e.function = callOf(s.defines, {"x"}); }
         else if (count == 2 && is3D) { e.kind = Kind::Surface; e.function = callOf(s.defines, {"x", "y"}); }
@@ -198,12 +208,14 @@ void Graph::interpret(Expression& e, const Statement& s) {
         return;
     }
     if (!s.defines.empty()) {
+        if (s.lhs->type == Node::Type::Loop && s.lhs->op == 'L') { e.error = "Write stem without a name"; return; }
         e.kind = isLiteral(s.lhs) ? Kind::Slider : Kind::Constant;
         e.value = constants[s.defines];
         return;
     }
+    if (s.relation.empty() && s.lhs->type == Node::Type::Loop && s.lhs->op == 'L') { calculateStems(e, s.lhs); return; }
     if (s.relation.empty()) {                      // only an expression
-        if (!x && !y && !z) { e.kind = Kind::Constant; e.value = evaluate(s.lhs, constants, functions); return; }
+        if (!x && !y && !z) { e.kind = Kind::Constant; e.value = compute(s.lhs, constants, functions); return; }
         if (z) { e.error = is3D ? "Write an equation, such as z = x + y" : only3D; return; }
         if (y && !is3D) { e.error = "Write an equation, or switch to 3D"; return; }
         e.kind = is3D ? Kind::Surface : Kind::CurveY;
@@ -235,43 +247,61 @@ void Graph::interpret(Expression& e, const Statement& s) {
     else { e.kind = Kind::Implicit; e.function = minus(a, b); }
 }
 
+static const char* const PROJECTIONS[] = {"re", "im", "abs", "arg"};
+static const char* const PROJECTION_NOTES[] = {"Complex values: showing the real part", "Complex values: showing the imaginary part",
+                                               "Complex values: showing the magnitude", "Complex values: showing the argument"};
+
 void Graph::generate(Expression& e) {
-    std::set<std::string> called, constantsUsed;
-    std::vector<NodePtr> pending{e.function};
-    std::string prototypes, bodies;
-    auto constantsOf = [&](const NodePtr& n, const std::set<std::string>& locals) {
-        std::set<std::string> v;
-        collectVariables(n, v);
-        for (const std::string& name : v) if (!locals.count(name)) constantsUsed.insert(name);
-    };
-    constantsOf(e.function, COORDINATES);
-    while (!pending.empty()) {
-        std::set<std::string> names;
-        collectFunctions(pending.back(), names);
-        pending.pop_back();
-        for (const std::string& name : names) {
-            if (!called.insert(name).second) continue;
-            const UserFunction& f = functions.at(name);
-            const std::set<std::string> locals(f.params.begin(), f.params.end());
-            std::string header = "float f_" + name + "(";
-            for (size_t i = 0; i < f.params.size(); i++) header += (i ? ", float v_" : "float v_") + f.params[i];
-            header += ")";
-            prototypes += header + ";\n";
-            bodies += header + " { return " + toGLSL(f.body, locals) + "; }\n";
-            constantsOf(f.body, locals);
-            pending.push_back(f.body);
-        }
+    const bool implicit = e.kind == Kind::Implicit || e.kind == Kind::Implicit3D;
+    const ShaderCode code = toGLSL(e.function, constants, functions, options, implicit ? "" : PROJECTIONS[options.complexAs]);
+    // Work for each frame that a modest graphics card can do. Curves need few points, the others all the pixels
+    const double most = e.kind == Kind::Implicit3D ? 30 : e.kind == Kind::Surface ? 600 : e.kind == Kind::Implicit ? 600 : 20000;
+    if (code.terms > most) {
+        char text[160];
+        std::snprintf(text, sizeof text, "This needs %.0f terms for each point, and the maximum here is %.0f. Use fewer terms", code.terms, most);
+        throw ExpressionError(text);
     }
-    for (const std::string& name : constantsUsed) e.glsl += "uniform float u_" + name + ";\n";
-    e.uniforms.assign(constantsUsed.begin(), constantsUsed.end());
-    e.glsl += prototypes + bodies +
-              "float F(float v_x, float v_y, float v_z) { return " + toGLSL(e.function, COORDINATES) + "; }\n";
+    e.glsl = code.source;
+    e.uniforms = code.uniforms;
+    e.tables = code.tables;
+    if (code.complex) {
+        e.function = callBuiltin(PROJECTIONS[options.complexAs], e.function);
+        e.note = PROJECTION_NOTES[options.complexAs];
+    }
+}
+
+void Graph::calculateStems(Expression& e, const NodePtr& loop) {
+    if (is3D) throw ExpressionError("Stems are only drawn in 2D");
+    const Value first = compute(loop->args[0], constants, functions), last = compute(loop->args[1], constants, functions);
+    if (first.complex || last.complex) throw ExpressionError("The limits must be real numbers");
+    std::set<std::string> names;
+    collectVariables(loop, names);
+    for (const std::string& name : names)
+        if (COORDINATES.count(name)) throw ExpressionError("A stem cannot depend on " + name);
+    const double a = std::floor(first.re + 0.5), b = std::floor(last.re + 0.5);
+    if (b - a >= options.maxTerms) throw ExpressionError("There are too many stems. You can change the maximum in Settings");
+    // The body is calculated as a function of the index
+    Functions all = functions;
+    all["stem"] = {{loop->name}, loop->args[2]};
+    for (double k = a; k <= b; k++) {
+        auto index = std::make_shared<Node>();
+        index->value = k;
+        auto call = std::make_shared<Node>();
+        call->type = Node::Type::UserCall; call->name = "stem"; call->args = {index};
+        Value v = compute(call, constants, all);
+        if (v.complex) {
+            v = compute(callBuiltin(PROJECTIONS[options.complexAs], call), constants, all);
+            e.note = PROJECTION_NOTES[options.complexAs];
+        }
+        e.points.push_back({k, v.re});
+    }
+    e.kind = Kind::Stem;
 }
 
 void Graph::setSlider(Expression& e, double value) {
     const double range = std::fabs(e.sliderMax - e.sliderMin);
     // Three digits more than the range are enough to move smoothly
-    const double step = std::pow(10.0, std::floor(std::log10(range > 0 ? range : 1.0)) - 2);
+    const double step = e.integer ? 1 : std::pow(10.0, std::floor(std::log10(range > 0 ? range : 1.0)) - 2);
     value = std::round(value / step) * step;
     char text[64];
     std::snprintf(text, sizeof text, "%.*f", std::clamp((int)std::ceil(-std::log10(step)), 0, 12), value);
@@ -290,19 +320,20 @@ bool Graph::animate(double seconds) {
         if (e.kind != Kind::Slider) { e.playing = false; continue; }
         if (!e.playing) continue;
         double& v = e.exactValue;
-        if (std::fabs(v - e.value) > std::fabs(e.sliderMax - e.sliderMin) * 0.02) v = e.value;
-        v += e.direction * seconds * (e.sliderMax - e.sliderMin) / 6.0;
+        if (std::fabs(v - e.value.re) > std::max(std::fabs(e.sliderMax - e.sliderMin) * 0.02, e.integer ? 1.0 : 0.0)) v = e.value.re;
+        v += e.direction * seconds * (e.sliderMax - e.sliderMin) / sweepTime;
         if (v >= e.sliderMax) { v = e.sliderMax; e.direction = -1; }
         if (v <= e.sliderMin) { v = e.sliderMin; e.direction = 1; }
+        const std::string before = e.text;
         setSlider(e, v);
-        changed = true;
+        changed = changed || e.text != before;
     }
     return changed;
 }
 
 bool Graph::save(const std::string& path) const {
     std::ofstream file(std::filesystem::u8path(path));
-    file << "OpenGLGrapher 1\n" << (is3D ? "3D" : "2D") << (dark ? " dark" : " light") << '\n';
+    file << "OpenGLGrapher 1\n" << (is3D ? "3D" : "2D") << '\n';
     for (const Expression& e : expressions)
         file << e.color << ' ' << e.visible << ' ' << e.sliderMin << ' ' << e.sliderMax << ' ' << e.text << '\n';
     return file.good();
@@ -313,7 +344,6 @@ bool Graph::load(const std::string& path) {
     std::string line;
     if (!std::getline(file, line) || line.rfind("OpenGLGrapher 1", 0) != 0 || !std::getline(file, line)) return false;
     is3D = line.rfind("3D", 0) == 0;
-    dark = line.find("dark") != std::string::npos;
     expressions.clear();
     while (std::getline(file, line)) {
         std::istringstream in(line);

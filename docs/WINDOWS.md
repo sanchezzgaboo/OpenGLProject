@@ -22,6 +22,8 @@ It installs only for your user, so it does not ask for an administrator password
 4. Move the slider, or press the triangle to move it automatically.
 5. Click **3D** at the top. Click **Examples** and choose **Ripples**. Drag the graph to turn it.
 
+For a Fourier series, click **Examples** and choose **Fourier: square wave**. Move the slider `N` to add terms. The gear at the right opens the settings, with the themes and colors.
+
 **Undo** brings back the list that was there before **Clear all** or an example.
 
 ## If something fails
@@ -31,6 +33,7 @@ It installs only for your user, so it does not ask for an administrator password
 | "This computer could not open an OpenGL 3.3 window" | Update the graphics driver from the page of its maker: Intel, AMD or NVIDIA. It can also happen inside a remote desktop or a virtual machine. |
 | It is slow | Make the window smaller, or hide some lines by clicking their color. Equations in 3D are the heaviest. |
 | A line has a red message | The message says what is missing. **Help** shows examples of what you can write. |
+| You want the original settings | Open the settings and click **Restore all**. |
 | You want to start from zero | Close the program and delete the folder `%APPDATA%\OpenGL Grapher`. |
 
 ## Uninstall

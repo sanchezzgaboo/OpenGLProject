@@ -1,0 +1,56 @@
+#shader vertex
+#version 330 core
+layout (location = 0) in vec2 aPos;
+
+uniform vec2 u_halfSize;
+out vec2 vOffset;
+
+void main() {
+    vOffset = aPos * u_halfSize;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+
+#shader fragment
+#version 330 core
+in vec2 vOffset;
+out vec4 FragColor;
+
+uniform vec2 u_center;
+uniform float u_pixel;
+uniform float u_width;     // of the line, in pixels
+uniform vec3 u_color;
+uniform float u_opacity;   // of the filled region
+uniform int u_inequality;  // -1: fill where F < 0, 1: where F > 0
+
+//FUNCTIONS
+
+float implicitF(vec2 p) { return F(p.x, p.y, 0.0); }
+
+// Distance in pixels to F = 0, estimated with the slope of F
+float distanceToImplicit(vec2 p, float value) {
+    if (m_bad(value)) return 1e6;
+    float h = 0.5 * u_pixel;
+    vec2 g = vec2(implicitF(p + vec2(h, 0.0)) - implicitF(p - vec2(h, 0.0)),
+                  implicitF(p + vec2(0.0, h)) - implicitF(p - vec2(0.0, h)));  // change in one pixel
+    float slope = dot(g, g);
+    if (value == 0.0) return 0.0;
+    if (m_bad(slope) || slope == 0.0) return 1e6;
+    float d = abs(value) / sqrt(slope);
+    if (d > u_width + 2.0) return d;
+    // At a pole, such as y = 1/x written as x = 1/y, F does not decrease when moving to the estimated point
+    float next = implicitF(p - value * g / slope * u_pixel);
+    if (m_bad(next) || abs(next) > 0.35 * abs(value) + 0.1 * sqrt(slope)) return 1e6;
+    // Where F touches zero without crossing it the estimate is 2 or 3 times too short
+    float ratio = min(abs(next / value), 0.35);
+    return d * (1.0 + 24.0 * ratio * ratio);
+}
+
+void main() {
+    vec2 p = u_center + vOffset;
+    float value = implicitF(p), d = distanceToImplicit(p, value);
+    float half_ = u_width * 0.5;
+    float alpha = 1.0 - smoothstep(half_ - 0.6, half_ + 0.6, d);
+    if (u_inequality != 0 && !m_isnan(value) && value * float(u_inequality) > 0.0) alpha = max(alpha, u_opacity);
+    if (alpha <= 0.0) discard;
+    FragColor = vec4(u_color, alpha);
+}
