@@ -44,6 +44,19 @@ struct Sheet {
     float opacity = 1;
     bool floor = false;                            // the lines of the plane z = 0 stay
     std::shared_ptr<const Sheet> next;             // it is drawn after this one
+    bool mesh = false;                             // the lines that join its points
+};
+
+// A block with a value in each place, that can be seen through: size x size x size values from low to high, in the cube [-1, 1]
+struct Block {
+    int size = 0;
+    float low = -1, high = 1;
+    std::vector<float> values;                     // of the largest one: from 0 to 1, or from -1 when it has two sides
+    bool both = false;
+    float density = 1;
+    glm::vec3 colors[9];
+    int normal = -1;                               // of the plane that is also seen: x, y or z
+    float at = 0;
 };
 
 class Renderer {
@@ -62,6 +75,7 @@ public:
     std::shared_ptr<const FieldPicture> field;     // of the wires, or null
     FieldScale fieldScale;                         // its colors
     std::shared_ptr<const Sheet> sheet;            // of the equations in time, or null
+    std::shared_ptr<const Block> block;            // the same, in the whole space
 
     std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
 
@@ -111,6 +125,9 @@ private:
     std::map<int, Traced> traced_;                 // the same
     unsigned int slice_ = 0, sliceTexture_ = 0, colored_ = 0;   // of the magnetic field. colored: path_ with a color for each point
     std::shared_ptr<const std::vector<float>> sliceShown_;
+    unsigned int volume_ = 0, blockTexture_ = 0, meshLinesVao_ = 0, meshLinesVbo_ = 0, meshLinesEbo_ = 0;
+    int meshColumns_ = 0, meshRows_ = 0;           // of the lines that meshLinesEbo_ has
+    std::shared_ptr<const Block> blockShown_;
     unsigned int patch_ = 0, path_ = 0, pathVao_ = 0, pathVbo_ = 0;
     std::map<int, std::vector<DashAnchor>> anchors_, newAnchors_;   // by id of the expression
     unsigned int dash_ = 0, mask_ = 0, maskTexture_ = 0, dashVao_ = 0, dashVbo_ = 0, grid2D_ = 0;   // see Dash.shader
@@ -126,7 +143,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id
@@ -163,6 +180,8 @@ private:
     void drawVertices(const Graph& graph, const Expression& e, const void* vertices, size_t count, float width, glm::vec3 color, bool dashes);
     void drawField(const View3D& view, const glm::mat4& mvp, const Viewport& v, float scale, const Settings& settings, bool plane);
     void drawCurrent(const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color, const View3D& view, double radius);
+    void drawBlock(const View3D& view, const glm::mat4& mvp, const Settings& settings, const Theme& t);
+    void drawSheetMesh(const Sheet& sheet, const glm::mat4& mvp, const Theme& t);
     void copyMesh(Traced& t, const PatchMesh& mesh);
     void createMesh(int size);
     void setValues(unsigned int program, const Graph& graph, const Expression& e);

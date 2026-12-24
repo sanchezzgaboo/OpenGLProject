@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The field inside is almost constant.
+Magnetic density=8
+color=0 : (1.5cos(t), 1.5sin(t), t/(2pi n)) {-3.5(2pi n) <= t <= 3.5(2pi n)}
+color=1 : n = 3 {1 <= n <= 6}
+color=2 : (0, 0, 0)

@@ -16,20 +16,22 @@ It installs only for your user, so it does not ask for an administrator password
 
 ## First graph
 
-1. Click **Clear all**, at the bottom of the list.
+1. Open the menu **File** and click **New**.
 2. Click the first line and write `y = a sin(x)`.
 3. The program does not know `a`, so it offers a slider. Click the button **a**.
 4. Move the slider, or press the round button to move it automatically. Click the number at one of its ends to change its limits.
 5. Hold the icon of a line to change its color and style, or drag it to move the line.
-6. Click **3D** at the top. Click **Examples** and choose **Ripples**. Drag the graph to turn it.
+6. Click **3D** at the top. Open the menu **Examples**, **Surfaces**, and choose **Ripples**. Drag the graph to turn it.
 
 Formulas are drawn while you type: `/` makes a fraction, and `sqrt`, `sum`, `int` and `pi` change into their symbols. Press the right arrow to leave a fraction, an exponent or a limit. **Functions** has a button for each one.
 
-For a Fourier series, click **Examples** and choose **Fourier: square wave**. Move the slider `N` to add terms. The gear at the right opens the settings, with the themes and colors.
+For a Fourier series, open **Examples**, **Fourier**, and choose **Series of a square wave**. Move the slider `N` to add terms. The gear at the right opens the settings, with the themes and colors.
 
-**Ctrl + Z** undoes any change, also **Clear all** or an example, and **Ctrl + Y** does it again. The two arrows below the list do the same.
+**Ctrl + Z** undoes any change, also **Clear all** or an example, and **Ctrl + Y** does it again. The two arrows above the list do the same.
 
-The button **Magnetic** at the top draws the magnetic field of wires. Click **Examples** and choose **Current loop** to start.
+**File**, **Save** keeps the graph in a file that ends in `.graph`, and a double click on that file opens it.
+
+The button **Simulate** at the top has equations in time, the magnetic field of wires, and antennas. To start, open **Examples**, **Heat**, **Cube with a hot core**, or **Magnetism**, **Current loop**.
 
 ## If something fails
 
@@ -44,7 +46,7 @@ The button **Magnetic** at the top draws the magnetic field of wires. Click **Ex
 
 ## Uninstall
 
-Open **Settings**, **Apps**, search for "OpenGL Grapher" and click **Uninstall**. Your saved list stays in `%APPDATA%\OpenGL Grapher`; delete that folder too if you do not want it.
+Open **Settings**, **Apps**, search for "OpenGL Grapher" and click **Uninstall**. Your files are not deleted. The last graph and the settings stay in `%APPDATA%\OpenGL Grapher`; delete that folder too if you do not want it.
 
 ## Without installing
 

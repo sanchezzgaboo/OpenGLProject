@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Where the electron of the state 3d is with more probability. A smaller c shows more of it.
+3D view=-60,18,14
+color=0 : (3z^2 - (x^2 + y^2 + z^2))^2 e^(-2sqrt(x^2 + y^2 + z^2)/3) = 40c
+color=1 : c = 0.35 {0.1 <= c <= 2}

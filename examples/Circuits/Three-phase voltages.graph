@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# They add zero at any time.
+2D view=0,0,6,2.6
+width=3 color=0 : y = cos(x - a)
+width=3 color=1 : y = cos(x - 2pi/3 - a)
+width=3 color=2 : y = cos(x - 4pi/3 - a)
+dash=2 color=5 : y = cos(x - a) + cos(x - 2pi/3 - a) + cos(x - 4pi/3 - a)
+color=4 animation=1 playing=1 speed=0.5 : a = 0 {0 <= a <= 6.283}

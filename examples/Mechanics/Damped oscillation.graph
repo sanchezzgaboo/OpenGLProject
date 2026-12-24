@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# Its decay is a and its frequency is b.
+2D
+color=0 : y = 4e^(-a|x|)cos(b x)
+color=1 : a = 0.3
+color=2 : b = 5

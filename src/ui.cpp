@@ -13,121 +13,6 @@
 
 namespace {
 
-struct Example { const char* name; std::vector<std::string> lines; std::vector<std::pair<int, const char*>> styles = {}; };   // position of the line, and name=value
-
-const std::vector<Example>& examples(int mode) {
-    static const std::vector<Example> flat = {
-        {"Parabola with sliders", {"y = a x^2 + b x + c", "a = 1", "b = 0", "c = -2"}},
-        {"Your own function", {"f(x) = sin(x^2)", "y = f(x/2) + 3", "y = -f(x) - 3"}},
-        {"Square wave (Fourier)", {"f(x) = 4/pi*(sin(x) + sin(3x)/3 + sin(5x)/5 + sin(7x)/7)", "y = sign(sin(x))"}},
-        {"Circle and heart", {"x^2 + y^2 = 16", "(x^2 + y^2 - 4)^3 = x^2 y^3"}},
-        {"Regions", {"y > x^2 - 3", "y <= x + 1", "x^2 + y^2 < 9"}},
-        {"Pieces and limits", {"y = {x < -2: -x - 4, x < 2: x^2 - 6, 2 - x}", "y = a {-5 < x < 5}", "x^2 + y^2 = 64 {y > 0}", "a = 2 {0 <= a <= 5}"}},
-        {"Integrals and derivatives", {"f(x) = x^2 sin(x)", "f'(x)", "\\int f(x) dx", "int_0^pi f(x) dx", "int_0^t e^(-x) cos(2x) dx", "\\frac{d}{dx} ln(sin(x))"}, {{1, "dash=2"}}},
-        {"Colors and styles", {"C = hsv(40 x + 60 a, 0.7, 1)", "D = okhsv(25 (x^2 + y^2), 0.7, 0.9)", "a = 0", "y = 3sin(x + a)", "x^2 + y^2 <= 9", "y = 5 + cos(2x)", "y < x/3 - 6", "y = 8"},
-                               {{3, "colorname=C"}, {3, "width=7"}, {4, "colorname=D"}, {4, "fillopacity=0.7"}, {5, "dash=2"}, {5, "width=4"}, {7, "dash=3"}, {7, "width=5"}}},
-        {"Curves with jumps", {"y = tan(x)", "y = floor(x)", "y = 1/x"}},
-        {"Fourier: square wave", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "N = 5",
-                                  "g(x) = sum_(n=-N)^N c(n) e^(j n x)"}},
-        {"Fourier: any period", {"T = 4", "f(x) = mod(x, T)", "c(n) = 1/T int_0^T f(t) e^(-j 2pi n t/T) dt", "N = 8",
-                                 "g(x) = sum_(n=-N)^N c(n) e^(j 2pi n x/T)"}},
-        {"Fourier: magnitudes", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "stem_(n=-9)^9 |c(n)|", "c(1)"}},
-        {"Fourier: arguments", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "stem_(n=-9)^9 arg(c(n))"}},
-        {"Complex plane", {"|x + j y - 3| + |x + j y + 3| = 8", "|x + j y - w| < 1", "w = 2 + j", "|w|", "arg(w)"}},
-        {"Period of a pendulum", {"T(a) = 4 ellipK(sin(a/2))", "y = 2pi"}},
-        {"Polar curves", {"r = 4cos(a theta)", "a = 3 {1 <= a <= 8}", "r = theta/3", "r < 1 + cos(theta)"}},
-        {"Parametric curves", {"(5sin(a t), 4sin(b t))", "a = 3 {1 <= a <= 9}", "b = 2 {1 <= b <= 9}", "(6cos(t), 6sin(t)) {y > 0}", "(1, 2)"}},
-        {"Fourier transform of a pulse", {"F(omega) = int_-infty^infty f(t) e^(-j omega t) dt", "f(t) = rect(t/T)", "T = 2 {0.5 <= T <= 6}",
-                                          "g(t) = 1/(2pi) int_-W^W F(omega) e^(j omega t) d omega", "W = 12 {1 <= W <= 40}"}},
-        {"Dirac delta", {"y = 2delta(x - a) - delta(x + 3)", "a = 1 {-6 <= a <= 6}", "f(t) = 3cos(t)", "int_-infty^infty f(t) delta(t - a) dt", "y = int_-infty^x delta(t - a) dt"}},
-        {"Fourier transform of a cosine", {"f(t) = cos(a t)", "a = 3 {1 <= a <= 9}", "F(omega) = int_-infty^infty f(t) e^(-j omega t) dt"}, {{0, "opacity=0.35"}}},
-        {"Discrete impulse and echo", {"h(n) = delta[n] + 0.6 delta[n - 3] - 0.4 delta[n - 5]", "u(n) = rect(n/5)", "stem_(n=-4)^9 sum_(k=-4)^9 u(k) h(n - k)"}},
-        {"Laplace transform", {"f(t) = e^(-a t) sin(3t)", "a = 0.5 {0 <= a <= 3}", "F(s) = laplace(f)", "g(t) = invlaplace(F)"}, {{0, "opacity=0.35"}, {0, "width=6"}}},
-        {"Response of an RLC circuit", {"H(s) = 1/(L C s^2 + R C s + 1)", "y = invlaplace(H(s)/s)", "R = 1 {0 <= R <= 8}", "L = 1 {0.1 <= L <= 3}", "C = 0.2 {0.05 <= C <= 1}", "y = invlaplace(H(s))"}, {{0, "hidden=1"}, {5, "dash=2"}}},
-        {"Fourier transform and its inverse", {"f(t) = e^(-|t|) cos(a t)", "a = 4 {0 <= a <= 9}", "F(omega) = fourier(f)", "g(t) = invfourier(F)"}, {{0, "opacity=0.35"}, {0, "width=6"}}},
-        {"Residues and a contour", {"x^2 + y^2 = r^2", "r = 3 {0.5 <= r <= 5}", "oint_(|z|=r) e^z/((z - 1)(z^2 + 4)) dz", "2pi j (residue(e^z/((z - 1)(z^2 + 4)), z = 1) + 2re(residue(e^z/((z - 1)(z^2 + 4)), z = 2j)))", "(1, 0)", "(0, 2)", "(0, -2)"}},
-        {"Bessel functions", {"besselJ(0, x)", "besselJ(1, x)", "besselJ(2, x)", "besselY(0, x)"}},
-        {"Legendre polynomials", {"legendre(n, x) {-1 <= x <= 1}", "n = 3 {0 <= n <= 12}", "r = 4|legendre(n, cos(theta))|"}},
-        {"Damped oscillation", {"y = 4e^(-a|x|)cos(b x)", "a = 0.3", "b = 5"}},
-        {"Vector field, divergence and curl", {"F(x,y) = (-y, a x)", "a = 1 {-2 <= a <= 2}", "div(F)", "curl(F)"}},
-        {"Gradient of a potential", {"V(x,y) = 1/sqrt((x-2)^2 + y^2) - 1/sqrt((x+2)^2 + y^2)", "-grad(V)", "0.3 = V(x, y)", "-0.3 = V(x, y)"}},
-        {"Green's theorem", {"F(x,y) = (x^2 - y, x + y^3)", "C = (4cos(t), 2sin(t))", "oint_C F * dr", "iint_(x^2/16 + y^2/4 < 1) curl(F) dA"}, {{1, "width=4"}}},
-        {"Matrices", {"A = [2, 1; 1, 3]", "A^-1", "det(A)", "eigenvalues(A)", "A * (1, 2)", "B = [1, j; -j, 2]", "B'", "A * B"}},
-        {"A matrix moves a curve", {"M = [a, b; 0, 1]", "a = 1.5 {-2 <= a <= 2}", "b = 1 {-2 <= b <= 2}", "M * (3cos(t), 3sin(t))", "(3cos(t), 3sin(t))", "det(M)"}, {{4, "dash=2"}}},
-        {"Lagrange multipliers", {"x^2 + y^2 = 8", "lagrange(x y, x^2 + y^2 = 8)", "x y = 4", "x y = -4"}, {{2, "dash=2"}, {3, "dash=2"}}},
-    };
-    static const std::vector<Example> space = {
-        {"Ripples", {"z = 4sin(a sqrt(x^2 + y^2))/sqrt(x^2 + y^2 + 1)", "a = 2"}},
-        {"Saddle", {"z = (x^2 - y^2)/a", "a = 5"}},
-        {"Sphere and plane", {"x^2 + y^2 + z^2 = 9", "z = x/2"}},
-        {"Torus", {"(sqrt(x^2 + y^2) - 3)^2 + z^2 = a^2", "a = 1.2"}},
-        {"Your own function", {"f(x, y) = sin(x) + cos(y)", "z = f(x, y) - 3"}},
-        {"Magnitude of a complex function", {"z = |sin(x + j y)|"}},
-        {"Poles of a Laplace transform", {"f(t) = e^(-a t) sin(b t)", "a = 1 {0 <= a <= 3}", "b = 2 {0.5 <= b <= 4}", "F(s) = laplace(f)", "z = |F(x + j y)|"}, {{0, "hidden=1"}, {3, "hidden=1"}}},
-        {"Spherical coordinates", {"rho = 3 + cos(a theta) sin(phi)^3", "a = 5 {0 <= a <= 12}"}},
-        {"Cylindrical coordinates", {"r = 2 + sin(2z)/2", "z = r cos(3 theta)/3 - 3"}},
-        {"Curves and surfaces with parameters", {"((3 + cos(v)) cos(u), (3 + cos(v)) sin(u), sin(v))", "((3 + 1.4cos(9t)) cos(2t), (3 + 1.4cos(9t)) sin(2t), 1.4sin(9t))", "(0, 0, a)", "a = 2"}, {{1, "width=4"}}},
-        {"Radiation of a dipole antenna", {"r = 4((cos(pi L cos(theta)) - cos(pi L))/sin(theta))^2/(1 - cos(pi L))^2 {0 <= phi <= 3pi/2}", "L = 0.5 {0.1 <= L <= 0.9}"}},
-        {"Field of a current loop", {"B(rho, z) = int_0^pi (3 - rho cos(t))/(rho^2 + z^2 + 9 - 6rho cos(t))^(3/2) dt", "z = 2B(r, h)", "h = 1 {0.4 <= h <= 4}", "(3cos(t), 3sin(t), 0)"}, {{0, "hidden=1"}, {3, "width=4"}}},
-        {"Color by height", {"C = okhsv(45 z, 0.7, 0.95)", "z = 3sin(x) cos(y)", "x^2 + y^2 + z^2 = 20"}, {{1, "colorname=C"}, {2, "opacity=0.3"}}},
-        {"Gyroid", {"sin(x)cos(y) + sin(y)cos(z) + sin(z)cos(x) = 0"}},
-        {"Vector field and curl", {"F(x,y,z) = (-y, x, z/2)", "curl(F)", "div(F)"}},
-        {"Gauss's theorem", {"F(x,y,z) = (x^3, y^3, z^3)", "S = (2sin(v)cos(u), 2sin(v)sin(u), 2cos(v))", "oiint_S F * dS", "iiint_(x^2 + y^2 + z^2 < 4) div(F) dV"}, {{1, "opacity=0.4"}}},
-        {"Stokes' theorem", {"F(x,y,z) = (-y, x, z)", "S = (u cos(v), u sin(v), 4 - u^2) {0 < u < 2, 0 < v < 2pi}", "C = (2cos(t), 2sin(t), 0)", "iint_S curl(F) * dS", "oint_C F * dr"}, {{1, "opacity=0.4"}, {2, "width=5"}}},
-        {"Intersection of surfaces", {"x^2 + y^2 + z^2 = 9", "(x - 1.5)^2 + y^2 = 2.25", "z = x/2"}, {{0, "opacity=0.4"}, {1, "opacity=0.4"}, {2, "opacity=0.4"}}},
-        {"Lagrange on an intersection", {"x^2 + y^2 = 4", "x + z = 1", "lagrange(x + y + z, x^2 + y^2 = 4, x + z = 1)"}, {{0, "opacity=0.4"}, {1, "opacity=0.4"}}},
-    };
-    // Here the names in styles that no line has are options of the field
-    static const std::vector<Example> magnetic = {
-        {"Current loop", {"(3cos(t), 3sin(t), 0)", "(0, 0, 1)"}},
-        {"Solenoid", {"(1.5cos(t), 1.5sin(t), t/(2pi n)) {-3.5(2pi n) <= t <= 3.5(2pi n)}", "n = 3 {1 <= n <= 6}", "(0, 0, 0)"}, {{-1, "density=8"}}},
-        {"Helmholtz coils", {"(R cos(t), R sin(t), d/2)", "(R cos(t), R sin(t), -d/2)", "R = 2.5 {1 <= R <= 4}", "d = 2.5 {0.5 <= d <= 6}", "(0, 0, t) {-4 <= t <= 4}"}, {{0, "current=100"}, {1, "current=100"}, {4, "probe=1"}}},
-        {"Two parallel wires", {"(d/2, 0, t) {-infty <= t <= infty}", "(-d/2, 0, t) {-infty <= t <= infty}", "d = 3 {0.5 <= d <= 8}", "a = 10 {-20 <= a <= 20}"}, {{0, "current=10"}, {1, "current=-a"}, {-1, "plane=0"}}},
-        {"Three-phase cable", {"(1.2cos(0), 1.2sin(0), t) {-infty <= t <= infty}", "(1.2cos(2pi/3), 1.2sin(2pi/3), t) {-infty <= t <= infty}", "(1.2cos(4pi/3), 1.2sin(4pi/3), t) {-infty <= t <= infty}", "a = 0 {0 <= a <= 6.283}"},
-            {{0, "current=100cos(a)"}, {1, "current=100cos(a-2pi/3)"}, {2, "current=100cos(a-4pi/3)"}, {3, "animation=1"}, {3, "speed=0.7"}, {3, "playing=1"}, {-1, "plane=0"}}},
-        {"Rotating field of a motor", {"(3, 4sin(t), 4cos(t))", "(-3, 4sin(t), 4cos(t))", "(3cos(2pi/3) - 4sin(t)sin(2pi/3), 3sin(2pi/3) + 4sin(t)cos(2pi/3), 4cos(t))", "(-3cos(2pi/3) - 4sin(t)sin(2pi/3), -3sin(2pi/3) + 4sin(t)cos(2pi/3), 4cos(t))",
-            "(3cos(4pi/3) - 4sin(t)sin(4pi/3), 3sin(4pi/3) + 4sin(t)cos(4pi/3), 4cos(t))", "(-3cos(4pi/3) - 4sin(t)sin(4pi/3), -3sin(4pi/3) + 4sin(t)cos(4pi/3), 4cos(t))", "a = 0 {0 <= a <= 6.283}", "(0, 0, 0)"},
-            {{0, "current=-50cos(a)"}, {1, "current=-50cos(a)"}, {2, "current=-50cos(a-2pi/3)"}, {3, "current=-50cos(a-2pi/3)"}, {4, "current=-50cos(a-4pi/3)"}, {5, "current=-50cos(a-4pi/3)"},
-             {0, "color=0"}, {1, "color=0"}, {2, "color=1"}, {3, "color=1"}, {4, "color=2"}, {5, "color=2"}, {6, "animation=1"}, {6, "speed=0.7"}, {6, "playing=1"}, {-1, "plane=0"}, {-1, "arrows=1"}, {-1, "lines=0"}}},
-        {"Toroid and Ampere's law", {"((3 + cos(n t))cos(t), (3 + cos(n t))sin(t), sin(n t))", "n = 24 {4 <= n <= 40}", "(3cos(t), 3sin(t), 0)"}, {{0, "current=2"}, {1, "step=1"}, {2, "probe=1"}, {-1, "plane=0"}, {-1, "density=8"}}},
-        {"Knot", {"(1.3(sin(t) + 2sin(2t)), 1.3(cos(t) - 2cos(2t)), -1.3sin(3t))"}, {{0, "current=10"}, {-1, "slice=0"}, {-1, "space=1"}, {-1, "density=8"}}},
-    };
-    static const std::vector<Example> equations = {
-        {"Heat in a rod", {"u_t = k u_{xx}", "k = 0.02 {0.005 <= k <= 0.2}"}, {{0, "at_start0=20"}, {0, "at_left=100"}, {0, "at_right=20"}, {-1, "time=20"}}},
-        {"Insulated rod", {"u_t = k u_{xx}", "k = 0.1 {0.01 <= k <= 1}"}, {{0, "at_start0=e^(-x^2)"}, {0, "at_leftedge=1"}, {0, "at_rightedge=1"}, {-1, "low=-3"}, {-1, "high=3"}, {-1, "time=30"}}},
-        {"Heat against its exact solution", {"u_t = k u_{xx}", "k = 0.1 {0.01 <= k <= 1}", "v = e^(-k pi^2 t) sin(pi x)"}, {{0, "at_start0=sin(pi~x)"}, {0, "width=7"}, {0, "opacity=0.5"}, {2, "dash=2"}, {-1, "time=5"}}},
-        {"Pendulum", {"a'' = -(g/L) sin(a) - b a'", "(L sin(a), -L cos(a))", "L = 0.6 {0.1 <= L <= 2}", "g = 9.77 {1 <= g <= 25}", "b = 0.1 {0 <= b <= 2}"}, {{0, "at_start0=2.5"}, {-1, "plane=1"}, {-1, "rods=1"}, {-1, "time=20"}}},
-        {"Double pendulum", {"a'' = \\frac{-3g sin(a) - g sin(a - 2b) - 2sin(a - b)(b'^2 + a'^2 cos(a - b))}{3 - cos(2a - 2b)}", "b'' = \\frac{2sin(a - b)(2a'^2 + 2g cos(a) + b'^2 cos(a - b))}{3 - cos(2a - 2b)}",
-            "(sin(a), -cos(a))", "(sin(a) + sin(b), -cos(a) - cos(b))", "g = 9.77 {1 <= g <= 25}"}, {{0, "at_start0=2"}, {1, "at_start0=2.5"}, {-1, "plane=1"}, {-1, "rods=1"}, {-1, "time=20"}}},
-        {"Oscillator with a force", {"x'' = -k x - b x' + F cos(w t)", "k = 4 {0.5 <= k <= 20}", "b = 0.2 {0 <= b <= 3}", "F = 1 {0 <= F <= 5}", "w = 1.8 {0 <= w <= 6}"}, {{0, "at_start0=0"}, {-1, "time=40"}}},
-        {"Oscillator of Van der Pol", {"x'' = m(1 - x^2)x' - x", "m = 2 {0 <= m <= 6}"}, {{0, "at_start0=0.1"}, {-1, "plane=1"}, {-1, "time=30"}}},
-        {"Foxes and rabbits", {"r' = 1.1r - 0.4r f", "f' = 0.1r f - 0.4f"}, {{0, "at_start0=10"}, {1, "at_start0=2"}, {-1, "time=50"}}},
-        {"Attractor of Lorenz", {"x' = 10(y - x)", "y' = x(p - z) - y", "z' = x y - \\frac{8}{3} z", "(x, y, z)", "p = 28 {1 <= p <= 40}"}, {{0, "at_start0=1"}, {-1, "plane=1"}, {-1, "time=30"}}},
-        {"Wave in a string", {"u_{tt} = c^2 u_{xx} - b u_t", "c = 1 {0.2 <= c <= 3}", "b = 0.1 {0 <= b <= 2}"}, {{0, "at_start0=e^(-200(x-0.3)^2)"}, {-1, "time=8"}}},
-        {"Electromagnetic pulse and glass", {"E_t = -\\frac{H_x}{n^2}", "H_t = -E_x", "n = {x > 0: g, 1}", "g = 2 {1 <= g <= 4}"},
-            {{2, "opacity=0.4"}, {2, "dash=2"}, {0, "at_start0=e^(-8(x+2.5)^2)"}, {1, "at_start0=e^(-8(x+2.5)^2)"}, {1, "at_leftedge=1"}, {1, "at_rightedge=1"}, {-1, "low=-5"}, {-1, "high=5"}, {-1, "points=801"}, {-1, "time=12"}}},
-        {"Quantum packet and a barrier", {"a_t = -\\frac{1}{2} b_{xx} + V(x) b", "b_t = \\frac{1}{2} a_{xx} - V(x) a", "P = a^2 + b^2", "V(x) = {0 < x < 0.5: h, 0}", "h = 14 {0 <= h <= 40}"},
-            {{0, "at_start0=e^(-(x+5)^2/2)cos(5x)"}, {1, "at_start0=e^(-(x+5)^2/2)sin(5x)"}, {0, "hidden=1"}, {1, "hidden=1"}, {3, "hidden=1"}, {-1, "low=-15"}, {-1, "high=15"}, {-1, "points=601"}, {-1, "time=3"}}},
-        {"Heat in a plate", {"u_t = k \\nabla^2 u", "k = 0.05 {0.01 <= k <= 0.5}"}, {{0, "at_start0={(x-0.3)^2+y^2<0.16:80,20}"}, {0, "at_leftedge=1"}, {-1, "dimensions=2"}, {-1, "time=5"}}},
-        {"Wave in a membrane", {"u_{tt} = c^2 \\nabla^2 u", "c = 1 {0.2 <= c <= 3}"}, {{0, "at_start0=0.5e^(-30((x-0.3)^2+(y-0.2)^2))"}, {-1, "dimensions=2"}, {-1, "time=10"}}},
-        {"Waves of two antennas", {"u_{tt} = \\nabla^2 u - 6s u_t + f", "f = 60sin(w t)(e^(-60((x - d/2)^2 + y^2)) + e^(-60((x + d/2)^2 + y^2)))", "s = {x^2 + y^2 > 6: x^2 + y^2 - 6, 0}", "w = 8 {2 <= w <= 12}", "d = 0.8 {0 <= d <= 2}"},
-            {{0, "at_start0=0"}, {1, "hidden=1"}, {2, "hidden=1"}, {-1, "dimensions=2"}, {-1, "low=-3"}, {-1, "high=3"}, {-1, "points=121"}, {-1, "time=10"}}},
-        {"Heat in a block", {"u_t = 0.05 \\nabla^2 u", "h = 0 {-1 <= h <= 1}"}, {{0, "at_start0={x^2+y^2+z^2<0.4:100,0}"}, {-1, "dimensions=3"}, {-1, "slice=1"}, {-1, "at=h"}, {-1, "time=4"}}},
-    };
-    static const std::vector<Example> antennas = {
-        {"Dipole of half a wave", {"(0, 0, t) {-L/2 <= t <= L/2}", "L = 4.8 {1 <= L <= 9.8}"}},
-        {"Monopole over a ground", {"(0, 0, t) {0 <= t <= h}", "h = 2.4 {0.5 <= h <= 4.9}"}, {{0, "at_feed=0"}, {-1, "ground=1"}, {-1, "field=2"}, {-1, "pattern=0"}, {-1, "range=15"}}},
-        {"Yagi of three elements", {"(0, 0, t) {-2.33 <= t <= 2.33}", "(-a, 0, t) {-2.5 <= t <= 2.5}", "(b, 0, t) {-2.2 <= t <= 2.2}", "a = 2 {0.5 <= a <= 4}", "b = 2 {0.5 <= b <= 4}"}, {{1, "probe=1"}, {2, "probe=1"}}},
-        {"Loop of one wave", {"(R cos(t), R sin(t), 0)", "R = 1.7 {0.2 <= R <= 3}"}},
-        {"Two dipoles with a phase", {"(d/2, 0, t) {-2.4 <= t <= 2.4}", "(-d/2, 0, t) {-2.4 <= t <= 2.4}", "d = 2.5 {0.5 <= d <= 9}", "a = 1.57 {-3.14 <= a <= 3.14}"}, {{0, "current=e^(-j*a)"}, {-1, "field=2"}, {-1, "plane=0"}, {-1, "pattern=0"}, {-1, "range=15"}}},
-        {"Folded dipole", {"(0, 0, t) {-2.35 <= t <= 2.35}", "(0.15, 0, t) {-2.35 <= t <= 2.35}", "(t, 0, 2.35) {0 <= t <= 0.15}", "(t, 0, -2.35) {0 <= t <= 0.15}"}, {{1, "probe=1"}, {2, "probe=1"}, {3, "probe=1"}, {-1, "impedance=1"}}},
-        {"Helix for 2.45 GHz", {"(R cos(t), R sin(t), 0.5 + p t/(2pi)) {0 <= t <= 2pi n}", "(R, 0, t) {0 <= t <= 0.5}", "R = 1.95 {1 <= R <= 3}", "p = 2.8 {1 <= p <= 4}", "n = 5 {1 <= n <= 7}"},
-            {{0, "probe=1"}, {1, "at_feed=0"}, {4, "step=1"}, {-1, "unit=1"}, {-1, "frequency=2450"}, {-1, "radius=0.05"}, {-1, "ground=1"}, {-1, "low=1800"}, {-1, "high=3200"}, {-1, "range=16"}}},
-        {"Small loop of copper", {"(R cos(t), R sin(t), 0)", "R = 0.3 {0.1 <= R <= 1}"}, {{-1, "copper=1"}, {-1, "impedance=1"}}},
-    };
-    return mode == UI::Antennas ? antennas : mode == UI::Equations ? equations : mode == UI::Magnetic ? magnetic : mode == UI::Space ? space : flat;
-}
-
 std::string shortNumber(double v) {
     char text[64];
     std::snprintf(text, sizeof text, "%.6g", v == 0 ? 0.0 : v);
@@ -143,12 +28,6 @@ void label(ImDrawList* list, ImVec2 p, const std::string& text, const Theme& t) 
 }
 
 } // namespace
-
-std::vector<std::string> UI::exampleNames(int mode) {
-    std::vector<std::string> names;
-    for (const Example& e : examples(mode)) names.push_back(e.name);
-    return names;
-}
 
 void UI::loadFonts() {
     // Fonts of the operating system. Without them, Dear ImGui uses its own.
@@ -199,6 +78,7 @@ void UI::prepare(float dpi) {
     c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive] = c[ImGuiCol_CheckMark] = vec(accent);
     c[ImGuiCol_Header] = c[ImGuiCol_HeaderHovered] = vec(accent, 0.25f);
     c[ImGuiCol_HeaderActive] = c[ImGuiCol_TextSelectedBg] = vec(accent, 0.35f);
+    c[ImGuiCol_ModalWindowDimBg] = {0, 0, 0, t.dark ? 0.45f : 0.25f};
     c[ImGuiCol_ScrollbarBg] = {0, 0, 0, 0};
     c[ImGuiCol_ScrollbarGrab] = vec(t.dimText, 0.45f);
     c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_ScrollbarGrabActive] = vec(t.dimText, 0.8f);
@@ -269,25 +149,8 @@ void UI::replaceAll(const std::vector<std::string>& texts) {
     chooseCurve_ = changed_ = true;
 }
 
-void UI::loadExample(int mode, int index) {
-    setMode(mode);
-    graph.field = FieldOptions{};
-    graph.sim = SimulationOptions{};
-    graph.ant = AntennaOptions{};
-    simProblem_.clear();
-    simPlaying_ = !simStill_;
-    const Example& e = examples(mode).at(index);
-    replaceAll(e.lines);
-    for (const auto& [line, text] : e.styles) {
-        const std::string s = text;
-        if (line < 0) { if (mode == Antennas) graph.ant.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); else if (mode == Equations) graph.sim.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); else graph.field.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); continue; }
-        if (s == "playing=1") { graph.expressions.at(line).playing = true; continue; }
-        Graph::setProperty(graph.expressions.at(line), s.substr(0, s.find('=')), s.substr(s.find('=') + 1));
-    }
-    resetView();
-}
-
 void UI::resetView() {
+    keepView_ = false;
     fitted_ = 0;                                                    // with equations, all of the solution is shown
     if (graph.is3D) { view3D = View3D{}; if (graph.antenna) view3D.range = graph.ant.range; }
     else { view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(20.0 / std::max(std::min(area_.width, area_.height), 200)); }
@@ -309,9 +172,10 @@ void UI::setMode(int to) {
 UI::Moment UI::moment() const {
     Moment m;
     std::ostringstream text;
-    graph.write(text, true);
+    graph.write(text, Graph::Still);
     m.key = text.str();
     m.mode = mode();
+    m.document = document_;
     m.field = graph.field;
     m.sim = graph.sim;
     m.ant = graph.ant;
@@ -328,10 +192,20 @@ UI::Moment UI::moment() const {
 
 void UI::remember(bool all) {
     std::ostringstream text;
-    graph.write(text, true);
+    graph.write(text, Graph::Still);
     std::string key = text.str();
     const double now = ImGui::GetTime();
-    if (key != changing_) { changing_ = key; changedAt_ = now; }
+    if (settled_ != document_) {                                   // a document that has just been opened
+        settled_ = document_;
+        Document& d = documents_[document_];
+        d.saved = key;
+        d.notes = graph.notes;
+        std::ostringstream lines;
+        graph.write(lines, Graph::Lines);
+        d.lines = lines.str();
+        modified_ = false;
+    }
+    if (key != changing_) { changing_ = key; changedAt_ = now; modified_ = modified(); }
     if (key == now_.key) return;
     if (now_.key.empty()) { now_ = moment(); return; }             // the start
     const bool other = mode() != now_.mode || graph.expressions.size() != now_.lines.size();
@@ -349,8 +223,9 @@ void UI::restore(const Moment& m) {
     graph.sim = m.sim;
     graph.ant = m.ant;
     graph.expressions = m.lines;
+    if (m.document != document_) { document_ = settled_ = m.document; graph.notes = document().notes; }    // before it was opened
     now_ = m;
-    changing_ = m.key;
+    changing_.clear();                                             // it is compared again after reading the lines
     activeId_ = m.active;
     limitsId_ = movingPoint_ = 0;
     changed_ = true;
@@ -398,8 +273,10 @@ void UI::frame(double seconds) {
     const ImVec2 size = ImGui::GetIO().DisplaySize;
     const float panelWidth = panelOpen ? std::min(settings.panelWidth * scale_, size.x * 0.6f) : 0;
     const bool first = area_.width <= 1;
-    area_ = {(int)panelWidth, 0, std::max((int)(size.x - panelWidth), 1), std::max((int)size.y, 1)};
-    if (first) resetView();
+    const int top = menuOpen ? (int)std::ceil(ImGui::GetFrameHeight()) : 0;
+    area_ = {(int)panelWidth, top, std::max((int)(size.x - panelWidth), 1), std::max((int)size.y - top, 1)};
+    if (first) { resetView(); applyView(); }
+    shortcuts();
 
     const MathOptions &a = settings.math, &b = graph.options;
     if (a.alsoI != b.alsoI || a.degrees != b.degrees || a.complexAs != b.complexAs || a.maxTerms != b.maxTerms || a.exact != b.exact || a.formulas != b.formulas) changed_ = true;
@@ -421,24 +298,28 @@ void UI::frame(double seconds) {
     mouse();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }     // a point moved
     if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; sweep_ = {}; }
-    if (graph.simulate) askEquations(seconds); else { simulator_.clear(); simSheet_ = nullptr; }
+    if (graph.simulate) askEquations(seconds); else { simulator_.clear(); simSheet_ = nullptr; simBlock_ = nullptr; }
     if (graph.antenna) askAntenna(seconds); else { antennas_.clear(); antennaSheet_ = nullptr; }
     graph.is3D ? labels3D() : labels2D();
+    if (settings.mesh && graph.magnetic && solver_.now() && solver_.now()->field) meshNodes(solver_.now()->field->nodes());
+    if (settings.mesh && graph.antenna && antennas_.now()) meshNodes(antennas_.now()->nodes);
     if (graph.antenna) antennaLabels();
     if (graph.magnetic) fieldLabels();
     if (graph.simulate) drawSimulation();
-    if (panelOpen) panel(panelWidth, size.y);
+    if (menuOpen) menus();
+    if (panelOpen) panel(panelWidth, (float)area_.y, (float)area_.height);
     toolbar();
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Comma)) settingsOpen = !settingsOpen;
     if (settingsOpen) settingsWindow();
+    if (helpOpen) helpWindow();
+    questions();
     remember(false);
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }
 }
 
-void UI::panel(float width, float height) {
+void UI::panel(float width, float top, float height) {
     pressing_ = false;
     const Theme& t = theme_;
-    ImGui::SetNextWindowPos({0, 0});
+    ImGui::SetNextWindowPos({0, top});
     ImGui::SetNextWindowSize({width, height});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
@@ -447,64 +328,16 @@ void UI::panel(float width, float height) {
 
     const float pad = 10 * scale_;
     ImGui::SetCursorPos({pad, pad});
-    if (ImGui::Button("+ Add")) {
-        const int i = graph.add("");
-        activeId_ = focusId_ = graph.expressions[i].id;
-        changed_ = true;
-    }
+    if (ImGui::Button("+ Add")) addLine();
     tooltip("Add an expression (Enter)");
     ImGui::SameLine();
-    auto menu = [&](const char* name, const char* popup) {
-        if (ImGui::Button(name)) ImGui::OpenPopup(popup);
-        if (ImGui::IsItemClicked() || ImGui::IsItemDeactivated()) {
-            popupX_ = ImGui::GetItemRectMin().x;
-            popupY_ = ImGui::GetItemRectMax().y + 4 * scale_;
-        }
-    };
-    menu("Functions", "functions");
-    ImGui::SameLine();
-    menu("Examples", "examples");
-    const float hideWidth = ImGui::CalcTextSize("<<").x + 18 * scale_;
-    ImGui::SameLine(width - hideWidth - pad);
-    if (ImGui::Button("<<")) panelOpen = false;
-    tooltip("Hide the list");
-    functionsPopup();
-    examplesPopup();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
-    ImGui::Separator();
-
-    const float footer = ImGui::GetFrameHeight() + 22 * scale_;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    // In a short window the options move with the list, so there is always space for it
-    const bool simulating = mode() >= Magnetic, together = height < (graph.antenna ? 640 : 440) * scale_;
-    const auto options = [&](float wide) { if (graph.antenna) antennaPanel(wide); else if (graph.simulate) simulationPanel(wide); else fieldPanel(wide); };
-    if (simulating) { ImGui::PopStyleVar(); simulationSwitch(width); if (!together) options(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
-    ImGui::BeginChild("##list", {width - 5 * scale_, height - ImGui::GetCursorPosY() - footer});
-    ImGui::PopStyleVar();
-    if (simulating && together) options(ImGui::GetContentRegionAvail().x);
-    rows();
-    // Like Desmos, a click on the empty part starts a new expression
-    const ImVec2 rest = ImGui::GetContentRegionAvail();
-    if (rest.y > 20 * scale_ && ImGui::InvisibleButton("##empty", {rest.x, rest.y - 4 * scale_})) {
-        if (!graph.expressions.back().text.empty()) graph.add("");
-        activeId_ = focusId_ = graph.expressions.back().id;
-        changed_ = true;
-    }
-    ImGui::EndChild();
-
-    ImGui::Separator();
-    ImGui::SetCursorPosX(pad);
-    if (ImGui::Button("Help")) ImGui::OpenPopup("help");
-    ImGui::SameLine();
-    if (ImGui::Button("Settings")) settingsOpen = true;
-    tooltip("Ctrl + ,");
-    ImGui::SameLine();
-    if (ImGui::Button("Clear all")) replaceAll({""});
+    if (ImGui::Button("Functions")) ImGui::OpenPopup("functions");
+    if (ImGui::IsItemClicked() || ImGui::IsItemDeactivated()) popupY_ = ImGui::GetItemRectMax().y + 4 * scale_;
     // Arrows that turn back and forward
+    const float hideWidth = ImGui::CalcTextSize("<<").x + 18 * scale_, size = ImGui::GetFrameHeight();
     for (const bool forward : {false, true}) {
         const bool some = forward ? !redo_.empty() : !undo_.empty();
-        const float size = ImGui::GetFrameHeight();
-        ImGui::SameLine(0, forward ? 2 * scale_ : 8 * scale_);
+        ImGui::SameLine(width - hideWidth - pad - (forward ? 1 : 2) * (size + 4 * scale_) - 4 * scale_);
         const ImVec2 p = ImGui::GetCursorScreenPos(), c = {p.x + size / 2, p.y + size / 2 + 1.5f * scale_};
         ImGui::BeginDisabled(!some);
         if (ImGui::Button(forward ? "##redo" : "##undo", {size, size})) forward ? redo() : undo();
@@ -518,17 +351,41 @@ void UI::panel(float width, float height) {
         const ImVec2 tip = {c.x + side * r * 0.94f, c.y - r * 0.35f};
         list->AddTriangleFilled({tip.x + side * a * 0.75f, tip.y - a * 0.9f}, {tip.x + side * a * 0.35f, tip.y + a * 0.85f}, {tip.x - side * a * 0.95f, tip.y + a * 0.1f}, ink);
     }
-    helpPopup();
+    ImGui::SameLine(width - hideWidth - pad);
+    if (ImGui::Button("<<")) panelOpen = false;
+    tooltip("Hide the list");
+    functionsPopup();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
+    ImGui::Separator();
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+    // In a short window the options move with the list, so there is always space for it
+    const bool simulating = mode() >= Magnetic, together = height < (graph.antenna ? 640 : 440) * scale_;
+    const auto options = [&](float wide) { if (graph.antenna) antennaPanel(wide); else if (graph.simulate) simulationPanel(wide); else fieldPanel(wide); };
+    if (simulating) { ImGui::PopStyleVar(); simulationSwitch(width); if (!together) options(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
+    ImGui::BeginChild("##list", {width - 5 * scale_, height - ImGui::GetCursorPosY()});
+    ImGui::PopStyleVar();
+    if (simulating && together) options(ImGui::GetContentRegionAvail().x);
+    rows();
+    // Like Desmos, a click on the empty part starts a new expression
+    const ImVec2 rest = ImGui::GetContentRegionAvail();
+    if (rest.y > 20 * scale_ && ImGui::InvisibleButton("##empty", {rest.x, rest.y - 4 * scale_})) {
+        if (!graph.expressions.back().text.empty()) graph.add("");
+        activeId_ = focusId_ = graph.expressions.back().id;
+        changed_ = true;
+    }
+    ImGui::EndChild();
+
     // The edge can be dragged to see longer expressions
     ImGui::SetCursorPos({width - 5 * scale_, 0});
     ImGui::InvisibleButton("##edge", {5 * scale_, height});
     if (ImGui::IsItemHovered() || ImGui::IsItemActive()) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-        ImGui::GetWindowDrawList()->AddRectFilled({width - 3 * scale_, 0}, {width, height}, color(t.palette[settings.accent]));
+        ImGui::GetWindowDrawList()->AddRectFilled({width - 3 * scale_, top}, {width, top + height}, color(t.palette[settings.accent]));
     }
     if (ImGui::IsItemActive()) settings.panelWidth = std::clamp((int)(ImGui::GetIO().MousePos.x / scale_), 280, 900);
     if (ImGui::IsItemDeactivated()) saveSettings_ = true;
-    ImGui::GetWindowDrawList()->AddLine({width - 1, 0}, {width - 1, height}, color(t.border), 1);
+    ImGui::GetWindowDrawList()->AddLine({width - 1, top}, {width - 1, top + height}, color(t.border), 1);
     ImGui::End();
 }
 
@@ -595,6 +452,13 @@ void UI::functionsPopup() {
     ImGui::SetNextWindowPos({area_.x + 8 * scale_, popupY_}, ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("functions")) return;
     ImGui::TextDisabled("Click to add it to the expression");
+    functionGroups(false);
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+// One after another, or as menus
+void UI::functionGroups(bool menus) {
     struct Item { const char* latex; const char* keys; };      // what the button shows, and what it types
     static const std::pair<const char*, std::vector<Item>> groups[] = {
         {"Formulas", {{"\\frac{ }{ }", "/"}, {"x^{ }", "^"}, {"x_{ }", "_"}, {"\\sqrt{ }", "sqrt"}, {"\\sqrt[ ]{ }", "nthroot"}, {"\\left| \\right|", "|"},
@@ -622,89 +486,16 @@ void UI::functionsPopup() {
         {"Signs", {{"=", "="}, {"<", "<"}, {">", ">"}, {"\\le", "<="}, {"\\ge", ">="}, {"\\cdot", "*"}, {":", ":"}, {",", ","}}},
     };
     for (const auto& [name, items] : groups) {
-        ImGui::SeparatorText(name);
+        if (menus && !ImGui::BeginMenu(name)) continue;
+        if (!menus) ImGui::SeparatorText(name);
         int column = 0;
         for (const Item& item : items) {
             const bool wide = !std::strcmp(name, "Longer names");
             if (column++ % (wide ? 3 : 6)) ImGui::SameLine(0, 5 * scale_);
             if (mathButton(item.latex, (wide ? 137 : 66) * scale_)) insert(item.keys);
         }
+        if (menus) ImGui::EndMenu();
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-}
-
-void UI::examplesPopup() {
-    ImGui::SetNextWindowPos({popupX_, popupY_}, ImGuiCond_Appearing);
-    if (!ImGui::BeginPopup("examples")) return;
-    // The mode that is open goes first
-    for (int k = 0; k < 5; k++) {
-        const int m = k == 0 ? mode() : k <= mode() ? k - 1 : k;
-        ImGui::SeparatorText(m == Antennas ? "Antennas" : m == Equations ? "Equations in time" : m == Magnetic ? "Magnetic field" : m == Space ? "3D" : "2D");
-        ImGui::PushID(m);
-        const auto names = exampleNames(m);
-        for (int i = 0; i < (int)names.size(); i++)
-            if (ImGui::MenuItem(names[i].c_str())) loadExample(m, i);
-        ImGui::PopID();
-    }
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-}
-
-void UI::helpPopup() {
-    ImGui::SetNextWindowSize({500 * scale_, 0});
-    if (!ImGui::BeginPopup("help")) return;
-    auto table = [](const char* title, std::vector<std::pair<const char*, const char*>> rows) {
-        ImGui::SeparatorText(title);
-        if (ImGui::BeginTable(title, 2, ImGuiTableFlags_SizingStretchProp)) {
-            for (const auto& [a, b] : rows) {
-                ImGui::TableNextColumn(); ImGui::TextUnformatted(a);
-                ImGui::TableNextColumn(); ImGui::TextDisabled("%s", b);
-            }
-            ImGui::EndTable();
-        }
-    };
-    table("What you can write", {
-        {"y = x^2", "A curve"}, {"f(x) = 2x + 1", "A function to use in other lines"},
-        {"a = 2", "A slider"}, {"x^2 + y^2 = 9", "Any equation with x and y"},
-        {"y < x", "A region"}, {"y = x^2 {0 < x < 5}", "Only a part of it"}, {"y = {x < 0: -x, x}", "A function with pieces"},
-        {"a = 2 {0 <= a <= 5}", "A slider with its limits"}, {"z = x*y", "A surface, in 3D"}, {"x^2 + y^2 + z^2 = 9", "Any equation, in 3D"}});
-    table("Other coordinates", {
-        {"r = 1 + cos(theta)", "Polar. Also r < 2, r^2 = 9cos(2theta)"}, {"(cos(t), sin(t))", "A curve with a parameter"}, {"(1, 2)", "A point. It can be dragged"},
-        {"r = 1 + z/3, z = r cos(theta)", "Cylindrical, in 3D"}, {"rho = 2 + cos(3theta)", "Spherical. phi is the angle from the z axis"},
-        {"(cos(t), sin(t), t/5)", "A curve, in 3D"}, {"(u, v, u v)", "A surface, in 3D"}});
-    table("Vectors, matrices and several variables", {
-        {"(-y, x), (x, y, z)", "A vector field, in 2D or 3D"}, {"[1, 2; 3, 4]", "A matrix. The comma adds a column and ; a row"}, {"grad(f), div(F), curl(F)", "Also laplacian(f)"},
-        {"oint_C F * dr", "A line integral, with C = (cos(t), sin(t))"}, {"iint_S F * dS", "The flux through a surface S = (u, v, u v)"}, {"iint_(x^2+y^2<4) x^2 dA", "A double integral in a region"},
-        {"lagrange(x y, x^2+y^2=8)", "Extremes with a restriction. Also extrema(f)"}});
-    table("Equations in time (Simulate)", {
-        {"x'' = -4x", "Ordinary. Below it are its values at t = 0"}, {"E = x'^2/2 + 2x^2", "Something calculated from it"}, {"(sin(a), -cos(a)), then Plane", "A point that moves. Also with 3 parts"},
-        {"u_t = 0.1 u_xx", "Heat in a rod, along x"}, {"u_tt = c^2 u_xx", "A wave. Its ends can have a value, a slope or be joined"}, {"u_t = \\nabla^2 u", "In 1D, 2D or 3D. Also u_xx + u_yy"}});
-    table("Magnetic field of wires", {
-        {"(3cos(t), 3sin(t), 0)", "A wire. Below it are its current and its direction"}, {"5cos(a)", "The current can use sliders, such as a"}, {"(0, 0, t) {-infty < t < infty}", "A wire without end"},
-        {"(0, 0, 1)", "The field at a point"}, {"Wire, then Probe", "The curve measures the field along it"}});
-    table("Antennas", {
-        {"(0, 0, t) {-2.5 < t < 2.5}", "A wire, with a source in its middle"}, {"Source, then No source", "A wire that only reflects, as in a Yagi"}, {"V = e^(-j pi/2)", "A source that is behind the others"},
-        {"Wires that touch", "They are joined there"}, {"(10, 0, 0)", "The field at a point"}});
-    table("Transforms and residues", {
-        {"F(s) = laplace(f)", "The transform of a line f(t). Also laplace(sin(3t))"}, {"y = invlaplace(1/(s^2+1))", "Its inverse, for t > 0"}, {"laplace(f(x), x, p)", "With other letters: from x to p"},
-        {"fourier(f), invfourier(F)", "From t to w with e^(-jwt), and back"}, {"residue(e^z/z^3, z = 0)", "The residue at a pole"},
-        {"oint_(|z-1| = 2) f(z) dz", "Around a circle. Also oint_C, with C = (3cos(t), 2sin(t))"}});
-    table("Formulas are drawn while you type", {
-        {"/  ^  _", "Fraction, exponent, subscript"}, {"sqrt  sum  prod  int  pi", "Change into their symbols"},
-        {"Right or Tab", "Leave a fraction, exponent or root"}, {"Up and Down", "Move between the parts"},
-        {"sum, then 1, Right, 9, Right", "A sum from n = 1 to 9"}, {"int, 0, Right, 1, Right, t dt", "An integral"},
-        {"d/dx, Right, sin(x)", "A derivative. Also f'(x)"}, {"int x dx", "An integral without limits"}, {"delta(t), delta[n]", "The delta of Dirac, and the discrete one"}, {"infty", "Infinity, for the limits of an integral"},
-        {"stem", "Like sum, but draws each value"}});
-    table("Complex numbers", {
-        {"j", "Imaginary unit: sqrt(-1) = j"}, {"w = 3 + 4j", "A complex number"}, {"|w|, arg(w), re(w), im(w)", "Its parts"}});
-    table("Lines of the list", {
-        {"Click its icon", "Show or hide it"}, {"Hold its icon, or right click it", "Color, opacity, width, dashes"}, {"Drag its icon", "Move it to another place"},
-        {"Click a limit of a slider", "Change its limits and its step"}, {"C = rgb(86, 101, 179)", "A color. Also hsv, okhsv, oklab, oklch"}, {"C = hsv(40 x, 1, 1)", "A color that changes with x"}});
-    table("Mouse", {{"Drag", "Move in 2D, turn in 3D"}, {"Shift + drag an axis", "Change the scale of that axis"}, {"Shift + drag", "Change both scales"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}, {"Click a curve", "Select it, to see its points of interest"}, {"Click a point", "Keep its coordinates"}});
-    table("Keyboard", {{"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}});
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
 }
 
 void UI::toolbar() {
@@ -714,43 +505,16 @@ void UI::toolbar() {
                                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     if (!panelOpen) {
-        ImGui::SetNextWindowPos({margin, margin});
+        ImGui::SetNextWindowPos({margin, area_.y + margin});
         ImGui::Begin("##open", nullptr, flags);
         if (ImGui::Button(">>")) panelOpen = true;
         tooltip("Show the list");
         ImGui::End();
     }
 
-    // 2D | 3D
-    // In a small window it is narrower, and next to the buttons of the right side
-    const float space = area_.width - 3 * margin - ImGui::GetFrameHeight() - 4 * scale_, narrow = std::clamp((space - 76 * scale_) / 2, 34 * scale_, 58 * scale_);
-    const float wide = std::clamp(space - 2 * narrow, 76 * scale_, 88 * scale_), whole = 2 * narrow + wide + 4 * scale_;
-    ImGui::SetNextWindowPos({area_.x + std::max(std::min((area_.width - whole) * 0.5f, margin + space + 4 * scale_ - whole), 0.0f), margin});
-    ImGui::Begin("##mode", nullptr, flags);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {2 * scale_, 0});
-    for (const int m : {Flat, Space, Magnetic}) {
-        if (m) ImGui::SameLine();
-        const bool selected = m == Magnetic ? mode() >= Magnetic : mode() == m;
-        if (selected) {
-            const ImVec4 c = vec(t.palette[settings.accent]);
-            ImGui::PushStyleColor(ImGuiCol_Button, c);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, c);
-            ImGui::PushStyleColor(ImGuiCol_Text, t.dark ? vec(t.border) : ImVec4(1, 1, 1, 1));
-        }
-        if (ImGui::Button(m == Magnetic ? "Simulate" : m == Space ? "3D" : "2D", {m == Magnetic ? wide : narrow, 0}) && !(m == Magnetic && selected)) setMode(m == Magnetic ? lastSimulation_ : m);
-        if (m == Magnetic) tooltip("Differential equations that evolve in time, the magnetic field of wires, and antennas");
-        if (selected) ImGui::PopStyleColor(3);
-    }
-    ImGui::PopStyleVar();
-    ImGui::End();
-
-    ImGui::SetNextWindowPos({area_.x + area_.width - margin, margin}, 0, {1, 0});
+    ImGui::SetNextWindowPos({area_.x + area_.width - margin, area_.y + margin}, 0, {1, 0});
     ImGui::Begin("##view", nullptr, flags);
     const float size = ImGui::GetFrameHeight();
-    auto zoom = [&](double factor) {
-        if (graph.is3D) view3D.range = std::clamp(view3D.range * factor, 1e-3, 1e6);
-        else view2D.zoom(factor, view2D.center);
-    };
     if (ImGui::Button("+", {size, size})) zoom(0.8);
     tooltip("Zoom in");
     if (ImGui::Button("-", {size, size})) zoom(1.25);
@@ -781,7 +545,7 @@ void UI::toolbar() {
     ImGui::End();
 
     if (!shaderError.empty()) {
-        ImGui::SetNextWindowPos({area_.x + margin, area_.height - margin}, 0, {0, 1});
+        ImGui::SetNextWindowPos({area_.x + margin, bottomEdge() - margin}, 0, {0, 1});
         ImGui::Begin("##error", nullptr, flags & ~ImGuiWindowFlags_NoBackground);
         ImGui::PushTextWrapPos(area_.width * 0.7f);
         ImGui::TextUnformatted(("The graphics card could not draw " + shaderError).c_str());
@@ -793,7 +557,7 @@ void UI::toolbar() {
 
 // What Shift and drag changes at this place: near an axis only that one
 UI::Scaling UI::scalingAt(glm::dvec2 mouse) const {
-    const glm::dvec2 low(area_.x, 0), high(area_.x + area_.width, area_.height);
+    const glm::dvec2 low(area_.x, area_.y), high(area_.x + area_.width, bottomEdge());
     // An axis outside of the screen has its numbers at the border
     const glm::dvec2 d = glm::abs(mouse - glm::clamp(view2D.toPixel({0, 0}, area_), low, high));
     if (std::min(d.x, d.y) > 34 * scale_) return Scaling::Both;
@@ -803,7 +567,7 @@ UI::Scaling UI::scalingAt(glm::dvec2 mouse) const {
 // The point that was taken follows the mouse, and the origin does not move
 void UI::scaleAxes(glm::dvec2 mouse) {
     const double least = 8 * scale_, smallest = view2D.precision * std::max({1.0, std::fabs(view2D.center.x), std::fabs(view2D.center.y)});
-    const glm::dvec2 middle(area_.x + area_.width * 0.5, area_.height * 0.5), start = grabbed_, now = mouse - pivotPixel_;
+    const glm::dvec2 middle(area_.x + area_.width * 0.5, area_.y + area_.height * 0.5), start = grabbed_, now = mouse - pivotPixel_;
     glm::dvec2 factor(1);
     for (int k = 0; k < 2; k++) {
         const double side = start[k] < 0 ? -1 : 1;
@@ -840,7 +604,7 @@ void UI::mouse() {
             scaling_ = scalingAt(mouse);
             startUnits_ = view2D.unitsPerPixel;
             for (int k = 0; k < 2; k++) {               // without the origin on the screen, its center
-                const double low = k ? 0 : area_.x, size = k ? area_.height : area_.width;
+                const double low = k ? area_.y : area_.x, size = k ? area_.height : area_.width;
                 pivotPixel_[k] = origin[k] >= low && origin[k] <= low + size ? origin[k] : low + size * 0.5;
             }
             pivot_ = view2D.toGraph(pivotPixel_, area_);
@@ -874,9 +638,9 @@ void UI::mouse() {
 void UI::labels2D() {
     const Theme& t = theme_;
     ImDrawList* list = ImGui::GetBackgroundDrawList();
-    const float right = (float)(area_.x + area_.width), bottom = (float)area_.height, gap = 5 * scale_;
+    const float right = (float)(area_.x + area_.width), top = (float)area_.y, bottom = bottomEdge(), gap = 5 * scale_;
     const double stepX = niceStep(settings.gridSpacing * dpi_ * view2D.unitsPerPixel.x), stepY = niceStep(settings.gridSpacing * dpi_ * view2D.unitsPerPixel.y);
-    const glm::dvec2 low = view2D.toGraph({area_.x, bottom}, area_), high = view2D.toGraph({right, 0}, area_);
+    const glm::dvec2 low = view2D.toGraph({area_.x, bottom}, area_), high = view2D.toGraph({right, top}, area_);
     const glm::dvec2 origin = view2D.toPixel({0, 0}, area_);
 
     auto text = [&](double v, double step) {
@@ -888,7 +652,7 @@ void UI::labels2D() {
         return std::string(s);
     };
     const float height = ImGui::GetFontSize();
-    const float y = std::clamp((float)origin.y + gap, gap, bottom - height - gap);
+    const float y = std::clamp((float)origin.y + gap, top + gap, bottom - height - gap);
     if (settings.numbers) for (double i = std::ceil(low.x / stepX); i * stepX <= high.x; i++) {
         if (i == 0) continue;
         const std::string s = text(i * stepX, stepX);
@@ -900,16 +664,16 @@ void UI::labels2D() {
         const std::string s = text(i * stepY, stepY);
         const float w = ImGui::CalcTextSize(s.c_str()).x, py = (float)view2D.toPixel({0, i * stepY}, area_).y;
         const float x = std::clamp((float)origin.x - w - gap, area_.x + gap, right - w - gap);
-        if (py > height && py < bottom - height) label(list, {x, py - height / 2}, s, t);
+        if (py > top + height && py < bottom - height) label(list, {x, py - height / 2}, s, t);
     }
-    if (settings.numbers && origin.x > area_.x + 20 * scale_ && origin.x < right && origin.y > 0 && origin.y < bottom - height)
+    if (settings.numbers && origin.x > area_.x + 20 * scale_ && origin.x < right && origin.y > top && origin.y < bottom - height)
         label(list, {(float)origin.x - ImGui::CalcTextSize("0").x - gap, (float)origin.y + gap}, "0", t);
 
     const ImGuiIO& io = ImGui::GetIO();
     // Stems: a line from the axis and a point for each value
     const Expression* best = nullptr;
     double bestDistance = 14 * scale_, bestY = 0, bestX = 0;
-    list->PushClipRect({(float)area_.x, 0}, {right, bottom});
+    list->PushClipRect({(float)area_.x, top}, {right, bottom});
     for (const Expression& e : graph.expressions) {
         if ((e.kind != Kind::Stem && e.impulses.empty()) || !e.visible) continue;
         const ImU32 c = color(colorOf(e, t), e.opacity);
@@ -984,7 +748,7 @@ void UI::pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 tint, bool exa
     };
     const std::string s = "(" + text(point.x, view2D.unitsPerPixel.x) + ", " + text(point.y, view2D.unitsPerPixel.y) + ")";
     const ImVec2 size = ImGui::CalcTextSize(s.c_str());
-    const ImVec2 a = {std::min(c.x + 12 * scale_, right - size.x - 14 * scale_), std::max(c.y - size.y - 16 * scale_, 4.0f)};
+    const ImVec2 a = {std::min(c.x + 12 * scale_, right - size.x - 14 * scale_), std::max(c.y - size.y - 16 * scale_, area_.y + 4.0f)};
     list->AddRectFilled(a, {a.x + size.x + 12 * scale_, a.y + size.y + 6 * scale_}, color(tint), 5 * scale_);
     list->AddText({a.x + 6 * scale_, a.y + 3 * scale_}, t.dark ? IM_COL32(15, 17, 20, 255) : IM_COL32_WHITE, s.c_str());
 }
@@ -1028,7 +792,7 @@ void UI::points2D() {
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) movingPoint_ = 0;
     Expression* near = nullptr;
     double distance = 14 * scale_;
-    list->PushClipRect({(float)area_.x, 0}, {(float)(area_.x + area_.width), (float)area_.height});
+    list->PushClipRect({(float)area_.x, (float)area_.y}, {(float)(area_.x + area_.width), bottomEdge()});
     const Expression* over = nullptr;
     glm::dvec2 extreme(0);
     double closest = 12 * scale_;
@@ -1126,7 +890,7 @@ void UI::interestingPoints() {
     if (clicked && !near) { selected_ = curveAt(mouse); pinned_.clear(); }
     if (!curve(selected_)) selected_ = 0;
     if (selected_ != before) pinned_.clear();
-    const glm::dvec2 low = view2D.toGraph({area_.x, area_.height}, area_), high = view2D.toGraph({area_.x + area_.width, 0}, area_);
+    const glm::dvec2 low = view2D.toGraph({area_.x, bottomEdge()}, area_), high = view2D.toGraph({area_.x + area_.width, area_.y}, area_);
     if (clicked && near) {
         const glm::dvec2 p(near->x, near->y);
         const auto old = std::find_if(pinned_.begin(), pinned_.end(), [&](glm::dvec2 q) { return glm::distance(view2D.toPixel(q, area_), view2D.toPixel(p, area_)) < 3; });
@@ -1138,7 +902,7 @@ void UI::interestingPoints() {
     if (!e || !settings.points) return;
 
     ImDrawList* list = ImGui::GetBackgroundDrawList();
-    list->PushClipRect({(float)area_.x, 0}, {(float)(area_.x + area_.width), (float)area_.height});
+    list->PushClipRect({(float)area_.x, (float)area_.y}, {(float)(area_.x + area_.width), bottomEdge()});
     for (const InterestingPoint& p : points_.points()) {
         const glm::dvec2 c = view2D.toPixel({p.x, p.y}, area_);
         const ImVec2 at = {(float)c.x, (float)c.y};
@@ -1177,7 +941,7 @@ void UI::labels3D() {
     const glm::mat4 mvp = view3D.matrix(area_, settings.fieldOfView);
     auto project = [&](glm::vec3 p) {
         const glm::vec4 c = mvp * glm::vec4(p, 1);
-        return ImVec2(area_.x + (c.x / c.w * 0.5f + 0.5f) * area_.width, (0.5f - c.y / c.w * 0.5f) * area_.height);
+        return ImVec2(area_.x + (c.x / c.w * 0.5f + 0.5f) * area_.width, area_.y + (0.5f - c.y / c.w * 0.5f) * area_.height);
     };
     const double step = niceStep(view3D.range / 2.5);
     auto centered = [&](glm::vec3 p, const std::string& s) {
@@ -1200,4 +964,23 @@ void UI::labels3D() {
     centered({0, 1.27f * y, z}, "x");
     centered({1.27f * x, 0, z}, "y");
     centered({1.07f * zx, 1.07f * zy, 1.07f}, "z");
+}
+
+// Where the segments of the wires start and end
+void UI::meshNodes(const std::vector<glm::dvec3>& nodes) {
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    const glm::mat4 mvp = view3D.matrix(area_, settings.fieldOfView);
+    list->PushClipRect({(float)area_.x, (float)area_.y}, {(float)(area_.x + area_.width), bottomEdge()});
+    ImVec2 last(-1e4f, -1e4f);
+    for (const glm::dvec3& p : nodes) {
+        if (!(std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(p.z)}) <= view3D.range)) continue;
+        const glm::vec4 c = mvp * glm::vec4(glm::vec3(p / view3D.range), 1);
+        const ImVec2 q = {area_.x + (c.x / c.w * 0.5f + 0.5f) * area_.width, area_.y + (0.5f - c.y / c.w * 0.5f) * area_.height};
+        // Smaller when they are near each other
+        const float apart = std::hypot(q.x - last.x, q.y - last.y) / scale_;
+        last = q;
+        if (apart > 7) list->AddCircleFilled(q, 3 * scale_, color(theme_.background()), 10);
+        list->AddCircleFilled(q, std::clamp(0.28f * apart, 0.7f, 2.0f) * scale_, color(theme_.text), 10);
+    }
+    list->PopClipRect();
 }

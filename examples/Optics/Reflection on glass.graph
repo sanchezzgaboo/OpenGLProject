@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# Part of the light that is reflected, against the angle in degrees. One polarization has an angle without reflection, the one of Brewster.
+2D view=47,0.48,1.25,95
+color=0 : n = 1.5 {1.1 <= n <= 4}
+color=1 hidden=1 : c(x) = cos(pi x/180)
+color=2 hidden=1 : q(x) = sqrt(1 - (sin(pi x/180)/n)^2)
+color=1 width=3 : y = ((c(x) - n q(x))/(c(x) + n q(x)))^2 {0 <= x <= 90}
+color=2 width=3 : y = ((q(x) - n c(x))/(q(x) + n c(x)))^2 {0 <= x <= 90}
+color=5 : (180/pi arctan(n), 0)

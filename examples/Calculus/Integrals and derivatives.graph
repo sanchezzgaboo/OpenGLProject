@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# Under each line there is its exact result, when it exists.
+2D
+color=0 : f(x) = x^2 sin(x)
+color=1 dash=2 : f'(x)
+color=2 : \int f(x) dx
+color=3 : int_0^pi f(x) dx
+color=4 : int_0^x e^(-t) cos(2t) dt
+color=5 : \frac{d}{dx} ln(sin(x))

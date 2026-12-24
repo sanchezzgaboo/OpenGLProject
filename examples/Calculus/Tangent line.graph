@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# Drag a. The slope of the line is the derivative there.
+2D
+color=0 : f(x) = x^3/8 - 2x
+color=1 : a = 1.5 {-5 <= a <= 5}
+color=2 dash=2 : y = f(a) + f'(a)(x - a)
+color=3 : (a, f(a))
+color=4 : f'(a)

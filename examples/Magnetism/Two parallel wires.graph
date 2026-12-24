@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Change the direction of the second current with a.
+Magnetic plane=0
+color=0 current=10 : (d/2, 0, t) {-infty <= t <= infty}
+color=1 current=-a : (-d/2, 0, t) {-infty <= t <= infty}
+color=2 : d = 3 {0.5 <= d <= 8}
+color=3 : a = 10 {-20 <= a <= 20}

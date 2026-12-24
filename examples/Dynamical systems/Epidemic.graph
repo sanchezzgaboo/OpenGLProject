@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# S can be infected, I are infected and R are recovered. b is how fast it spreads.
+Equations time=80
+color=0 at_start0=0.99 : S' = -b S I
+color=1 at_start0=0.01 : I' = b S I - g I
+color=2 at_start0=0 : R' = g I
+color=3 : b = 0.4 {0.05 <= b <= 1}
+color=4 : g = 0.1 {0.02 <= g <= 0.5}

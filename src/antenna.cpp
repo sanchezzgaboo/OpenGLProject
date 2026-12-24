@@ -483,7 +483,9 @@ void solveAntenna(const AntennaRequest& request, const std::function<void(Antenn
         picture.power = s.power;
         picture.efficiency = s.power > 0 ? 1 - s.lost / s.power : 0;
         dvec3 low(INFINITY), high(-INFINITY);
-        for (const auto& p : antenna.pieces()) for (const dvec3& q : {p.a, p.b}) { low = glm::min(low, q / unit); high = glm::max(high, q / unit); }
+        for (const auto& p : antenna.pieces()) for (const dvec3& q : {p.a, p.b}) {
+            picture.nodes.push_back(q / unit);
+            low = glm::min(low, q / unit); high = glm::max(high, q / unit); }
         picture.center = (low + high) * 0.5;
         if (o.ground) picture.center.z = 0;
         for (const auto& p : request.points) {

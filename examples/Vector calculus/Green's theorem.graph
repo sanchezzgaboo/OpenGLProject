@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The two integrals give the same number.
+2D
+color=0 : F(x,y) = (x^2 - y, x + y^3)
+color=1 width=4 : C = (4cos(t), 2sin(t))
+color=2 : oint_C F * dr
+color=3 : iint_(x^2/16 + y^2/4 < 1) curl(F) dA

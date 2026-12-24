@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# r, theta and z.
+3D
+color=0 : r = 2 + sin(2z)/2
+color=1 : z = r cos(3 theta)/3 - 3

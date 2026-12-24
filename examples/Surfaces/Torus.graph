@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# a is the radius of the tube.
+3D
+color=0 : (sqrt(x^2 + y^2) - 3)^2 + z^2 = a^2
+color=1 : a = 1.2

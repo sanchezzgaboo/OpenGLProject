@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# r and theta. Move a to change the petals.
+2D
+color=0 : r = 4cos(a theta)
+color=1 : a = 3 {1 <= a <= 8}
+color=2 : r = theta/3
+color=3 : r < 1 + cos(theta)

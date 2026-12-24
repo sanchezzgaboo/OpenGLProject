@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# The dashed curve has no air. b is the friction.
+Equations plane=1 time=2.4
+color=0 at_start0=0 at_start1=12 : x'' = -b x'
+color=1 at_start0=0 at_start1=12 : y'' = -g - b y'
+color=2 width=4 : (x, y)
+color=3 : b = 0.5 {0 <= b <= 2}
+color=4 : g = 9.77 {1 <= g <= 25}

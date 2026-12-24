@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Move a to change how close they are.
+3D
+color=0 : z = 4sin(a sqrt(x^2 + y^2))/sqrt(x^2 + y^2 + 1)
+color=1 : a = 2

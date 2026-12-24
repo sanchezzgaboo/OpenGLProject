@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The vertical field calculated with its integral, in the 3D graph.
+3D
+color=0 hidden=1 : B(rho, z) = int_0^pi (3 - rho cos(t))/(rho^2 + z^2 + 9 - 6rho cos(t))^(3/2) dt
+color=1 : z = 2B(r, h)
+color=2 : h = 1 {0.4 <= h <= 4}
+color=3 width=4 : (3cos(t), 3sin(t), 0)

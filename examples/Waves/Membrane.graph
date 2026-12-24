@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# A drop on a square drum.
+Equations dimensions=2 time=10
+color=0 at_start0=0.5e^(-30((x-0.3)^2+(y-0.2)^2)) : u_{tt} = c^2 \nabla^2 u
+color=1 : c = 1 {0.2 <= c <= 3}

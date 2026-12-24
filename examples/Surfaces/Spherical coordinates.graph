@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# rho, theta and phi.
+3D
+color=0 : rho = 3 + cos(a theta) sin(phi)^3
+color=1 : a = 5 {0 <= a <= 12}

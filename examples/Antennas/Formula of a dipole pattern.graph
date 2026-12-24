@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The pattern that the books give, in spherical coordinates. L is measured in waves.
+3D
+color=0 : r = 4((cos(pi L cos(theta)) - cos(pi L))/sin(theta))^2/(1 - cos(pi L))^2 {0 <= phi <= 3pi/2}
+color=1 : L = 0.5 {0.1 <= L <= 0.9}

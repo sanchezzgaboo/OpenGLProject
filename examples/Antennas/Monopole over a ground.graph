@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The ground works as the other half of a dipole.
+Antenna ground=1 pattern=0 field=2 range=15
+color=0 at_feed=0 : (0, 0, t) {0 <= t <= h}
+color=1 : h = 2.4 {0.5 <= h <= 4.9}

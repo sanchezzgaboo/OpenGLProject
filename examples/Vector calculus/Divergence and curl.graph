@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# With a = 1 the field turns, and with a = -1 it does not.
+2D
+color=0 : F(x,y) = (-y, a x)
+color=1 : a = 1 {-2 <= a <= 2}
+color=2 : div(F)
+color=3 : curl(F)

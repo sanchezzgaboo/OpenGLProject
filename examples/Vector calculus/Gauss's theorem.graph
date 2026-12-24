@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The flux through the sphere is the integral of the divergence inside of it.
+3D
+color=0 : F(x,y,z) = (x^3, y^3, z^3)
+color=1 opacity=0.4 : S = (2sin(v)cos(u), 2sin(v)sin(u), 2cos(v))
+color=2 : oiint_S F * dS
+color=3 : iiint_(x^2 + y^2 + z^2 < 4) div(F) dV

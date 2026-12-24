@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The convolution of a pulse with the response of a system.
+2D
+color=0 : h(n) = delta[n] + 0.6 delta[n - 3] - 0.4 delta[n - 5]
+color=1 : u(n) = rect(n/5)
+color=2 : stem_(n=-4)^9 sum_(k=-4)^9 u(k) h(n - k)

@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# f(x, y) is used by the other line.
+3D
+color=0 : f(x, y) = sin(x) + cos(y)
+color=1 : z = f(x, y) - 3

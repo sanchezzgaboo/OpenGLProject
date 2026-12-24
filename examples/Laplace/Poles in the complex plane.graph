@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# The height is |F(s)|. The two peaks are the poles of a damped oscillation.
+3D
+color=0 hidden=1 : f(t) = e^(-a t) sin(b t)
+color=1 : a = 1 {0 <= a <= 3}
+color=2 : b = 2 {0.5 <= b <= 4}
+color=3 hidden=1 : F(s) = laplace(f)
+color=4 : z = |F(x + j y)|

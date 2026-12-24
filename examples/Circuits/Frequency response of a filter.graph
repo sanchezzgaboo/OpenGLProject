@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# Decibels against the logarithm of the angular frequency. A small R gives a peak.
+2D view=0,-25,90,0.09
+color=0 hidden=1 : H(s) = 1/(L C s^2 + R C s + 1)
+color=1 width=3 : y = 20log(|H(j 10^x)|)
+color=2 : R = 0.5 {0.05 <= R <= 5}
+color=3 : L = 1 {0.1 <= L <= 3}
+color=4 : C = 1 {0.1 <= C <= 3}

@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# A laser beam is narrowest at its waist, w. A narrower waist opens more.
+2D view=0,0,8,2
+color=0 : w = 0.8 {0.2 <= w <= 2}
+color=1 : L = 0.6 {0.3 <= L <= 1}
+color=2 : R = pi w^2/L
+color=3 : W(x) = w sqrt(1 + (x/R)^2)
+color=1 width=3 : y = W(x)
+color=1 width=3 : y = -W(x)
+dash=2 color=3 : y = L x/(pi w)
+dash=2 color=3 : y = -L x/(pi w)

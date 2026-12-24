@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# With d = R the field in the middle is the most uniform.
+Magnetic
+color=0 current=100 : (R cos(t), R sin(t), d/2)
+color=1 current=100 : (R cos(t), R sin(t), -d/2)
+color=2 : R = 2.5 {1 <= R <= 4}
+color=3 : d = 2.5 {0.5 <= d <= 6}
+color=4 probe=1 : (0, 0, t) {-4 <= t <= 4}

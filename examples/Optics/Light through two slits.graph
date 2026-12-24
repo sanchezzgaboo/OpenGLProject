@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# The wave of the left goes through a wall with two holes. s is the wall and the edges, which absorb.
+Equations dimensions=2 low=-3 high=3 points=141 time=9 view=-75,48,3.1
+color=0 at_start0=0 : u_{tt} = \nabla^2 u - s u_t + f
+color=1 hidden=1 : f = 40sin(w t) e^(-60(x + 2.2)^2)
+color=2 hidden=1 : s = {|x| < 0.1: {||y| - d/2| < 0.16: 0, 60}, x^2 + y^2 > 6.5: 3(x^2 + y^2 - 6.5), 0}
+color=3 : w = 11 {5 <= w <= 14}
+color=4 : d = 1.4 {0.6 <= d <= 3}

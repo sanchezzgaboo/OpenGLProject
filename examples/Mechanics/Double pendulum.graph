@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A small change of the start gives another movement.
+Equations plane=1 rods=1 time=20
+color=0 at_start0=2 : a'' = \frac{-3g sin(a) - g sin(a - 2b) - 2sin(a - b)(b'^2 + a'^2 cos(a - b))}{3 - cos(2a - 2b)}
+color=1 at_start0=2.5 : b'' = \frac{2sin(a - b)(2a'^2 + 2g cos(a) + b'^2 cos(a - b))}{3 - cos(2a - 2b)}
+color=2 : (sin(a), -cos(a))
+color=3 : (sin(a) + sin(b), -cos(a) - cos(b))
+color=4 : g = 9.77 {1 <= g <= 25}

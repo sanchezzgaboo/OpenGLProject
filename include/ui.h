@@ -1,6 +1,7 @@
 #ifndef UI_H
 #define UI_H
 
+#include "files.h"
 #include "math_view.h"
 #include "points.h"
 #include "renderer.h"
@@ -21,14 +22,15 @@ public:
     View2D view2D;
     View3D view3D;
     Settings settings;
-    bool settingsOpen = false;
+    bool settingsOpen = false, helpOpen = false;
     int settingsPage = 0;
-    bool panelOpen = true;
+    bool panelOpen = true, menuOpen = true;
     std::map<int, JobPtr> jobs;           // of the renderer, by the id of the expression
     std::string shaderError;              // of the last frame
     std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
     const FieldScale& fieldScale() const { return scale3D_; }
     std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : graph.antenna ? antennaSheet_ : nullptr; }
+    std::shared_ptr<const Block> block() const { return graph.simulate ? simBlock_ : nullptr; }
     void stopAt(double time) { simTime_ = time; simPlaying_ = false; simStill_ = true; }    // of the equations, for the images
 
     void loadFonts();
@@ -45,11 +47,24 @@ public:
     enum Mode { Flat, Space, Magnetic, Equations, Antennas };
     int mode() const { return graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
     void setMode(int mode);
-    static std::vector<std::string> exampleNames(int mode);
-    void loadExample(int mode, int index);
+
+    // The files, in ui_files.cpp
+    static constexpr const char* FIRST_EXAMPLE = "Functions/Parabola with sliders";
+    enum class Todo { None, New, Open, Example, Quit };
+    void start(Todo what, const std::string& path = "");    // asks before losing changes. Without a path, Open shows the window of the system
+    bool open(std::string path);
+    bool openExample(const std::string& place);              // Topic/Name
+    bool wantsDialog() const { return dialog_ != Dialog::None; }
+    void runDialog(void* window);         // between two frames, because it waits for the user
+    bool quitting() const { return quitting_; }
+    std::string title() const;            // name of the file, with * after a change
+    void openSession(const std::string& session, const std::string& list);
+    void saveSession(const std::string& session, const std::string& list);
+    bool takeFilesRequest() { const bool request = filesChanged_; filesChanged_ = false; return request; }
 
 private:
-    Viewport area_;
+    Viewport area_;                       // under the menus and at the right side of the list
+    float bottomEdge() const { return (float)(area_.y + area_.height); }
     Theme theme_ = baseTheme(0);
     ImFont *mathFont_ = nullptr, *mathItalic_ = nullptr, *textItalic_ = nullptr;
     struct Solution { MathField solution; std::string text; };
@@ -69,7 +84,7 @@ private:
     bool limitsWrong_ = false;
     char limits_[3][64] = {};             // smallest value, largest value, step
     std::optional<Settings> previousSettings_;  // for Undo
-    float popupX_ = 0, popupY_ = 0;       // where the next menu opens
+    float popupY_ = 0;                    // where the next menu opens
     int focusId_ = 0;                     // expression that will receive the keyboard
     int caretId_ = 0;                     // expression whose cursor moves to the end
     int selected_ = 0;                    // curve that shows its points of interest
@@ -105,16 +120,45 @@ private:
     } sweep_;
     struct Edge { char text[300] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
-    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; int active = 0; std::vector<int> place; };
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; int active = 0; std::vector<int> place; };
     std::vector<Moment> undo_, redo_;
     Moment now_;
     Moment moment() const;
     void remember(bool all);              // all: also the change that is still happening
     void restore(const Moment& m);
+    // What is open: a file, an example, or nothing yet
+    struct Document { std::string path, name, place, notes; bool example = false; std::string saved, lines; };    // saved and lines: see Graph::write
+    std::map<int, Document> documents_ = {{1, {}}};
+    int document_ = 1, nextDocument_ = 2, settled_ = 0;      // settled: the one whose texts were already read
+    bool modified_ = false, keepView_ = false;
+    const Document& document() const { return documents_.at(document_); }
+    std::vector<files::Topic> topics_;
+    std::vector<std::string> recent_;
+    enum class Dialog { None, Open, Save } dialog_ = Dialog::None;
+    struct { Todo what = Todo::None; std::string path; } asked_;    // it waits until the changes are saved or not
+    bool question_ = false, quitting_ = false, discarded_ = false, filesChanged_ = false;
+    std::string problem_;                 // of a file
+    int helpPage_ = 0;
+    bool modified() const;
+    void startDocument(Document d);
+    void newFile();
+    bool saveTo(std::string path);
+    void save(bool as);
+    void addRecent(std::string path);
+    const std::vector<files::Topic>& examples();
+    std::string viewText() const;
+    void applyView();
+    void carryOut();
+    void questions();
+    void shortcuts();
+    void menus();
+    void helpWindow();
+    void zoom(double factor);
+    void addLine();
     void undo();
     void redo();
 
-    void panel(float width, float height);
+    void panel(float width, float top, float height);
     void rows();
     bool row(int index, float width);     // false when it must be deleted
     bool handle(const Expression& e, float width, float height, float top, bool styled);
@@ -125,11 +169,10 @@ private:
     void limitsRow(Expression& e, float width);
     void domainRow(Expression& e, int parameter, float width);
     void animationMenu(Expression& e);
-    bool track(const char* id, double& value, double low, double high, float width);
+    bool track(const char* id, double& value, double low, double high, float width, const char* text = nullptr, float room = 0);
     bool toggle(const char* id, bool& value);
     void functionsPopup();
-    void examplesPopup();
-    void helpPopup();
+    void functionGroups(bool menus);
     void toolbar();
     enum class Key { None, Enter, Delete, Up, Down };   // what the row must do after the keyboard
     Key keyboard(MathField& math);
@@ -151,6 +194,7 @@ private:
     JobPtr jobOf(const Expression& e) const;
     void pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 color, bool exact);
     void labels3D();
+    void meshNodes(const std::vector<glm::dvec3>& nodes);
     void askField();
     const FieldLimits* sweep();
     void fieldPanel(float width);         // options of the magnetic field
@@ -164,6 +208,7 @@ private:
     int fitted_ = 2;                      // the view shows it: 1 with a part of the time, 2 with all
     int lastSimulation_ = Equations;      // the part of the tab that was open
     std::shared_ptr<const Sheet> simSheet_;
+    std::shared_ptr<const Block> simBlock_;
     double simHigh_ = 0, simHeight_ = 1;  // largest value of the colors, and the height for each unit
     bool simSigned_ = false;              // the colors have two sides
     int simShown_ = 0;                    // series with colors
@@ -172,6 +217,8 @@ private:
     void askEquations(double seconds);
     void fitView(const Simulation& s);
     void makeSheet(const Simulation& s);
+    void makeBlock(const Simulation& s);
+    glm::vec3 simColor(double part) const;
     void simulationSwitch(float width);
     void simulationPanel(float width);
     void equationRow(Expression& e, float width);

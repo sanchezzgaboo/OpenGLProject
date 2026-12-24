@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The state n, over its energy. The parabola is the potential.
+2D view=0,4.5,11,1.2
+color=0 step=1 : n = 3 {0 <= n <= 8}
+color=3 : y = x^2/2
+width=3 color=0 : y = n + 0.5 + hermite(n, x) e^(-x^2/2)/sqrt(2^n n! sqrt(pi))
+dash=2 color=5 : y = n + 0.5

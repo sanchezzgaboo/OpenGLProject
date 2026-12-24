@@ -160,8 +160,12 @@ public:
     bool animate(double seconds);        // moves the sliders that are playing
 
     bool save(const std::string& path) const;
-    void write(std::ostream& file, bool still = false) const;   // still: without the values of the sliders that are playing
+    enum Written { Everything, Still, Lines };                   // Still: without the values of the sliders that are playing. Lines: of any slider
+    void write(std::ostream& file, Written what = Everything) const;
     bool load(const std::string& path);
+    bool read(std::istream& file);
+    std::string notes;                   // the lines that start with # in the file, after the first one
+    std::string view;                    // part of the graph that was visible. The interface writes it and reads it
     static void setProperty(Expression& e, const std::string& name, const std::string& value);   // the ones of the file
 
 private:

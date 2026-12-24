@@ -91,6 +91,8 @@ bool Renderer::create(std::string& error) {
     if (!colored_) return false;
     slice_ = CreateShader(ParseShader(SHADER_Slice), error);
     if (!slice_) return false;
+    volume_ = CreateShader(ParseShader(SHADER_Volume), error);
+    if (!volume_) return false;
     // With this extension the driver compiles in other threads, and the program can ask if it finished
     int extensions = 0;
     glGetIntegerv(GL_NUM_EXTENSIONS, &extensions);
@@ -105,6 +107,17 @@ bool Renderer::create(std::string& error) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
     glGenTextures(1, &sliceTexture_);
+    glGenTextures(1, &blockTexture_);
+    glBindTexture(GL_TEXTURE_3D, blockTexture_);
+    for (const unsigned int side : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R}) glTexParameteri(GL_TEXTURE_3D, side, GL_CLAMP_TO_EDGE);
+    for (const unsigned int filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_3D, filter, GL_LINEAR);
+    glGenVertexArrays(1, &meshLinesVao_); glGenBuffers(1, &meshLinesVbo_); glGenBuffers(1, &meshLinesEbo_);
+    glBindVertexArray(meshLinesVao_);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshLinesEbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, meshLinesVbo_);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glEnableVertexAttribArray(0);                  // its color is one for all, see drawSheetMesh
+    glBindVertexArray(0);
     glGenTextures(1, &values_);
     glBindTexture(GL_TEXTURE_2D, values_);
     for (const unsigned int side : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, side, GL_CLAMP_TO_EDGE);
@@ -198,7 +211,7 @@ void Renderer::destroy() {
     for (auto* stored : {&heights_, &cells_}) { for (auto& [id, x] : *stored) glDeleteTextures(1, &x.texture); stored->clear(); }
     for (Image* i : {&image_, &smooth_}) { glDeleteFramebuffers(1, &i->target); glDeleteRenderbuffers(1, &i->color); glDeleteRenderbuffers(1, &i->depth); }
     for (unsigned int* b : {&quadVbo_, &tilesVbo_, &dashVbo_, &meshVbo_, &meshEbo_, &lineVbo_, &pathVbo_}) glDeleteBuffers(1, b);
-    for (unsigned int* a : {&quadVao_, &tilesVao_, &dashVao_, &meshVao_, &lineVao_, &pathVao_}) glDeleteVertexArrays(1, a);
+    for (unsigned int* a : {&quadVao_, &tilesVao_, &dashVao_, &meshVao_, &lineVao_, &pathVao_, &meshLinesVao_}) glDeleteVertexArrays(1, a);
 }
 
 // Equations where calculating F once for each pixel, and not six times, is worth another step
@@ -520,7 +533,7 @@ unsigned long long contentKey(const Graph& graph, const Expression& e, double ra
 bool Renderer::same(const Shown& now) {
     static_assert(std::is_trivially_copyable_v<Settings>, "Settings are compared by their bytes");
     const bool equal = ready_ && now.version == last_.version && now.is3D == last_.is3D && now.width == last_.width && now.height == last_.height &&
-                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
+                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
     if (!equal) { last_ = now; std::memcpy(&last_.settings, &now.settings, sizeof(Settings)); }
     return equal;
 }
@@ -583,7 +596,7 @@ std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewpor
 
 std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
     if (receive()) ready_ = false;
-    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings, graph.magnetic ? field : nullptr, graph.magnetic ? fieldScale.low : 0, graph.magnetic ? fieldScale.high : 0, sheet})) {
+    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings, graph.magnetic ? field : nullptr, graph.magnetic ? fieldScale.low : 0, graph.magnetic ? fieldScale.high : 0, sheet, block})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(smooth_, v.width, v.height, 4);
@@ -1465,6 +1478,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             drawColored(colored_, pathVao_, pathVbo_, vertices, 1);
             glDepthFunc(GL_LESS);
         } else drawColored(colored_, pathVao_, pathVbo_, vertices, 1);
+        if (part->mesh) drawSheetMesh(*part, mvp, t);
     }
 
     // Grid on the plane z = 0, box and axes, after the surfaces because they are transparent
@@ -1474,7 +1488,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             lines.insert(lines.end(), {p.x, p.y, p.z, color.r, color.g, color.b, alpha});
     };
     // They would go through the colors
-    if (settings.floorGrid && (!sheet || sheet->floor)) for (int i = -(int)(range / step * 1.0001f); i * step <= range * 1.0001f; i++) {
+    if (settings.floorGrid && !block && (!sheet || sheet->floor)) for (int i = -(int)(range / step * 1.0001f); i * step <= range * 1.0001f; i++) {
         const float c = i * step / range;
         if (i == 0) continue;
         line({c, -1, 0}, {c, 1, 0}, t.majorGrid(), 0.8f);
@@ -1488,8 +1502,8 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
         }
     const size_t thin = lines.size() / 7;
     if (settings.axes3D) {
-        if (!sheet || sheet->floor) { line({-1, 0, 0}, {1, 0, 0}, t.axis(), 1); line({0, -1, 0}, {0, 1, 0}, t.axis(), 1); }
-        line({0, 0, -1}, {0, 0, 1}, t.axis(), 1);
+        if (!block && (!sheet || sheet->floor)) { line({-1, 0, 0}, {1, 0, 0}, t.axis(), 1); line({0, -1, 0}, {0, 1, 0}, t.axis(), 1); }
+        if (!block) line({0, 0, -1}, {0, 0, 1}, t.axis(), 1);
     }
 
     glUseProgram(basic_);
@@ -1499,5 +1513,88 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     glBufferData(GL_ARRAY_BUFFER, lines.size() * sizeof(float), lines.data(), GL_STREAM_DRAW);
     GLCall(glDrawArrays(GL_LINES, 0, (int)thin));
     GLCall(glDrawArrays(GL_LINES, (int)thin, (int)(lines.size() / 7 - thin)));
+    if (block) drawBlock(view, mvp, settings, t);
     glDisable(GL_DEPTH_TEST);
+}
+
+// The lines between the points of a sheet, a little nearer than it
+void Renderer::drawSheetMesh(const Sheet& sheet, const glm::mat4& mvp, const Theme& t) {
+    const int n = sheet.size, rows = sheet.rows ? sheet.rows : n;
+    glm::mat4 nearer = mvp;
+    for (int i = 0; i < 4; i++) nearer[i][2] -= 0.0012f * nearer[i][3];
+    glUseProgram(basic_);
+    set(basic_, "u_MVP", nearer);
+    glBindVertexArray(meshLinesVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, meshLinesVbo_);
+    glBufferData(GL_ARRAY_BUFFER, sheet.points.size() * sizeof(glm::vec3), sheet.points.data(), GL_STREAM_DRAW);
+    if (meshColumns_ != n || meshRows_ != rows) {
+        std::vector<unsigned int> ends;
+        for (int j = 0; j < rows; j++) for (int i = 0; i < n; i++) {
+            const unsigned int a = (unsigned int)(j * n + i);
+            if (i + 1 < n) { ends.push_back(a); ends.push_back(a + 1); }
+            if (j + 1 < rows) { ends.push_back(a); ends.push_back(a + n); }
+        }
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, ends.size() * sizeof(unsigned int), ends.data(), GL_STATIC_DRAW);
+        meshColumns_ = n; meshRows_ = rows;
+    }
+    const glm::vec3 c = t.dark ? glm::vec3(1) : glm::vec3(0);
+    glVertexAttrib4f(1, c.r, c.g, c.b, 0.28f);
+    GLCall(glDrawElements(GL_LINES, 2 * (rows * (n - 1) + n * (rows - 1)), GL_UNSIGNED_INT, nullptr));
+}
+
+// Its back edges, the colors and its front edges. With the mesh, also the lines of its points on the faces
+void Renderer::drawBlock(const View3D& view, const glm::mat4& mvp, const Settings& settings, const Theme& t) {
+    const Block& b = *block;
+    const glm::vec3 eye = view.eye();
+    const auto edges = [&](bool front) {
+        std::vector<float> lines;
+        const auto line = [&](glm::vec3 from, glm::vec3 to, float alpha) {
+            for (const glm::vec3& p : {from, to}) lines.insert(lines.end(), {p.x, p.y, p.z, t.text.r, t.text.g, t.text.b, alpha});
+        };
+        for (int k = 0; k < 3; k++) for (const float side : {b.low, b.high}) {
+            if ((side == b.high ? eye[k] > side : eye[k] < side) != front) continue;
+            const int u = (k + 1) % 3, v = (k + 2) % 3;
+            for (int i = 0; i < b.size; i += settings.mesh ? 1 : b.size - 1) for (const auto& [x, y] : {std::pair<int, int>{u, v}, {v, u}}) {
+                glm::vec3 from(side), to(side);
+                from[x] = to[x] = b.low + (b.high - b.low) * i / (b.size - 1);
+                from[y] = b.low; to[y] = b.high;
+                line(from, to, i == 0 || i == b.size - 1 ? 0.55f : front ? 0.16f : 0.09f);
+            }
+        }
+        glUseProgram(basic_);
+        set(basic_, "u_MVP", mvp);
+        glBindVertexArray(lineVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, lineVbo_);
+        glBufferData(GL_ARRAY_BUFFER, lines.size() * sizeof(float), lines.data(), GL_STREAM_DRAW);
+        GLCall(glDrawArrays(GL_LINES, 0, (int)(lines.size() / 7)));
+    };
+    edges(false);
+
+    glBindTexture(GL_TEXTURE_3D, blockTexture_);
+    if (blockShown_ != block) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        if (blockShown_ && blockShown_->size == b.size) { GLCall(glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, b.size, b.size, b.size, GL_RED, GL_FLOAT, b.values.data())); }
+        else { GLCall(glTexImage3D(GL_TEXTURE_3D, 0, GL_R32F, b.size, b.size, b.size, 0, GL_RED, GL_FLOAT, b.values.data())); }
+        blockShown_ = block;
+    }
+    glUseProgram(volume_);
+    set(volume_, "u_inverse", glm::inverse(mvp));
+    set(volume_, "u_eye", eye);
+    set(volume_, "u_low", glm::vec3(b.low));
+    set(volume_, "u_high", glm::vec3(b.high));
+    set(volume_, "u_values", 0);
+    set(volume_, "u_size", (float)b.size);
+    set(volume_, "u_signed", b.both ? 1.0f : 0.0f);
+    set(volume_, "u_density", b.density);
+    glUniform3fv(glGetUniformLocation(volume_, "u_colors"), 9, &b.colors[0].x);
+    glm::vec4 plane(0);
+    if (b.normal >= 0) { plane[b.normal] = 1; plane.w = b.at; }
+    glUniform4fv(glGetUniformLocation(volume_, "u_plane"), 1, &plane.x);
+    glDisable(GL_DEPTH_TEST);
+    glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glBindVertexArray(quadVao_);
+    GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    edges(true);
+    glEnable(GL_DEPTH_TEST);
 }

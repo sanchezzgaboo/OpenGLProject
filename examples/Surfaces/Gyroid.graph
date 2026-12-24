@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# A surface that repeats in the three directions.
+3D
+color=0 : sin(x)cos(y) + sin(y)cos(z) + sin(z)cos(x) = 0

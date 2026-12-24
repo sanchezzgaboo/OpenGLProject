@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The jumps are not joined by a line.
+2D
+color=0 : y = tan(x)
+color=1 : y = floor(x)
+color=2 : y = 1/x

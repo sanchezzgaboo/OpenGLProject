@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The strength of the field at (0, 0, 1) is under its line.
+Magnetic
+color=0 : (3cos(t), 3sin(t), 0)
+color=1 : (0, 0, 1)

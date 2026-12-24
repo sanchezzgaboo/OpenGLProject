@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The height and the color are the temperature.
+Equations dimensions=2 time=5 colors=1
+color=0 at_leftedge=1 at_start0={(x-0.3)^2+y^2<0.16:80,20} : u_t = k \nabla^2 u
+color=1 : k = 0.05 {0.01 <= k <= 0.5}

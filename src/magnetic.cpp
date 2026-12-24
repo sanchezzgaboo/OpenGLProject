@@ -182,6 +182,12 @@ MagneticField::MagneticField(const std::vector<Wire>& wires, double unit, double
     for (int i = 0; i < 8 && count_; i++) { x_.push_back(x_.back()); y_.push_back(y_.back()); z_.push_back(z_.back()); w_.push_back(0); }     // the kernel reads some more
 }
 
+std::vector<dvec3> MagneticField::nodes() const {
+    std::vector<dvec3> all;
+    if (count_) for (int i = 0; i <= count_; i++) all.push_back({x_[i], y_[i], z_[i]});
+    return all;
+}
+
 dvec3 MagneticField::at(const dvec3& p) const {
     dvec3 b(0);
     if (count_) KERNEL(x_.data(), y_.data(), z_.data(), w_.data(), count_, thin_, &p.x, &b.x);

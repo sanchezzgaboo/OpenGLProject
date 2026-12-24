@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# A sound that starts near a corner. Red is more pressure and blue is less.
+Equations dimensions=3 colors=1 time=3
+color=0 at_start0=e^(-9((x+0.4)^2+(y+0.4)^2+(z+0.4)^2)) at_leftedge=1 : u_{tt} = \nabla^2 u

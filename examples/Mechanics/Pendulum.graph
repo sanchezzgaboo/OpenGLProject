@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# With a large angle, and with friction b.
+Equations plane=1 rods=1 time=20
+color=0 at_start0=2.5 : a'' = -(g/L) sin(a) - b a'
+color=1 : (L sin(a), -L cos(a))
+color=2 : L = 0.6 {0.1 <= L <= 2}
+color=3 : g = 9.77 {1 <= g <= 25}
+color=4 : b = 0.1 {0 <= b <= 2}

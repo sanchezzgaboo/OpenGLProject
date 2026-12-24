@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The field turns, and outside it is small because the currents add zero.
+Magnetic plane=0
+color=0 current=100cos(a) : (1.2cos(0), 1.2sin(0), t) {-infty <= t <= infty}
+color=1 current=100cos(a-2pi/3) : (1.2cos(2pi/3), 1.2sin(2pi/3), t) {-infty <= t <= infty}
+color=2 current=100cos(a-4pi/3) : (1.2cos(4pi/3), 1.2sin(4pi/3), t) {-infty <= t <= infty}
+color=3 animation=1 speed=0.7 playing=1 : a = 0 {0 <= a <= 6.283}

@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# A circle becomes an ellipse. Its area is multiplied by det(M).
+2D
+color=0 : M = [a, b; 0, 1]
+color=1 : a = 1.5 {-2 <= a <= 2}
+color=2 : b = 1 {-2 <= b <= 2}
+color=3 : M * (3cos(t), 3sin(t))
+color=4 dash=2 : (3cos(t), 3sin(t))
+color=5 : det(M)

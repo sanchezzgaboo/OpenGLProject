@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Move h to see the temperature in another plane.
+Equations dimensions=3 slice=1 time=4 at=h volume=0 cut=1 colors=1
+color=0 at_start0={x^2+y^2+z^2<0.4:100,0} : u_t = 0.05 \nabla^2 u
+color=1 : h = 0 {-1 <= h <= 1}

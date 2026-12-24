@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# Where the waves arrive together they add, and in other directions they cancel.
+Equations dimensions=2 points=121 low=-3 high=3 time=10
+color=0 at_start0=0 : u_{tt} = \nabla^2 u - 6s u_t + f
+color=1 hidden=1 : f = 60sin(w t)(e^(-60((x - d/2)^2 + y^2)) + e^(-60((x + d/2)^2 + y^2)))
+color=2 hidden=1 : s = {x^2 + y^2 > 6: x^2 + y^2 - 6, 0}
+color=3 : w = 8 {2 <= w <= 12}
+color=4 : d = 0.8 {0 <= d <= 2}

@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# Three coils with currents at 120 degrees make a field that turns.
+Magnetic lines=0 arrows=1 plane=0
+color=0 current=-50cos(a) : (3, 4sin(t), 4cos(t))
+color=0 current=-50cos(a) : (-3, 4sin(t), 4cos(t))
+color=1 current=-50cos(a-2pi/3) : (3cos(2pi/3) - 4sin(t)sin(2pi/3), 3sin(2pi/3) + 4sin(t)cos(2pi/3), 4cos(t))
+color=1 current=-50cos(a-2pi/3) : (-3cos(2pi/3) - 4sin(t)sin(2pi/3), -3sin(2pi/3) + 4sin(t)cos(2pi/3), 4cos(t))
+color=2 current=-50cos(a-4pi/3) : (3cos(4pi/3) - 4sin(t)sin(4pi/3), 3sin(4pi/3) + 4sin(t)cos(4pi/3), 4cos(t))
+color=2 current=-50cos(a-4pi/3) : (-3cos(4pi/3) - 4sin(t)sin(4pi/3), -3sin(4pi/3) + 4sin(t)cos(4pi/3), 4cos(t))
+color=6 animation=1 speed=0.7 playing=1 : a = 0 {0 <= a <= 6.283}
+color=0 : (0, 0, 0)

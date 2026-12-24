@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# To a step, and the dashed one to an impulse. Try R = 0.
+2D
+color=0 hidden=1 : H(s) = 1/(L C s^2 + R C s + 1)
+color=1 : y = invlaplace(H(s)/s)
+color=2 : R = 1 {0 <= R <= 8}
+color=3 : L = 1 {0.1 <= L <= 3}
+color=4 : C = 0.2 {0.05 <= C <= 1}
+color=5 dash=2 : y = invlaplace(H(s))

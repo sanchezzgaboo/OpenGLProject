@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# The flux of the curl only depends on the border.
+3D
+color=0 : F(x,y,z) = (-y, x, z)
+color=1 opacity=0.4 : S = (u cos(v), u sin(v), 4 - u^2) {0 < u < 2, 0 < v < 2pi}
+color=2 width=5 : C = (2cos(t), 2sin(t), 0)
+color=3 : iint_S curl(F) * dS
+color=4 : oint_C F * dr

@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# v is the speed at the start, through the second value of y. With 1 it is a circle.
+Equations plane=1 time=40
+color=0 at_start0=1 at_start1=0 : x'' = -\frac{x}{(x^2 + y^2)^{3/2}}
+color=1 at_start0=0 at_start1=v : y'' = -\frac{y}{(x^2 + y^2)^{3/2}}
+color=2 : (x, y)
+color=3 : v = 1.2 {0.5 <= v <= 1.35}

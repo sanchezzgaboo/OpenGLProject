@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# d is the damping and w the natural frequency. Below 1 it goes over the final value.
+2D view=8,0.8,2.4,11
+color=0 hidden=1 : H(s) = w^2/(s^2 + 2d w s + w^2)
+color=1 width=3 : y = invlaplace(H(s)/s)
+color=2 : d = 0.3 {0.05 <= d <= 2}
+color=3 : w = 1.5 {0.3 <= w <= 4}
+dash=2 color=5 : y = 1

@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# It is 2 pi only for small angles.
+2D
+color=0 : T(a) = 4 ellipK(sin(a/2))
+color=1 : y = 2pi

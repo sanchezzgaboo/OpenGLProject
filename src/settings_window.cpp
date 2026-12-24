@@ -96,12 +96,29 @@ void UI::settingsWindow() {
         }
         ImGui::PopID();
     };
-    auto slider = [&](const char* id, float& value, float low, float high, const char* format) {
-        changed |= ImGui::SliderFloat(id, &value, low, high, format, ImGuiSliderFlags_AlwaysClamp);
+    auto bar = [&](const char* id, float& value, float low, float high, const char* format) {
+        char text[40], widest[40];
+        std::snprintf(text, sizeof text, format, value);
+        std::snprintf(widest, sizeof widest, format, high);
+        double v = value;
+        const bool moved = track(id, v, low, high, ImGui::GetContentRegionAvail().x, text, ImGui::CalcTextSize(widest).x + 8 * scale_);
+        if (!moved) return false;
+        value = (float)v;
+        return true;
     };
-    auto whole = [&](const char* id, int& value, int low, int high, const char* format = "%d", ImGuiSliderFlags flags = 0) {
-        changed |= ImGui::SliderInt(id, &value, low, high, format, flags | ImGuiSliderFlags_AlwaysClamp);
+    // logarithmic: for values of very different sizes
+    auto whole = [&](const char* id, int& value, int low, int high, const char* format = "%d", bool logarithmic = false) {
+        char text[40], widest[40];
+        std::snprintf(text, sizeof text, format, value);
+        std::snprintf(widest, sizeof widest, format, high);
+        double v = logarithmic ? std::log(value) : value;
+        if (track(id, v, logarithmic ? std::log(low) : low, logarithmic ? std::log(high) : high, ImGui::GetContentRegionAvail().x, text, ImGui::CalcTextSize(widest).x + 8 * scale_)) {
+            value = std::clamp((int)std::lround(logarithmic ? std::exp(v) : v), low, high);
+            changed = true;
+        }
     };
+
+    auto slider = [&](const char* id, float& value, float low, float high, const char* format) { if (bar(id, value, low, high, format)) changed = true; };
 
     // Pages
     ImGui::BeginChild("pages", {150 * scale_, 0});
@@ -188,7 +205,7 @@ void UI::settingsWindow() {
             // Applied when the mouse is released, because the slider also changes its size
             static float size = 0;
             if (!ImGui::IsAnyItemActive()) size = settings.interfaceSize * 100;
-            ImGui::SliderFloat("##size", &size, 70, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
+            bar("##size", size, 70, 200, "%.0f%%");
             if (ImGui::IsItemDeactivatedAfterEdit()) { settings.interfaceSize = size / 100; changed = true; }
         });
         tiles.tile("Width of the list", "You can also drag the edge of the list.", [&] { whole("##width", settings.panelWidth, 280, 900, "%d px"); });
@@ -212,7 +229,7 @@ void UI::settingsWindow() {
         tiles.tile("Line width", "Thickness of the curves.", [&] { slider("##line", settings.lineWidth, 1, 8, "%.1f px"); });
         tiles.tile("Opacity of the regions", "For inequalities, such as y < x.", [&] {
             float percent = settings.regionOpacity * 100;
-            if (ImGui::SliderFloat("##region", &percent, 5, 80, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) { settings.regionOpacity = percent / 100; changed = true; }
+            if (bar("##region", percent, 5, 80, "%.0f%%")) { settings.regionOpacity = percent / 100; changed = true; }
         });
         tiles.tile("Distance between numbers", "Smallest space between the large lines of the grid.", [&] { slider("##spacing", settings.gridSpacing, 50, 200, "%.0f px"); });
         tiles.tile("Small grid", "Thin lines between the numbers.", [&] { toggle("##minor", settings.minorGrid); });
@@ -256,7 +273,7 @@ void UI::settingsWindow() {
         tiles.tile("Magnitude and argument", "Show them under each complex result.", [&] { toggle("##polar", settings.polar); });
         tiles.tile("Digits", "Of the results in the list.", [&] { whole("##digits", settings.digits, 2, 15); });
         tiles.tile("Maximum terms", "Of each sum in the graphics card. The processor does the longer ones.", [&] {
-            whole("##terms", settings.math.maxTerms, 10, 5000, "%d", ImGuiSliderFlags_Logarithmic);
+            whole("##terms", settings.math.maxTerms, 10, 5000, "%d", true);
         });
         break;
     case 6: {

@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# C is a color that depends on z.
+3D
+color=0 : C = okhsv(45 z, 0.7, 0.95)
+color=1 colorname=C : z = 3sin(x) cos(y)
+color=2 opacity=0.3 : x^2 + y^2 + z^2 = 20

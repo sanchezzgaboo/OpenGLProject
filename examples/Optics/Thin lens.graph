@@ -1,0 +1,15 @@
+OpenGLGrapher 3
+# Drag the sliders: f is the focal length, d the distance of the object and h its height. The image is where the rays cross.
+2D
+color=0 : f = 3 {1 <= f <= 6}
+color=1 : d = 6.5 {0.5 <= d <= 10}
+color=2 : h = 2 {0.5 <= h <= 4}
+color=3 : q = f d/(d - f)
+color=3 width=5 : (0.25cos(t), 5sin(t))
+color=0 width=5 : (-d, h t) {0 <= t <= 1}
+color=1 : (d(t - 1), h) {0 <= t <= 1}
+color=1 : (t, h - h t/f) {0 <= t <= 14}
+color=2 : (t, -h t/d) {-d <= t <= 14}
+color=4 width=5 : (q, -h q t/d) {0 <= t <= 1}
+color=5 : (f, 0)
+color=5 : (-f, 0)

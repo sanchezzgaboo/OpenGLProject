@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +29,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <dwmapi.h>
+#include <shellapi.h>
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3native.h>
 #endif
@@ -39,22 +41,6 @@ static void showError(const std::string& message) {
 #ifdef _WIN32
     MessageBoxA(nullptr, message.c_str(), TITLE, MB_OK | MB_ICONERROR);
 #endif
-}
-
-// File where the list or the settings are kept between sessions
-static std::string dataPath(const char* name) {
-    std::filesystem::path folder;
-#ifdef _WIN32
-    if (const wchar_t* appData = _wgetenv(L"APPDATA")) folder = appData;
-#else
-    if (const char* config = std::getenv("XDG_CONFIG_HOME")) folder = config;
-    else if (const char* home = std::getenv("HOME")) folder = std::filesystem::path(home) / ".config";
-#endif
-    if (folder.empty()) return "";
-    folder /= "OpenGL Grapher";
-    std::error_code error;
-    std::filesystem::create_directories(folder, error);
-    return error ? "" : (folder / name).u8string();
 }
 
 // The title bar of Windows follows the theme
@@ -93,6 +79,7 @@ struct App {
         renderer.field = ui.fieldPicture();
         renderer.fieldScale = ui.fieldScale();
         renderer.sheet = ui.sheet();
+        renderer.block = ui.block();
         ImGui::Render();
 
         // Window units to pixels: they are different on some screens
@@ -238,7 +225,16 @@ static void play(App& app, const std::string& input) {
         else if (name == "undo" || name == "redo") {
             const ImGuiKey key = name == "undo" ? ImGuiKey_Z : ImGuiKey_Y;
             io.AddKeyEvent(ImGuiMod_Ctrl, true); io.AddKeyEvent(key, true); app.draw(); io.AddKeyEvent(key, false); io.AddKeyEvent(ImGuiMod_Ctrl, false);
-        } else if (name == "show") { for (const Expression& e : app.ui.graph.expressions) std::cout << e.text << (e.current.empty() ? "" : " I=" + e.current) << (e.probe ? " probe" : "") << " | "; std::cout << "mode " << app.ui.mode() << std::endl; }
+        } else if (name == "key") {            // Ctrl + letter, or shift and a letter with both
+            std::string letter; in >> letter;
+            const bool shift = letter == "shift"; if (shift) in >> letter;
+            const ImGuiKey key = letter == "F1" ? ImGuiKey_F1 : letter == "Escape" ? ImGuiKey_Escape : (ImGuiKey)(ImGuiKey_A + letter[0] - 'A');
+            const bool control = letter.size() == 1;
+            if (control) io.AddKeyEvent(ImGuiMod_Ctrl, true);
+            if (shift) io.AddKeyEvent(ImGuiMod_Shift, true);
+            io.AddKeyEvent(key, true); app.draw(); io.AddKeyEvent(key, false); io.AddKeyEvent(ImGuiMod_Shift, false); io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        } else if (name == "title") std::cout << app.ui.title() << (app.ui.wantsDialog() ? " (dialog)" : "") << (app.ui.quitting() ? " (quits)" : "") << std::endl;
+        else if (name == "show") { for (const Expression& e : app.ui.graph.expressions) std::cout << e.text << (e.current.empty() ? "" : " I=" + e.current) << (e.probe ? " probe" : "") << " | "; std::cout << "mode " << app.ui.mode() << std::endl; }
         else if (name == "scale") {           // the colors of the magnetic field, each frame
             in >> a;
             for (const double end = glfwGetTime() + a; glfwGetTime() < end;) { app.draw(); std::cout << "scale " << glfwGetTime() << ' ' << app.ui.fieldScale().low << ' ' << app.ui.fieldScale().high << ' ' << (app.ui.fieldPicture() ? app.ui.fieldPicture()->size : 0) << std::endl; }
@@ -252,12 +248,31 @@ static void play(App& app, const std::string& input) {
     for (const Expression& e : app.ui.graph.expressions) std::cout << "  " << (e.visible ? "" : "(hidden) ") << e.text << "  [" << e.sliderMin << ", " << e.sliderMax << "] dash " << e.style.dash << " custom " << e.style.custom << " " << e.style.colorName << std::endl;
 }
 
-int main(int argc, char** argv) {
+// In UTF-8, because the ones of Windows lose letters such as the ones with accents
+static std::vector<std::string> argumentsOf(int argc, char** argv) {
+    std::vector<std::string> all;
+#ifdef _WIN32
+    int count = 0;
+    if (wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count)) {
+        for (int i = 0; i < count; i++) all.push_back(std::filesystem::path(wide[i]).u8string());
+        LocalFree(wide);
+        return all;
+    }
+#endif
+    all.assign(argv, argv + argc);
+    return all;
+}
+
+int main(int count, char** given) {
+    std::vector<std::string> arguments = argumentsOf(count, given);
+    std::vector<char*> argv;
+    for (std::string& a : arguments) argv.push_back(a.data());
+    const int argc = (int)argv.size();
     // For the images of the documentation:
-    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--antenna] [--ant name value] [--set name value] [--settings page] [--no-panel] [--example number] [--zoom units per pixel] "y = x^2" ...
+    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--antenna] [--ant name value] [--set name value] [--settings page] [--no-panel] [--no-menu] [--example Topic/Name] [--zoom units per pixel] "y = x^2" ... or a file .graph
     std::string capturePath;
     bool bench = false;
-    int example = 0;
+    std::string example, file;
     std::string input;
     std::vector<std::string> texts;
     std::vector<std::pair<int, std::string>> styles;
@@ -266,7 +281,7 @@ int main(int argc, char** argv) {
     std::vector<std::pair<std::string, std::string>> antenna;
     int width = 1280, height = 800;
     double unitsPerPixel = 0, unitsPerPixelY = 0;
-    glm::dvec2 center(0);
+    glm::dvec2 center(NAN);
     App app;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--capture") && i + 1 < argc) capturePath = argv[++i];
@@ -274,7 +289,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--zoom") && i + 1 < argc) { if (std::sscanf(argv[++i], "%lf,%lf", &unitsPerPixel, &unitsPerPixelY) < 2) unitsPerPixelY = unitsPerPixel; }
         else if (!std::strcmp(argv[i], "--center") && i + 1 < argc) std::sscanf(argv[++i], "%lf,%lf", &center.x, &center.y);
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
-        else if (!std::strcmp(argv[i], "--example") && i + 1 < argc) example = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--example") && i + 1 < argc) example = argv[++i];
         else if (!std::strcmp(argv[i], "--3d")) app.ui.graph.is3D = true;
         else if (!std::strcmp(argv[i], "--magnetic")) app.ui.graph.is3D = app.ui.graph.magnetic = true;
         else if (!std::strcmp(argv[i], "--simulate")) app.ui.graph.simulate = true;
@@ -286,13 +301,16 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
         else if (!std::strcmp(argv[i], "--no-panel")) app.ui.panelOpen = false;
+        else if (!std::strcmp(argv[i], "--no-menu")) app.ui.menuOpen = false;
+        else if (!std::strcmp(argv[i], "--help")) app.ui.helpOpen = true;
         else if (!std::strcmp(argv[i], "--style") && i + 1 < argc) styles.push_back({(int)texts.size() - 1, argv[++i]});    // of the expression before it: name=value
         else if (!std::strcmp(argv[i], "--input") && i + 1 < argc) input = argv[++i];      // see play
+        else if (std::filesystem::u8path(argv[i]).extension() == files::EXTENSION) file = argv[i];
         else texts.push_back(argv[i]);
     }
 
     app.capturing = bench || !capturePath.empty();
-    const std::string settingsPath = app.capturing ? "" : dataPath("settings.txt");
+    const std::string settingsPath = app.capturing ? "" : files::dataPath("settings.txt");
     if (!settingsPath.empty()) app.ui.settings.load(settingsPath);
 
     glfwSetErrorCallback([](int code, const char* message) { std::cerr << "GLFW " << code << ": " << message << std::endl; });
@@ -353,9 +371,13 @@ int main(int argc, char** argv) {
     // From other threads, when a part of a long calculation is ready
     Background::wake = [] { glfwPostEmptyEvent(); };
     int result = 0;
-    const std::string session = !app.capturing ? dataPath("session.txt") : "";
+    const std::string session = !app.capturing ? files::dataPath("session.txt") : "", list = !app.capturing ? files::dataPath("files.txt") : "";
     if (!texts.empty()) for (const std::string& t : texts) app.ui.graph.add(t);
-    else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.mode(), std::clamp(example, 0, (int)UI::exampleNames(app.ui.mode()).size() - 1));
+    else if (!example.empty()) { if (!app.ui.openExample(example)) { std::cerr << "There is no example " << example << std::endl; result = 1; } }
+    else {
+        if (!app.capturing || file.empty()) app.ui.openSession(session, list);
+        if (!file.empty()) app.ui.start(UI::Todo::Open, file);
+    }
     for (const auto& [i, text] : styles) if (const size_t equal = text.find('='); i >= 0 && equal != std::string::npos) Graph::setProperty(app.ui.graph.expressions[i], text.substr(0, equal), text.substr(equal + 1));
 
     for (const auto& [name, value] : field) app.ui.graph.field.set(name, value);
@@ -363,12 +385,12 @@ int main(int argc, char** argv) {
     for (const auto& [name, value] : antenna) app.ui.graph.ant.set(name, value);
 
     if (bench) {
-        app.ui.view2D.center = center;
+        if (std::isfinite(center.x)) app.ui.view2D.center = center;
         if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = {unitsPerPixel, unitsPerPixelY}; app.ui.view3D.range = unitsPerPixel; }
         benchmark(app);
     } else if (!capturePath.empty()) {
         app.draw();
-        app.ui.view2D.center = center;
+        if (std::isfinite(center.x)) app.ui.view2D.center = center;
         if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = {unitsPerPixel, unitsPerPixelY}; app.ui.view3D.range = unitsPerPixel; }
         const double start = glfwGetTime();
         app.drawAll();
@@ -378,14 +400,22 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 20; i++) { app.draw(); glFinish(); }
         std::cout << "First frame: " << (first - start) * 1000 << " ms, next frames: "
                   << (glfwGetTime() - first) * 50 << " ms" << std::endl;
-        result = app.capture(capturePath) && app.ui.shaderError.empty() ? 0 : 1;
+        if (!app.capture(capturePath) || !app.ui.shaderError.empty()) result = 1;
         for (const Expression& e : app.ui.graph.expressions)
             if (!e.error.empty()) std::cout << e.text << ": " << e.error << std::endl;
     } else {
         int pending = 5;   // Dear ImGui needs some frames after each event
         double savedAt = 0;
         bool unsaved = false;
-        while (!glfwWindowShouldClose(app.window)) {
+        std::string title;
+        glfwSetDropCallback(app.window, [](GLFWwindow* w, int count, const char** paths) { if (count > 0) ((App*)glfwGetWindowUserPointer(w))->ui.start(UI::Todo::Open, paths[0]); });
+        const auto saveSession = [&] { if (!session.empty()) app.ui.saveSession(session, list); };
+        while (!app.ui.quitting()) {
+            if (glfwWindowShouldClose(app.window)) {               // first it asks for the changes without saving
+                glfwSetWindowShouldClose(app.window, GLFW_FALSE);
+                app.ui.start(UI::Todo::Quit);
+                pending = 5;
+            }
             // Without events nothing changes, so the program waits instead of using the processor
             if (app.ui.animating() || app.renderer.pending() || pending > 0) glfwPollEvents();
             else {
@@ -397,20 +427,26 @@ int main(int argc, char** argv) {
             pending--;
             app.draw();
             glfwSwapBuffers(app.window);
+            if (app.ui.wantsDialog()) {
+                app.ui.runDialog(app.window);
+                app.lastTime = glfwGetTime();
+                pending = 5;
+            }
+            if (const std::string now = app.ui.title() + " - " + TITLE; now != title) glfwSetWindowTitle(app.window, (title = now).c_str());
             if (app.ui.takeSettingsRequest()) {
                 app.ui.settings.save(settingsPath);
                 glfwSwapInterval(app.ui.settings.vsync);
                 setTitleBar(app.window, baseTheme(app.ui.settings.theme).dark);
                 pending = 5;
             }
-            unsaved |= app.ui.takeSaveRequest();
+            unsaved |= app.ui.takeSaveRequest() | app.ui.takeFilesRequest();
             if (unsaved && !session.empty() && glfwGetTime() - savedAt > 1) {
-                app.ui.graph.save(session);
+                saveSession();
                 savedAt = glfwGetTime();
                 unsaved = false;
             }
         }
-        if (unsaved && !session.empty()) app.ui.graph.save(session);
+        saveSession();
     }
 
     Background::finish();

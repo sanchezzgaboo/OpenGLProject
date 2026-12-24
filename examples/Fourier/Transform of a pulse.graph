@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# And the pulse again, from only the frequencies between -W and W.
+2D
+color=0 : F(omega) = int_-infty^infty f(t) e^(-j omega t) dt
+color=1 : f(t) = rect(t/T)
+color=2 : T = 2 {0.5 <= T <= 6}
+color=3 : g(t) = 1/(2pi) int_-W^W F(omega) e^(j omega t) d omega
+color=4 : W = 12 {1 <= W <= 40}

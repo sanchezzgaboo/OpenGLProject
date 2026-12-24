@@ -107,6 +107,7 @@ struct AntennaPicture {
     glm::dvec3 center{0};                        // of the pattern
     std::map<int, std::pair<double, double>> points;     // largest electric and magnetic field, in V/m and A/m
     int pieces = 0;
+    std::vector<glm::dvec3> nodes;               // their ends, in the graph
     std::map<int, std::vector<double>> currents; // strength along each wire, by the id of the expression
     // The field in the plane
     int size = 0;

@@ -19,6 +19,7 @@ std::string SimulationOptions::text() const {
     const auto number = [&](const char* name, double v, double usual) { if (v != usual) out << name << '=' << v << ' '; };
     number("dimensions", dimensions, normal.dimensions); number("points", points, normal.points); number("plane", plane, normal.plane);
     number("rods", rods, normal.rods); number("slice", slice, normal.slice);
+    number("volume", volume, normal.volume); number("cut", cut, normal.cut); number("opacity", opacity, normal.opacity); number("colors", colors, normal.colors);
     for (const auto& [name, value] : {std::pair<const char*, const std::string*>{"low", &low}, {"high", &high}, {"time", &time}, {"at", &at}, {"rate", &rate}}) if (!value->empty()) out << name << '=' << clean(*value) << ' ';
     return out.str();
 }
@@ -32,6 +33,10 @@ void SimulationOptions::set(const std::string& name, const std::string& value) {
     else if (name == "plane") plane = number != 0;
     else if (name == "rods") rods = number != 0;
     else if (name == "slice") slice = std::clamp((int)number, 0, 2);
+    else if (name == "volume") volume = number != 0;
+    else if (name == "cut") cut = number != 0;
+    else if (name == "opacity") opacity = std::clamp(std::isfinite(number) ? number : 0.5, 0.0, 1.0);
+    else if (name == "colors") colors = number != 0;
     else if (name == "rate") rate = text;
     else if (name == "low") low = text;
     else if (name == "high") high = text;

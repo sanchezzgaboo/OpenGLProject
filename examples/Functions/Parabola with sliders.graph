@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Move a, b and c to see what each one does.
+2D
+color=0 : y = a x^2 + b x + c
+color=1 : a = 1
+color=2 : b = 0
+color=3 : c = -2

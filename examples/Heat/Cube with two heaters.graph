@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# s is the heat that they give, and the faces are at zero degrees. In the end nothing changes.
+Equations dimensions=3 colors=1 time=4
+color=0 at_start0=0 at_left=0 : u_t = 0.2 \nabla^2 u + s
+color=1 hidden=1 : s = p(e^(-25((x + 0.45)^2 + (y + 0.3)^2 + (z + 0.4)^2)) + e^(-25((x - 0.45)^2 + (y - 0.3)^2 + (z - 0.4)^2)))
+color=2 : p = 300 {0 <= p <= 600}

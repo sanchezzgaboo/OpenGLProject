@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The probability of k heads in n coins, and the normal curve that it follows.
+2D view=10,0.13,0.36,72
+color=0 step=1 : n = 20 {4 <= n <= 40}
+color=1 : p = 0.5 {0.1 <= p <= 0.9}
+color=2 : stem_(k=0)^n n!/(k!(n-k)!) p^k (1-p)^(n-k)
+color=3 dash=2 : y = e^(-(x - n p)^2/(2n p(1-p)))/sqrt(2pi n p(1-p))

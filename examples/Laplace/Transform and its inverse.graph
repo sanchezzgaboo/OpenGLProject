@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# F(s) is written under its line, and g comes back to f for t > 0.
+2D
+color=0 opacity=0.35 width=6 : f(t) = e^(-a t) sin(3t)
+color=1 : a = 0.5 {0 <= a <= 3}
+color=2 : F(s) = laplace(f)
+color=3 : g(t) = invlaplace(F)

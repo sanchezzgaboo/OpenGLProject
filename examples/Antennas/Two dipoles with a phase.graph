@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# a turns the direction of the waves.
+Antenna pattern=0 field=2 plane=0 range=15
+color=0 current=e^(-j*a) : (d/2, 0, t) {-2.4 <= t <= 2.4}
+color=1 : (-d/2, 0, t) {-2.4 <= t <= 2.4}
+color=2 : d = 2.5 {0.5 <= d <= 9}
+color=3 : a = 1.57 {-3.14 <= a <= 3.14}

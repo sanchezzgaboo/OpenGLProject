@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# A hot cube whose faces are at zero degrees. The corners are the first ones to cool.
+Equations dimensions=3 colors=1 time=2
+color=0 at_start0=100 at_left=0 : u_t = k \nabla^2 u
+color=1 : k = 0.1 {0.02 <= k <= 0.5}

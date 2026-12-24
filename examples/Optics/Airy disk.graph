@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The image of a star in a telescope: a round hole gives a disk with rings.
+3D view=-60,28,9
+color=0 : C = okhsv(280 - 60z, 0.75, 0.55 + 0.08z)
+color=1 colorname=C : z = 6(2besselJ(1, sqrt(x^2 + y^2))/sqrt(x^2 + y^2))^2

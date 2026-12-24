@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# A switch is on during a part D of each period. The voltage v goes to D V. Time in ms, L in mH and C in mF.
+Equations time=3
+color=0 at_start0=0 : i_L' = \frac{V s - v}{L}
+color=1 at_start0=0 : v' = \frac{i_L - \frac{v}{R}}{C}
+color=2 hidden=1 : s = {mod(t, 0.05) < 0.05D: 1, 0}
+color=3 : V = 24 {5 <= V <= 48}
+color=4 : D = 0.5 {0.05 <= D <= 0.95}
+color=5 : L = 0.1 {0.02 <= L <= 0.5}
+color=6 : C = 0.1 {0.02 <= C <= 0.5}
+color=0 : R = 4 {1 <= R <= 20}

@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# No heat goes out, so the area does not change.
+Equations low=-3 high=3 time=30
+color=0 at_leftedge=1 at_rightedge=1 at_start0=e^(-x^2) : u_t = k u_{xx}
+color=1 : k = 0.1 {0.01 <= k <= 1}

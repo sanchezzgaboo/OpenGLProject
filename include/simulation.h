@@ -22,6 +22,9 @@ struct SimulationOptions {
     bool rods = false;                           // from the origin to the first point, and to the next ones
     int slice = 2;                               // in 3D: xy, xz or yz, as in FieldOptions, but counted by its normal: x, y or z
     std::string at;                              // its place
+    bool volume = true, cut = false;             // in 3D: the whole block, and that plane
+    double opacity = 0.5;                        // of the block
+    int colors = 0;                              // 0: from purple to yellow, 1: from blue to white, as something hot
     std::string rate;                            // seconds of the equation in each second. Empty: automatic
     // Calculated from the texts
     double from = 0, to = 1, seconds = 10, offset = 0;

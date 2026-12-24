@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Any equation with x and y is drawn, although y is not alone.
+2D
+color=0 : x^2 + y^2 = 16
+color=1 : (x^2 + y^2 - 4)^3 = x^2 y^3

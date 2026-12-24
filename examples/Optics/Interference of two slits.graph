@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# The curve is the light on the screen, and the band under it is what is seen. d is the distance of the slits and w their width, in waves.
+2D view=0,0.3,3.2,3
+color=0 : d = 6 {2 <= d <= 12}
+color=1 : w = 1.5 {0.2 <= w <= 3}
+color=2 : I(x) = cos(pi d x/8)^2 sinc(w x/8)^2
+color=3 : C = rgb(255I(x), 70I(x), 40I(x))
+width=3 color=1 : y = I(x)
+dash=2 color=3 : y = sinc(w x/8)^2
+color=6 colorname=C fillopacity=1 lines=0 : y < -0.2 {y > -0.9}

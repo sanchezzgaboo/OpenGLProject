@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# Inequalities are filled. With < or > their border is dashed.
+2D
+color=0 : y > x^2 - 3
+color=1 : y <= x + 1
+color=2 : x^2 + y^2 < 9

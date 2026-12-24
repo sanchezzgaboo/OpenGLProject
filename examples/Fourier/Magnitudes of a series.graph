@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The spectrum of a square wave.
+2D
+color=0 : f(x) = sign(sin(x))
+color=1 : c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt
+color=2 : stem_(n=-9)^9 |c(n)|
+color=3 : c(1)

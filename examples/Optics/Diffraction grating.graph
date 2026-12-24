@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# With more slits, N, the lines are narrower. This is why a grating separates the colors.
+2D view=0,0.5,1.6,6
+color=0 step=1 : N = 6 {2 <= N <= 30}
+color=1 : w = 0.25 {0.05 <= w <= 1}
+color=2 width=2.5 : y = (sin(N pi x)/(N sin(pi x)))^2 sinc(w x)^2
+dash=2 color=3 : y = sinc(w x)^2

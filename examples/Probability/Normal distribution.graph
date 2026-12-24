@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# 68 % of the values are at less than one s from m.
+2D view=0,0.25,0.75,14
+color=0 : m = 0 {-4 <= m <= 4}
+color=1 : s = 1 {0.4 <= s <= 4}
+color=2 : f(x) = e^(-(x - m)^2/(2s^2))/(s sqrt(2pi))
+fillopacity=0.35 lines=0 color=0 : y < f(x) {|x - m| < s} {y > 0}
+color=4 : int_(m-s)^(m+s) f(x) dx

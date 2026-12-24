@@ -167,10 +167,10 @@ bool UI::toggle(const char* id, bool& value) {
     return changed;
 }
 
-// A thin bar with a circle, like the sliders of Desmos
-bool UI::track(const char* id, double& value, double low, double high, float width) {
+// A thin line with a ball. The text, if any, goes at its right side, in the space "room"
+bool UI::track(const char* id, double& value, double low, double high, float width, const char* text, float room) {
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float height = ImGui::GetFrameHeight(), end = 10 * scale_, length = std::max(width - 2 * end, 1.0f), y = p.y + height / 2, radius = 7 * scale_;
+    const float height = ImGui::GetFrameHeight(), end = 8 * scale_, length = std::max(width - room - 2 * end, 1.0f), y = p.y + height / 2, radius = 6 * scale_;
     const auto place = [&](double v) { return p.x + end + length * (float)std::clamp((v - low) / (high - low), 0.0, 1.0); };
     ImGui::InvisibleButton(id, {width, height});
     const bool active = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
@@ -180,14 +180,14 @@ bool UI::track(const char* id, double& value, double low, double high, float wid
     // Without a movement the value stays, although it is not a whole number of pixels
     if (active && (ImGui::GetIO().MouseDelta.x != 0 || (ImGui::IsItemActivated() && grab_ == 0 && mouse != place(value))))
         value = low + (high - low) * std::clamp((double)(mouse - grab_ - p.x - end) / length, 0.0, 1.0);
+    if (value != before) ImGui::MarkItemEdited(ImGui::GetItemID());
     ImDrawList* list = ImGui::GetWindowDrawList();
     const glm::vec3 accent = theme_.palette[settings.accent];
-    const float half = 1.75f * scale_;
-    list->AddRectFilled({p.x + end - half, y - half}, {p.x + end + length + half, y + half}, color(theme_.text, 0.24f), half);
-    if (low < 0 && high > 0) list->AddCircleFilled({place(0), y}, 3 * scale_, color(theme_.text, 0.42f));
-    const ImVec2 c = {place(value), y};
-    list->AddCircleFilled(c, radius + (active ? 7 : hovered ? 6 : 5) * scale_, color(accent, active ? 0.38f : 0.25f));
-    list->AddCircleFilled(c, radius, color(accent));
+    const float half = std::max(0.75f * scale_, 0.5f);
+    list->AddRectFilled({p.x + end, y - half}, {p.x + end + length, y + half}, color(theme_.text, hovered || active ? 0.5f : 0.35f));
+    if (low < 0 && high > 0) list->AddLine({place(0), y - 4 * scale_}, {place(0), y + 4 * scale_}, color(theme_.text, 0.35f), 2 * half);
+    list->AddCircleFilled({place(value), y}, radius + (active ? 1.5f : hovered ? 1 : 0) * scale_, color(accent));
+    if (text) list->AddText({p.x + width - room + 6 * scale_, y - ImGui::GetFontSize() / 2}, color(theme_.text), text);
     return value != before;
 }
 

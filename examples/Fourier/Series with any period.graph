@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A sawtooth of period T.
+2D
+color=0 : T = 4
+color=1 : f(x) = mod(x, T)
+color=2 : c(n) = 1/T int_0^T f(t) e^(-j 2pi n t/T) dt
+color=3 : N = 8
+color=4 : g(x) = sum_(n=-N)^N c(n) e^(j 2pi n x/T)

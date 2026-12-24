@@ -1249,11 +1249,16 @@ bool Graph::animate(double seconds) {
 bool Graph::save(const std::string& path) const {
     std::ofstream file(std::filesystem::u8path(path));
     write(file);
+    file.flush();
     return file.good();
 }
 
-void Graph::write(std::ostream& file, bool still) const {
-    file << "OpenGLGrapher 3\n" << (simulate ? "Equations " + sim.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D") << '\n';
+void Graph::write(std::ostream& file, Written what) const {
+    file << "OpenGLGrapher 3\n";
+    if (what == Everything) { std::istringstream in(notes); for (std::string line; std::getline(in, line);) file << "# " << line << '\n'; }
+    file << (simulate ? "Equations " + sim.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D");
+    if (what == Everything && !view.empty()) file << " view=" << view;
+    file << '\n';
     file.precision(17);
     const auto text = [&](const char* name, std::string value) {
         value.erase(std::remove(value.begin(), value.end(), ' '), value.end());
@@ -1261,13 +1266,14 @@ void Graph::write(std::ostream& file, bool still) const {
     };
     for (const Expression& e : expressions) {
         const Style& s = e.style;
-        const bool moves = still && e.playing;
+        const bool moves = (what == Still && e.playing) || (what == Lines && e.kind == Kind::Slider);
         file << "color=" << e.color << ' ';
         if (!e.visible) file << "hidden=1 ";
         if (!moves && (e.sliderMin != -10 || e.sliderMax != 10)) file << "min=" << e.sliderMin << " max=" << e.sliderMax << ' ';
         if (e.step != 0) file << "step=" << e.step << ' ';
         if (e.animation != Animation::Bounce) file << "animation=" << (int)e.animation << ' ';
         if (e.speed != 1) file << "speed=" << e.speed << ' ';
+        if (what == Everything && e.playing) file << "playing=1 ";
         if (!s.lines) file << "lines=0 ";
         if (!s.fill) file << "fill=0 ";
         if (s.dash) file << "dash=" << s.dash << ' ';
@@ -1291,6 +1297,7 @@ void Graph::setProperty(Expression& e, const std::string& name, const std::strin
     else if (name == "max") e.sliderMax = number;
     else if (name == "step") e.step = number;
     else if (name == "animation") e.animation = (Animation)std::clamp(whole, 0, 3);
+    else if (name == "playing") e.playing = whole != 0;
     else if (name == "speed") e.speed = std::clamp(number, 0.05, 20.0);
     else if (name == "lines") s.lines = whole != 0;
     else if (name == "fill") s.fill = whole != 0;
@@ -1309,10 +1316,21 @@ void Graph::setProperty(Expression& e, const std::string& name, const std::strin
 
 bool Graph::load(const std::string& path) {
     std::ifstream file(std::filesystem::u8path(path));
+    return read(file);
+}
+
+bool Graph::read(std::istream& file) {
     std::string line;
     if (!std::getline(file, line) || line.rfind("OpenGLGrapher ", 0) != 0 || line.size() < 15 || line[14] < '1' || line[14] > '3') return false;
     const int version = line[14] - '0';
-    if (!std::getline(file, line)) return false;
+    std::string text;
+    while (std::getline(file, line) && line[0] == '#') {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        text += (text.empty() ? "" : "\n") + line.substr(std::min<size_t>(line.size(), line.size() > 1 && line[1] == ' ' ? 2 : 1));
+    }
+    if (!file) return false;
+    notes = text;
+    view.clear();
     magnetic = line.rfind("Magnetic", 0) == 0;
     antenna = line.rfind("Antenna", 0) == 0;
     is3D = magnetic || antenna || line.rfind("3D", 0) == 0;
@@ -1320,12 +1338,13 @@ bool Graph::load(const std::string& path) {
     field = FieldOptions{};
     ant = AntennaOptions{};
     sim = SimulationOptions{};
-    if (magnetic || simulate || antenna) {
+    {
         std::istringstream in(line);
         for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) {
-            if (antenna) ant.set(word.substr(0, equal), word.substr(equal + 1));
+            if (word.rfind("view=", 0) == 0) view = word.substr(5);
+            else if (antenna) ant.set(word.substr(0, equal), word.substr(equal + 1));
             else if (magnetic) field.set(word.substr(0, equal), word.substr(equal + 1));
-            else sim.set(word.substr(0, equal), word.substr(equal + 1));
+            else if (simulate) sim.set(word.substr(0, equal), word.substr(equal + 1));
         }
     }
     expressions.clear();

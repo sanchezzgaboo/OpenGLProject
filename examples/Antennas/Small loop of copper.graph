@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# It loses most of the power in its own resistance.
+Antenna copper=1 impedance=1
+color=0 : (R cos(t), R sin(t), 0)
+color=1 : R = 0.3 {0.1 <= R <= 1}

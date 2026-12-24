@@ -159,8 +159,8 @@ void UI::fieldPanel(float width) {
     label("Lines");
     if (choice(o.space ? "Everywhere" : "From the plane", false, "Where the lines and the arrows start")) o.space = !o.space;
     ImGui::SameLine(0, gap);
-    ImGui::SetNextItemWidth(std::clamp(width - ImGui::GetCursorPosX() - pad, 40 * scale_, 130 * scale_));
-    if (ImGui::SliderInt("##density", &o.density, 4, 30, "%d")) { o.density = std::clamp(o.density, 4, 30); changed_ = true; }
+    double density = o.density;
+    if (track("##density", density, 4, 30, std::clamp(width - ImGui::GetCursorPosX() - pad, 60 * scale_, 170 * scale_), std::to_string(o.density).c_str(), 26 * scale_)) { o.density = (int)std::lround(density); changed_ = true; }
     tooltip("How many lines there are");
 
     label("1 unit");
@@ -325,7 +325,7 @@ void UI::fieldLabels() {
     const Theme& t = theme_;
     const float margin = 16 * scale_, line = ImGui::GetTextLineHeight();
     const float width = std::min(220 * scale_, area_.width * 0.5f), height = 12 * scale_;
-    const ImVec2 a = {area_.x + area_.width - margin - width, area_.height - margin - line - height - 4 * scale_};
+    const ImVec2 a = {area_.x + area_.width - margin - width, bottomEdge() - margin - line - height - 4 * scale_};
     const JobPtr job = solver_.job();
     if (scale3D_.high > 0) {
         const float pad = 8 * scale_;
@@ -349,7 +349,7 @@ void UI::fieldLabels() {
     if (!picture->field || !o.slice || io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x || picture->range != view3D.range) return;
     const glm::dmat4 inverse = glm::inverse(glm::dmat4(view3D.matrix(area_, settings.fieldOfView)));
     const auto point = [&](double depth) {
-        const glm::dvec4 p = inverse * glm::dvec4((io.MousePos.x - area_.x) / area_.width * 2 - 1, 1 - io.MousePos.y / area_.height * 2, depth, 1);
+        const glm::dvec4 p = inverse * glm::dvec4((io.MousePos.x - area_.x) / area_.width * 2 - 1, 1 - (io.MousePos.y - area_.y) / area_.height * 2, depth, 1);
         return glm::dvec3(p) / p.w * view3D.range;
     };
     const glm::dvec3 from = point(-1), along = point(1) - from;
@@ -363,7 +363,7 @@ void UI::fieldLabels() {
     const float wide = std::max(ImGui::CalcTextSize(first.c_str()).x, ImGui::CalcTextSize(place).x), pad = 7 * scale_;
     ImVec2 q = {io.MousePos.x + 16 * scale_, io.MousePos.y + 12 * scale_};
     q.x = std::min(q.x, area_.x + area_.width - wide - 2 * pad);
-    q.y = std::min(q.y, area_.height - 2 * line - 2 * pad);
+    q.y = std::min(q.y, bottomEdge() - 2 * line - 2 * pad);
     ImDrawList* front = ImGui::GetForegroundDrawList();
     front->AddRectFilled(q, {q.x + wide + 2 * pad, q.y + 2 * line + 2 * pad}, color(t.window, 0.94f), 5 * scale_);
     front->AddText({q.x + pad, q.y + pad}, color(t.text), first.c_str());

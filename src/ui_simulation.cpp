@@ -42,6 +42,18 @@ glm::vec3 signedColor(double part) {
     return glm::mix(colors[i], colors[i + 1], (float)(x - i));
 }
 
+// From a cold blue to a white that burns
+static glm::vec3 heatColor(double part) {
+    static const glm::vec3 colors[] = {{0.10f, 0.22f, 0.62f}, {0.30f, 0.20f, 0.68f}, {0.55f, 0.16f, 0.62f}, {0.78f, 0.17f, 0.42f}, {0.92f, 0.28f, 0.22f},
+                                       {0.98f, 0.47f, 0.12f}, {1.00f, 0.67f, 0.16f}, {1.00f, 0.86f, 0.40f}, {1.00f, 0.98f, 0.86f}};
+    const double x = std::clamp(std::isfinite(part) ? part : 0, 0.0, 1.0) * 8;
+    const int i = std::min((int)x, 7);
+    return glm::mix(colors[i], colors[i + 1], (float)(x - i));
+}
+
+// part: from 0 to 1, for the colors that are chosen
+glm::vec3 UI::simColor(double part) const { return simSigned_ ? signedColor(part) : graph.sim.colors ? heatColor(part) : strengthColor(part); }
+
 int UI::seriesOf(const Simulation& s, const Expression& e, int part) const {
     for (size_t i = 0; i < s.series.size(); i++) if (s.series[i].id == e.id && s.series[i].part == part) return (int)i;
     return -1;
@@ -61,7 +73,11 @@ void UI::askEquations(double seconds) {
         simHigh_ = 0;
         fitted_ = 0;
     }
-    if (fitted_ < (s->finished() ? 2 : 1)) { fitView(*s); fitted_ = s->finished() ? 2 : 1; }
+    if (fitted_ < (s->finished() ? 2 : 1)) {
+        if (!keepView_) fitView(*s);                               // a file can have its own view
+        fitted_ = s->finished() ? 2 : 1;
+        if (fitted_ == 2) keepView_ = false;
+    }
     const double total = s->request.seconds, reached = s->finished() && s->ready() == s->count ? total : s->time(std::max(s->ready() - 1, 0));
     if (simPlaying_) {
         double speed = 0;
@@ -75,6 +91,7 @@ void UI::askEquations(double seconds) {
 
     // The limits of the colors are the ones of the whole time, and they only change when they are not useful
     simSheet_ = nullptr;
+    simBlock_ = nullptr;
     if (s->request.dimensions < 2) return;
     int shown = -1;
     for (const Expression& e : graph.expressions) if (e.visible && shown < 0) shown = seriesOf(*s, e, 0);
@@ -84,7 +101,8 @@ void UI::askEquations(double seconds) {
     const double most = std::max(std::fabs(low), std::fabs(high));
     if (most > 0 && std::isfinite(most) && (s->finished() || simHigh_ == 0) && (most > simHigh_ || most < 0.3 * simHigh_)) simHigh_ = roundUp(most);
     simSigned_ = low < -0.02 * most;
-    makeSheet(*s);
+    if (s->request.dimensions == 2 || graph.sim.cut || !graph.sim.volume) makeSheet(*s);
+    if (s->request.dimensions == 3 && graph.sim.volume) makeBlock(*s);
 }
 
 // The whole solution, for all the time
@@ -137,7 +155,7 @@ std::pair<int, int> UI::phase(const Simulation& s) const {
 void UI::makeSheet(const Simulation& s) {
     if (!(simHigh_ > 0) || s.ready() < 1) return;
     const auto& r = s.request;
-    const int n = s.size, step = std::max(1, (n - 1 + 119) / 120), count = (n - 1) / step + 1;
+    const int n = s.size, step = settings.mesh ? 1 : std::max(1, (n - 1 + 119) / 120), count = (n - 1) / step + 1;
     const double at = simTime_ / r.seconds * (s.count - 1);
     const int k = std::clamp((int)at, 0, s.ready() - 1), next = std::min(k + 1, s.ready() - 1);
     const float part = (float)std::clamp(at - k, 0.0, 1.0);
@@ -168,10 +186,31 @@ void UI::makeSheet(const Simulation& s) {
         }
         const size_t to = (size_t)j * count + i;
         sheet->points[to] = glm::vec3(p / view3D.range);
-        sheet->colors[to] = simSigned_ ? signedColor(0.5 + 0.5 * w / simHigh_) : strengthColor(w / simHigh_);
+        sheet->colors[to] = simColor(simSigned_ ? 0.5 + 0.5 * w / simHigh_ : w / simHigh_);
     }
     sheet->light = r.dimensions == 2;
+    sheet->mesh = settings.mesh;
     simSheet_ = sheet;
+}
+
+// All the space, that can be seen through
+void UI::makeBlock(const Simulation& s) {
+    if (!(simHigh_ > 0) || s.ready() < 1) return;
+    const auto& r = s.request;
+    const double at = simTime_ / r.seconds * (s.count - 1);
+    const int k = std::clamp((int)at, 0, s.ready() - 1), next = std::min(k + 1, s.ready() - 1);
+    const float part = (float)std::clamp(at - k, 0.0, 1.0), scale = (float)(1 / simHigh_);
+    const float *a = s.frame(k, simShown_), *b = s.frame(next, simShown_);
+    auto block = std::make_shared<Block>();
+    block->size = s.size;
+    block->low = (float)(r.low / view3D.range); block->high = (float)(r.high / view3D.range);
+    block->values.resize(s.cells);
+    for (size_t i = 0; i < s.cells; i++) { const float v = (a[i] + (b[i] - a[i]) * part) * scale; block->values[i] = std::isfinite(v) ? v : 0; }
+    block->both = simSigned_;
+    block->density = (float)(-14 * std::log(1 - 0.97 * graph.sim.opacity));
+    for (int i = 0; i < 9; i++) block->colors[i] = simColor(i / 8.0);
+    if (graph.sim.cut) { block->normal = graph.sim.slice; block->at = (float)(std::clamp(graph.sim.offset, r.low, r.high) / view3D.range); }
+    simBlock_ = block;
 }
 
 // ------------------------------------------------------------------ The options
@@ -244,12 +283,31 @@ void UI::simulationPanel(float width) {
         std::string text = points;
         const char* const usual[] = {"", "201", "81", "33"};
         if (textBox(0, "points", text, usual[dimensions], 48 * scale_, "Points in each direction. The error is 4 times smaller with twice as many")) o.set("points", text);
+        if (dimensions > 1 && !simSigned_) {
+            word("Colors");
+            if (choice(o.colors ? "Heat" : "Normal", false, "The colors of the values. Click to change them")) o.colors = !o.colors;
+        }
+        ImGui::SameLine(0, 2 * gap);
+        if (choice("Mesh", settings.mesh, "The points where it is calculated, and the lines between them (Ctrl + M)")) { settings.mesh = !settings.mesh; saveSettings_ = true; }
         if (dimensions == 3) {
-            word("Plane");
-            static const char* const planes[] = {"x", "y", "z"};
-            for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, 2 * scale_); if (choice(planes[i], o.slice == i, "The plane with colors has this coordinate constant")) o.slice = i; }
-            word("=");
-            textBox(0, "at", o.at, "0", rest(60), "Place of the plane. It can be the name of a slider");
+            label("Show");
+            if (choice("Cube", o.volume, "All the space, that can be seen through. The larger values are less transparent")) { o.volume = !o.volume; if (!o.volume) o.cut = true; }
+            if (o.volume) {
+                ImGui::SameLine(0, gap);
+                char percent[20];
+                std::snprintf(percent, sizeof percent, "%.0f%%", o.opacity * 100);
+                if (track("##opacity", o.opacity, 0.05, 1, width - ImGui::GetCursorPosX() - pad, percent, ImGui::CalcTextSize("100%").x + 8 * scale_)) { o.opacity = std::round(o.opacity * 100) / 100; changed_ = true; }
+                tooltip("Opacity of the cube");
+            }
+            label("");
+            if (choice("Plane", o.cut || !o.volume, "A cut with colors. With the cube, what is behind it is not seen")) { o.cut = !o.cut; if (!o.cut) o.volume = true; }
+            if (o.cut || !o.volume) {
+                ImGui::SameLine(0, gap);
+                static const char* const planes[] = {"x", "y", "z"};
+                for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, 2 * scale_); if (choice(planes[i], o.slice == i, "The plane with colors has this coordinate constant")) o.slice = i; }
+                word("=");
+                textBox(0, "at", o.at, "0", rest(60), "Place of the plane. It can be the name of a slider");
+            }
         }
     }
     label("Time");
@@ -278,16 +336,17 @@ void UI::simulationPanel(float width) {
     list->AddTriangleFilled({c.x + r, c.y - r}, {c.x + r, c.y + r}, {c.x - r * 0.6f, c.y}, ink);
     ImGui::SameLine(0, gap);
     const double total = s ? s->request.seconds : o.seconds;
-    float now = (float)simTime_;
-    char format[40];
-    std::snprintf(format, sizeof format, "t = %%.%df", std::clamp(2 - (int)std::floor(std::log10(total / 10)), 0, 8));
-    ImGui::SetNextItemWidth(width - ImGui::GetCursorPosX() - pad);
-    if (ImGui::SliderFloat("##time", &now, 0, (float)total, format, ImGuiSliderFlags_NoInput | ImGuiSliderFlags_AlwaysClamp)) { simTime_ = now; simPlaying_ = false; }
+    char now[40], widest[40];
+    const int digits = std::clamp(2 - (int)std::floor(std::log10(total / 10)), 0, 8);
+    std::snprintf(now, sizeof now, "t = %.*f", digits, simTime_);
+    std::snprintf(widest, sizeof widest, "t = %.*f", digits, total);
+    if (track("##time", simTime_, 0, total, width - ImGui::GetCursorPosX() - pad, now, ImGui::CalcTextSize(widest).x + 8 * scale_)) simPlaying_ = false;
 
     ImGui::SetCursorPosX(pad);
     ImGui::PushTextWrapPos(width - pad);
     if (s && s->finished()) {
         if (!s->error().empty()) { ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(s->error().c_str()); ImGui::PopStyleColor(); }
+        else if (settings.mesh && s->request.dimensions) ImGui::TextDisabled("%s: %ld steps, %d points", s->method(), s->steps(), (int)s->cells);
         else ImGui::TextDisabled("%s: %ld steps", s->method(), s->steps());
         tooltip("The method is chosen by itself. Runge-Kutta-Chebyshev is for heat and other things that fade,\nwhere the usual methods need very small steps. Dormand-Prince is for the others.\nBoth change their steps to keep the error small");
     } else ImGui::TextDisabled("Calculating...");
@@ -375,7 +434,7 @@ void UI::drawSimulation() {
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const ImGuiIO& io = ImGui::GetIO();
     const bool inside = !io.WantCaptureMouse && !dragging_ && io.MousePos.x >= area_.x;
-    list->PushClipRect({(float)area_.x, 0}, {(float)(area_.x + area_.width), (float)area_.height});
+    list->PushClipRect({(float)area_.x, (float)area_.y}, {(float)(area_.x + area_.width), bottomEdge()});
     const auto widthOf = [&](const Expression& e) { return (e.lineWidth < 0 ? settings.lineWidth : e.lineWidth) * dpi_; };
     const auto pixel = [&](double x, double y) { const glm::dvec2 p = view2D.toPixel({x, y}, area_); return ImVec2((float)std::clamp(p.x, -2e4, 4e4), (float)std::clamp(p.y, -2e4, 4e4)); };
     // Without the parts that are not finite
@@ -399,7 +458,8 @@ void UI::drawSimulation() {
     };
 
     if (r.dimensions == 1) {
-        for (const double x : {r.low, r.high}) list->AddLine({pixel(x, 0).x, 0}, {pixel(x, 0).x, (float)area_.height}, color(t.text, 0.18f), 1.2f * scale_);
+        for (const double x : {r.low, r.high}) list->AddLine({pixel(x, 0).x, (float)area_.y}, {pixel(x, 0).x, bottomEdge()}, color(t.text, 0.18f), 1.2f * scale_);
+        if (settings.mesh) for (int c = 0; c < s->size; c++) { const float x = pixel(s->place(c), 0).x; list->AddLine({x, (float)area_.y}, {x, bottomEdge()}, color(t.text, 0.10f), 1); }
         for (const Expression& e : graph.expressions) {
             const int i = e.visible ? seriesOf(*s, e, 0) : -1;
             if (i < 0) continue;
@@ -411,6 +471,10 @@ void UI::drawSimulation() {
             }
             line(start, color(colorOf(e, t), 0.28f * e.opacity), 1.4f * scale_, Style::Solid);
             line(current, color(colorOf(e, t), e.opacity), widthOf(e), e.style.dash);
+            if (settings.mesh) {
+                const float apart = (float)(s->step / view2D.unitsPerPixel.x), radius = std::clamp(0.32f * apart, 1.0f * scale_, 3.2f * scale_) + (apart > 6 * scale_ ? 0.25f * widthOf(e) : 0);
+                for (const ImVec2& p : current) if (std::isfinite(p.x + p.y) && p.x > area_.x - 10 && p.x < area_.x + area_.width + 10) list->AddCircleFilled(p, radius, color(glm::mix(colorOf(e, t), t.text, 0.65f)), 12);
+            }
             if (inside) { const double x = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_).x; const int c = (int)std::lround((x - r.low) / s->step); if (c >= 0 && c < s->size) closest(s->place(c), s->at(simTime_, i, c), e); }
         }
     } else if (r.dimensions == 0 && !graph.sim.plane) {
@@ -431,7 +495,7 @@ void UI::drawSimulation() {
         const auto project = [&](glm::dvec3 p) {
             if (!graph.is3D) return pixel(p.x, p.y);
             const glm::vec4 c = mvp * glm::vec4(glm::vec3(p / view3D.range), 1);
-            return c.w < 1e-3f ? ImVec2(NAN, NAN) : ImVec2(area_.x + (c.x / c.w * 0.5f + 0.5f) * area_.width, (0.5f - c.y / c.w * 0.5f) * area_.height);
+            return c.w < 1e-3f ? ImVec2(NAN, NAN) : ImVec2(area_.x + (c.x / c.w * 0.5f + 0.5f) * area_.width, area_.y + (0.5f - c.y / c.w * 0.5f) * area_.height);
         };
         struct Track { const Expression* e; int part[3]; };
         std::vector<Track> tracks;
@@ -465,14 +529,14 @@ void UI::colorBar(const Simulation& s) {
     const Theme& t = theme_;
     const float margin = 16 * scale_, line = ImGui::GetTextLineHeight(), pad = 8 * scale_, height = 12 * scale_;
     const float width = std::min(220 * scale_, area_.width * 0.5f);
-    const ImVec2 a = {area_.x + area_.width - margin - width, area_.height - margin - line - height - 4 * scale_};
+    const ImVec2 a = {area_.x + area_.width - margin - width, bottomEdge() - margin - line - height - 4 * scale_};
     list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + width + pad, a.y + height + line + 4 * scale_ + pad}, color(t.panel, 0.85f), 6 * scale_);
     std::string title = s.series[simShown_].name;
     if (title.empty()) title = "Value";
     if (s.request.dimensions == 2 && simHeight_ != 1) title += "   (height: " + shortText(simHeight_) + " " + title + ")";
     list->AddText({a.x, a.y - line - 4 * scale_}, color(t.text), title.c_str());
     for (int i = 0; i < 32; i++) {
-        const auto at = [&](int k) { return color(simSigned_ ? signedColor(k / 32.0) : strengthColor(k / 32.0)); };
+        const auto at = [&](int k) { return color(simColor(k / 32.0)); };
         list->AddRectFilledMultiColor({a.x + width * i / 32, a.y}, {a.x + width * (i + 1) / 32, a.y + height}, at(i), at(i + 1), at(i + 1), at(i));
     }
     const std::string low = shortText(simSigned_ ? -simHigh_ : 0), middle = shortText(simSigned_ ? 0 : simHigh_ / 2), high = shortText(simHigh_);

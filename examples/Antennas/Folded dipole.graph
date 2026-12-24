@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Its impedance is four times the one of a dipole.
+Antenna impedance=1
+color=0 : (0, 0, t) {-2.35 <= t <= 2.35}
+color=1 probe=1 : (0.15, 0, t) {-2.35 <= t <= 2.35}
+color=2 probe=1 : (t, 0, 2.35) {0 <= t <= 0.15}
+color=3 probe=1 : (t, 0, -2.35) {0 <= t <= 0.15}

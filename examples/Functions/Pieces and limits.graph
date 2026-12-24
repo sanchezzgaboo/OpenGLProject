@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Conditions between { }: for a function with pieces, for a part of a curve and for the limits of a slider.
+2D
+color=0 : y = {x < -2: -x - 4, x < 2: x^2 - 6, 2 - x}
+color=1 : y = a {-5 < x < 5}
+color=2 : x^2 + y^2 = 64 {y > 0}
+color=3 : a = 2 {0 <= a <= 5}

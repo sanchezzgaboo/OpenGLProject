@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# After R C seconds it has 63 % of the voltage.
+Equations time=5
+color=0 at_start0=0 : v' = \frac{V - v}{R C}
+color=1 : V = 5 {1 <= V <= 12}
+color=2 : R = 1 {0.2 <= R <= 5}
+color=3 : C = 1 {0.2 <= C <= 3}

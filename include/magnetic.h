@@ -30,6 +30,7 @@ public:
     glm::dvec3 at(const glm::dvec3& place) const;
     std::vector<glm::dvec3> at(const std::vector<glm::dvec3>& places) const;    // with all the cores
     int segments() const { return count_; }
+    std::vector<glm::dvec3> nodes() const;   // the ends of the segments
 
 private:
     std::vector<double> x_, y_, z_, w_;

@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Largest and smallest value of x y on a circle.
+2D
+color=0 : x^2 + y^2 = 8
+color=1 : lagrange(x y, x^2 + y^2 = 8)
+color=2 dash=2 : x y = 4
+color=3 dash=2 : x y = -4

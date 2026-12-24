@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# From any start it ends in the same cycle.
+Equations plane=1 time=30
+color=0 at_start0=0.1 : x'' = m(1 - x^2)x' - x
+color=1 : m = 2 {0 <= m <= 6}

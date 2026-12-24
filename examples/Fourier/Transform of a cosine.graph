@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# Two deltas, at -a and a.
+2D
+color=0 opacity=0.35 : f(t) = cos(a t)
+color=1 : a = 3 {1 <= a <= 9}
+color=2 : F(omega) = int_-infty^infty f(t) e^(-j omega t) dt

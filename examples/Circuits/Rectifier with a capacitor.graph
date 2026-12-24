@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The capacitor holds the voltage between the peaks. A larger C gives a smaller ripple. Time in ms and C in mF.
+Equations time=50
+color=0 at_start0=0 : v' = \frac{\max(|q| - v, 0)/0.2 - \frac{v}{R}}{C}
+color=1 opacity=0.35 : q = 17sin(2pi 0.06t)
+color=2 : R = 50 {5 <= R <= 200}
+color=3 : C = 1 {0.1 <= C <= 5}

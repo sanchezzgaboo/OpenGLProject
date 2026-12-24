@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The integral of B along the circle is the current that goes through it.
+Magnetic plane=0 density=8
+color=0 current=2 : ((3 + cos(n t))cos(t), (3 + cos(n t))sin(t), sin(n t))
+color=1 step=1 : n = 24 {4 <= n <= 40}
+color=2 probe=1 : (3cos(t), 3sin(t), 0)

@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# C and D are colors that change with the place. The menu of each line chooses them.
+2D
+color=0 : C = hsv(40 x + 60 a, 0.7, 1)
+color=1 : D = okhsv(25 (x^2 + y^2), 0.7, 0.9)
+color=2 : a = 0
+color=3 width=7 colorname=C : y = 3sin(x + a)
+color=4 fillopacity=0.7 colorname=D : x^2 + y^2 <= 9
+color=5 dash=2 width=4 : y = 5 + cos(2x)
+color=6 : y < x/3 - 6
+color=0 dash=3 width=5 : y = 8

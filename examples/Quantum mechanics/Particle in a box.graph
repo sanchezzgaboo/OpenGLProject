@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The wave function, and dashed the probability. It has n - 1 places where the particle never is.
+2D view=2,0,3.4,2
+color=0 step=1 : n = 2 {1 <= n <= 8}
+color=1 : L = 4 {1 <= L <= 6}
+color=2 width=3 : y = sqrt(2/L) sin(n pi x/L) {0 <= x <= L}
+dash=2 color=1 : y = 2/L sin(n pi x/L)^2 {0 <= x <= L}

@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# g is the same as f.
+2D
+color=0 opacity=0.35 width=6 : f(t) = e^(-|t|) cos(a t)
+color=1 : a = 4 {0 <= a <= 9}
+color=2 : F(omega) = fourier(f)
+color=3 : g(t) = invfourier(F)

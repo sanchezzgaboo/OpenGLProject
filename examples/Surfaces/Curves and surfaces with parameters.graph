@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A curve needs t, and a surface needs u and v.
+3D
+color=0 : ((3 + cos(v)) cos(u), (3 + cos(v)) sin(u), sin(v))
+color=1 width=4 : ((3 + 1.4cos(9t)) cos(2t), (3 + 1.4cos(9t)) sin(2t), 1.4sin(9t))
+color=2 : (0, 0, a)
+color=3 : a = 2

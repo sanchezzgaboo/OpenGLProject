@@ -292,7 +292,7 @@ void UI::antennaLabels() {
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const Theme& t = theme_;
     const float margin = 16 * scale_, line = ImGui::GetTextLineHeight(), pad = 8 * scale_, height = 12 * scale_, width = std::min(220 * scale_, area_.width * 0.5f);
-    float bottom = area_.height - margin;
+    float bottom = bottomEdge() - margin;
     const auto bar = [&](const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high) {
         const ImVec2 a = {area_.x + area_.width - margin - width, bottom - line - height - 4 * scale_};
         list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + width + pad, a.y + height + line + 4 * scale_ + pad}, color(t.panel, 0.85f), 6 * scale_);

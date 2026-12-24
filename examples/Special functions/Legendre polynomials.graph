@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# They are orthogonal between -1 and 1.
+2D
+color=0 : legendre(n, x) {-1 <= x <= 1}
+color=1 : n = 3 {0 <= n <= 12}
+color=2 : r = 4|legendre(n, cos(theta))|

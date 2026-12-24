@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The energy goes from one mass to the other one and comes back.
+Equations time=60
+color=0 at_start0=1 : x'' = -k x + c(y - x)
+color=1 at_start0=0 : y'' = -k y - c(y - x)
+color=2 : k = 2 {0.5 <= k <= 6}
+color=3 : c = 0.2 {0 <= c <= 2}

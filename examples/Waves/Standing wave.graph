@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# The sum of two waves that travel in opposite directions.
+2D
+color=3 opacity=0.5 : y = 2sin(k x - 2a)
+color=2 opacity=0.5 : y = 2sin(k x + 2a)
+color=0 width=4 : y = 2sin(k x - 2a) + 2sin(k x + 2a)
+color=3 : k = 1 {0.5 <= k <= 4}
+color=4 animation=1 playing=1 speed=0.6 : a = 0 {0 <= a <= 6.283}

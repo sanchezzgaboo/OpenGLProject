@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The electric field of two charges is perpendicular to the curves of equal potential.
+2D
+color=0 : V(x,y) = 1/sqrt((x-2)^2 + y^2) - 1/sqrt((x+2)^2 + y^2)
+color=1 : -grad(V)
+color=2 : 0.3 = V(x, y)
+color=3 : -0.3 = V(x, y)

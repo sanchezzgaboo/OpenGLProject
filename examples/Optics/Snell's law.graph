@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# A ray goes from a medium with index n to another one with index m. When m < n, a large angle a reflects all of it.
+2D
+color=0 fillopacity=0.18 lines=0 : y < 0
+color=1 : a = 0.8 {0 <= a <= 1.57}
+color=2 : n = 1 {1 <= n <= 2.5}
+color=3 : m = 1.5 {1 <= m <= 2.5}
+color=4 : b = arcsin(n sin(a)/m)
+width=4 color=1 : (-t sin(a), t cos(a)) {0 <= t <= 12}
+width=2 dash=2 color=1 : (t sin(a), t cos(a)) {0 <= t <= 12}
+width=4 color=2 : (t sin(b), -t cos(b)) {0 <= t <= 12}

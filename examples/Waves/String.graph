@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A pulse that divides in two and comes back upside down.
+Equations time=8
+color=0 at_start0=e^(-200(x-0.3)^2) : u_{tt} = c^2 u_{xx} - b u_t
+color=1 : c = 1 {0.2 <= c <= 3}
+color=2 : b = 0.1 {0 <= b <= 2}

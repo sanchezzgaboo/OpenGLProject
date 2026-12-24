@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# Two frequencies that are near sound as one that goes up and down.
+2D view=0,0,8,3
+color=0 : a = 5 {1 <= a <= 12}
+color=1 : b = 6 {1 <= b <= 12}
+color=2 : y = sin(a x) + sin(b x)
+dash=2 color=1 : y = 2cos((a - b)x/2)
+dash=2 color=1 : y = -2cos((a - b)x/2)

@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# One end at 100 degrees and the other one at 20.
+Equations time=20
+color=0 at_left=100 at_right=20 at_start0=20 : u_t = k u_{xx}
+color=1 : k = 0.02 {0.005 <= k <= 0.2}

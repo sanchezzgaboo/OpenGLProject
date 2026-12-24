@@ -31,6 +31,13 @@ add_custom_command(OUTPUT ${SHADERS_HEADER}
             -P ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
     DEPENDS ${SHADERS} cmake/EmbedShaders.cmake)
 
+set(EXAMPLES_HEADER ${CMAKE_BINARY_DIR}/generated/examples_embedded.h)
+file(GLOB EXAMPLES CONFIGURE_DEPENDS examples/*/*.graph)
+add_custom_command(OUTPUT ${EXAMPLES_HEADER}
+    COMMAND ${CMAKE_COMMAND} -DOUTPUT=${EXAMPLES_HEADER} -DFOLDER=${CMAKE_SOURCE_DIR}/examples
+            -P ${CMAKE_SOURCE_DIR}/cmake/EmbedExamples.cmake
+    DEPENDS ${EXAMPLES} cmake/EmbedExamples.cmake)
+
 # The loops of the calculator, for any processor and for the ones with AVX2
 add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/colors.cpp src/shapes.cpp src/magnetic.cpp src/magnetic_kernel.cpp src/simulation.cpp src/antenna.cpp src/matrices.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
 target_include_directories(calculator PUBLIC include)
@@ -52,13 +59,14 @@ endif()
 
 set(IMGUI external/imgui)
 add_executable(OpenGLGrapher WIN32
-    src/main.cpp src/ui.cpp src/ui_list.cpp src/ui_simulation.cpp src/ui_field.cpp src/ui_antenna.cpp src/settings_window.cpp src/renderer.cpp src/dashes.cpp src/regions.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp src/graph_simulation.cpp src/points.cpp
+    src/main.cpp src/files.cpp src/ui.cpp src/ui_files.cpp src/ui_list.cpp src/ui_simulation.cpp src/ui_field.cpp src/ui_antenna.cpp src/settings_window.cpp src/renderer.cpp src/dashes.cpp src/regions.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp src/graph_simulation.cpp src/points.cpp
     src/settings.cpp src/theme.cpp src/mathfield.cpp src/math_view.cpp
-    ${SHADERS_HEADER}
+    ${SHADERS_HEADER} ${EXAMPLES_HEADER}
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
     ${IMGUI}/backends/imgui_impl_glfw.cpp ${IMGUI}/backends/imgui_impl_opengl3.cpp)
 target_include_directories(OpenGLGrapher PRIVATE include ${CMAKE_BINARY_DIR}/generated ${IMGUI} ${glfw_SOURCE_DIR}/deps)
 target_link_libraries(OpenGLGrapher PRIVATE calculator glfw glm::glm)
+target_compile_definitions(OpenGLGrapher PRIVATE GRAPHER_VERSION="${PROJECT_VERSION}")
 
 add_executable(tests EXCLUDE_FROM_ALL tests/test_expression.cpp src/dashes.cpp src/graph.cpp src/graph_simulation.cpp src/points.cpp src/regions.cpp src/settings.cpp src/theme.cpp)
 target_link_libraries(tests PRIVATE calculator glm::glm)
@@ -74,6 +82,9 @@ target_link_libraries(tests_simulation PRIVATE calculator glm::glm)
 target_include_directories(tests_simulation PRIVATE include)
 add_executable(tests_antenna EXCLUDE_FROM_ALL tests/test_antenna.cpp)
 target_link_libraries(tests_antenna PRIVATE calculator)
+add_executable(tests_examples EXCLUDE_FROM_ALL tests/test_examples.cpp src/graph.cpp src/graph_simulation.cpp src/settings.cpp src/theme.cpp)
+target_link_libraries(tests_examples PRIVATE calculator glm::glm)
+target_include_directories(tests_examples PRIVATE include)
 
 add_executable(tests_mathfield EXCLUDE_FROM_ALL tests/test_mathfield.cpp src/mathfield.cpp)
 target_link_libraries(tests_mathfield PRIVATE calculator)
@@ -95,5 +106,5 @@ elseif(WIN32)
 endif()
 if(WIN32)
     target_sources(OpenGLGrapher PRIVATE packaging/app.rc)
-    target_link_libraries(OpenGLGrapher PRIVATE dwmapi)
+    target_link_libraries(OpenGLGrapher PRIVATE dwmapi comdlg32 shell32)
 endif()

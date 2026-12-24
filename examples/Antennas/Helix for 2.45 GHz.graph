@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# It radiates along its axis.
+Antenna unit=1 ground=1 range=16 frequency=2450 radius=0.05 low=1800 high=3200
+color=0 probe=1 : (R cos(t), R sin(t), 0.5 + p t/(2pi)) {0 <= t <= 2pi n}
+color=1 at_feed=0 : (R, 0, t) {0 <= t <= 0.5}
+color=2 : R = 1.95 {1 <= R <= 3}
+color=3 : p = 2.8 {1 <= p <= 4}
+color=4 step=1 : n = 5 {1 <= n <= 7}

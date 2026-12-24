@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A point that depends on t. The last one can be dragged.
+2D
+color=0 : (5sin(a t), 4sin(b t))
+color=1 : a = 3 {1 <= a <= 9}
+color=2 : b = 2 {1 <= b <= 9}
+color=3 : (6cos(t), 6sin(t)) {y > 0}
+color=4 : (1, 2)

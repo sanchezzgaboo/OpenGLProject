@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The foxes grow after the rabbits.
+Equations time=50
+color=0 at_start0=10 : r' = 1.1r - 0.4r f
+color=1 at_start0=2 : f' = 0.1r f - 0.4f

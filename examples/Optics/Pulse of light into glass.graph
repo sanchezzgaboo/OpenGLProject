@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A part comes back at x = 0, upside down, and the other one is slower.
+Equations points=801 low=-5 high=5 time=12
+color=0 at_start0=e^(-8(x+2.5)^2) : E_t = -\frac{H_x}{n^2}
+color=1 at_leftedge=1 at_rightedge=1 at_start0=e^(-8(x+2.5)^2) : H_t = -E_x
+color=2 dash=2 opacity=0.4 : n = {x > 0: g, 1}
+color=3 : g = 2 {1 <= g <= 4}

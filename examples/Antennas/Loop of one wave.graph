@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# It radiates to the front and to the back.
+Antenna
+color=0 : (R cos(t), R sin(t), 0)
+color=1 : R = 1.7 {0.2 <= R <= 3}

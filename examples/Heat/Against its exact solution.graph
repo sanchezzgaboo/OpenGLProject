@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The dashed curve is the formula, and the wide one is calculated.
+Equations time=5
+color=0 at_start0=sin(pi~x) opacity=0.5 width=7 : u_t = k u_{xx}
+color=1 : k = 0.1 {0.01 <= k <= 1}
+color=2 dash=2 : v = e^(-k pi^2 t) sin(pi x)

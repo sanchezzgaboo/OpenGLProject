@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The vibration of a drum and the waves of a round cable use them.
+2D
+color=0 : besselJ(0, x)
+color=1 : besselJ(1, x)
+color=2 : besselJ(2, x)
+color=3 : besselY(0, x)

@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# The sum of the rectangles gets close to the integral when n grows.
+2D
+color=0 : f(x) = 3 + 2sin(x)
+color=1 step=1 : n = 8 {1 <= n <= 60}
+color=2 : h = 6/n
+color=3 : y < f(h floor(x/h) + h/2) {0 < x < 6} {y > 0}
+color=4 : sum_(k=1)^n h f(h k - h/2)
+color=5 : int_0^6 f(x) dx

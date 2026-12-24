@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# |sin(z)| is not limited by 1 in the complex plane.
+3D
+color=0 : z = |sin(x + j y)|

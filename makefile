@@ -5,13 +5,14 @@ all:
 
 test: 
 	cmake -S . -B build
-	cmake --build build --target tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna
+	cmake --build build --target tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_examples
 	./build/tests
 	./build/tests_mathfield
 	./build/tests_vectors
 	./build/tests_magnetic
 	./build/tests_simulation
 	./build/tests_antenna
+	./build/tests_examples
 
 clean:
 	rm -rf build

@@ -6,7 +6,7 @@ The order is chosen so that each stage is useful alone, and so that each one has
 
 The tab **Simulate** has three parts:
 
-- **Equations**: any ordinary or partial differential equation that evolves in time, written as in a book, in 1D, 2D or 3D. Pendulums, heat, waves, the equations of Maxwell in 1D and the one of Schrodinger are examples. The space is a grid with the same distance between all its points, inside of a line, a square or a cube.
+- **Equations**: any ordinary or partial differential equation that evolves in time, written as in a book, in 1D, 2D or 3D. Pendulums, heat, waves, the equations of Maxwell in 1D and the one of Schrodinger are examples. The space is a grid with the same distance between all its points, inside of a line, a square or a cube. A cube is drawn translucent, with colors in all its volume, and the points of the calculation can be shown (**View**, **Mesh of the calculation**). Finite elements would use the same option for their triangles.
 - **Antennas**: thin wires with sources (method of moments). Impedance, gain, field and waves, with a perfect ground.
 - **Magnetic field**: the field of thin wires in air (law of Biot and Savart), with their resistance and inductance. It is very precise for wires, but it cannot have iron, induced currents or heat.
 

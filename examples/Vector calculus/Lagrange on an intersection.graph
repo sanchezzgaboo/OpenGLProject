@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# With two restrictions, in 3D.
+3D
+color=0 opacity=0.4 : x^2 + y^2 = 4
+color=1 opacity=0.4 : x + z = 1
+color=2 : lagrange(x + y + z, x^2 + y^2 = 4, x + z = 1)

@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# It never repeats. With p below 24 it stops at a point.
+Equations plane=1 time=30
+color=0 at_start0=1 : x' = 10(y - x)
+color=1 : y' = x(p - z) - y
+color=2 : z' = x y - \frac{8}{3} z
+color=3 : (x, y, z)
+color=4 : p = 28 {1 <= p <= 40}

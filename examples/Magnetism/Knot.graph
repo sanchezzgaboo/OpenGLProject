@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# The current can follow any curve.
+Magnetic slice=0 space=1 density=8
+color=0 current=10 : (1.3(sin(t) + 2sin(2t)), 1.3(cos(t) - 2cos(2t)), -1.3sin(3t))

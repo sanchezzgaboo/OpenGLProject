@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# It goes up along x and down along y.
+3D
+color=0 : z = (x^2 - y^2)/a
+color=1 : a = 5

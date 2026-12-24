@@ -45,6 +45,26 @@ Windows can show the message "Windows protected your PC", because the installer 
 | `w = 3 + 4j` | A complex number, with its magnitude and argument |
 | `abs(w)`, `arg(w)`, `re(w)`, `im(w)`, `conj(w)` | Parts of a complex number |
 
+## Files and examples
+
+![Menu of examples](docs/menu.png)
+
+The bar at the top has the menus **File**, **Edit**, **View**, **Insert**, **Examples** and **Help**, and the buttons to change between 2D, 3D and simulations.
+
+Each graph is a file that ends in `.graph`. It keeps the lines, their colors, the sliders, the view and the options of the simulation. It is plain text, so it can be read and changed with any editor. A file can also be dropped on the window, or given to the program: `OpenGLGrapher "my graph.graph"`. A star after the name means that there are changes to save, and the program asks before losing them.
+
+The examples are files too, in the folder [examples](examples), with one folder for each topic:
+
+| | | | |
+|---|---|---|---|
+| Antennas | Calculus | Circuits | Complex numbers |
+| Dynamical systems | Fourier | Functions | Heat |
+| Laplace | Linear algebra | Magnetism | Mechanics |
+| Optics | Probability | Quantum mechanics | Signals |
+| Special functions | Surfaces | Vector calculus | Waves |
+
+A new file or folder there appears in the menu the next time that the program starts. **Examples**, **Open their folder** shows where it is. Saving an example asks for another name, so the original does not change.
+
 ## Formulas
 
 Formulas are drawn while you type, like in Desmos:
@@ -286,7 +306,25 @@ The button **Simulate** at the top has three parts: differential equations, the 
 - **Start**: each equation has boxes for its values at t = 0, which can be formulas with the place, such as `sin(pi x)`. If they are empty, an ordinary equation starts at 1 and a partial one with a hill in the middle.
 - **Ends**: each one has a fixed **Value**, a fixed **Slope** (0 is an insulated end), or a **Loop**, where the two ends are joined. The values can change with t.
 - **Time**: all the solution is calculated at once in another thread, so the time can go forwards and backwards. A slider of the list calculates it again.
-- **Colors** in 2D and 3D: one scale for all the time. In 2D the height is also the value, or the value by the number that is written over the scale. In 3D the colors are in a plane that can move with a slider.
+- **Colors** in 2D and 3D: one scale for all the time. In 2D the height is also the value, or the value by the number that is written over the scale. In 3D the colors fill a cube, see below.
+
+### Inside of a cube
+
+![Heat in a cube](docs/cube.png)
+
+*A hot core that cools at two moments, and two heaters, with a plane and the mesh.*
+
+In 3D the cube is translucent and each place has the color of its value, so the heat can be seen while it spreads. What is near 0 is almost transparent.
+
+- **Cube** shows it, and its slider changes how dense it is.
+- **Plane** cuts it, in x, y or z. The place can be the name of a slider. With **Cube** off, only the plane is seen.
+- **Colors** are the normal ones, or the ones of heat.
+
+A color inside is the mixture of everything that is behind it, so to compare values use the plane.
+
+### The mesh
+
+**Mesh**, in the options or in the menu **View** (Ctrl + M), shows the points where the program calculates: the grid of a rod, a plate or the faces of a cube, and the segments of the wires in **Magnetic field** and **Antennas**. With few points it is easy to see why a solution is not precise.
 
 How it works: the derivatives in space are central differences of second order, so with twice as many points the error is 4 times smaller. In time there are two methods, and the program chooses:
 
@@ -421,7 +459,7 @@ To change the order of the lines, drag one by its icon.
 
 `j` is always the imaginary unit, and complex numbers appear by themselves: `sqrt(-1)` is `j` and `ln(-1)` is `3.14159j`. A curve such as `y = sqrt(x)` is drawn only where it is real. In Settings, `i` can also be the imaginary unit.
 
-The buttons **Functions** and **Examples** show everything that is available. The list is saved when you close the program.
+The button **Functions** and the menu **Insert** have everything that is available. What you were doing is kept when you close the program, also if it is not in a file.
 
 | 2D | 3D |
 |---|---|
@@ -442,7 +480,7 @@ g(x) = sum_(n=-N)^N c(n) e^(j n x)
 
 - `stem_(n=-9)^9 |c(n)|` draws the magnitudes and `stem_(n=-9)^9 arg(c(n))` the arguments.
 - A curve needs real numbers, so the program draws the real part of `g`. This can be changed in Settings, or with `im( )`, `abs( )` and `arg( )`.
-- The menu **Examples** has these graphs, and one for any period.
+- **Examples**, **Fourier** has these graphs, and one for any period.
 
 ## Points of interest
 
@@ -478,6 +516,10 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 | Hold the icon, or right click it | Change its color and style |
 | Drag the icon | Move the line to another place of the list |
 | Click the arrows under the play button | Change how the slider moves, and its speed |
+| Ctrl + N, Ctrl + O | New file, and open one |
+| Ctrl + S, Ctrl + Shift + S | Save, and save with another name |
+| Ctrl + M | Show or hide the mesh of a simulation |
+| F1 | Help |
 | Ctrl + Z, Ctrl + Y | Undo and redo any change of the list, also **Clear all**, an example or another tab |
 | Enter | New line |
 | Up and Down | Go to another line |
@@ -560,6 +602,9 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 |---|---|
 | `src/main.cpp` | Window and main loop |
 | `src/ui.cpp`, `src/ui_list.cpp` | Buttons, mouse and numbers of the axes, and the list of expressions |
+| `src/ui_files.cpp`, `src/files.cpp` | Menus, files, examples and the windows to open and save |
+| `src/ui_simulation.cpp`, `src/ui_field.cpp`, `src/ui_antenna.cpp` | Options of the simulations |
+| `examples/` | One file for each example |
 | `src/mathfield.cpp`, `src/math_view.cpp` | Formula editor and its drawing |
 | `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
 | `src/renderer.cpp` | 2D and 3D drawing |
@@ -674,6 +719,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [ ] States of energy and the atom of hydrogen ([road](docs/ROADMAP.md#quantum-physics))
 - [ ] Magnetic materials, heat and transformers, with finite elements ([road](docs/ROADMAP.md))
 - [ ] Tables of data
-- [ ] Save and open different files, and export an image
+- [x] Save and open different files, and examples by topic
+- [x] Cubes with colors inside, and the mesh of the simulations
+- [ ] Export an image
 
 The first version of the program is in this [video](docs/demo.mp4).

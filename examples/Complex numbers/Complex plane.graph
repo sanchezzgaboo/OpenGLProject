@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# An ellipse and a disk written with |z|.
+2D
+color=0 : |x + j y - 3| + |x + j y + 3| = 8
+color=1 : |x + j y - w| < 1
+color=2 : w = 2 + j
+color=3 : |w|
+color=4 : arg(w)

@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A part goes through, although its energy is smaller than the barrier.
+Equations points=601 low=-15 high=15 time=3
+color=0 hidden=1 at_start0=e^(-(x+5)^2/2)cos(5x) : a_t = -\frac{1}{2} b_{xx} + V(x) b
+color=1 hidden=1 at_start0=e^(-(x+5)^2/2)sin(5x) : b_t = \frac{1}{2} a_{xx} - V(x) a
+color=2 : P = a^2 + b^2
+color=3 hidden=1 : V(x) = {0 < x < 0.5: h, 0}
+color=4 : h = 14 {0 <= h <= 40}

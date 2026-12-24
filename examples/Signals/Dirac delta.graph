@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# Each delta is an arrow with its area.
+2D
+color=0 : y = 2delta(x - a) - delta(x + 3)
+color=1 : a = 1 {-6 <= a <= 6}
+color=2 : f(t) = 3cos(t)
+color=3 : int_-infty^infty f(t) delta(t - a) dt
+color=4 : y = int_-infty^x delta(t - a) dt

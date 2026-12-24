@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Move L to find where the reactance is zero.
+Antenna
+color=0 : (0, 0, t) {-L/2 <= t <= L/2}
+color=1 : L = 4.8 {1 <= L <= 9.8}
