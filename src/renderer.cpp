@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "intersections.h"
 #include "gl_debug.h"
 #include "regions.h"
 #include "shader.h"
@@ -369,6 +370,11 @@ Renderer::Traced* Renderer::tracePaths(const Expression& e, const Sight& sight) 
     });
 }
 
+Renderer::Traced* Renderer::traceArrows(const Expression& e, const Sight& sight, glm::dvec3 spacing) {
+    const std::string key = e.shape->content + placeText({sight.low.x, sight.low.y, sight.high.x, sight.high.y, spacing.x, spacing.y});
+    return trace(e, key, [shape = e.shape, sight, spacing](const std::function<void(Drawing)>& send) { Drawing d; d.arrows = arrowsOf(*shape, sight, spacing); send(std::move(d)); });
+}
+
 const Renderer::Slow* Renderer::slowCurve(const Expression& e, const View2D& view, const Viewport& v) {
     const int along = e.kind == Kind::CurveY ? 0 : 1, across = 1 - along, length = along ? v.height : v.width;
     const double pixel = view.unitsPerPixel[along], center = view.center[along], origin = view.center[across], tall = view.unitsPerPixel[across];
@@ -620,6 +626,27 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
 
     for (const Expression& item : graph.expressions) {
         const Expression* ready = last(item);
+        if (ready && ready->kind == Kind::Field) {
+            const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
+            if (!item.visible || item.opacity <= 0 || width <= 0 || (ready->shape && !ready->shape->flat())) continue;
+            shown_[item.id] = *ready;
+            glm::mat4 matrix(1);
+            for (int k = 0; k < 2; k++) { matrix[k][k] = (float)(2 / (view.unitsPerPixel[k] * (k ? v.height : v.width))); matrix[3][k] = (float)-view.center[k] * matrix[k][k]; }
+            if (!ready->shape) { drawArrows(graph, item, {{ready->arrows[0].first, ready->arrows[0].second, 1}}, matrix, v, width, colorOf(item, t)); glBindVertexArray(quadVao_); continue; }
+            // The places do not move with the view, only between a few distances
+            Sight sight{};
+            glm::dvec3 spacing(1);
+            for (int k = 0; k < 2; k++) {
+                spacing[k] = std::pow(2.0, std::ceil(std::log2(view.unitsPerPixel[k] * 26 * scale)));
+                const double h = (k ? v.height : v.width) * 0.5 * view.unitsPerPixel[k], side = 8 * spacing[k];
+                sight.low[k] = std::floor((view.center[k] - h) / side) * side;
+                sight.high[k] = std::ceil((view.center[k] + h) / side) * side;
+            }
+            const Traced* found = traceArrows(*ready, sight, spacing);
+            if (found) drawArrows(graph, item, found->now->arrows, matrix, v, width * 0.6f, colorOf(item, t));
+            glBindVertexArray(quadVao_);
+            continue;
+        }
         if (ready && ready->kind == Kind::Curve && ready->shape->flat() && item.visible) {
             const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
             if (!item.style.lines || item.opacity <= 0 || width <= 0) continue;
@@ -993,19 +1020,100 @@ void Renderer::drawPaths3D(const Graph& graph, const Expression& e, const std::v
             last[0] = now[0]; last[1] = now[1];
         }
     }
-    if (vertices.empty()) return;
+    drawVertices(graph, e, vertices.data(), vertices.size(), width, color, true);
+}
+
+// vertices: some PathVertex
+void Renderer::drawVertices(const Graph& graph, const Expression& e, const void* vertices, size_t count, float width, glm::vec3 color, bool dashes) {
+    if (!count) return;
     const unsigned int painter = painted(path_, SHADER_Path, e);
     glUseProgram(painter);
     set(painter, "u_opacity", e.opacity);
     set(painter, "u_color", color);
     const float size = std::max(width, 1.5f);
-    set(painter, "u_dash", dashOf(e) == Style::Dashed ? 4 * size : dashOf(e) == Style::Dotted ? size : 0);
+    set(painter, "u_dash", !dashes ? 0 : dashOf(e) == Style::Dashed ? 4 * size : dashOf(e) == Style::Dotted ? size : 0);
     set(painter, "u_period", dashOf(e) == Style::Dotted ? 2.2f * size : 6.5f * size);
     if (!e.paint.empty()) setValues(painter, graph, e);
     glBindVertexArray(pathVao_);
     glBindBuffer(GL_ARRAY_BUFFER, pathVbo_);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(PathVertex), vertices.data(), GL_STREAM_DRAW);
-    GLCall(glDrawArrays(GL_TRIANGLES, 0, (int)vertices.size()));
+    glBufferData(GL_ARRAY_BUFFER, count * sizeof(PathVertex), vertices, GL_STREAM_DRAW);
+    GLCall(glDrawArrays(GL_TRIANGLES, 0, (int)count));
+}
+
+// matrix: from the graph to the screen
+void Renderer::drawArrows(const Graph& graph, const Expression& e, const std::vector<Arrow>& arrows, const glm::mat4& matrix, const Viewport& v, float width, glm::vec3 color) {
+    std::vector<PathVertex> vertices;
+    const glm::vec2 half = glm::vec2(v.width, v.height) * 0.5f;
+    for (const Arrow& arrow : arrows) {
+        const glm::vec4 a = matrix * glm::vec4(glm::vec3(arrow.from), 1), b = matrix * glm::vec4(glm::vec3(arrow.to), 1);
+        if (a.w <= 0 || b.w <= 0) continue;
+        const glm::vec2 p = glm::vec2(a) / a.w * half, q = glm::vec2(b) / b.w * half;
+        const float length = glm::length(q - p);
+        if (length < 0.5f) continue;
+        const glm::vec2 u = (q - p) / length, n(-u.y, u.x);
+        const float head = std::min(length * 0.45f, 2 + 3.2f * width), wide = head * 0.42f, line = std::min(width, wide) * 0.5f;
+        const float alpha = -(0.35f + 0.65f * arrow.strength);
+        const glm::vec4 neck = a + (b - a) * (1 - head / length);
+        const auto put = [&](const glm::vec4& c, glm::vec2 pixels, const glm::dvec3& point) { vertices.push_back({glm::vec4(glm::vec2(c) + pixels / half * c.w, c.z, c.w), glm::vec3(point), {0, 0, alpha}}); };
+        put(a, n * line, arrow.from); put(a, -n * line, arrow.from); put(neck, n * line, arrow.to);
+        put(a, -n * line, arrow.from); put(neck, -n * line, arrow.to); put(neck, n * line, arrow.to);
+        put(neck, n * wide, arrow.to); put(neck, -n * wide, arrow.to); put(b, {0, 0}, arrow.to);
+    }
+    drawVertices(graph, e, vertices.data(), vertices.size(), width, color, false);
+}
+
+// The curves where the visible surfaces cross. The part that is behind something is weaker
+void Renderer::drawCrossings(const Graph& graph, const glm::mat4& mvp, double range, const Viewport& v, float scale, const Settings& settings, bool search) {
+    if (!settings.crossings) return;
+    std::vector<const Expression*> surfaces;
+    for (const Expression& item : graph.expressions) {
+        const Expression* e = last(item);
+        if (!e || !item.visible || item.opacity <= 0 || !(e->kind == Kind::Surface || e->kind == Kind::Implicit3D || e->kind == Kind::Patch)) continue;
+        if (e->slow && e->kind == Kind::Implicit3D && e->slow->terms() > 200) continue;
+        surfaces.push_back(e);
+        if (surfaces.size() == 8) break;
+    }
+    if (surfaces.size() < 2) return;
+    const auto describe = [&](const Expression& e) { return std::to_string((int)e.kind) + (e.kind == Kind::Patch ? e.shape->content : contentOf(e.function, graph.constants, graph.functions)); };
+    std::vector<std::string> names;
+    if (search) for (const Expression* e : surfaces) names.push_back(describe(*e));
+    for (size_t i = 0; i < surfaces.size(); i++) for (size_t j = i + 1; j < surfaces.size(); j++) {
+        const Expression &a = *surfaces[i], &b = *surfaces[j];
+        Expression line;
+        line.id = -(std::min(a.id, b.id) * 30011 + std::max(a.id, b.id));
+        if (search) {
+            Shape shape;
+            shape.content = "crossing";                  // the same for all, so after a slow one it always uses a Job
+            line.shape = std::make_shared<Shape>(shape);
+            struct Side { Kind kind; NodePtr function; std::shared_ptr<const Shape> shape; std::shared_ptr<const LongFunction> slow; };
+            const Side sides[2] = {{a.kind, a.function, a.shape, a.slow}, {b.kind, b.function, b.shape, b.slow}};
+            trace(line, names[i] + "&" + names[j] + placeText({range}), [first = sides[0], second = sides[1], range, constants = graph.constants, functions = graph.functions](const std::function<void(Drawing)>& send) {
+                const auto prepare = [&](const Side& s) {
+                    CrossingSurface c;
+                    if (s.kind == Kind::Patch) c.shape = s.shape;
+                    else if (s.kind == Kind::Surface) c.height = s.slow ? s.slow : LongFunction::build(s.function, constants, functions, {"x", "y"}, 0);
+                    else c.level = s.slow ? s.slow : LongFunction::build(s.function, constants, functions, {"x", "y", "z"}, -1);
+                    return c;
+                };
+                Drawing d;
+                try { d.paths = crossingCurves(prepare(first), prepare(second), range); } catch (const ExpressionError&) {}
+                send(std::move(d));
+            });
+            continue;
+        }
+        const auto found = traced_.find(line.id);
+        if (found == traced_.end() || !found->second.now || found->second.now->paths.empty()) continue;
+        const float width = settings.lineWidth * 1.15f * scale;
+        const glm::vec3 color = currentTheme(settings).text;
+        glDepthMask(GL_FALSE);
+        for (const bool behind : {true, false}) {
+            line.opacity = behind ? 0.28f : 1;
+            glDepthFunc(behind ? GL_GREATER : GL_LESS);
+            drawPaths3D(graph, line, found->second.now->paths, mvp, (float)range, v, width, color);
+        }
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+    }
 }
 
 void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v, float scale, const Settings& settings) {
@@ -1019,6 +1127,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     const float range = (float)view.range;
     const float step = (float)niceStep(view.range / 5);
 
+    drawCrossings(graph, mvp, view.range, v, scale, settings, true);
     // The transparent ones at the end, to see the others behind them
     for (const bool transparent : {false, true}) for (const Expression& item : graph.expressions) {
         const Expression* ready = last(item);
@@ -1032,6 +1141,29 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             draw();
             glDepthFunc(GL_LESS);
         };
+        if (ready && ready->kind == Kind::Field) {
+            const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
+            if (!item.visible || item.opacity <= 0 || width <= 0 || !transparent || (ready->shape && ready->shape->flat())) continue;
+            shown_[item.id] = *ready;
+            const glm::mat4 matrix = glm::scale(mvp, glm::vec3(1 / range));
+            if (!ready->shape) { drawArrows(graph, item, {{ready->arrows[0].first, ready->arrows[0].second, 1}}, matrix, v, width, colorOf(item, t)); continue; }
+            const glm::dvec3 spacing(view.range / 3);
+            const Traced* found = traceArrows(*ready, {glm::dvec3(-view.range), glm::dvec3(view.range), glm::dvec3(1), view.range}, spacing);
+            if (found) drawArrows(graph, item, found->now->arrows, matrix, v, width * 0.6f, colorOf(item, t));
+            continue;
+        }
+        if (ready && ready->kind == Kind::Extremes) {
+            const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
+            if (!item.visible || item.opacity <= 0 || width <= 0 || (item.opacity < 1) != transparent) continue;
+            shown_[item.id] = *ready;
+            Expression point = item;
+            point.kind = Kind::Point;
+            for (const Expression::Found& x : ready->extremes) {
+                const glm::dvec3 far = glm::abs(x.place);
+                if (std::max(far.x, std::max(far.y, far.z)) <= view.range) layers([&] { drawPaths3D(graph, point, {{x.place}}, mvp, range, v, width, colorOf(item, t)); });
+            }
+            continue;
+        }
         if (ready && ready->shape && !ready->shape->flat() && item.visible && item.opacity > 0 && (item.opacity < 1) == transparent) {
             shown_[item.id] = *ready;
             const Sight sight = {glm::dvec3(-view.range), glm::dvec3(view.range), glm::dvec3(view.range / 400), view.range * (ready->kind == Kind::Curve ? 1 : std::sqrt(2.0))};
@@ -1135,6 +1267,8 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             layers([&] { GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)); });
         }
     }
+
+    drawCrossings(graph, mvp, view.range, v, scale, settings, false);
 
     // Grid on the plane z = 0, box and axes, after the surfaces because they are transparent
     std::vector<float> lines;

@@ -78,7 +78,7 @@ private:
         bool used = false;
     };
     // Points of a curve or triangles of a surface with parameters. A Job calculates them when they take long
-    struct Drawing { std::vector<Path> paths; PatchMesh mesh; };
+    struct Drawing { std::vector<Path> paths; PatchMesh mesh; std::vector<Arrow> arrows; };
     struct Traced {
         JobPtr job;
         std::string wanted;                        // what it shows, or what the Job calculates
@@ -137,8 +137,12 @@ private:
     const Slow* slowSurface(const Expression& e, double range);
     // The last drawing of a shape, or null. key: what it depends on
     Traced* trace(const Expression& e, const std::string& key, std::function<void(const std::function<void(Drawing)>&)> work);
+    Traced* traceArrows(const Expression& e, const Sight& sight, glm::dvec3 spacing);
     Traced* tracePaths(const Expression& e, const Sight& sight);
     void drawPaths3D(const Graph& graph, const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color);
+    void drawCrossings(const Graph& graph, const glm::mat4& mvp, double range, const Viewport& v, float scale, const Settings& settings, bool search);
+    void drawArrows(const Graph& graph, const Expression& e, const std::vector<Arrow>& arrows, const glm::mat4& matrix, const Viewport& v, float width, glm::vec3 color);
+    void drawVertices(const Graph& graph, const Expression& e, const void* vertices, size_t count, float width, glm::vec3 color, bool dashes);
     void createMesh(int size);
     void setValues(unsigned int program, const Graph& graph, const Expression& e);
 };

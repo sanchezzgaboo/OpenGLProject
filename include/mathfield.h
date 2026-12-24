@@ -23,12 +23,15 @@ struct MathItem {
         Fraction,   // parts: numerator, denominator
         Root,       // order (or null), content
         Script,     // subscript, superscript (one can be null)
-        Big,        // first value, last value; text is sum, prod, int or stem
-        Bracket     // content; text is ( or |
+        Big,        // first value, last value; text is sum, prod, stem, int, iint, iiint, oint or oiint
+        Bracket,    // content; text is ( or |
+        Matrix      // cells, row by row
     };
     Type type = Type::Symbol;
     std::string text;
     std::unique_ptr<MathBlock> parts[2];
+    std::vector<std::unique_ptr<MathBlock>> cells;   // only of a Matrix
+    int cols = 1;
     MathBlock* block = nullptr;                // where it is
     bool open = false;                         // Bracket, or first value of a sum after "(", that the user has not closed yet
     float x = 0, width = 0, ascent = 0, descent = 0;
@@ -80,6 +83,7 @@ private:
     void digit(char c);
     void openBracket(char c);
     void closeBracket(char c);
+    bool matrixKey(char c);                    // , ; and ] inside of a matrix
     void fraction();
     void script(int part);
     void leaveScripts(bool superscript);
@@ -95,6 +99,7 @@ private:
     void remember();
 };
 
+bool isIntegralSign(const MathItem& item);
 bool isOperator(const MathItem& item);         // + - = < > , and the product
 
 #endif // MATHFIELD_H

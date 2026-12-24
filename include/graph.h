@@ -1,11 +1,13 @@
 #ifndef GRAPH_H
 #define GRAPH_H
 
+#include "optimize.h"
 #include "settings.h"
 #include "shapes.h"
 #include "symbolic.h"
 #include "tape.h"
 #include "theme.h"
+#include "vectors.h"
 
 #include <map>
 #include <optional>
@@ -27,6 +29,9 @@ enum class Kind {
     Surface,      // z = f(x, y)
     Implicit3D,   // F(x, y, z) = 0
     Patch,        // surface with two parameters
+    Field,        // a vector for each point, or one arrow
+    Matrix,       // a matrix, or a list of numbers. Expression::solution has its values
+    Extremes,     // the maximums and minimums of lagrange(f, g = c)
     Loading       // it needs a long calculation, and Expression::job is doing it
 };
 
@@ -65,6 +70,14 @@ struct Expression {
     std::string name;                    // constant or function that it defines
     Value value;                         // Slider and Constant
     std::string solution;                // LaTeX of the solution of its integrals and derivatives
+    bool result = false;                 // of an operation with vectors: it is useful although it cannot be drawn
+    bool flat = false;                   // Point with two values
+    int rows = 0;                        // of a Matrix
+    std::vector<Value> cells;
+    std::string numbers;                 // LaTeX of its values, or of the ones of a vector
+    std::vector<std::pair<glm::dvec3, glm::dvec3>> arrows;   // of a Field that is only one arrow
+    struct Found { Extreme::Type type; bool singular; std::string text, multipliers; glm::dvec3 place; };   // texts: LaTeX of its value and place
+    std::vector<Found> extremes;         // from the largest value to the smallest one
     bool unsolved = false;               // it has an integral without a known formula
     std::string note;                    // something that the user should know, not an error
     std::vector<std::pair<double, double>> points;  // Stem
@@ -78,7 +91,7 @@ struct Expression {
     NodePtr function;                    // f or F, see Kind
     std::shared_ptr<const Shape> shape;  // Point, Curve and Patch
     glm::dvec3 place{0};                 // Point
-    bool drawn() const { return kind == Kind::Stem || shape || (function && kind != Kind::Definition); }
+    bool drawn() const { return kind == Kind::Stem || kind == Kind::Extremes || shape || (function && kind != Kind::Definition); }
     std::string glsl;                    // functions and uniforms for the shaders, with F(x, y, z)
     std::set<std::string> uniforms;      // constants used by the code
     std::vector<std::vector<float>> tables;  // values calculated by the processor, see GLSL_LIBRARY
@@ -137,6 +150,9 @@ private:
     bool usesReach_ = false;
     void interpret(Expression& e, const Statement& s);
     void generate(Expression& e);
+    void lowerVectors(std::vector<Statement>& statements, std::map<std::string, size_t>& definedBy, std::set<std::string>& points, std::vector<Tensor>& tensors, std::vector<char>& forms);
+    void interpretTensor(Expression& e, const Statement& s, const Tensor& t, char form, const std::set<std::string>& own);
+    void interpretExtremes(Expression& e, const std::vector<NodePtr>& cells, const std::string& signs, const std::set<std::string>& own);
     void interpretShape(Expression& e, const Statement& s, const std::set<std::string>& own);
     void makeShape(Expression& e, Shape shape);
     void paintColor(Expression& e, const NodePtr& color);
@@ -153,8 +169,12 @@ private:
         std::shared_ptr<const LongFunction> slow;
         std::vector<std::shared_ptr<const LongFunction>> functions;   // of a shape
         std::vector<double> periods;     // of its parameters
+        std::vector<Value> values;       // of a matrix
+        Extremes extremes;
         NodePtr node;                    // of solve
         Exact exact;
+        struct Line { std::vector<Tensor> sides; std::string error, note, solution; bool later = false; };
+        std::vector<Line> lines;         // of lowerVectors
         Assumptions assumptions;
         bool valid = false;
     };

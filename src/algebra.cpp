@@ -847,7 +847,16 @@ static Ex exactNumber(double v) {
         if (std::fabs(n) > 9e15) break;
         if (std::fabs(n - std::round(n)) <= 1e-15 * std::fabs(n)) return num(Rational(std::llround(n), d));
     }
-    for (const int64_t k : {3, 5, 7, 9, 11, 13}) if (std::fabs(v * (double)k - std::round(v * (double)k)) < 1e-15) return num(Rational(std::llround(v * (double)k), k));   // 1/3 of a root
+    // 1/12, from an integral that was already solved. Continued fractions; a number that is not one of these has no small denominator
+    double x = std::fabs(v);
+    for (int64_t p0 = 1, q0 = 0, p = (int64_t)x, q = 1; q < 5000 && p < 1000000000;) {
+        if (std::fabs((double)p / (double)q - std::fabs(v)) <= 1.2e-16 * std::fabs(v)) return num(Rational(v < 0 ? -p : p, q));
+        const double rest = x - std::floor(x);
+        if (rest < 1e-12) break;
+        x = 1 / rest;
+        const int64_t k = (int64_t)x, p1 = k * p + p0, q1 = k * q + q0;
+        p0 = p; q0 = q; p = p1; q = q1;
+    }
     throw AlgebraError("number without an exact value");
 }
 
@@ -923,6 +932,8 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
             for (int i = 0; i < (int)n->value; i++) r = differentiate(r, own->name);
             return other ? substitute(r, own, outside->second) : r;
         }
+        case Node::Type::Theorem: return at(0);
+        case Node::Type::Matrix: case Node::Type::Operation: case Node::Type::Reference: case Node::Type::Numeric: throw AlgebraError("matrix");
         default: {                                     // Loop and Antiderivative
             const bool indefinite = n->type == Node::Type::Antiderivative;
             const Ex first = indefinite ? nullptr : at(0), last = indefinite ? nullptr : at(1);

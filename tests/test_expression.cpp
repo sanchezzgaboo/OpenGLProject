@@ -270,9 +270,9 @@ static void testComplexAndSums() {
     near("\\sin^{-1}\\left(1\\right)", pi / 2); near("2\\cdot\\pi", 2 * pi); near("\\operatorname{abs}\\left(-2\\right)", 2);
     near("\\int_{0}^{1}t^{2}dt", 1.0 / 3); near("\\sum_{n=1}^{5}n^{2}+1", 56); near("2^{-1}4", 2); near("\\sin2\\cdot3", std::sin(6.0));
     expect(last({"x_{12} = 4", "\\omega_{0} = 3", "x_{12}\\omega_{0}"}).re == 12, "long subscripts and greek letters");
-    for (const char* t : {"\\frac{1}{ }", "\\sum_{n=}^{ }", "\\sqrt{ }", "x^{ }", "\\frac{1}", "[1,2]"}) rejected(t);
+    for (const char* t : {"\\frac{1}{ }", "\\sum_{n=}^{ }", "\\sqrt{ }", "x^{ }", "\\frac{1}", "[1,2"}) rejected(t);
 
-    for (const char* t : {"sum", "sum(n)", "sum_(n=1)", "sum_(n=1)^3", "sum_(2=1)^3 n", "sum_1^3 n", "int_0^1 t^2", "int_0^1", "stem", "sum(n=1,3,n", "sum_(e=1)^3 e", "a_(2)", "sum_(n=1)^\xE2\x88\x9E n"})
+    for (const char* t : {"sum", "sum(n)", "sum_(n=1)", "sum_(n=1)^3", "sum_(2=1)^3 n", "sum_1^3 n", "int_0^1 t^2", "int_0^1", "stem", "sum(n=1,3,n", "sum_(e=1)^3 e", "sum_(n=1)^\xE2\x88\x9E n"})
         rejected(t);
 
     // Fourier coefficients of a square wave: 2/(i pi n) for odd n, and zero for even n
@@ -489,7 +489,7 @@ static void testSymbolic() {
     for (const char* t : {"d/dx x^2", "int x dx", "y = int sin(x) dx", "x = d/dy y^2"}) expect(line({t}).kind == Kind::CurveY || line({t}).kind == Kind::CurveX, std::string(t) + " is drawn");
     kind({"f(x) = int cos(x) dx", "f(2) + 1"}, Kind::Constant, false, 1);
     expect(std::fabs(line({"f(x) = int cos(x) dx", "f(2) + 1"}, false, 1).value.re - std::sin(2) - 1) < 1e-12, "a function that is an integral");
-    rejected("int_0 x dx"); rejected("int_0^{ } x dx"); rejected("f'"); rejected("d/dx");
+    rejected("int_0 x dx"); rejected("int_0^{ } x dx"); kind({"f(x) = x^2", "f'"}, Kind::Error, false, 1); rejected("d/dx");
 
     // The derivative of each answer must be the function, in places that the program did not use
     const std::vector<std::string> list = {"x^3-2x", "1/(x^3+1)", "1/(x^4+1)", "(x+1)/(x^2-5x+6)", "x^4/(x^2-1)^2", "sin(x)^4", "tan(x)^3", "sec(x)^3", "x^2 e^x", "e^x sin(2x)", "e^(-x^2)",
@@ -641,7 +641,7 @@ static void testShapes() {
     expect(line({"r = 1 + cos(theta)", "theta = 2"}).shape->parts.size() == 2, "a circle, because theta is a number");
     kind({"r = 1", "r = 2"}, Kind::Curve, false, 1);    kind({"r = 1", "r = 2", "y = r"}, Kind::Error, false, 1);
     kind({"r < 2 + sin(theta)"}, Kind::Implicit);       kind({"r^2 = 9cos(2theta)"}, Kind::Implicit);    kind({"r = x"}, Kind::Implicit);
-    kind({"(t, t)", "t = 3"}, Kind::Point);             kind({"(1, 2, 3)"}, Kind::Error);         kind({"(x, 2)"}, Kind::Error);
+    kind({"(t, t)", "t = 3"}, Kind::Point);             kind({"(1, 2, 3)"}, Kind::Error);         kind({"(x, 2)"}, Kind::Field);
     kind({"r = theta z"}, Kind::Error);                 kind({"y = p", "p = (1, 2)"}, Kind::Error);
     kind({"y = A sin(x + phi)", "A = 1"}, Kind::Error); expect(line({"y = sin(x + phi)"}).missing.size() == 1, "phi is a missing number");
     kind({"y = r x"}, Kind::Error);                     kind({"(a cos(t), t)"}, Kind::Error);     expect(line({"(a cos(t), t)"}).missing == std::vector<std::string>{"a"}, "only a is missing");

@@ -30,6 +30,7 @@ struct Settings {
 
     // Graph in 3D
     bool box = true, floorGrid = true, axes3D = true, numbers3D = true, surfaceLines = true;
+    bool crossings = true;       // curves where two surfaces cross
     int meshSize = 240;          // squares on each side of a surface
     float fieldOfView = 46;      // degrees
 

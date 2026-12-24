@@ -249,6 +249,7 @@ public:
             }
         }
         case Node::Type::Call: return call(*n, names);
+        case Node::Type::Theorem: return compile(n->args[0], names);
         case Node::Type::Compare: {
             const Pair a = compile(n->args[0], names), b = compile(n->args[1], names);
             if (a.im >= 0 || b.im >= 0) throw Unsupported{};

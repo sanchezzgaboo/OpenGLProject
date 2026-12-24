@@ -144,7 +144,13 @@ void UI::icon(ImDrawList* list, const Expression& e, float x, float y) {
         }
         return;
     }
-    if (e.kind == Kind::Point) { list->AddCircleFilled(c, 0.34f * r, ink); return; }
+    if (e.kind == Kind::Point || e.kind == Kind::Extremes) { list->AddCircleFilled(c, 0.34f * r, ink); return; }
+    if (e.kind == Kind::Field) {
+        const ImVec2 a = {c.x - 0.5f * r, c.y + 0.5f * r}, b = {c.x + 0.5f * r, c.y - 0.5f * r};
+        list->AddLine(a, b, ink, thick);
+        list->AddTriangleFilled({b.x + 0.1f * r, b.y - 0.1f * r}, {b.x - 0.5f * r, b.y + 0.02f * r}, {b.x - 0.02f * r, b.y + 0.5f * r}, ink);
+        return;
+    }
     std::vector<ImVec2> wave;
     for (int i = 0; i <= 24; i++) { const float t = i / 12.0f - 1; wave.push_back({c.x + 0.66f * r * t, c.y - 0.36f * r * std::sin(3.14159f * t)}); }
     styledLine(list, wave, ink, thick, dashOf(e));
@@ -362,9 +368,12 @@ void UI::styleMenu(Expression& e, float y) {
 }
 
 // The formula of the integrals and derivatives of the line
-void UI::solutionRow(const Expression& e, float width) {
-    Field& f = fields_[e.id];
-    if (f.solutionText != e.solution) { f.solutionText = e.solution; f.solution.set("=" + e.solution); }
+// which: 0 for the formula, 1 for the numbers
+void UI::solutionRow(const Expression& e, const std::string& latex, const char* sign, int which, float width) {
+    std::vector<Solution>& all = fields_[e.id].solutions;
+    if ((int)all.size() <= which) all.resize(which + 1);
+    Solution& f = all[which];
+    if (f.text != latex) { f.text = latex; f.solution.set(sign + latex); }
     const MathView view = mathView();
     float size = formulaSize() * 0.92f;
     view.layout(f.solution, size);
@@ -373,7 +382,8 @@ void UI::solutionRow(const Expression& e, float width) {
     const MathBlock& b = f.solution.root();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float gap = 3 * scale_, height = b.ascent + b.descent + 2 * gap;
-    if (ImGui::InvisibleButton("##solution", {width, height})) ImGui::SetClipboardText(e.solution.c_str());
+    ImGui::PushID(which);
+    if (ImGui::InvisibleButton("##solution", {width, height})) ImGui::SetClipboardText(latex.c_str());
     ImDrawList* list = ImGui::GetWindowDrawList();
     if (ImGui::IsItemHovered()) list->AddRectFilled(p, {p.x + width, p.y + height}, color(theme_.text, 0.06f), 4 * scale_);
     list->PushClipRect(p, {p.x + width, p.y + height}, true);
@@ -388,6 +398,7 @@ void UI::solutionRow(const Expression& e, float width) {
         ImGui::TextDisabled("Click to copy it as LaTeX");
         ImGui::EndTooltip();
     }
+    ImGui::PopID();
 }
 
 bool UI::row(int index, float width) {
@@ -534,12 +545,39 @@ bool UI::row(int index, float width) {
 
     // Second line: slider, result or error
     ImGui::SetCursorScreenPos({start.x + side, start.y + line});
-    const bool solved = !e.solution.empty() && !(e.kind == Kind::Constant && !e.value.complex && e.solution == number(e.value));
+    // The values of a vector or a matrix are only useful when they do not repeat what is written
+    std::string shown = e.solution, values = e.kind == Kind::Matrix || e.kind == Kind::Point ? e.numbers : "";
+    if (values == shown || (e.kind == Kind::Matrix && !e.result && MathField(e.text).latex().find(values) != std::string::npos)) values.clear();
+    const bool solved = !shown.empty() && !(e.kind == Kind::Constant && !e.value.complex && e.solution == number(e.value));
     if (solved) {
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 6 * scale_);
-        solutionRow(e, width - side - 20 * scale_);
+        solutionRow(e, shown, "=", 0, width - side - 20 * scale_);
         ImGui::SetCursorPosX(side);
         if (e.kind != Kind::Constant && e.kind != Kind::Error) ImGui::Dummy({1, 4 * scale_});
+    }
+    if (!values.empty()) {
+        ImGui::SetCursorPosX(side + 6 * scale_);
+        solutionRow(e, values, solved ? "\\approx " : "=", 1, width - side - 20 * scale_);
+        ImGui::SetCursorPosX(side);
+        ImGui::Dummy({1, 4 * scale_});
+    }
+    if (e.kind == Kind::Extremes) for (size_t i = 0; i < e.extremes.size(); i++) {
+        const Expression::Found& x = e.extremes[i];
+        ImGui::SetCursorPosX(side + 9 * scale_);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float text = 100 * scale_, r = 4.5f * scale_;
+        ImGui::SetCursorPosX(side + text);
+        solutionRow(e, x.text, "", 2 + 2 * (int)i, width - side - text - 20 * scale_);
+        const ImVec2 c = {p.x + r, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) / 2};
+        const ImU32 ink = color(colorOf(e, t));
+        if (x.type == Extreme::Maximum) list->AddTriangleFilled({c.x, c.y - r}, {c.x + r, c.y + r}, {c.x - r, c.y + r}, ink);
+        else if (x.type == Extreme::Minimum) list->AddTriangleFilled({c.x, c.y + r}, {c.x - r, c.y - r}, {c.x + r, c.y - r}, ink);
+        else list->AddCircleFilled(c, 0.7f * r, ink);
+        static const char* const names[] = {"Maximum", "Minimum", "Saddle", "Point"};
+        list->AddText({p.x + 14 * scale_, c.y - ImGui::GetTextLineHeight() / 2}, color(t.dimText), names[x.type]);
+        if (!x.multipliers.empty()) { ImGui::SetCursorPosX(side + text); solutionRow(e, x.multipliers, "", 3 + 2 * (int)i, width - side - text - 20 * scale_); }
+        ImGui::SetCursorPosX(side);
+        ImGui::Dummy({1, 3 * scale_});
     }
     if (e.kind == Kind::Slider) {
         sliderRow(e, side, width - side - 12 * scale_);
@@ -580,7 +618,7 @@ bool UI::row(int index, float width) {
         }
         ImGui::Dummy({1, 4 * scale_});
     }
-    if (e.shape) for (int i = 0; i < (int)e.shape->parameters.size(); i++) { ImGui::SetCursorPosX(side); domainRow(e, i, width - side - 12 * scale_); }
+    if (e.shape && e.kind != Kind::Field) for (int i = 0; i < (int)e.shape->parameters.size(); i++) { ImGui::SetCursorPosX(side); domainRow(e, i, width - side - 12 * scale_); }
     if (e.unsolved && (e.kind != Kind::Error || !e.missing.empty())) {
         ImGui::SetCursorPosX(side + 9 * scale_);
         ImGui::TextDisabled(e.kind == Kind::Error ? "No formula was found" : "No formula was found. It is calculated with numbers");

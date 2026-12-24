@@ -32,6 +32,7 @@ Windows can show the message "Windows protected your PC", because the installer 
 | `y = int_0^x sin(t^2) dt` | An integral |
 | `int x cos(x) dx`, `int_0^t x dx` | Integrals with their formula. The first one has no limits |
 | `d/dx sin(x^2)`, `d^2/dx^2 x^5`, `f'(x)` | Derivatives, with their formula |
+| `F(x,y) = (-y, x)`, `[1, 2; 3, 4]`, `oint_C F * dr` | Vector fields, matrices and integrals over curves, surfaces and regions |
 | `C = rgb(86, 101, 179)` | A color for other lines. Also `hsv`, `okhsv`, `oklab` and `oklch` |
 | `r = 1 + cos(theta)`, `r < 2` | Polar coordinates |
 | `(cos(t), sin(2t))`, `(1, 2)` | A curve with a parameter, and a point |
@@ -136,6 +137,77 @@ A graph needs the value of an integral at thousands of places. For each integral
 - Without a formula: the integral of Fresnel and the power of a dipole antenna.
 
 To repeat it: `cmake --build build --config Release --target benchmarks`, and then run `benchmarks`.
+
+## Vectors and matrices
+
+![A vector field and matrices](docs/vectors.png)
+
+| Example | Result |
+|---|---|
+| `a = (1, 2, 3)`, `2a - b`, `a.x`, `norm(a)`, `unit(a)` | Vectors with two or more numbers |
+| `dot(a, b)`, `cross(a, b)` | Dot and cross products. `a * b` is also the dot product |
+| `A = [1, 2; 3, 4]` | A matrix. The comma adds a column, `;` adds a row, and the arrows move between the cells |
+| `A * B`, `A^-1`, `A^T`, `A'` | Product, inverse, transpose, and conjugate transpose |
+| `det(A)`, `trace(A)`, `rank(A)`, `rref(A)`, `solve(A, b)` | Values and linear systems |
+| `eigenvalues(A)`, `eigenvectors(A)`, `singular(A)`, `pinv(A)`, `expm(A)` | Decompositions and functions of a matrix |
+
+The numbers can be complex, such as `[1, j; -j, 2]`, and they can have sliders and other letters. Small matrices have an exact result, such as `3/5`. The other ones are calculated with the library [Eigen](https://eigen.tuxfamily.org).
+
+## Several variables
+
+![Theorem of Stokes, and Lagrange multipliers on an intersection](docs/theorems.png)
+
+| Example | Result |
+|---|---|
+| `F(x,y) = (-y, x)`, `(x, y, z)` | A vector field, in 2D and in 3D |
+| `grad(f)`, `div(F)`, `curl(F)`, `laplacian(f)` | With their formula. The symbols `nabla f`, `nabla * F` and `nabla times F` also work |
+| `int_C F * dr`, `int_C f ds`, `oint_C F * dn` | Line integrals, with a curve such as `C = (cos(t), sin(t))` |
+| `iint_S F * dS`, `iint_S 1 dS` | Flux through a surface, such as `S = (u, v, u v)`, and its area |
+| `iint_(x^2 + y^2 < 4) x^2 dA`, `iiint_V f dV` | Integrals in a region, which can have a name: `V = {x^2 + y^2 + z^2 < 4}` |
+| `int_0^1 int_0^x x y dy dx` | Integrals with their limits |
+| `oiint_V F * dS` | Flux out of a region |
+| `lagrange(x y, x^2 + y^2 = 8)` | Maximums and minimums with one or more restrictions, and their multipliers |
+| `extrema(x^4 + y^4 - 4x y)` | Maximums, minimums and saddle points |
+
+- In 3D, the curve where two surfaces cross is drawn. This can be turned off in Settings, 3D graph.
+- Restrictions can also be inequalities: `lagrange(x^2 + 2y^2, x^2 + y^2 <= 1)`.
+- The direction of a flux depends on the order of the parameters of the surface. In a closed surface with `oiint` it is always to the outside.
+
+### Formula, numbers or a theorem
+
+For each integral over a curve or a surface, the program also writes the one of the theorem of Green, Gauss or Stokes, or the difference of a potential. It looks for the formula of both, and uses the one that has it or the one with fewer integrals. The result is compared with the numbers of the first integral, because a theorem is not valid if the field has a hole in the region, such as the field of a charge inside of a sphere. The line says which theorem was used.
+
+`benchmarks/vectors.cpp` measures all the ways, on the laptop of the section Performance. "To find it" is only once, and the others are for each value:
+
+| Problem | Way | To find it | Formula | Numbers |
+|---|---|---|---|---|
+| Work along a helix | Direct | 2.5 ms | 61 µs | 50 µs |
+| | Potential | 2 µs | 2 µs | 2 µs |
+| Circulation in an ellipse | Direct | 16.3 ms | 63 µs | 69 µs |
+| | Green | 0.4 ms | 26 µs | 25 µs |
+| Flux of (x³, y³, z³) out of a sphere | Direct | 22.0 ms | 115 µs | 7.7 ms |
+| | Gauss | 4.9 ms | 99 µs | 0.36 ms |
+| Flux of a field with difficult parts | Direct | none | none | 1.1 ms |
+| | Gauss | 0.5 ms | 50 µs | 0.22 ms |
+| Flux out of a cylinder | Direct | 3.0 ms | 110 µs | 0.48 ms |
+| | Gauss | 5.8 ms | 150 µs | 5.6 ms |
+| Flux out of a cube | Direct | 1.5 ms | 94 µs | 0.15 ms |
+| | Gauss | 2.1 ms | 121 µs | 0.34 ms |
+| Curl through a paraboloid | Direct | 2.4 ms | 95 µs | 0.15 ms |
+| | Stokes | 3.6 ms | 79 µs | 0.07 ms |
+| Moment of a tetrahedron | Direct | 5.4 ms | 156 µs | 0.52 ms |
+
+- **A potential is the best way when it exists**: about 25 times faster than the line integral, in this helix.
+- **Green and Gauss help when the divergence or the curl is simpler than the field**, above all on curved surfaces. With the cubes in the sphere, Gauss is 21 times faster with numbers. In the field with difficult parts it is the only way that has a formula.
+- **Gauss is worse on cylinders and cubes.** Their faces are easy integrals of two variables, and the theorem changes them for one of three variables.
+- **Stokes** is up to 2 times faster here. To find its formula can take longer than the direct one.
+- **A formula is faster than numbers in integrals over surfaces and volumes**, from 1.2 to 67 times in the direct ones. In line integrals both take almost the same. To find it takes some milliseconds, so for only one value the numbers finish first.
+- **Derivatives with their formula always win**: 13 to 71 ns for each point, and 53 to 157 ns with differences, which also have an error near 1e-10.
+- **Matrices**: for the inverse, simple loops are faster than Eigen up to about 100x100, and Eigen is 2 times faster with 200x200 and 4 times with 400x400. The program always uses Eigen: a small inverse takes 5 to 26 µs, which is not noticed, and the same library gives the eigenvalues and the other decompositions.
+
+To repeat it: `cmake --build build --config Release --target benchmarks_vectors`, and then run `benchmarks_vectors`.
+
+The integrals with numbers use Gauss-Legendre points in all the directions at the same time. Two rules must agree in 11 digits, and if they do not, an adaptive method does it, which is slower. This one was the only method before: the tetrahedron went from 616 ms to 0.5 ms.
 
 ## Colors and styles
 
@@ -247,7 +319,7 @@ make
 ./build/OpenGLGrapher
 ```
 
-`make test` runs the tests. CMake downloads GLFW and GLM.
+`make test` runs the tests. CMake downloads GLFW, GLM and Eigen.
 
 ## How it works
 
@@ -304,6 +376,9 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/graph.cpp` | Meaning of each line, sliders and saved list |
 | `src/expression.cpp` | Parser, evaluation and translation to GLSL |
 | `src/algebra.cpp`, `src/symbolic.cpp` | Symbolic mathematics: derivatives and integrals |
+| `src/vectors.cpp`, `src/matrices.cpp` | Vectors, matrices, and calculus with several variables |
+| `src/optimize.cpp` | Maximums and minimums, with restrictions |
+| `src/intersections.cpp` | Curves where two surfaces cross |
 | `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
 | `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
@@ -314,7 +389,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
 | `tests/` | Tests of the parser, the list and the formula editor |
-| `benchmarks/` | Integrals with their formula and with numbers |
+| `benchmarks/` | Integrals with their formula, with numbers and with the theorems, and matrices |
 | `packaging/` | Windows script, installer and icon |
 
 ## Credits
@@ -333,7 +408,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
   - S. Iravanian and others, [Symbolic-numeric integration](https://arxiv.org/abs/2201.12468), 2022: how to choose the candidates.
   - B. Zhu and others, [Efficient symbolic computation via hash consing](https://arxiv.org/abs/2509.20534), 2025: each expression only once in memory.
 - The conversions of `okhsv` and `oklab` come from B. Ottosson, [Okhsv and Okhsl](https://bottosson.github.io/posts/colorpicker/), with the MIT license.
-- Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, and [GLM](https://github.com/g-truc/glm).
+- Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, [GLM](https://github.com/g-truc/glm) and [Eigen](https://eigen.tuxfamily.org), with the MPL 2.0 license.
 
 ## Known issues
 
@@ -346,7 +421,9 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - An integral to infinity without a formula is calculated with numbers, and a narrow peak far from the origin can be missed.
 - A surface with parameters has a fixed number of points, so very small details are not seen when the view is near.
 - Points of interest are not searched in polar curves and curves with parameters.
-- A point cannot be used in the formula of another line.
+- The limits of a region are found only when it has an end in all directions and its borders can be solved. If not, write the integral with its limits.
+- `lagrange` and `extrema` search from 420 starting points, so in a function with many waves they can miss some, and they show up to 24.
+- The formula of an inverse is written up to 3x3. Larger matrices need numbers in all their cells.
 - The formula of an integral is not always the shortest one, and it is not shown step by step.
 - A formula with letters is the general one, and it can fail for some values. For example, the one of `int_0^pi cos(n t) dt` divides by n, so it is not valid for n = 0. The graphs do not have this problem.
 - Dashed lines take longer to draw than solid ones, above all in equations that fill the screen.
@@ -373,6 +450,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [ ] Test the build on Linux
 - [x] Parametric curves and surfaces, and polar, cylindrical and spherical coordinates
 - [x] Fourier transforms, Bessel functions and Legendre polynomials
+- [x] Vectors, matrices, vector fields, and integrals over curves, surfaces and volumes
+- [x] Intersections of surfaces and Lagrange multipliers
 - [ ] Tables of data
 - [ ] Save and open different files, and export an image
 

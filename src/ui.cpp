@@ -41,6 +41,12 @@ const std::vector<Example>& examples(bool is3D) {
         {"Bessel functions", {"besselJ(0, x)", "besselJ(1, x)", "besselJ(2, x)", "besselY(0, x)"}},
         {"Legendre polynomials", {"legendre(n, x) {-1 <= x <= 1}", "n = 3 {0 <= n <= 12}", "r = 4|legendre(n, cos(theta))|"}},
         {"Damped oscillation", {"y = 4e^(-a|x|)cos(b x)", "a = 0.3", "b = 5"}},
+        {"Vector field, divergence and curl", {"F(x,y) = (-y, a x)", "a = 1 {-2 <= a <= 2}", "div(F)", "curl(F)"}},
+        {"Gradient of a potential", {"V(x,y) = 1/sqrt((x-2)^2 + y^2) - 1/sqrt((x+2)^2 + y^2)", "-grad(V)", "0.3 = V(x, y)", "-0.3 = V(x, y)"}},
+        {"Green's theorem", {"F(x,y) = (x^2 - y, x + y^3)", "C = (4cos(t), 2sin(t))", "oint_C F * dr", "iint_(x^2/16 + y^2/4 < 1) curl(F) dA"}, {{1, "width=4"}}},
+        {"Matrices", {"A = [2, 1; 1, 3]", "A^-1", "det(A)", "eigenvalues(A)", "A * (1, 2)", "B = [1, j; -j, 2]", "B'", "A * B"}},
+        {"A matrix moves a curve", {"M = [a, b; 0, 1]", "a = 1.5 {-2 <= a <= 2}", "b = 1 {-2 <= b <= 2}", "M * (3cos(t), 3sin(t))", "(3cos(t), 3sin(t))", "det(M)"}, {{4, "dash=2"}}},
+        {"Lagrange multipliers", {"x^2 + y^2 = 8", "lagrange(x y, x^2 + y^2 = 8)", "x y = 4", "x y = -4"}, {{2, "dash=2"}, {3, "dash=2"}}},
     };
     static const std::vector<Example> space = {
         {"Ripples", {"z = 4sin(a sqrt(x^2 + y^2))/sqrt(x^2 + y^2 + 1)", "a = 2"}},
@@ -56,6 +62,11 @@ const std::vector<Example>& examples(bool is3D) {
         {"Field of a current loop", {"B(rho, z) = int_0^pi (3 - rho cos(t))/(rho^2 + z^2 + 9 - 6rho cos(t))^(3/2) dt", "z = 2B(r, h)", "h = 1 {0.4 <= h <= 4}", "(3cos(t), 3sin(t), 0)"}, {{0, "hidden=1"}, {3, "width=4"}}},
         {"Color by height", {"C = okhsv(45 z, 0.7, 0.95)", "z = 3sin(x) cos(y)", "x^2 + y^2 + z^2 = 20"}, {{1, "colorname=C"}, {2, "opacity=0.3"}}},
         {"Gyroid", {"sin(x)cos(y) + sin(y)cos(z) + sin(z)cos(x) = 0"}},
+        {"Vector field and curl", {"F(x,y,z) = (-y, x, z/2)", "curl(F)", "div(F)"}},
+        {"Gauss's theorem", {"F(x,y,z) = (x^3, y^3, z^3)", "S = (2sin(v)cos(u), 2sin(v)sin(u), 2cos(v))", "oiint_S F * dS", "iiint_(x^2 + y^2 + z^2 < 4) div(F) dV"}, {{1, "opacity=0.4"}}},
+        {"Stokes' theorem", {"F(x,y,z) = (-y, x, z)", "S = (u cos(v), u sin(v), 4 - u^2) {0 < u < 2, 0 < v < 2pi}", "C = (2cos(t), 2sin(t), 0)", "iint_S curl(F) * dS", "oint_C F * dr"}, {{1, "opacity=0.4"}, {2, "width=5"}}},
+        {"Intersection of surfaces", {"x^2 + y^2 + z^2 = 9", "(x - 1.5)^2 + y^2 = 2.25", "z = x/2"}, {{0, "opacity=0.4"}, {1, "opacity=0.4"}, {2, "opacity=0.4"}}},
+        {"Lagrange on an intersection", {"x^2 + y^2 = 4", "x + z = 1", "lagrange(x + y + z, x^2 + y^2 = 4, x + z = 1)"}, {{0, "opacity=0.4"}, {1, "opacity=0.4"}}},
     };
     return is3D ? space : flat;
 }
@@ -429,6 +440,12 @@ void UI::functionsPopup() {
                       {"\\operatorname{sinc}", "sinc("}, {"\\operatorname{rect}", "rect("}, {"\\operatorname{step}", "step("}}},
         {"Special functions, with their order first", {{"\\operatorname{legendre}", "legendre("}, {"\\operatorname{hermite}", "hermite("}, {"\\operatorname{laguerre}", "laguerre("}, {"\\operatorname{chebyshev}", "chebyshev("},
                       {"\\operatorname{besselJ}", "besselJ("}, {"\\operatorname{besselY}", "besselY("}, {"\\operatorname{besselI}", "besselI("}, {"\\operatorname{besselK}", "besselK("}}},
+        {"Vectors and matrices", {{"\\begin{bmatrix} & \\\\ & \\end{bmatrix}", "["}, {"\\operatorname{dot}", "dot("}, {"\\operatorname{cross}", "cross("}, {"\\operatorname{norm}", "norm("}, {"\\operatorname{unit}", "unit("},
+                      {"\\det", "det("}, {"\\operatorname{inv}", "inv("}, {"\\operatorname{trace}", "trace("}, {"\\operatorname{rank}", "rank("}, {"\\operatorname{rref}", "rref("}, {"\\operatorname{solve}", "solve("},
+                      {"\\operatorname{expm}", "expm("}}},
+        {"Several variables", {{"\\operatorname{grad}", "grad("}, {"\\operatorname{div}", "div("}, {"\\operatorname{curl}", "curl("}, {"\\frac{\\partial}{\\partial x}", "\\frac{\\partial}{\\partial x}"},
+                      {"\\iint_{ }", "iint"}, {"\\iiint_{ }", "iiint"}, {"\\oint_{ }", "oint"}, {"\\oiint_{ }", "oiint"}}},
+        {"Longer names", {{"\\operatorname{eigenvalues}", "eigenvalues("}, {"\\operatorname{laplacian}", "laplacian("}, {"\\operatorname{lagrange}", "lagrange("}, {"\\operatorname{extrema}", "extrema("}}},
         {"Colors", {{"\\operatorname{rgb}", "rgb("}, {"\\operatorname{hsv}", "hsv("}, {"\\operatorname{okhsv}", "okhsv("}, {"\\operatorname{oklab}", "oklab("}, {"\\operatorname{oklch}", "oklch("}}},
         {"Elliptic integrals", {{"\\operatorname{ellipK}", "ellipK("}, {"\\operatorname{ellipE}", "ellipE("}, {"\\operatorname{ellipF}", "ellipF("}, {"\\operatorname{ellipPi}", "ellipPi("}}},
         {"Signs", {{"=", "="}, {"<", "<"}, {">", ">"}, {"\\le", "<="}, {"\\ge", ">="}, {"\\cdot", "*"}, {":", ":"}, {",", ","}}},
@@ -437,8 +454,9 @@ void UI::functionsPopup() {
         ImGui::SeparatorText(name);
         int column = 0;
         for (const Item& item : items) {
-            if (column++ % 6) ImGui::SameLine(0, 5 * scale_);
-            if (mathButton(item.latex, 66 * scale_)) insert(item.keys);
+            const bool wide = !std::strcmp(name, "Longer names");
+            if (column++ % (wide ? 3 : 6)) ImGui::SameLine(0, 5 * scale_);
+            if (mathButton(item.latex, (wide ? 137 : 66) * scale_)) insert(item.keys);
         }
     }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
@@ -482,6 +500,10 @@ void UI::helpPopup() {
         {"r = 1 + cos(theta)", "Polar. Also r < 2, r^2 = 9cos(2theta)"}, {"(cos(t), sin(t))", "A curve with a parameter"}, {"(1, 2)", "A point. It can be dragged"},
         {"r = 1 + z/3, z = r cos(theta)", "Cylindrical, in 3D"}, {"rho = 2 + cos(3theta)", "Spherical. phi is the angle from the z axis"},
         {"(cos(t), sin(t), t/5)", "A curve, in 3D"}, {"(u, v, u v)", "A surface, in 3D"}});
+    table("Vectors, matrices and several variables", {
+        {"(-y, x), (x, y, z)", "A vector field, in 2D or 3D"}, {"[1, 2; 3, 4]", "A matrix. The comma adds a column and ; a row"}, {"grad(f), div(F), curl(F)", "Also laplacian(f)"},
+        {"oint_C F * dr", "A line integral, with C = (cos(t), sin(t))"}, {"iint_S F * dS", "The flux through a surface S = (u, v, u v)"}, {"iint_(x^2+y^2<4) x^2 dA", "A double integral in a region"},
+        {"lagrange(x y, x^2+y^2=8)", "Extremes with a restriction. Also extrema(f)"}});
     table("Formulas are drawn while you type", {
         {"/  ^  _", "Fraction, exponent, subscript"}, {"sqrt  sum  prod  int  pi", "Change into their symbols"},
         {"Right or Tab", "Leave a fraction, exponent or root"}, {"Up and Down", "Move between the parts"},
@@ -763,7 +785,7 @@ void UI::pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 tint, bool exa
 }
 
 bool UI::traceShape(const Expression& e, glm::dvec2 mouse, double& distance, glm::dvec2& place) const {
-    if (!e.shape || !e.shape->flat() || e.shape->parameters.empty()) return false;
+    if (e.kind != Kind::Curve || !e.shape->flat()) return false;
     const glm::dvec2 far = glm::abs(view2D.center) + glm::dvec2(area_.width, area_.height) * 0.5 * view2D.unitsPerPixel;
     const Shape::Parameter& p = e.shape->parameters[0];
     double low = p.from(glm::length(far)), high = p.to(glm::length(far));
@@ -802,6 +824,16 @@ void UI::points2D() {
     Expression* near = nullptr;
     double distance = 14 * scale_;
     list->PushClipRect({(float)area_.x, 0}, {(float)(area_.x + area_.width), (float)area_.height});
+    const Expression* over = nullptr;
+    glm::dvec2 extreme(0);
+    double closest = 12 * scale_;
+    for (const Expression& e : graph.expressions) if (e.kind == Kind::Extremes && e.visible) for (const Expression::Found& x : e.extremes) {
+        const float thick = (e.lineWidth < 0 ? settings.lineWidth : e.lineWidth) * dpi_;
+        const glm::dvec2 p = glm::clamp(view2D.toPixel(glm::dvec2(x.place), area_), -1e5, 1e5);
+        list->AddCircleFilled({(float)p.x, (float)p.y}, thick * 1.9f, color(colorOf(e, theme_), e.opacity));
+        if (const double d = glm::distance(p, mouse); inside && !dragging_ && d < closest) { closest = d; over = &e; extreme = glm::dvec2(x.place); }
+    }
+    if (over) pointLabel(list, extreme, colorOf(*over, theme_), true);
     for (Expression& e : graph.expressions) {
         if (e.kind != Kind::Point || !e.visible || !e.shape->flat() || !std::isfinite(e.place.x)) continue;
         const float thick = (e.lineWidth < 0 ? settings.lineWidth : e.lineWidth) * dpi_;

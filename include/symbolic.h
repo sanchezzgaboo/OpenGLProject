@@ -29,5 +29,13 @@ NodePtr formulaOf(const NodePtr& integral, const Functions& functions, const Val
 // The same expression, where the integrals that have a formula also carry it, to calculate them with it. Before that,
 // each formula is compared with the numerical integral in many places
 NodePtr withFormulas(const NodePtr& node, const Functions& functions, const Values& values, Assumptions& assumptions);
+std::string theoremIn(const NodePtr& node);    // the one that withFormulas chose, or empty
+
+// Tools for calculus with several variables. The functions of the user are replaced by their definition
+NodePtr simplified(const NodePtr& node, const Functions& functions);                        // the same node when it cannot be shorter
+NodePtr derivativeOf(const NodePtr& node, const std::string& name, const Functions& functions);
+bool isZero(const NodePtr& node, const Functions& functions);                                // for all the values of its names
+NodePtr antiderivativeOf(const NodePtr& node, const std::string& name, const Functions& functions);    // or null
+std::string latexOf(const NodePtr& node, const Functions& functions);                        // or empty
 
 #endif // SYMBOLIC_H

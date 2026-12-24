@@ -1,4 +1,5 @@
 #include "expression.h"
+#include "matrices.h"
 #include "tape.h"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <limits>
 #include <mutex>
 #include <queue>
+#include <sstream>
 
 namespace {
 
@@ -273,7 +275,11 @@ const Builtin BUILTINS[] = {
 #undef REAL
 #undef COMPLEX
 
-const char* const LOOPS[] = {"sum", "prod", "int", "stem"};
+const char* const LOOPS[] = {"sum", "prod", "int", "stem", "iint", "iiint", "oint", "oiint"};
+bool isIntegral(const std::string& name) { return name.size() >= 3 && name.compare(name.size() - 3, 3, "int") == 0; }
+// The ones that also work without a bracket, as in curl F
+const std::set<std::string> FREE_WORDS = {"grad", "div", "curl", "det", "laplacian"};
+bool isVectorWord(const std::string& name) { return std::find(VECTOR_WORDS.begin(), VECTOR_WORDS.end(), name) != VECTOR_WORDS.end(); }
 bool isLoop(const std::string& name) {
     return std::find(std::begin(LOOPS), std::end(LOOPS), name) != std::end(LOOPS);
 }
@@ -294,6 +300,15 @@ NodePtr make(Node::Type type, const std::string& name, std::vector<NodePtr> args
     n->type = type; n->name = name; n->args = std::move(args); n->op = op;
     return n;
 }
+} // namespace
+NodePtr makeNode(Node::Type type, const std::string& name, std::vector<NodePtr> args, char op, double value) {
+    auto n = std::make_shared<Node>();
+    n->type = type; n->name = name; n->args = std::move(args); n->op = op; n->value = value;
+    return n;
+}
+const std::vector<std::string> VECTOR_WORDS = {"dot", "cross", "norm", "unit", "det", "inv", "transpose", "trace", "rank", "rref", "eig", "eigenvalues", "eigenvectors",
+    "singular", "pinv", "identity", "solve", "expm", "sqrtm", "logm", "grad", "div", "curl", "laplacian", "jacobian", "hessian", "vector", "lagrange", "extrema"};
+namespace {
 NodePtr makeCall(const Builtin* b, std::vector<NodePtr> args) {
     auto n = std::make_shared<Node>();
     n->type = Node::Type::Call; n->name = b->name; n->builtin = (int)(b - BUILTINS); n->args = std::move(args);
@@ -321,7 +336,8 @@ void replaceAll(std::string& s, const std::string& from, const std::string& to) 
 std::string normalize(const std::string& text) {
     static const std::pair<const char*, const char*> table[] = {
         {"\\{", "\x01"}, {"\\}", "\x02"},     // conditions, see Parser::conditions
-        {"\\left|", " abs("}, {"\\right|", ")"}, {"\\left", ""}, {"\\right", ""}, {"\\cdot", "*"}, {"\\times", "*"},
+        {"\\left|", " abs("}, {"\\right|", ")"}, {"\\left", ""}, {"\\right", ""}, {"\\cdot", "*"}, {"\\times", "\x03"},
+        {"\\begin{bmatrix}", "["}, {"\\end{bmatrix}", "]"}, {"\\begin{pmatrix}", "["}, {"\\end{pmatrix}", "]"}, {"\\\\", ";"}, {"&", ","}, {"\\partial", " d"},
         {"\\leq", "<="}, {"\\geq", ">="}, {"\\le", "<="}, {"\\ge", ">="}, {"\\dfrac", " frac"}, {"\\tfrac", " frac"},
         {"\\varphi", "\\phi"}, {"\\varepsilon", "\\epsilon"}, {"\\vartheta", "\\theta"}, {"\\,", " "}, {"\\;", " "}, {"\\", " "},
     };
@@ -358,9 +374,10 @@ std::string symbolsToLatex(std::string s) {
     static const char* const letters[] = {"\xCF\x80", "\xCE\xB8", "\xCE\xB1", "\xCE\xB2", "\xCE\xB3", "\xCE\xB4", "\xCE\xB5", "\xCE\xBB",
                                           "\xCE\xBC", "\xCF\x81", "\xCF\x83", "\xCF\x84", "\xCF\x86", "\xCF\x89", "\xCE\x94", "\xCE\xA9"};
     static const std::pair<const char*, const char*> table[] = {
-        {"\xC2\xB2", "^2"}, {"\xC2\xB3", "^3"}, {"\xC2\xB7", "*"}, {"\xE2\x8B\x85", "*"}, {"\xC3\x97", "*"}, {"\xC3\xB7", "/"},
+        {"\xC2\xB2", "^2"}, {"\xC2\xB3", "^3"}, {"\xC2\xB7", "*"}, {"\xE2\x8B\x85", "*"}, {"\xC3\x97", "\\times "}, {"\xC3\xB7", "/"},
         {"\xE2\x88\x92", "-"}, {"\xE2\x89\xA4", "<="}, {"\xE2\x89\xA5", ">="}, {"\xE2\x88\x9A", "\\sqrt "}, {"\xE2\x88\x91", "\\sum "},
         {"\xCE\xA3", "\\sum "}, {"\xE2\x88\x8F", "\\prod "}, {"\xE2\x88\xAB", "\\int "}, {"\xE2\x88\x9E", "\\infty "}, {"\xC2\xB5", "\\mu "}, {"\xCF\x95", "\\phi "},
+        {"\xE2\x88\x87", "\\nabla "}, {"\xE2\x88\x82", "\\partial "}, {"\xE2\x88\xAC", "\\iint "}, {"\xE2\x88\xAD", "\\iiint "}, {"\xE2\x88\xAE", "\\oint "}, {"\xE2\x88\xAF", "\\oiint "},
     };
     for (size_t i = 0; i < GREEK_LETTERS.size(); i++) replaceAll(s, letters[i], "\\" + GREEK_LETTERS[i] + " ");
     for (const auto& [from, to] : table) replaceAll(s, from, to);
@@ -379,7 +396,9 @@ std::string knownWord(const std::string& s, size_t i) {
     };
     static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact", "erf", "erfi", "Si", "Ci", "Ei", "step", "rect", "sinc"};
     for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : nullptr);
-    for (const char* loop : LOOPS) test(loop, std::strcmp(loop, "int") ? "(_" : nullptr);     // an integral can have no limits
+    for (const char* loop : LOOPS) test(loop, isIntegral(loop) ? nullptr : "(_");     // an integral can have no limits
+    for (const std::string& word : VECTOR_WORDS) test(word, FREE_WORDS.count(word) ? nullptr : "({");
+    test("nabla", nullptr);
     test("frac", "{(");
     test("infty", nullptr); test("infinity", nullptr);
     for (const std::string& letter : GREEK_LETTERS) test(letter, nullptr);
@@ -422,7 +441,10 @@ std::vector<Token> tokenize(const std::string& input) {
                 const bool digits = isDigit(s[i]);  // a_1x is a_1 times x
                 while (i < s.size() && (isDigit(s[i]) || (!digits && isLetter(s[i])))) t.text += s[i++];
             }
-        } else if (std::string("+-*/^(),|=<>_{}[]!:'\x01\x02").find(c) != std::string::npos) {
+        } else if (c == '.' && i + 1 < s.size() && s[i + 1] >= 'x' && s[i + 1] <= 'z') {      // v.x
+            t.type = Token::Type::Symbol;
+            t.text = s[i++];
+        } else if (std::string("+-*/^(),|=<>_{}[]!:;'\x01\x02\x03").find(c) != std::string::npos) {
             t.type = Token::Type::Symbol;
             t.text = std::string(1, c == '{' ? '(' : c == '}' ? ')' : c == '\x01' ? '{' : c == '\x02' ? '}' : c);
             i++;
@@ -509,13 +531,14 @@ private:
     bool startsFactor() const {
         const Token& t = peek();
         if (t.type == Token::Type::Number || t.type == Token::Type::Name) return true;
-        return is("(") || is("{") || (is("|") && absDepth_ == 0);
+        return is("(") || is("{") || is("[") || (is("|") && absDepth_ == 0);
     }
 
     NodePtr product() {
         NodePtr left = unary();
         for (;;) {
             if (accept("*")) left = binary('*', left, unary());
+            else if (accept("\x03")) left = make(Node::Type::Binary, "x", {left, unary()}, '*');     // of two vectors, see vectors.cpp
             else if (accept("/")) left = binary('/', left, unary());
             else if (startsFactor()) left = binary('*', left, power());
             else return left;
@@ -534,7 +557,19 @@ private:
 
     NodePtr power() {
         NodePtr base = primary();
-        while (accept("!")) base = makeCall(findBuiltin("fact"), {base});
+        for (;;) {
+            if (accept("!")) base = makeCall(findBuiltin("fact"), {base});
+            else if (accept("'")) base = make(Node::Type::Operation, "adjoint", {base});           // A' as in MATLAB
+            else if (is("_") && tokens_[position + 1].text == "(") {                               // A_{1,2}
+                position++;
+                std::vector<NodePtr> args = arguments();
+                args.insert(args.begin(), base);
+                base = make(Node::Type::Operation, "cell", args);
+            } else if (is(".") && peek().type == Token::Type::Symbol) {                            // v.x
+                position++;
+                base = make(Node::Type::Operation, "cell", {base, number(tokens_[position++].text[0] - 'x' + 1)});
+            } else break;
+        }
         if (accept("^")) return binary('^', base, unary());
         return base;
     }
@@ -546,9 +581,31 @@ private:
             const int saved = absDepth_;
             absDepth_ = 0;
             NodePtr n = sum();
+            if (is(",")) {                                     // the vector (a, b)
+                std::vector<NodePtr> cells{n};
+                while (accept(",")) cells.push_back(sum());
+                const double rows = (double)cells.size();
+                n = makeNode(Node::Type::Matrix, "", cells, 'v', rows);
+            }
             absDepth_ = saved;
             if (!accept(")")) throw ExpressionError("A closing ) is missing");
             return n;
+        }
+        if (accept("[")) {                                     // [1, 2; 3, 4]
+            const int saved = absDepth_;
+            absDepth_ = 0;
+            std::vector<NodePtr> cells;
+            size_t rows = 0, cols = 0;
+            do {
+                size_t count = 0;
+                if (rows && is("]")) break;
+                do { cells.push_back(sum()); count++; } while (accept(","));
+                if (rows++ && count != cols) throw ExpressionError("All the rows of a matrix need the same number of values");
+                cols = count;
+            } while (accept(";"));
+            absDepth_ = saved;
+            if (!accept("]")) throw ExpressionError("A closing ] is missing");
+            return makeNode(Node::Type::Matrix, "", cells, 0, (double)rows);
         }
         if (accept("{")) return conditions();
         if (accept("|")) {
@@ -572,6 +629,12 @@ private:
                 if (!accept("]")) throw ExpressionError("A closing ] is missing");
                 return nthRoot(order, group());
             }
+            if (t.text == "nabla") return nabla();
+            if ((t.text == "lagrange" || t.text == "extrema") && is("(")) return extremes();
+            if (isVectorWord(t.text)) {
+                std::vector<NodePtr> args = is("(") ? arguments() : std::vector<NodePtr>{power()};
+                return evaluated(make(Node::Type::Operation, t.text == "eig" ? "eigenvalues" : t.text, args));
+            }
             if (findBuiltin(t.text)) return builtinCall(t.text);
             if (isBound) return make(Node::Type::Variable, t.text, {});
             if (functions_.count(t.text) && is("("))
@@ -585,7 +648,7 @@ private:
                 n->args = {make(Node::Type::UserCall, t.text, arguments())};
                 return n;
             }
-            if (functions_.count(t.text)) throw ExpressionError(t.text + " is a function, write " + t.text + "(x)");
+            if (functions_.count(t.text)) return make(Node::Type::Reference, t.text, {});
             if (t.text == "pi") return number(PI);
             if (t.text == "e") return number(E);
             if (t.text == "infty" || t.text == "infinity") {
@@ -598,6 +661,122 @@ private:
         if (t.type == Token::Type::End) throw ExpressionError("The expression is not finished");
         if (t.text == ")" || t.text == "]" || t.text == "}" || t.text == ",") throw ExpressionError("Something is missing. Fill the empty space");
         throw ExpressionError("Unexpected \"" + t.text + "\"");
+    }
+
+    // lagrange(f, g = c, h < d)
+    NodePtr extremes() {
+        accept("(");
+        const int saved = absDepth_;
+        absDepth_ = 0;
+        std::vector<NodePtr> args{sum()};
+        while (accept(",")) {
+            NodePtr left = sum(), all;
+            while (const char op = comparison()) {
+                const NodePtr right = sum(), one = make(Node::Type::Compare, "", {left, right}, op);
+                all = all ? make(Node::Type::Compare, "", {all, one}, '&') : one;
+                left = right;
+            }
+            args.push_back(all ? all : left);
+        }
+        absDepth_ = saved;
+        if (!accept(")")) throw ExpressionError("A closing ) is missing");
+        return make(Node::Type::Operation, "lagrange", args);
+    }
+
+    // grad(f)(1, 2)
+    NodePtr evaluated(const NodePtr& operation) {
+        static const std::set<std::string> fields = {"grad", "div", "curl", "laplacian", "jacobian", "hessian"};
+        if (!fields.count(operation->name) || !is("(")) return operation;
+        std::vector<NodePtr> args = arguments();
+        args.insert(args.begin(), operation);
+        return make(Node::Type::Operation, "at", args);
+    }
+    // After the symbol: grad f, div F with a dot, curl F with a cross, and laplacian f with a 2
+    NodePtr nabla() {
+        std::string name = "grad";
+        if (accept("*")) name = "div";
+        else if (accept("\x03")) name = "curl";
+        else if (accept("^")) {
+            const bool braces = accept("(");
+            if (peek().type != Token::Type::Number || tokens_[position++].value != 2 || (braces && !accept(")"))) throw ExpressionError("After this symbol only the exponent 2 can be used");
+            name = "laplacian";
+        }
+        const NodePtr f = power();
+        // The operation goes first: in \nabla f(1, 2) those are the values of the gradient
+        if (f->type == Node::Type::UserCall) {
+            std::vector<NodePtr> args = f->args;
+            args.insert(args.begin(), make(Node::Type::Operation, name, {make(Node::Type::Reference, f->name, {})}));
+            return make(Node::Type::Operation, "at", args);
+        }
+        return evaluated(make(Node::Type::Operation, name, {f}));
+    }
+
+    // An integral over a curve, a surface or a region: int_C F * dr, iint_(x^2 + y^2 < 4) f dA. False when it has limits
+    bool overRegion(const std::string& name) const {
+        if (!isIntegral(name)) return false;
+        if (name != "int") return true;
+        if (!is("_")) return false;
+        size_t i = position + 1;
+        if (tokens_[i].text == "(") {
+            bool condition = false;
+            int depth = 0;
+            for (;; i++) {
+                const Token& t = tokens_[i];
+                if (t.type == Token::Type::End) return false;
+                if (t.type != Token::Type::Symbol) continue;
+                if (t.text == "(" || t.text == "{") depth++;
+                if (t.text == "<" || t.text == ">" || t.text == "<=" || t.text == ">=") condition = true;
+                if ((t.text == ")" || t.text == "}") && --depth == 0) break;
+            }
+            if (!condition && !(i == position + 3 && tokens_[position + 2].type == Token::Type::Name)) return false;
+        } else if (tokens_[i].type != Token::Type::Name) return false;
+        // With nothing above. The editor always writes that place
+        const auto& next = tokens_[i + 1];
+        return next.text != "^" || (tokens_[i + 2].text == "(" && tokens_[i + 3].text == ")");
+    }
+    NodePtr regionIntegral(const std::string& name) {
+        const int saved = absDepth_;
+        absDepth_ = 0;
+        const std::string help = name == "int" || name == "oint" ? "Write the curve below, and dr, ds or dn at the end" : name == "iiint" ? "Write the region below, and dV at the end" : "Write the surface or the region below, and dS or dA at the end";
+        if (!accept("_")) throw ExpressionError(help);
+        NodePtr region;
+        const bool group = accept("("), set = accept("{");
+        if (!group && !set) {
+            if (peek().type != Token::Type::Name) throw ExpressionError(help);
+            region = make(Node::Type::Variable, tokens_[position++].text, {});       // S (x, y, z) is not a function here
+        } else if (group && !set && peek().type == Token::Type::Name && tokens_[position + 1].text == ")") region = make(Node::Type::Variable, tokens_[position++].text, {});
+        else {                                         // x^2 + y^2 < 4, z > 0
+            for (bool more = true; more;) {
+                NodePtr left = sum();
+                bool some = false;
+                while (const char op = comparison()) {
+                    const NodePtr right = sum(), one = make(Node::Type::Compare, "", {left, right}, op);
+                    region = region ? make(Node::Type::Compare, "", {region, one}, '&') : one;
+                    left = right;
+                    some = true;
+                }
+                if (!some) throw ExpressionError(help);
+                more = accept(",");
+            }
+            if (set && !accept("}")) throw ExpressionError("A closing } is missing");
+        }
+        if (group && !accept(")")) throw ExpressionError("A closing ) is missing");
+        if (accept("^")) { accept("("); if (!accept(")")) throw ExpressionError(help); }
+        const size_t start = position, end = differential();
+        if (!end) throw ExpressionError(help);
+        std::string letter = tokens_[end + 1].text;
+        size_t after = end + 2;
+        std::string all = letter;
+        while (tokens_[after].text == "d" && tokens_[after + 1].type == Token::Type::Name && letter.size() == 1 && letter[0] >= 'x') { all += tokens_[after + 1].text; after += 2; }    // dx dy
+        if (all.size() > 1) letter = all.size() == 2 ? "A" : "V";
+        if (letter.size() != 1 || !std::strchr("rsnSAV", letter[0])) throw ExpressionError(help);
+        tokens_[end].type = Token::Type::Symbol;       // so the body ends here
+        if (end > start && (tokens_[end - 1].text == "*")) { tokens_[end - 1].type = Token::Type::Symbol; tokens_[end - 1].text = ";"; }
+        const NodePtr body = position == end ? number(1) : sum();
+        if (position != end && !(position == end - 1 && is(";"))) throw ExpressionError("Unexpected \"" + peek().text + "\"");
+        position = after;
+        absDepth_ = saved;
+        return make(Node::Type::Operation, name, {region, body}, letter[0]);
     }
 
     // d/dx of what follows, also d^2/dx^2. It is written as \frac{d}{dx} or as d/dx, and the first word was read.
@@ -691,10 +870,10 @@ private:
         int depth = 0, integrals = 0;
         for (size_t i = position; tokens_[i].type != Token::Type::End; i++) {
             const Token& t = tokens_[i];
-            if (t.type == Token::Type::Symbol && (t.text == "(" || t.text == "{")) depth++;
-            if (t.type == Token::Type::Symbol && (t.text == ")" || t.text == "}") && --depth < 0) return 0;
+            if (t.type == Token::Type::Symbol && (t.text == "(" || t.text == "{" || t.text == "[")) depth++;
+            if (t.type == Token::Type::Symbol && (t.text == ")" || t.text == "}" || t.text == "]") && --depth < 0) return 0;
             if (depth || t.type != Token::Type::Name) continue;
-            const bool open = t.text == "int" && !listed(i + 1);
+            const bool open = isIntegral(t.text) && !listed(i + 1);
             const bool named = open && tokens_[i + 2].text == "(" && tokens_[i + 3].type == Token::Type::Name && tokens_[i + 4].text == "=";
             if (open && !named) integrals++;
             if (t.text == "d" && tokens_[i + 1].type == Token::Type::Name && integrals-- == 0) return i;
@@ -704,6 +883,7 @@ private:
 
     // sum_(n=1)^N body    sum(n=1, N, body)    int_0^1 body dt    int(t=0, 1, body)
     NodePtr loop(const std::string& name) {
+        if (overRegion(name)) return regionIntegral(name);
         const char op = name == "sum" ? '+' : name == "prod" ? '*' : name == "int" ? 'S' : 'L';
         const std::string help = op == 'S' ? "Write the limits, and dt at the end" : "Write a letter with its first value below, such as n = 1, and the last value above";
         const int saved = absDepth_;
@@ -834,7 +1014,7 @@ bool isReserved(const std::string& name) {
 // Checks the tokens "f ( x , y ) =". Returns the position after "=", or 0.
 size_t readHeader(const std::vector<Token>& t, const MathOptions& options, std::string& name, std::vector<std::string>& params) {
     auto symbol = [&](size_t i, const char* s) { return t[i].type == Token::Type::Symbol && t[i].text == s; };
-    auto isName = [&](size_t i) { return t[i].type == Token::Type::Name && !findBuiltin(t[i].text) && !isLoop(t[i].text); };
+    auto isName = [&](size_t i) { return t[i].type == Token::Type::Name && !findBuiltin(t[i].text) && !isLoop(t[i].text) && !isVectorWord(t[i].text) && t[i].text != "nabla"; };
     if (!isName(0) || isReserved(t[0].text) || (options.alsoI && t[0].text == "i") || !symbol(1, "(")) return 0;
     size_t i = 2;
     params.clear();
@@ -859,6 +1039,25 @@ bool functionHeader(const std::string& text, std::string& name, std::vector<std:
 }
 
 // (a, b) or (a, b, c), and a condition after it. False when it is another thing, such as (x + 1)^2
+// {0 < u < 2, 0 < v < pi}: written as cases, but each one is about another letter, so all of them are needed
+static NodePtr joinedConditions(const NodePtr& n) {
+    std::vector<NodePtr> all;
+    std::set<std::string> known;
+    for (const NodePtr* c = &n; ; c = &(*c)->args[2]) {
+        const Node& node = **c;
+        if (node.type == Node::Type::Number && std::isnan(node.value)) break;
+        if (node.type != Node::Type::Choose || node.args[1]->type != Node::Type::Number || node.args[1]->value != 1) return n;
+        std::set<std::string> names;
+        collectVariables(node.args[0], names);
+        for (const std::string& name : names) if (!known.insert(name).second) return n;
+        all.push_back(node.args[0]);
+    }
+    if (all.size() < 2) return n;
+    NodePtr condition = all[0];
+    for (size_t i = 1; i < all.size(); i++) condition = makeNode(Node::Type::Compare, "", {condition, all[i]}, '&');
+    return makeNode(Node::Type::Choose, "", {condition, number(1), number(NOT_A_NUMBER)});
+}
+
 static bool readPoint(Parser& parser, Statement& s) {
     const size_t start = parser.position;
     if (!parser.is("(")) return false;
@@ -874,12 +1073,20 @@ static bool readPoint(Parser& parser, Statement& s) {
         if (t.text == "," && depth == 1) comma = true;
     }
     if (!comma || (parser.token(end + 1).type != Token::Type::End && parser.token(end + 1).text != "{")) return false;
+    int commas = 0, level = 0;
+    for (size_t i = start; i < end; i++) {
+        const Token& t = parser.token(i);
+        if (t.type != Token::Type::Symbol) continue;
+        level += (t.text == "(" || t.text == "{" || t.text == "[") - (t.text == ")" || t.text == "}" || t.text == "]");
+        commas += t.text == "," && level == 1;
+    }
+    if (commas > 2) return false;                                  // a vector that is not drawn
     parser.accept("(");
     s.point = {parser.sum()};
     while (parser.accept(",")) s.point.push_back(parser.sum());
     if (!parser.accept(")")) throw ExpressionError("A closing ) is missing");
     if (s.point.size() > 3) throw ExpressionError("A point has two or three coordinates");
-    while (parser.accept("{")) s.point[0] = binary('*', s.point[0], parser.conditions());
+    while (parser.accept("{")) s.point[0] = binary('*', s.point[0], joinedConditions(parser.conditions()));
     s.lhs = s.point[0];
     return true;
 }
@@ -1141,6 +1348,9 @@ struct Remembered {
     std::mutex mutex;                          // several threads calculate coefficients
     std::map<std::vector<double>, Value> values;
     std::shared_ptr<const Tape> tape;
+    // Integrals inside of others: all of them at the same time. The limits have the names of the ones outside
+    struct Nested { std::vector<std::shared_ptr<const Tape>> limits; std::shared_ptr<const Tape> body; size_t dimensions = 0; };
+    std::shared_ptr<const Nested> nested;
     bool compiled = false;
 };
 
@@ -1219,6 +1429,9 @@ private:
     std::vector<Value> stack_;
     size_t size_ = 0;
     unsigned steps_ = 0;
+    struct Solved { std::string name; std::vector<Value> cells, result; };
+    Solved solved_[4];                     // the last matrices
+    unsigned solvedNext_ = 0;
     bool reported_ = false;                // the progress
     std::map<std::pair<const Node*, std::string>, Scope> roots_;
     std::map<std::string, Scope> compiled_;
@@ -1237,6 +1450,8 @@ private:
             s->value = it == constants_.end() ? Value(NOT_A_NUMBER) : it->second;
             return s;
         }
+        case Node::Type::Matrix: case Node::Type::Operation: case Node::Type::Reference: throw ExpressionError("A vector or a matrix cannot be used here");
+        case Node::Type::Theorem: return compile(n->args[0], scope);
         case Node::Type::Derivative: case Node::Type::Antiderivative: throw ExpressionError("A derivative or an integral of another line has an error");
         case Node::Type::Loop:
             if (n->op == 'L') throw ExpressionError(STEM_ERROR);
@@ -1271,6 +1486,7 @@ private:
             }
             break;
         }
+        case Node::Type::Numeric: s->node = n; break;
         case Node::Type::Binary:
             if (n->op == '^' && n->args[0]->type == Node::Type::Number && n->args[0]->value == E) {
                 s->type = Node::Type::Call; s->builtin = (int)(findBuiltin("exp") - BUILTINS);
@@ -1351,8 +1567,26 @@ private:
             }
         }
         case Node::Type::Choose: return run(*s.args[run(*s.args[0], base).re != 0 ? 1 : 2], base);
+        case Node::Type::Numeric: return cell(s, base);
         default: return s.value;
         }
+    }
+
+    // One number of the result of an operation with a matrix. The next ones usually ask for the same matrix
+    Value cell(const Step& s, Value* base) {
+        std::vector<Value> cells(s.args.size());
+        for (size_t i = 0; i < cells.size(); i++) cells[i] = run(*s.args[i], base);
+        const auto same = [](const Value& a, const Value& b) { return std::memcmp(&a.re, &b.re, sizeof a.re) == 0 && std::memcmp(&a.im, &b.im, sizeof a.im) == 0; };
+        for (Solved& known : solved_) if (known.name == s.node->name && known.cells.size() == cells.size() && std::equal(cells.begin(), cells.end(), known.cells.begin(), same)) return known.result[(size_t)s.node->value];
+        std::istringstream words(s.node->name);
+        std::string operation;
+        int rows = 1;
+        double extra = 0;
+        words >> operation >> rows >> extra;
+        Background::spend((long)(cells.size() * rows + 100));
+        Solved& next = solved_[solvedNext_++ % 4];
+        next = {s.node->name, cells, calculate(operation, {rows, (int)cells.size() / rows, cells}, extra).cells};
+        return next.result[(size_t)s.node->value];
     }
 
     double limit(const Step& s, Value* base) {
@@ -1425,6 +1659,91 @@ private:
         return true;
     }
 
+    std::shared_ptr<const Remembered::Nested> nestedOf(const NodePtr& n, std::vector<std::string> inputs) {
+        auto all = std::make_shared<Remembered::Nested>();
+        const Node* in = n.get();
+        all->dimensions = 1;
+        while (in->args[2]->type == Node::Type::Loop && in->args[2]->op == 'S' && in->args[2]->args.size() == 3) {
+            in = in->args[2].get();
+            if (++all->dimensions > 3 || std::count(inputs.begin(), inputs.end(), in->name)) return nullptr;
+            for (const int i : {0, 1}) {
+                all->limits.push_back(Tape::build(in->args[i], constants_, functions_, inputs));
+                if (!all->limits.back() || all->limits.back()->complex()) return nullptr;
+            }
+            inputs.push_back(in->name);
+        }
+        if (all->dimensions < 2) return nullptr;
+        all->body = Tape::build(in->args[2], constants_, functions_, inputs);
+        return all->body && !all->body->complex() && !all->body->jumps() && !all->body->usesFormulas() ? all : nullptr;
+    }
+
+    // Gauss-Legendre in all the directions. Two rules must agree in 11 digits, and if not the adaptive one does it
+    bool several(const Step& s, double from, double to, Value* base, Value& result) {
+        const Remembered::Nested& nested = *s.known->nested;
+        for (const size_t slot : s.locals) if (base[slot].complex) return false;
+        const auto rule = [](int n) {
+            std::vector<std::pair<double, double>> out(n);         // Newton on the polynomial of Legendre
+            for (int i = 0; i < n; i++) {
+                double x = std::cos(PI * (i + 0.75) / (n + 0.5)), d = 1;
+                for (int step = 0; step < 8; step++) {
+                    double p = 1, before = 0;
+                    for (int k = 0; k < n; k++) { const double next = ((2 * k + 1) * x * p - k * before) / (k + 1); before = p; p = next; }
+                    d = n * (x * p - before) / (x * x - 1);
+                    x -= p / d;
+                }
+                out[i] = {x, 2 / ((1 - x * x) * d * d)};
+            }
+            return out;
+        };
+        const size_t known = s.locals.size();
+        double size = 0;
+        const auto sum = [&](int n, double& total) {
+            const auto points = rule(n);
+            std::vector<std::vector<double>> columns(known + 1);
+            std::vector<double> weights;
+            for (const auto& [x, w] : points) { columns[known].push_back(from + (to - from) * (x + 1) / 2); weights.push_back(w * (to - from) / 2); }
+            const auto run = [&](const Tape& tape, size_t inputs, std::vector<double>& out) {
+                const size_t count = weights.size();
+                out.resize(count);
+                for (size_t i = 0; i < known; i++) columns[i].assign(count, base[s.locals[i]].re);
+                Background::spend((long)(tape.size() * count / 16) + 1);
+                for (size_t at = 0; at < count; at += Tape::BLOCK) {
+                    std::vector<const double*> places;
+                    for (size_t i = 0; i < inputs; i++) places.push_back(columns[i].data() + at);
+                    if (!tape.run(places.data(), (int)std::min<size_t>(Tape::BLOCK, count - at), out.data() + at, nullptr)) return false;
+                }
+                return true;
+            };
+            std::vector<double> low, high, values;
+            for (size_t d = 1; d < nested.dimensions; d++) {
+                if (!run(*nested.limits[2 * d - 2], known + d, low) || !run(*nested.limits[2 * d - 1], known + d, high)) return false;
+                std::vector<std::vector<double>> next(known + d + 1);
+                std::vector<double> newWeights;
+                for (size_t k = 0; k < weights.size(); k++) {
+                    if (!std::isfinite(low[k]) || !std::isfinite(high[k])) return false;
+                    for (const auto& [x, w] : points) {
+                        for (size_t i = known; i < known + d; i++) next[i].push_back(columns[i][k]);
+                        next[known + d].push_back(low[k] + (high[k] - low[k]) * (x + 1) / 2);
+                        newWeights.push_back(weights[k] * w * (high[k] - low[k]) / 2);
+                    }
+                }
+                columns = std::move(next);
+                weights = std::move(newWeights);
+            }
+            if (!run(*nested.body, known + nested.dimensions, values)) return false;
+            total = size = 0;
+            for (size_t k = 0; k < values.size(); k++) { total += weights[k] * values[k]; size += std::fabs(weights[k] * values[k]); }
+            return std::isfinite(total) && size > 0;
+        };
+        double last = 0, now = 0;
+        for (const int n : nested.dimensions == 2 ? std::vector<int>{12, 20, 40, 80} : std::vector<int>{9, 14, 22, 34}) {
+            if (!sum(n, now)) return false;
+            if (n > 9 && n != 12 && std::fabs(now - last) <= 1e-11 * size) { result = std::fabs(now) < 1e-14 * size ? 0.0 : now; return true; }
+            last = now;
+        }
+        return false;
+    }
+
     // The value of an integral depends on the local names that it uses, which are the key,
     // and on the constants and functions, which are in the description. So it is kept
     // between frames: moving N does not calculate the previous coefficients again.
@@ -1451,6 +1770,7 @@ private:
             for (const size_t slot : s.locals) inputs.push_back(scope.names[slot]);
             inputs.push_back(n->name);
             s.known->tape = Tape::build(n->args[2], constants_, functions_, inputs);
+            if (!s.known->tape) s.known->nested = nestedOf(n, inputs);
             s.known->compiled = true;
         }
     }
@@ -1476,6 +1796,7 @@ private:
 
     Value integrate(const Step& s, double from, double to, Value* base) {
         if (std::isnan(from) || std::isnan(to)) return NOT_A_NUMBER;
+        if (Value v; s.known->nested && std::isfinite(from) && std::isfinite(to) && several(s, from, to, base, v)) return v;
         if (std::isfinite(from) && std::isfinite(to)) return pieces(s, from, to, base, 0);
         if (from == to) return 0.0;
         if (from > to) return arithmetic('-', 0.0, integrate(s, to, from, base));
@@ -1752,6 +2073,9 @@ public:
         switch (n->type) {
         case Node::Type::Number: return {literal(n->value)};
         case Node::Type::Imaginary: return {"vec2(0.0, 1.0)", Full};
+        case Node::Type::Theorem: return emit(n->args[0], locals);
+        case Node::Type::Numeric: throw NeedsProcessor("This operation with a matrix cannot be used in an equation in 3D nor in a color");
+        case Node::Type::Derivative: case Node::Type::Antiderivative: case Node::Type::Matrix: case Node::Type::Operation: case Node::Type::Reference: throw ExpressionError("A vector or a matrix cannot be used here");
         case Node::Type::Variable: {
             const auto it = locals.find(n->name);
             if (it != locals.end()) return {"v_" + n->name, it->second.type};

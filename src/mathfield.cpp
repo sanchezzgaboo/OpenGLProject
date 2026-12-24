@@ -16,7 +16,8 @@ bool isDigit(char c) { return c >= '0' && c <= '9'; }
 const std::vector<std::string> LATEX_WORDS = {"sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
                                               "exp", "ln", "log", "min", "max", "arg"};
 const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj", "erf", "erfi", "Si", "Ci", "Ei", "rgb", "hsv", "okhsv", "oklab", "oklch", "ellipK", "ellipE", "ellipF", "ellipPi"};
-const std::vector<std::string> BIG = {"sum", "prod", "int", "stem"};
+const std::vector<std::string> BIG = {"sum", "prod", "int", "stem", "iint", "iiint", "oint", "oiint"};
+const std::vector<std::string> FREE = {"grad", "div", "curl", "det", "laplacian"};      // they do not need a bracket
 
 bool contains(const std::vector<std::string>& list, const std::string& s) { return std::find(list.begin(), list.end(), s) != list.end(); }
 
@@ -45,6 +46,16 @@ void moveItems(MathBlock& from, int first, int last, MathBlock& to, int at) {
     for (ItemPtr& item : moved) insertAt(to, at++, std::move(item));
 }
 int size(const MathBlock& b) { return (int)b.items.size(); }
+MathBlock& cell(MathItem& matrix, int at) {                    // a new one
+    auto block = std::make_unique<MathBlock>();
+    block->parent = &matrix;
+    return **matrix.cells.insert(matrix.cells.begin() + at, std::move(block));
+}
+int cellOf(const MathBlock& b) {                               // its position in a matrix, or -1
+    if (!b.parent || b.parent->type != Type::Matrix) return -1;
+    for (size_t i = 0; i < b.parent->cells.size(); i++) if (b.parent->cells[i].get() == &b) return (int)i;
+    return -1;
+}
 int position(const MathItem& item) {
     for (int i = 0; i < size(*item.block); i++) if (item.block->items[i].get() == &item) return i;
     return 0;
@@ -95,6 +106,11 @@ std::string write(const MathBlock& b, int first, int last) {
         case Type::Big:
             add(out, (item.text == "stem" ? "\\operatorname{stem}" : "\\" + item.text) + "_" + braces(*item.parts[0]) + "^" + braces(*item.parts[1]));
             break;
+        case Type::Matrix:
+            add(out, "\\begin{bmatrix}");
+            for (size_t k = 0; k < item.cells.size(); k++) { if (k) out += k % item.cols ? "&" : "\\\\"; add(out, write(*item.cells[k], 0, size(*item.cells[k]))); }
+            add(out, "\\end{bmatrix}");
+            break;
         case Type::Bracket:
             add(out, item.text == "{" ? "\\left\\{" : "\\left" + item.text);
             add(out, write(*item.parts[0], 0, size(*item.parts[0])));
@@ -116,7 +132,7 @@ public:
         subscript_ = false;
         for (;;) {
             spaces();
-            if (i >= s.size() || at("\\right")) return;
+            if (i >= s.size() || at("\\right") || (matrix_ && (at("&") || at("\\\\") || at("\\end")))) return;
             const char c = s[i];
             if (at("\\}") && std::strchr(stops, '}')) return;
             const bool ended = size(out) && !isOperator(*out.items.back());
@@ -148,6 +164,26 @@ private:
     const std::string& s;
     size_t i = 0;
     bool subscript_ = false;                       // the next block is a subscript
+    int matrix_ = 0;                               // inside of \begin{bmatrix}
+
+    void matrix(MathBlock& out, bool latex) {
+        MathItem* m = append(out, make(Type::Matrix));
+        if (latex) matrix_++;
+        int rows = 0;
+        for (bool more = true; more;) {
+            const size_t start = m->cells.size();
+            do block(cell(*m, (int)m->cells.size()), latex ? "" : ",;]"); while (accept(latex ? "&" : ","));
+            const int count = (int)(m->cells.size() - start);
+            if (!rows++) m->cols = count;
+            // Shorter rows get empty places, and longer ones make all of them longer
+            for (int k = count; k < m->cols; k++) cell(*m, (int)m->cells.size());
+            if (count > m->cols) { for (int r = rows - 1; r-- > 0;) for (int k = m->cols; k < count; k++) cell(*m, (r + 1) * m->cols); m->cols = count; }
+            more = accept(latex ? "\\\\" : ";");
+        }
+        if (latex) matrix_--;
+        if (latex) { if (accept("\\end")) { while (i < s.size() && s[i++] != '}') {} } else i = s.size(); }
+        else accept("]");
+    }
 
     void spaces() { while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) i++; }
     bool at(const char* text) const { return s.compare(i, std::strlen(text), text) == 0; }
@@ -158,6 +194,7 @@ private:
     }
     static void strip(MathBlock& b) {              // (x + 1) -> x + 1
         if (size(b) != 1 || b.items[0]->type != Type::Bracket || b.items[0]->text != "(") return;
+        for (const ItemPtr& inside : b.items[0]->parts[0]->items) if (inside->type == Type::Symbol && inside->text == ",") return;     // a vector
         ItemPtr bracket = std::move(b.items[0]);
         b.items.clear();
         moveItems(*bracket->parts[0], 0, size(*bracket->parts[0]), b, 0);
@@ -265,7 +302,7 @@ private:
             MathItem* f = append(out, makeFraction());
             group(*f->parts[0]);
             group(*f->parts[1]);
-        } else if (isGreek(name) || name == "infty") append(out, make(Type::Symbol, "\\" + name));
+        } else if (isGreek(name) || name == "infty" || name == "nabla" || name == "partial" || name == "approx") append(out, make(Type::Symbol, "\\" + name));
         else append(out, make(Type::Word, name));
     }
     void atom(MathBlock& out) {
@@ -283,7 +320,8 @@ private:
                 accept("}");
                 if (!name.empty()) word(out, name);
             }
-            else if (name == "cdot" || name == "times") append(out, make(Type::Symbol, "\\cdot"));
+            else if (name == "begin") { while (i < s.size() && s[i++] != '}') {} matrix(out, true); }
+            else if (name == "cdot" || name == "times") append(out, make(Type::Symbol, "\\" + name));
             else if (name == "le" || name == "leq") append(out, make(Type::Symbol, "\\le"));
             else if (name == "ge" || name == "geq") append(out, make(Type::Symbol, "\\ge"));
             else if (name == "dfrac" || name == "tfrac") word(out, "frac");
@@ -295,7 +333,8 @@ private:
             else word(out, name);
         } else {
             i++;
-            if (c == '(' || c == '|') bracket(out, c, false);
+            if (c == '[') matrix(out, false);
+            else if (c == '(' || c == '|') bracket(out, c, false);
             else if (c == '{' && isCondition()) bracket(out, c, false);
             else if (c == '{') { block(out, "}"); accept("}"); }
             else if (c == '*') append(out, make(Type::Symbol, "\\cdot"));
@@ -307,9 +346,11 @@ private:
 
 } // namespace
 
+bool isIntegralSign(const MathItem& i) { return i.type == Type::Big && i.text.size() >= 3 && i.text.compare(i.text.size() - 3, 3, "int") == 0; }
+
 bool isOperator(const MathItem& i) {
     if (i.type != Type::Symbol) return false;
-    return i.text == "\\cdot" || i.text == "\\le" || i.text == "\\ge" || (i.text.size() == 1 && std::strchr("+-=<>,:", i.text[0]));
+    return i.text == "\\cdot" || i.text == "\\times" || i.text == "\\le" || i.text == "\\ge" || (i.text.size() == 1 && std::strchr("+-=<>,:", i.text[0]));
 }
 
 void MathField::set(const std::string& text) {
@@ -377,10 +418,14 @@ void MathField::right(bool select) {
         const MathItem& next = *c.block->items[c.at];
         const int order[2] = {next.type == Type::Script ? 1 : 0, next.type == Type::Script ? 0 : 1};
         MathBlock* inside = next.parts[order[0]] ? next.parts[order[0]].get() : next.parts[order[1]].get();
+        if (next.type == Type::Matrix) inside = next.cells[0].get();
         c = inside && !select ? MathCursor{inside, 0} : MathCursor{c.block, c.at + 1};
-    } else if (MathItem* parent = c.block->parent) {
+    } else if (const int k = cellOf(*c.block); k >= 0 && k + 1 < (int)c.block->parent->cells.size()) c = {c.block->parent->cells[k + 1].get(), 0};
+    else if (MathItem* parent = c.block->parent) {
         // The first value of a sum is followed by the last one. The rest go out, like in Desmos
-        const bool more = (parent->type == Type::Big || parent->type == Type::Root) && parent->parts[0].get() == c.block;
+        // An integral over a region has nothing above
+        const bool region = isIntegralSign(*parent) && parent->text != "int" && !size(*parent->parts[1]);
+        const bool more = !region && (parent->type == Type::Big || parent->type == Type::Root) && parent->parts[0].get() == c.block;
         if (parent->type == Type::Bracket) parent->open = false;
         c = more ? MathCursor{parent->parts[1].get(), 0} : MathCursor{parent->block, position(*parent) + 1};
     }
@@ -395,8 +440,11 @@ void MathField::left(bool select) {
         const MathItem& previous = *c.block->items[c.at - 1];
         const int preferred = previous.type == Type::Fraction || previous.type == Type::Bracket ? 0 : 1;
         MathBlock* inside = previous.parts[preferred] ? previous.parts[preferred].get() : previous.parts[1 - preferred].get();
+        if (previous.type == Type::Matrix) inside = previous.cells.back().get();
+        if (inside && isIntegralSign(previous) && previous.text != "int" && !size(*previous.parts[1])) inside = previous.parts[0].get();
         c = inside && !select ? MathCursor{inside, size(*inside)} : MathCursor{c.block, c.at - 1};
-    } else if (MathItem* parent = c.block->parent) {
+    } else if (const int k = cellOf(*c.block); k > 0) c = {c.block->parent->cells[k - 1].get(), size(*c.block->parent->cells[k - 1])};
+    else if (MathItem* parent = c.block->parent) {
         const bool more = (parent->type == Type::Big || parent->type == Type::Root) && parent->parts[1].get() == c.block && parent->parts[0];
         c = more ? MathCursor{parent->parts[0].get(), size(*parent->parts[0])} : MathCursor{parent->block, position(*parent)};
     }
@@ -415,6 +463,13 @@ bool MathField::vertical(int direction) {
     if (const MathItem* i = before())
         if (MathBlock* t = target(*i)) { setCursor({t, size(*t)}, false); return true; }
     for (MathBlock* b = cursor_.block; b->parent; b = b->parent->block) {
+        if (const int k = cellOf(*b); k >= 0) {
+            const int next = k + direction * b->parent->cols;
+            if (next < 0 || next >= (int)b->parent->cells.size()) continue;
+            MathBlock* c = b->parent->cells[next].get();
+            setCursor({c, size(*c)}, false);
+            return true;
+        }
         MathBlock* t = target(*b->parent);
         if (t && t != b) { setCursor({t, size(*t)}, false); return true; }
         const bool leaves = b->parent->type == Type::Script && b == b->parent->parts[direction < 0 ? 0 : 1].get();
@@ -438,7 +493,8 @@ void MathField::tab(bool back) {
 std::vector<int> MathField::place(MathCursor c) const {
     std::vector<int> out{c.at};
     for (MathBlock* b = c.block; b->parent; b = b->parent->block) {
-        out.push_back(b == b->parent->parts[1].get());
+        const int k = cellOf(*b);
+        out.push_back(k >= 0 ? k : b == b->parent->parts[1].get());
         out.push_back(position(*b->parent));
     }
     std::reverse(out.begin(), out.end());
@@ -448,8 +504,12 @@ std::vector<int> MathField::place(MathCursor c) const {
 MathCursor MathField::find(const std::vector<int>& p) const {
     MathBlock* b = root_.get();
     for (size_t i = 0; i + 2 < p.size(); i += 2) {
-        if (p[i] >= size(*b) || !b->items[p[i]]->parts[p[i + 1]]) return {b, size(*b)};
-        b = b->items[p[i]]->parts[p[i + 1]].get();
+        if (p[i] >= size(*b)) return {b, size(*b)};
+        MathItem& item = *b->items[p[i]];
+        const int k = p[i + 1];
+        MathBlock* next = item.type == Type::Matrix ? (k < (int)item.cells.size() ? item.cells[k].get() : nullptr) : k < 2 ? item.parts[k].get() : nullptr;
+        if (!next) return {b, size(*b)};
+        b = next;
     }
     return {b, std::min(p.back(), size(*b))};
 }
@@ -516,6 +576,13 @@ void MathField::key(char c) {
     if (c == '/') { fraction(); return; }
     if (c == '(' || c == '|' || c == '{') { openBracket(c); return; }
     removeSelection();
+    if (c == '[') {
+        leaveScripts(false);
+        MathItem* m = put(make(Type::Matrix));
+        cursor_ = {&cell(*m, 0), 0};
+        return;
+    }
+    if ((c == ',' || c == ';' || c == ']') && (matrixKey(c) || c != ',')) return;
     if (isLetter(c)) letter(c);
     else if (isDigit(c)) digit(c);
     else if (c == ')' || c == '}') closeBracket(c);
@@ -533,6 +600,32 @@ void MathField::key(char c) {
     } else if (c > ' ' && c < 127 && !std::strchr("\\{}$%&#~", c)) symbol(std::string(1, c));
 }
 
+bool MathField::matrixKey(char c) {
+    if (c != ']') leaveScripts(true);
+    MathBlock* b = cursor_.block;
+    if (c == ']') while (b->parent && cellOf(*b) < 0) b = b->parent->block;
+    const int k = cellOf(*b);
+    if (k < 0) return false;
+    MathItem& m = *b->parent;
+    const int cols = m.cols, rows = (int)m.cells.size() / cols, row = k / cols, column = k % cols;
+    if (c == ']') { cursor_ = {m.block, position(m) + 1}; return true; }
+    MathBlock* next;
+    if (c == ',') {
+        if (column + 1 == cols) {                              // a new column, for all the rows
+            for (int r = rows; r-- > 0;) cell(m, (r + 1) * cols);
+            m.cols++;
+            next = m.cells[row * m.cols + column + 1].get();
+        } else next = m.cells[k + 1].get();
+        // What is after the cursor goes to the next place
+        if (cursor_.at < size(*b)) moveItems(*b, cursor_.at, size(*b), *next, 0);
+    } else {
+        if (row + 1 == rows) for (int i = 0; i < cols; i++) cell(m, (int)m.cells.size());
+        next = m.cells[(size_t)(row + 1) * cols].get();
+    }
+    cursor_ = {next, 0};
+    return true;
+}
+
 void MathField::letter(char c) {
     symbol(std::string(1, c));
     if (isPart(*cursor_.block, Type::Script, 0)) return;       // a_max is a name
@@ -543,7 +636,7 @@ void MathField::letter(char c) {
 bool MathField::command() {
     std::string letters;
     for (int i = cursor_.at - 1; i >= 0 && isLetterItem(*cursor_.block->items[i]); i--) letters.insert(0, cursor_.block->items[i]->text);
-    static const std::vector<std::string> others = {"sqrt", "cbrt", "nthroot", "sum", "prod", "int", "stem", "infty", "infinity"};
+    static const std::vector<std::string> others = {"sqrt", "cbrt", "nthroot", "sum", "prod", "int", "stem", "infty", "infinity", "iint", "iiint", "oint", "oiint", "nabla", "partial", "times"};
     std::string name;
     for (const auto* list : {&GREEK_LETTERS, &others})
         for (const std::string& word : *list)
@@ -559,9 +652,9 @@ bool MathField::command() {
         cursor_ = {root->parts[name == "nthroot" ? 0 : 1].get(), 0};
     } else if (contains(BIG, name)) {
         MathItem* big = put(makeBig(name));
-        if (name != "int") for (const char* t : {"n", "="}) append(*big->parts[0], make(Type::Symbol, t));
+        if (!isIntegralSign(*big)) for (const char* t : {"n", "="}) append(*big->parts[0], make(Type::Symbol, t));
         cursor_ = {big->parts[0].get(), size(*big->parts[0])};
-    } else symbol(name[0] == 'i' ? "\\infty" : "\\" + name);
+    } else symbol(name == "infinity" ? "\\infty" : "\\" + name);
     return true;
 }
 
@@ -582,7 +675,7 @@ void MathField::findWords() {
     int at = first;
     for (size_t i = 0; i < letters.size();) {
         std::string word;
-        for (const auto* list : {&LATEX_WORDS, &OTHER_WORDS})
+        for (const auto* list : {&LATEX_WORDS, &OTHER_WORDS, &FREE})
             for (const std::string& w : *list) if (w.size() > word.size() && letters.compare(i, w.size(), w) == 0) word = w;
         if (i < caret) at++;
         items.push_back(word.empty() ? make(Type::Symbol, std::string(1, letters[i])) : make(Type::Word, word));
@@ -633,7 +726,22 @@ void MathField::openBracket(char c) {
         return;
     }
     leaveScripts(c == '{');                                    // x^2{0<x<5} limits all of it
-    // re and im are functions only before a bracket
+    // Some words are functions only before a bracket
+    if (c == '(' && !isPart(*cursor_.block, Type::Script, 0)) {
+        auto& items = cursor_.block->items;
+        std::string letters, word;
+        for (int i = cursor_.at - 1; i >= 0 && (isLetterItem(*items[i]) || items[i]->type == Type::Word); i--) letters.insert(0, items[i]->text);
+        for (const std::string& w : VECTOR_WORDS) if (w.size() > word.size() && letters.size() >= w.size() && letters.compare(letters.size() - w.size(), w.size(), w) == 0) word = w;
+        // A piece of it can already be a word: trans-pose, eig-en...
+        size_t found = 0;
+        int first = cursor_.at;
+        while (first > 0 && found < word.size()) found += items[--first]->text.size();
+        if (!word.empty() && found == word.size()) {
+            items.erase(items.begin() + first, items.begin() + cursor_.at);
+            cursor_.at = first;
+            put(make(Type::Word, word));
+        }
+    }
     if (c == '(' && cursor_.at > 1 && (cursor_.at == 2 || !isLetterItem(*cursor_.block->items[cursor_.at - 3]))) {
         auto& items = cursor_.block->items;
         const std::string word = items[cursor_.at - 2]->text + items[cursor_.at - 1]->text;
@@ -714,6 +822,28 @@ void MathField::script(int upper) {
 
 void MathField::unwrap() {
     MathItem& parent = *cursor_.block->parent;
+    if (parent.type == Type::Matrix) {
+        const int k = cellOf(*cursor_.block), cols = parent.cols, count = (int)parent.cells.size(), rows = count / cols, row = k / cols, column = k % cols;
+        const auto empty = [&](int first, int step, int n) { for (int i = 0; i < n; i++) if (size(*parent.cells[first + i * step])) return false; return true; };
+        const auto enter = [&](int i) { MathBlock* b = parent.cells[std::max(i, 0)].get(); cursor_ = {b, size(*b)}; };
+        if (cols > 1 && empty(column, cols, rows)) {
+            for (int r = rows; r-- > 0;) parent.cells.erase(parent.cells.begin() + r * cols + column);
+            parent.cols--;
+            enter(row * parent.cols + column - 1);
+        } else if (rows > 1 && empty(row * cols, 1, cols)) {
+            parent.cells.erase(parent.cells.begin() + row * cols, parent.cells.begin() + (row + 1) * cols);
+            enter(row * cols - 1);
+        } else if (k > 0) enter(k - 1);
+        else if (count == 1) {                                  // only what is inside
+            MathBlock& outside = *parent.block;
+            const int p = position(parent);
+            ItemPtr item = std::move(outside.items[p]);
+            outside.items.erase(outside.items.begin() + p);
+            moveItems(*item->cells[0], 0, size(*item->cells[0]), outside, p);
+            cursor_ = {&outside, p};
+        } else cursor_ = {parent.block, position(parent)};
+        return;
+    }
     MathBlock& outside = *parent.block;
     const int p = position(parent);
     if (parent.type == Type::Script && parent.parts[0] && parent.parts[1]) {     // only this part
@@ -763,7 +893,8 @@ void MathField::backspace() {
         return;
     }
     if (i->type == Type::Bracket) i->open = true;
-    MathBlock* inside = i->parts[1] ? i->parts[1].get() : i->parts[0].get();
+    MathBlock* inside = i->type == Type::Matrix ? i->cells.back().get() : i->parts[1] ? i->parts[1].get() : i->parts[0].get();
+    if (isIntegralSign(*i) && !size(*inside)) inside = i->parts[0].get();
     cursor_ = {inside, size(*inside)};
 }
 

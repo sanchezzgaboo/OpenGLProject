@@ -231,6 +231,7 @@ void UI::settingsWindow() {
         });
         tiles.tile("Field of view", "A larger angle gives more perspective.", [&] { slider("##fov", settings.fieldOfView, 20, 90, "%.0f\xC2\xB0"); });
         tiles.tile("Lines on the surfaces", "They help to see the shape.", [&] { toggle("##lines", settings.surfaceLines); });
+        tiles.tile("Intersections", "Curves where two surfaces cross.", [&] { toggle("##crossings", settings.crossings); });
         tiles.tile("Box", "Edges of the cube around the graph.", [&] { toggle("##box", settings.box); });
         tiles.tile("Floor grid", "Lines on the plane z = 0.", [&] { toggle("##floor", settings.floorGrid); });
         tiles.tile("Axes", "Lines x, y and z.", [&] { toggle("##axes3", settings.axes3D); });

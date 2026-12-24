@@ -15,7 +15,10 @@ struct Node;
 using NodePtr = std::shared_ptr<const Node>;
 
 struct Node {
-    enum class Type { Number, Imaginary, Variable, Negate, Binary, Call, UserCall, Loop, Compare, Choose, Derivative, Antiderivative };
+    enum class Type { Number, Imaginary, Variable, Negate, Binary, Call, UserCall, Loop, Compare, Choose, Derivative, Antiderivative,
+                      Matrix, Operation, Reference,      // vectors, matrices and their operations. See vectors.h
+                      Numeric,                           // one cell of the result of an operation with a matrix, done with numbers
+                      Theorem };                         // an integral, and the same one with another theorem
     Type type = Type::Number;
     double value = 0;              // Number, and the order of a Derivative
     char op = 0;                   // Binary: + - * / ^   Loop: + sum, * product, S integral, L stems
@@ -25,6 +28,12 @@ struct Node {
                                    // of a Derivative and an Antiderivative: its variable
     std::vector<NodePtr> args;     // of a Loop: first value, last value, body, and of an integral also its formula if it is known.
                                    // Of Choose: condition, value, value if not
+    // Matrix: its cells row by row, with the number of rows in value, and op is v when it is written as (a, b)
+    // Operation: name is dot, curl... An integral over a curve, a surface or a region has its letter (r, s, n, S, A or V) in op,
+    // the region and the function. Reference: a function without its values, as in grad(f)
+    // lagrange: the function, and then its restrictions, each one a Compare, a region or its name
+    // Numeric: the cells. name is the operation and the number of rows, and value is the position in the result
+    // Theorem: the integral as it is, and then the other ways. name has the theorems of these, separated by |
 };
 
 // The message of this error is shown to the user under the expression.
@@ -71,6 +80,9 @@ bool functionHeader(const std::string& text, std::string& name, std::vector<std:
 // functions: names that must be read as a function when followed by "("
 Statement parseStatement(const std::string& text, const std::set<std::string>& functions, const MathOptions& options = {});
 
+// Operations with vectors and matrices, such as dot and curl
+extern const std::vector<std::string> VECTOR_WORDS;
+NodePtr makeNode(Node::Type type, const std::string& name, std::vector<NodePtr> args, char op = 0, double value = 0);
 NodePtr callBuiltin(const std::string& name, const NodePtr& argument);
 NodePtr callBuiltin(const std::string& name, const std::vector<NodePtr>& arguments);
 void collectFunctions(const NodePtr& node, std::set<std::string>& functions);

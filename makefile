@@ -5,9 +5,10 @@ all:
 
 test: 
 	cmake -S . -B build
-	cmake --build build --target tests tests_mathfield
+	cmake --build build --target tests tests_mathfield tests_vectors
 	./build/tests
 	./build/tests_mathfield
+	./build/tests_vectors
 
 clean:
 	rm -rf build

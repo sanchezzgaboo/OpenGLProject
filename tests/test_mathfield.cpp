@@ -105,12 +105,13 @@ int main(int argc, char** argv) {
         unsigned r = seed * 2654435761u;
         for (int i = 0; i < 40; i++) {
             r = r * 1664525u + 1013904223u;
-            const unsigned k = (r >> 16) % 40;
+            const unsigned k = (r >> 16) % 44;
             static const char* const texts[] = {"x", "2", "/", "^", "_", "(", ")", "|", "+", "sum", "sqrt", "sin", "pi", "=", " ", "int", "*", "e", "nthroot", ","};
             if (k < 20) g.type(texts[k]);
             else if (k < 23) g.backspace(); else if (k < 25) g.remove(); else if (k < 27) g.left(); else if (k < 29) g.right();
             else if (k == 29) g.up(); else if (k == 30) g.down(); else if (k == 31) g.left(true); else if (k == 32) g.right(true);
             else if (k == 33) g.undo(); else if (k == 34) g.redo(); else if (k == 35) g.tab(false); else if (k == 36) g.tab(true);
+            else if (k > 39) g.type(std::string(1, "[;],"[k - 40]));
             else if (k == 37) g.insert(g.selectedLatex()); else if (k == 38) g.home(); else g.end();
         }
         const std::string text = g.latex(), again = MathField(text).latex();
@@ -133,6 +134,26 @@ int main(int argc, char** argv) {
     for (const auto& [plain, latex] : std::vector<std::pair<const char*, const char*>>{{"d/dx x^2", "\\frac{d}{dx}x^{2}"}, {"d/dt sin(t)", "\\frac{d}{dt}\\sin\\left(t\\right)"}, {"d^2/dx^2 sin(x)", "\\frac{d^{2}}{dx^{2}}\\sin\\left(x\\right)"},
              {"int x dx", "\\int_{ }^{ }xdx"}, {"f'(x)", "f'\\left(x\\right)"}, {"f''(2)", "f''\\left(2\\right)"}, {"d/2", "\\frac{d}{2}"}}) check(plain, MathField(plain).latex(), latex);
     { MathField g; g.type("d/dx"); g.right(); g.type("x^3"); check("typing d/dx", g.latex(), "\\frac{d}{dx}x^{3}"); }
+    // Vectors and matrices
+    const auto typed = [](const char* text, const char* latex) { MathField g; g.type(text); check(std::string("typing ") + text, g.latex(), latex); };
+    typed("[1,2;3,4]+1", "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}+1");
+    typed("[x^2,1/2]", "\\begin{bmatrix}x^{2}&\\frac{1}{2}\\end{bmatrix}");
+    typed("[(1,2),3]", "\\begin{bmatrix}\\left(1,2\\right)&3\\end{bmatrix}");
+    typed("[1;2;3]", "\\begin{bmatrix}1\\\\2\\\\3\\end{bmatrix}");
+    typed("det[1,0;0,1]", "\\operatorname{det}\\begin{bmatrix}1&0\\\\0&1\\end{bmatrix}");
+    typed("nablaf", "\\nabla f"); typed("nablatimesF", "\\nabla\\times F"); typed("partial", "\\partial");
+    typed("ointC", "\\oint_{C}^{ }"); typed("iiintV", "\\iiint_{V}^{ }"); typed("oiintS", "\\oiint_{S}^{ }");
+    typed("transpose(A)", "\\operatorname{transpose}\\left(A\\right)"); typed("eigenvalues(A)", "\\operatorname{eigenvalues}\\left(A\\right)"); typed("curl(F)", "\\operatorname{curl}\\left(F\\right)");
+    for (const char* t : {"[1,2;3,4]", "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}", "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}", "[1, 2; 3, 4]"}) check(t, MathField(t).latex(), "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}");
+    check("short row", MathField("[1;2,3]").latex(), "\\begin{bmatrix}1&\\\\2&3\\end{bmatrix}");
+    check("vector over a number", MathField("(x,y)/2").latex(), "\\frac{\\left(x,y\\right)}{2}");
+    {
+        MathField g("[1,2;3,4]");
+        g.home(); g.right(); g.down(); g.type("5");   check("down in a matrix", g.latex(), "\\begin{bmatrix}1&2\\\\35&4\\end{bmatrix}");
+        g.set("[1,2;3,4]"); g.left(); g.backspace(); g.up(); g.backspace(); g.backspace(); g.type("+"); check("removing a column", g.latex(), "\\begin{bmatrix}1+\\\\3\\end{bmatrix}");
+        g.set("[1,2]"); g.left(); g.type(";"); g.backspace(); g.end(); g.type("^2"); check("removing a row", g.latex(), "\\begin{bmatrix}1&2\\end{bmatrix}^{2}");
+        g.set("[1,2;3,4]"); g.left(); g.left(); g.type("9"); g.undo(); g.type("8"); check("undo in a matrix", g.latex(), "\\begin{bmatrix}1&2\\\\3&84\\end{bmatrix}");
+    }
     std::cout << checks - failures << " of " << checks << " checks passed\n";
     return failures != 0;
 }

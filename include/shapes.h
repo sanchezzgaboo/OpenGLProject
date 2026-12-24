@@ -47,6 +47,11 @@ std::vector<Path> followShape(const Shape& shape, const Sight& sight, bool sketc
 // The part of the lines that is inside of a box
 std::vector<Path> clipPaths(const std::vector<Path>& paths, glm::dvec3 low, glm::dvec3 high);
 
+// The arrows of a vector field, whose functions have x, y and maybe z. strength: from 0 to 1, compared with the others
+struct Arrow { glm::dvec3 from, to; float strength; };
+// spacing: between two arrows, in units of the graph
+std::vector<Arrow> arrowsOf(const Shape& field, const Sight& sight, glm::dvec3 spacing);
+
 // A surface as triangles
 struct PatchMesh {
     struct Vertex { glm::vec3 point, normal; glm::vec2 lines; };    // lines: there is one where it is a whole number

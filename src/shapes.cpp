@@ -205,3 +205,42 @@ PatchMesh meshOf(const Shape& shape, const Sight& sight, int size, double from, 
     for (size_t i = 0; i < count; i++) { const double l = glm::length(normals[i]); if (l > 0) mesh.vertices[i].normal = glm::vec3(normals[i] / l); }
     return mesh;
 }
+
+std::vector<Arrow> arrowsOf(const Shape& field, const Sight& sight, glm::dvec3 spacing) {
+    const int size = (int)field.parts.size();
+    std::vector<glm::dvec3> places;
+    glm::ivec3 first(0), last(0);
+    for (int k = 0; k < size; k++) { first[k] = (int)std::ceil(sight.low[k] / spacing[k] - 1e-9); last[k] = (int)std::floor(sight.high[k] / spacing[k] + 1e-9); }
+    for (int c = first.z; c <= last.z; c++) for (int b = first.y; b <= last.y; b++) for (int a = first.x; a <= last.x; a++) places.push_back(glm::dvec3(a, b, c) * spacing);
+    std::vector<double> inputs[3], results[3];
+    const double* pointers[3];
+    for (int k = 0; k < size; k++) {
+        for (const glm::dvec3& p : places) inputs[k].push_back(p[k]);
+        pointers[k] = inputs[k].data();
+        results[k].resize(places.size());
+    }
+    for (int k = 0; k < size; k++) field.functions[k]->run(pointers, places.size(), results[k].data(), (double)k / size, 1.0 / size);
+    std::vector<double> lengths, sorted;
+    for (size_t i = 0; i < places.size(); i++) {
+        double l = 0;
+        for (int k = 0; k < size; k++) l = std::hypot(l, results[k][i]);
+        lengths.push_back(l);
+        if (std::isfinite(l) && l > 0) sorted.push_back(l);
+    }
+    std::vector<Arrow> out;
+    if (sorted.empty()) return out;
+    // A field can be thousands of times stronger near a charge, so the length grows slowly with the strength
+    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
+    const double middle = sorted[sorted.size() / 2];
+    for (size_t i = 0; i < places.size(); i++) {
+        if (!std::isfinite(lengths[i]) || !(lengths[i] > 0)) continue;
+        const double s = lengths[i] / (lengths[i] + middle);
+        glm::dvec3 direction(0);
+        for (int k = 0; k < size; k++) direction[k] = results[k][i] / spacing[k];      // on the screen, also when the axes are different
+        const double l = glm::length(direction);
+        if (!(l > 0)) continue;
+        direction = direction / l * spacing * (0.25 + 0.7 * s) * 0.5;
+        out.push_back({places[i] - direction, places[i] + direction, (float)s});
+    }
+    return out;
+}

@@ -1955,8 +1955,31 @@ Ex Integrator::special(Ex f, Ex first, Ex last) {
     return nullptr;
 }
 
+// sqrt(x^2 + 4 x^4) is |x| sqrt(1 + 4 x^2), as in the area of a paraboloid
+static Ex outOfRoots(Ex e, Ex x) {
+    if (e->form == Form::Power && e->args[0]->form == Form::Sum && e->args[1]->isNumber() && e->args[1]->number.d == 2) {
+        int64_t least = 1000;
+        for (Ex t : e->args[0]->args) {
+            int64_t power_ = 0;
+            for (Ex a : t->form == Form::Product ? t->args : std::vector<Ex>{t}) {
+                if (a == x) power_ = 1;
+                else if (a->form == Form::Power && a->args[0] == x && a->args[1]->isNumber() && a->args[1]->number.d == 1) power_ = a->args[1]->number.n;
+            }
+            least = std::min(least, power_);
+        }
+        if (least >= 2) {
+            const int64_t half = least / 2;
+            std::vector<Ex> rest;
+            for (Ex t : e->args[0]->args) rest.push_back(over(t, power(x, num(2 * half))));
+            return times(power(call("abs", {x}), num(Rational(half) * e->args[1]->number * Rational(2))), power(add(rest), e->args[1]));
+        }
+    }
+    return rebuild(e, [&](Ex a) { return outOfRoots(a, x); });
+}
+
 Ex Integrator::between(Ex f, const std::string& x, Ex first, Ex last) {
     x_ = x; X_ = symbol(x);
+    f = outOfRoots(f, X_);
     needed_.clear();
     // Places where a jump or a corner divides the integral, when the limits are known
     std::set<std::string> names;
@@ -2168,8 +2191,29 @@ Ex withoutExponentials(Ex e) {
 }
 } // namespace
 
+// sin(u)^2 + cos(u)^2 = 1, in all the sums
+static Ex joinedSquares(Ex e) {
+    e = rebuild(e, joinedSquares);
+    if (e->form != Form::Sum) return e;
+    std::set<Ex> angles, both;
+    const std::function<void(Ex)> look = [&](Ex a) {
+        if (a->form == Form::Power && a->args[1]->isNumber() && a->args[1]->number.integer() && a->args[1]->number.n >= 2 && (a->args[0]->isCall("sin") || a->args[0]->isCall("cos"))) angles.insert(a->args[0]->args[0]);
+        if (a->form == Form::Sum || a->form == Form::Product || a->form == Form::Power) for (Ex b : a->args) look(b);
+    };
+    look(e);
+    if (angles.size() > 6 || sizeOf(e) > 800) return e;
+    for (int pass = 0; pass < 2; pass++) for (Ex u : angles) for (const char* f : {"sin", "cos"}) {
+        const Ex a = power(call(f, {u}), num(2)), b = power(call(f[0] == 's' ? "cos" : "sin", {u}), num(2));
+        const Ex other = expand(substitute(expand(e), a, minus(num(1), b)));
+        if (sizeOf(other) < sizeOf(e)) e = other;
+        if (e->form != Form::Sum) return e;
+    }
+    return e;
+}
+
 static Ex shortest(Ex e) {
     std::vector<Ex> forms{e, expand(e)};
+    if (const Ex joined = joinedSquares(e); joined != e) { forms.push_back(joined); forms.push_back(expand(joined)); }
     if (e->unit) { forms.push_back(expand(withoutExponentials(e))); }
     for (size_t i = 0, n = forms.size(); i < n; i++) forms.push_back(together(forms[i]));
     return *std::min_element(forms.begin(), forms.end(), [](Ex a, Ex b) { return sizeOf(a) < sizeOf(b); });
@@ -2209,8 +2253,23 @@ static Ex withConditions(Ex r, const Integrator& integrator) {
     return r;
 }
 
-Exact exactForm(const NodePtr& node, const Functions& functions, const Values& values, Assumptions& assumptions) {
+std::string theoremIn(const NodePtr& n) {
+    if (n->type == Node::Type::Theorem && n->value == 1) return n->name;
+    for (const NodePtr& a : n->args) { const std::string t = theoremIn(a); if (!t.empty()) return t; }
+    return "";
+}
+static bool hasTheorem(const NodePtr& n) { return n->type == Node::Type::Theorem || std::any_of(n->args.begin(), n->args.end(), hasTheorem); }
+
+Exact exactForm(const NodePtr& written, const Functions& functions, const Values& values, Assumptions& assumptions) {
     Exact out;
+    NodePtr node = written;
+    if (hasTheorem(node)) {
+        const std::function<NodePtr(const NodePtr&)> chosen = [&](const NodePtr& n) -> NodePtr {
+            if (n->type == Node::Type::Theorem) return rewrite(n->args[0], chosen);
+            return n->type == Node::Type::Loop && n->args.size() > 3 ? n->args[3] : nullptr;
+        };
+        node = rewrite(withFormulas(node, functions, values, assumptions), chosen);
+    }
     try {
         Algebra algebra;
         algebra.values = values;
@@ -2283,13 +2342,64 @@ NodePtr formulaOf(const NodePtr& integral, const Functions& functions, const Val
     return nullptr;
 }
 
+NodePtr simplified(const NodePtr& node, const Functions& functions) {
+    try {
+        Algebra algebra;
+        const Ex e = fromNode(node, functions, nullptr);
+        return toNode(sizeOf(e) > 500 ? e : shortest(e));
+    } catch (const AlgebraError&) {}
+    catch (const ExpressionError&) {}
+    return node;
+}
+
+NodePtr derivativeOf(const NodePtr& node, const std::string& name, const Functions& functions) {
+    try {
+        Algebra algebra;
+        return toNode(differentiate(fromNode(node, functions, nullptr), name));
+    } catch (const AlgebraError& e) { throw ExpressionError(std::string("This derivative cannot be calculated ")+e.what()); }
+}
+
+bool isZero(const NodePtr& node, const Functions& functions) {
+    const NodePtr n = simplified(node, functions);
+    if (n->type == Node::Type::Number) return n->value == 0;
+    std::set<std::string> names;
+    collectVariables(n, names);
+    double v = 0.37;
+    for (int i = 0; i < 12; i++) {
+        Values at;
+        for (const std::string& name : names) { v = std::fmod(v * 7.13 + 0.519, 3.1); at[name] = i % 3 == 2 ? -v : v + 0.05; }
+        Value r;
+        try { r = compute(n, at, functions); } catch (const ExpressionError&) { return false; }
+        if (!(std::hypot(r.re, r.im) < 1e-10)) return false;
+    }
+    return true;
+}
+
+NodePtr antiderivativeOf(const NodePtr& node, const std::string& name, const Functions& functions) {
+    Assumptions assumptions;
+    const NodePtr n = makeNode(Node::Type::Antiderivative, name, {node});
+    try { return withoutCalculus(n, functions, {}, assumptions); } catch (const ExpressionError&) { return nullptr; }
+}
+
+std::string latexOf(const NodePtr& node, const Functions& functions) {
+    try {
+        Algebra algebra;
+        const Ex e = fromNode(node, functions, nullptr);
+        const Ex best = sizeOf(e) > 500 ? e : shortest(e);
+        return sizeOf(best) > 300 ? "" : termText(best);
+    } catch (const AlgebraError&) {}
+    catch (const ExpressionError&) {}
+    return "";
+}
+
+static int depthOf(const NodePtr& n);           // integrals inside of integrals
 // Also for negative values, very small ones and large ones, because the letters without a value can be x or y
 static bool sameValues(const NodePtr& integral, const NodePtr& formula, const Functions& functions, const Values& known) {
     std::set<std::string> names;
     collectVariables(integral, names);
     std::vector<std::string> free;
     for (const std::string& n : names) if (!known.count(n)) free.push_back(n);
-    const int COUNT = free.empty() ? 1 : 28;
+    const int COUNT = free.empty() ? 1 : depthOf(integral) > 2 ? 6 : depthOf(integral) > 1 ? 14 : 28;     // the ones with several integrals take longer
     std::vector<Value> a(COUNT), b(COUNT);
     std::vector<double> sizes;
     uint64_t seed = 88172645463325252ull;
@@ -2314,11 +2424,59 @@ static bool sameValues(const NodePtr& integral, const NodePtr& formula, const Fu
     return good * 4 >= COUNT || good == (int)sizes.size();
 }
 
+static bool hasIntegrals(const NodePtr& n) {
+    if (n->type == Node::Type::Loop && n->op == 'S') return n->args.size() < 4 || hasIntegrals(n->args[3]);
+    return std::any_of(n->args.begin(), n->args.end(), hasIntegrals);
+}
+// Integrals inside of integrals
+static int depthOf(const NodePtr& n) {
+    if (n->type == Node::Type::Loop && n->op == 'S' && n->args.size() > 3) return depthOf(n->args[3]);
+    int most = 0;
+    for (const NodePtr& a : n->args) most = std::max(most, depthOf(a));
+    return most + (n->type == Node::Type::Loop && n->op == 'S');
+}
+
+// The integral as it is, or the way that a theorem gives. First one with a formula, and if there is none the one with
+// fewer integrals. A theorem needs a function without holes in the region, so its value is compared with the first one
+static NodePtr chooseTheorem(const NodePtr& n, const Functions& functions, const Values& values, Assumptions& assumptions) {
+    std::vector<NodePtr> ways;
+    std::vector<Assumptions> needs(n->args.size());
+    for (size_t i = 0; i < n->args.size(); i++) ways.push_back(withFormulas(n->args[i], functions, values, needs[i]));
+    std::vector<size_t> order(ways.size());
+    std::iota(order.begin(), order.end(), 0);
+    const auto cost = [&](size_t i) { return (hasIntegrals(ways[i]) ? 1000 * depthOf(ways[i]) : 0) + (i ? 1 : 0); };
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return cost(a) < cost(b); });
+    std::vector<std::string> names{""};
+    { std::string word; for (const char c : n->name + "|") if (c == '|') { names.push_back(word); word.clear(); } else word += c; }
+    // The numbers of the first way decide, also when it has a formula: that one was already compared
+    for (const size_t i : order) {
+        if (i && !sameValues(ways[0], ways[i], functions, values)) continue;
+        for (const size_t k : {(size_t)0, i}) assumptions.insert(assumptions.end(), needs[k].begin(), needs[k].end());
+        return i ? makeNode(Node::Type::Theorem, names[i], {ways[i]}, 0, 1) : ways[0];
+    }
+    return ways[0];
+}
+
+// The same double integral in the other order, when the limits are numbers
+static NodePtr otherOrder(const NodePtr& n) {
+    const NodePtr& inner = n->args[2];
+    if (inner->type != Node::Type::Loop || inner->op != 'S') return nullptr;
+    std::set<std::string> names;
+    for (const int i : {0, 1}) collectVariables(inner->args[i], names);
+    if (names.count(n->name) || inner->name == n->name) return nullptr;
+    names.clear();
+    for (const int i : {0, 1}) collectVariables(n->args[i], names);
+    if (names.count(inner->name)) return nullptr;
+    return makeNode(Node::Type::Loop, inner->name, {inner->args[0], inner->args[1], makeNode(Node::Type::Loop, n->name, {n->args[0], n->args[1], inner->args[2]}, 'S')}, 'S');
+}
+
 NodePtr withFormulas(const NodePtr& node, const Functions& functions, const Values& values, Assumptions& assumptions) {
     return rewrite(node, [&](const NodePtr& n) -> NodePtr {
+        if (n->type == Node::Type::Theorem && n->value == 0) return chooseTheorem(n, functions, values, assumptions);
         if (n->type != Node::Type::Loop || n->op != 'S' || n->args.size() != 3) return nullptr;
         Assumptions own;
-        const NodePtr formula = formulaOf(n, functions, values, own);
+        NodePtr formula = formulaOf(n, functions, values, own);
+        if (!formula) if (const NodePtr other = otherOrder(n)) { own.clear(); formula = formulaOf(other, functions, values, own); }
         if (!formula || !sameValues(n, formula, functions, values)) return nullptr;       // but the ones inside can have it
         assumptions.insert(assumptions.end(), own.begin(), own.end());
         auto copy = std::make_shared<Node>(*n);

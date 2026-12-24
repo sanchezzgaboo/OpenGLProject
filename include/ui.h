@@ -45,8 +45,9 @@ private:
     Viewport area_;
     Theme theme_ = baseTheme(0);
     ImFont *mathFont_ = nullptr, *mathItalic_ = nullptr, *textItalic_ = nullptr;
+    struct Solution { MathField solution; std::string text; };
     struct Field { MathField math; std::string text; float scroll = 0, height = 0;    // text: the one that math contains
-                   MathField solution; std::string solutionText; };
+                   std::vector<Solution> solutions; };
     struct Domain { char text[2][64] = {}; bool active[2] = {}; };
     std::map<std::pair<int, std::string>, Domain> domains_;   // what is written in the limits of a parameter
     std::map<int, Field> fields_;         // formula of each expression, by its id
@@ -85,7 +86,7 @@ private:
     bool handle(const Expression& e, float width, float height, float top, bool styled);
     void icon(ImDrawList* list, const Expression& e, float x, float y);
     void styleMenu(Expression& e, float y);
-    void solutionRow(const Expression& e, float width);
+    void solutionRow(const Expression& e, const std::string& latex, const char* sign, int which, float width);
     void sliderRow(Expression& e, float side, float width);
     void limitsRow(Expression& e, float width);
     void domainRow(Expression& e, int parameter, float width);

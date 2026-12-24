@@ -17,7 +17,7 @@ static void eachSetting(S& s, F f) {
     f("lineWidth", s.lineWidth); f("regionOpacity", s.regionOpacity); f("minorGrid", s.minorGrid); f("majorGrid", s.majorGrid);
     f("axes", s.axes); f("numbers", s.numbers); f("trace", s.trace); f("points", s.points); f("gridSpacing", s.gridSpacing);
     f("box", s.box); f("floorGrid", s.floorGrid); f("axes3D", s.axes3D); f("numbers3D", s.numbers3D);
-    f("surfaceLines", s.surfaceLines); f("meshSize", s.meshSize); f("fieldOfView", s.fieldOfView);
+    f("surfaceLines", s.surfaceLines); f("crossings", s.crossings); f("meshSize", s.meshSize); f("fieldOfView", s.fieldOfView);
     f("zoomSpeed", s.zoomSpeed); f("turnSpeed", s.turnSpeed); f("invertWheel", s.invertWheel);
     f("alsoI", s.math.alsoI); f("degrees", s.math.degrees); f("complexAs", s.math.complexAs); f("maxTerms", s.math.maxTerms); f("exact", s.math.exact); f("formulas", s.math.formulas);
     f("digits", s.digits); f("polar", s.polar); f("sliderMin", s.sliderMin); f("sliderMax", s.sliderMax); f("sweepTime", s.sweepTime);
