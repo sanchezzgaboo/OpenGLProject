@@ -4,6 +4,7 @@
 #include "optimize.h"
 #include "settings.h"
 #include "shapes.h"
+#include "simulation.h"
 #include "symbolic.h"
 #include "impulses.h"
 #include "magnetic.h"
@@ -34,6 +35,8 @@ enum class Kind {
     Field,        // a vector for each point, or one arrow
     Matrix,       // a matrix, or a list of numbers. Expression::solution has its values
     Extremes,     // the maximums and minimums of lagrange(f, g = c)
+    Evolution,    // u_t = ..., an equation that evolves in time
+    Measure,      // calculated from the unknowns of the equations
     Loading       // it needs a long calculation, and Expression::job is doing it
 };
 
@@ -66,6 +69,7 @@ struct Expression {
     double exactValue = 0;               // of the animation, because the text is rounded
     std::string current;                 // of a wire, in amperes. It can use the names of other lines. Empty: 1
     bool probe = false;                  // the curve is not a wire: it measures the field
+    std::map<std::string, std::string> start;   // of an equation: start0, start1... at t = 0, left and right at the ends, leftedge and rightedge
 
     // Written by Graph::analyze
     Kind kind = Kind::Empty;
@@ -87,6 +91,7 @@ struct Expression {
     std::vector<std::pair<double, double>> points;  // Stem
     std::vector<std::pair<double, double>> impulses;   // of a curve: place and area of its deltas, drawn as arrows
     // Its style, with the values of the other lines
+    int order = 0;                       // of an equation, in time
     double amperes = 1;                  // of a wire, or NAN when its text is wrong
     float opacity = 1, lineWidth = -1, fillOpacity = -1;   // -1: the ones of the settings
     std::optional<glm::vec3> tint;       // color that is not in the palette. Of a Color: its value
@@ -97,7 +102,7 @@ struct Expression {
     NodePtr function;                    // f or F, see Kind
     std::shared_ptr<const Shape> shape;  // Point, Curve and Patch
     glm::dvec3 place{0};                 // Point
-    bool drawn() const { return kind == Kind::Stem || kind == Kind::Extremes || shape || (function && kind != Kind::Definition); }
+    bool drawn() const { return kind == Kind::Stem || kind == Kind::Evolution || kind == Kind::Measure || kind == Kind::Extremes || shape || (function && kind != Kind::Definition); }
     std::string glsl;                    // functions and uniforms for the shaders, with F(x, y, z)
     std::set<std::string> uniforms;      // constants used by the code
     std::vector<std::vector<float>> tables;  // values calculated by the processor, see GLSL_LIBRARY
@@ -125,6 +130,9 @@ public:
     bool is3D = false;
     bool magnetic = false;               // also is3D: the curves are wires
     FieldOptions field;
+    bool simulate = false;               // some lines are equations that evolve in time. Then analyze() decides is3D
+    SimulationOptions sim;
+    std::shared_ptr<const SimulationRequest> request;   // of the equations, or null when they are not complete
     MathOptions options;
     double defaultMin = -10, defaultMax = 10;  // of new sliders
     double sweepTime = 6;                // seconds that a playing slider takes from side to side
@@ -157,6 +165,8 @@ private:
     long version_ = 0;
     double reach_ = 0;                   // power of two, see toGLSL
     bool usesReach_ = false;
+    void analyzeLines();                 // all except the equations
+    void analyzeEquations();             // in graph_simulation.cpp
     void interpret(Expression& e, const Statement& s);
     void generate(Expression& e);
     void lowerVectors(std::vector<Statement>& statements, std::map<std::string, size_t>& definedBy, std::set<std::string>& points, std::vector<Tensor>& tensors, std::vector<char>& forms);

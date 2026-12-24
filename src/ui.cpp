@@ -92,7 +92,29 @@ const std::vector<Example>& examples(int mode) {
         {"Toroid and Ampere's law", {"((3 + cos(n t))cos(t), (3 + cos(n t))sin(t), sin(n t))", "n = 24 {4 <= n <= 40}", "(3cos(t), 3sin(t), 0)"}, {{0, "current=2"}, {1, "step=1"}, {2, "probe=1"}, {-1, "plane=0"}, {-1, "density=8"}}},
         {"Knot", {"(1.3(sin(t) + 2sin(2t)), 1.3(cos(t) - 2cos(2t)), -1.3sin(3t))"}, {{0, "current=10"}, {-1, "slice=0"}, {-1, "space=1"}, {-1, "density=8"}}},
     };
-    return mode == UI::Magnetic ? magnetic : mode == UI::Space ? space : flat;
+    static const std::vector<Example> equations = {
+        {"Heat in a rod", {"u_t = k u_{xx}", "k = 0.02 {0.005 <= k <= 0.2}"}, {{0, "at_start0=20"}, {0, "at_left=100"}, {0, "at_right=20"}, {-1, "time=20"}}},
+        {"Insulated rod", {"u_t = k u_{xx}", "k = 0.1 {0.01 <= k <= 1}"}, {{0, "at_start0=e^(-x^2)"}, {0, "at_leftedge=1"}, {0, "at_rightedge=1"}, {-1, "low=-3"}, {-1, "high=3"}, {-1, "time=30"}}},
+        {"Heat against its exact solution", {"u_t = k u_{xx}", "k = 0.1 {0.01 <= k <= 1}", "v = e^(-k pi^2 t) sin(pi x)"}, {{0, "at_start0=sin(pi~x)"}, {0, "width=7"}, {0, "opacity=0.5"}, {2, "dash=2"}, {-1, "time=5"}}},
+        {"Pendulum", {"a'' = -(g/L) sin(a) - b a'", "(L sin(a), -L cos(a))", "L = 0.6 {0.1 <= L <= 2}", "g = 9.77 {1 <= g <= 25}", "b = 0.1 {0 <= b <= 2}"}, {{0, "at_start0=2.5"}, {-1, "plane=1"}, {-1, "rods=1"}, {-1, "time=20"}}},
+        {"Double pendulum", {"a'' = \\frac{-3g sin(a) - g sin(a - 2b) - 2sin(a - b)(b'^2 + a'^2 cos(a - b))}{3 - cos(2a - 2b)}", "b'' = \\frac{2sin(a - b)(2a'^2 + 2g cos(a) + b'^2 cos(a - b))}{3 - cos(2a - 2b)}",
+            "(sin(a), -cos(a))", "(sin(a) + sin(b), -cos(a) - cos(b))", "g = 9.77 {1 <= g <= 25}"}, {{0, "at_start0=2"}, {1, "at_start0=2.5"}, {-1, "plane=1"}, {-1, "rods=1"}, {-1, "time=20"}}},
+        {"Oscillator with a force", {"x'' = -k x - b x' + F cos(w t)", "k = 4 {0.5 <= k <= 20}", "b = 0.2 {0 <= b <= 3}", "F = 1 {0 <= F <= 5}", "w = 1.8 {0 <= w <= 6}"}, {{0, "at_start0=0"}, {-1, "time=40"}}},
+        {"Oscillator of Van der Pol", {"x'' = m(1 - x^2)x' - x", "m = 2 {0 <= m <= 6}"}, {{0, "at_start0=0.1"}, {-1, "plane=1"}, {-1, "time=30"}}},
+        {"Foxes and rabbits", {"r' = 1.1r - 0.4r f", "f' = 0.1r f - 0.4f"}, {{0, "at_start0=10"}, {1, "at_start0=2"}, {-1, "time=50"}}},
+        {"Attractor of Lorenz", {"x' = 10(y - x)", "y' = x(p - z) - y", "z' = x y - \\frac{8}{3} z", "(x, y, z)", "p = 28 {1 <= p <= 40}"}, {{0, "at_start0=1"}, {-1, "plane=1"}, {-1, "time=30"}}},
+        {"Wave in a string", {"u_{tt} = c^2 u_{xx} - b u_t", "c = 1 {0.2 <= c <= 3}", "b = 0.1 {0 <= b <= 2}"}, {{0, "at_start0=e^(-200(x-0.3)^2)"}, {-1, "time=8"}}},
+        {"Electromagnetic pulse and glass", {"E_t = -\\frac{H_x}{n^2}", "H_t = -E_x", "n = {x > 0: g, 1}", "g = 2 {1 <= g <= 4}"},
+            {{2, "opacity=0.4"}, {2, "dash=2"}, {0, "at_start0=e^(-8(x+2.5)^2)"}, {1, "at_start0=e^(-8(x+2.5)^2)"}, {1, "at_leftedge=1"}, {1, "at_rightedge=1"}, {-1, "low=-5"}, {-1, "high=5"}, {-1, "points=801"}, {-1, "time=12"}}},
+        {"Quantum packet and a barrier", {"a_t = -\\frac{1}{2} b_{xx} + V(x) b", "b_t = \\frac{1}{2} a_{xx} - V(x) a", "P = a^2 + b^2", "V(x) = {0 < x < 0.5: h, 0}", "h = 14 {0 <= h <= 40}"},
+            {{0, "at_start0=e^(-(x+5)^2/2)cos(5x)"}, {1, "at_start0=e^(-(x+5)^2/2)sin(5x)"}, {0, "hidden=1"}, {1, "hidden=1"}, {3, "hidden=1"}, {-1, "low=-15"}, {-1, "high=15"}, {-1, "points=601"}, {-1, "time=3"}}},
+        {"Heat in a plate", {"u_t = k \\nabla^2 u", "k = 0.05 {0.01 <= k <= 0.5}"}, {{0, "at_start0={(x-0.3)^2+y^2<0.16:80,20}"}, {0, "at_leftedge=1"}, {-1, "dimensions=2"}, {-1, "time=5"}}},
+        {"Wave in a membrane", {"u_{tt} = c^2 \\nabla^2 u", "c = 1 {0.2 <= c <= 3}"}, {{0, "at_start0=0.5e^(-30((x-0.3)^2+(y-0.2)^2))"}, {-1, "dimensions=2"}, {-1, "time=10"}}},
+        {"Waves of two antennas", {"u_{tt} = \\nabla^2 u - 6s u_t + f", "f = 60sin(w t)(e^(-60((x - d/2)^2 + y^2)) + e^(-60((x + d/2)^2 + y^2)))", "s = {x^2 + y^2 > 6: x^2 + y^2 - 6, 0}", "w = 8 {2 <= w <= 12}", "d = 0.8 {0 <= d <= 2}"},
+            {{0, "at_start0=0"}, {1, "hidden=1"}, {2, "hidden=1"}, {-1, "dimensions=2"}, {-1, "low=-3"}, {-1, "high=3"}, {-1, "points=121"}, {-1, "time=10"}}},
+        {"Heat in a block", {"u_t = 0.05 \\nabla^2 u", "h = 0 {-1 <= h <= 1}"}, {{0, "at_start0={x^2+y^2+z^2<0.4:100,0}"}, {-1, "dimensions=3"}, {-1, "slice=1"}, {-1, "at=h"}, {-1, "time=4"}}},
+    };
+    return mode == UI::Equations ? equations : mode == UI::Magnetic ? magnetic : mode == UI::Space ? space : flat;
 }
 
 std::string shortNumber(double v) {
@@ -218,7 +240,7 @@ UI::Field& UI::field(const Expression& e) {
 }
 
 bool UI::animating() const {
-    return dragging_ || pressing_ || (graph.magnetic && easing_) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    return dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
 }
 
 bool UI::typing() const { return lastEdit_ >= 0 && ImGui::GetTime() - lastEdit_ < 0.2; }
@@ -239,11 +261,14 @@ void UI::replaceAll(const std::vector<std::string>& texts) {
 void UI::loadExample(int mode, int index) {
     setMode(mode);
     graph.field = FieldOptions{};
+    graph.sim = SimulationOptions{};
+    simProblem_.clear();
+    simPlaying_ = !simStill_;
     const Example& e = examples(mode).at(index);
     replaceAll(e.lines);
     for (const auto& [line, text] : e.styles) {
         const std::string s = text;
-        if (line < 0) { graph.field.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); continue; }
+        if (line < 0) { if (mode == Equations) graph.sim.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); else graph.field.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); continue; }
         if (s == "playing=1") { graph.expressions.at(line).playing = true; continue; }
         Graph::setProperty(graph.expressions.at(line), s.substr(0, s.find('=')), s.substr(s.find('=') + 1));
     }
@@ -251,6 +276,7 @@ void UI::loadExample(int mode, int index) {
 }
 
 void UI::resetView() {
+    fitted_ = 0;                                                    // with equations, all of the solution is shown
     if (graph.is3D) view3D = View3D{};
     else { view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(20.0 / std::max(std::min(area_.width, area_.height), 200)); }
 }
@@ -259,6 +285,9 @@ void UI::setMode(int to) {
     if (mode() == to) return;
     graph.is3D = to != Flat;
     graph.magnetic = to == Magnetic;
+    graph.simulate = to == Equations;
+    if (to >= Magnetic) lastSimulation_ = to;
+    simProblem_.clear();
     changed_ = true;
 }
 
@@ -271,10 +300,11 @@ UI::Moment UI::moment() const {
     m.key = text.str();
     m.mode = mode();
     m.field = graph.field;
+    m.sim = graph.sim;
     m.active = activeId_;
     for (const Expression& e : graph.expressions) {                // only what the user edits
         Expression c;
-        c.id = e.id; c.text = e.text; c.color = e.color; c.visible = e.visible; c.style = e.style; c.domain = e.domain; c.current = e.current; c.probe = e.probe;
+        c.id = e.id; c.text = e.text; c.color = e.color; c.visible = e.visible; c.style = e.style; c.domain = e.domain; c.current = e.current; c.probe = e.probe; c.start = e.start;
         c.sliderMin = e.sliderMin; c.sliderMax = e.sliderMax; c.step = e.step; c.animation = e.animation; c.speed = e.speed;
         m.lines.push_back(std::move(c));
     }
@@ -302,6 +332,7 @@ void UI::remember(bool all) {
 void UI::restore(const Moment& m) {
     setMode(m.mode);
     graph.field = m.field;
+    graph.sim = m.sim;
     graph.expressions = m.lines;
     now_ = m;
     changing_ = m.key;
@@ -375,8 +406,10 @@ void UI::frame(double seconds) {
     mouse();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }     // a point moved
     if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; sweep_ = {}; }
+    if (graph.simulate) askEquations(seconds); else { simulator_.clear(); simSheet_ = nullptr; }
     graph.is3D ? labels3D() : labels2D();
     if (graph.magnetic) fieldLabels();
+    if (graph.simulate) drawSimulation();
     if (panelOpen) panel(panelWidth, size.y);
     toolbar();
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Comma)) settingsOpen = !settingsOpen;
@@ -425,7 +458,7 @@ void UI::panel(float width, float height) {
 
     const float footer = ImGui::GetFrameHeight() + 22 * scale_;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    if (graph.magnetic) { ImGui::PopStyleVar(); fieldPanel(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
+    if (graph.magnetic || graph.simulate) { ImGui::PopStyleVar(); simulationSwitch(width); if (graph.simulate) simulationPanel(width); else fieldPanel(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
     ImGui::BeginChild("##list", {width - 5 * scale_, height - ImGui::GetCursorPosY() - footer});
     ImGui::PopStyleVar();
     rows();
@@ -584,9 +617,9 @@ void UI::examplesPopup() {
     ImGui::SetNextWindowPos({popupX_, popupY_}, ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("examples")) return;
     // The mode that is open goes first
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 4; k++) {
         const int m = k == 0 ? mode() : k <= mode() ? k - 1 : k;
-        ImGui::SeparatorText(m == Magnetic ? "Magnetic field" : m == Space ? "3D" : "2D");
+        ImGui::SeparatorText(m == Equations ? "Equations in time" : m == Magnetic ? "Magnetic field" : m == Space ? "3D" : "2D");
         ImGui::PushID(m);
         const auto names = exampleNames(m);
         for (int i = 0; i < (int)names.size(); i++)
@@ -623,6 +656,9 @@ void UI::helpPopup() {
         {"(-y, x), (x, y, z)", "A vector field, in 2D or 3D"}, {"[1, 2; 3, 4]", "A matrix. The comma adds a column and ; a row"}, {"grad(f), div(F), curl(F)", "Also laplacian(f)"},
         {"oint_C F * dr", "A line integral, with C = (cos(t), sin(t))"}, {"iint_S F * dS", "The flux through a surface S = (u, v, u v)"}, {"iint_(x^2+y^2<4) x^2 dA", "A double integral in a region"},
         {"lagrange(x y, x^2+y^2=8)", "Extremes with a restriction. Also extrema(f)"}});
+    table("Equations in time (Simulate)", {
+        {"x'' = -4x", "Ordinary. Below it are its values at t = 0"}, {"E = x'^2/2 + 2x^2", "Something calculated from it"}, {"(sin(a), -cos(a)), then Plane", "A point that moves. Also with 3 parts"},
+        {"u_t = 0.1 u_xx", "Heat in a rod, along x"}, {"u_tt = c^2 u_xx", "A wave. Its ends can have a value, a slope or be joined"}, {"u_t = \\nabla^2 u", "In 1D, 2D or 3D. Also u_xx + u_yy"}});
     table("Magnetic field of wires", {
         {"(3cos(t), 3sin(t), 0)", "A wire. Below it are its current and its direction"}, {"5cos(a)", "The current can use sliders, such as a"}, {"(0, 0, t) {-infty < t < infty}", "A wire without end"},
         {"(0, 0, 1)", "The field at a point"}, {"Wire, then Probe", "The curve measures the field along it"}});
@@ -670,15 +706,15 @@ void UI::toolbar() {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {2 * scale_, 0});
     for (const int m : {Flat, Space, Magnetic}) {
         if (m) ImGui::SameLine();
-        const bool selected = mode() == m;
+        const bool selected = m == Magnetic ? mode() >= Magnetic : mode() == m;
         if (selected) {
             const ImVec4 c = vec(t.palette[settings.accent]);
             ImGui::PushStyleColor(ImGuiCol_Button, c);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, c);
             ImGui::PushStyleColor(ImGuiCol_Text, t.dark ? vec(t.border) : ImVec4(1, 1, 1, 1));
         }
-        if (ImGui::Button(m == Magnetic ? "Magnetic" : m == Space ? "3D" : "2D", {m == Magnetic ? wide : narrow, 0})) setMode(m);
-        if (m == Magnetic) tooltip("The curves are wires, and the field around them is drawn");
+        if (ImGui::Button(m == Magnetic ? "Simulate" : m == Space ? "3D" : "2D", {m == Magnetic ? wide : narrow, 0}) && !(m == Magnetic && selected)) setMode(m == Magnetic ? lastSimulation_ : m);
+        if (m == Magnetic) tooltip("Differential equations that evolve in time, and the magnetic field of wires");
         if (selected) ImGui::PopStyleColor(3);
     }
     ImGui::PopStyleVar();
@@ -1101,6 +1137,7 @@ void UI::interestingPoints() {
 }
 
 JobPtr UI::jobOf(const Expression& e) const {
+    if (e.kind == Kind::Evolution) return simulator_.job();
     const auto it = jobs.find(e.id);
     const JobPtr job = e.kind == Kind::Loading ? e.job : it != jobs.end() ? it->second : nullptr;
     return job && !job->done() ? job : nullptr;

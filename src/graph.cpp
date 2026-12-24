@@ -213,6 +213,14 @@ void Graph::wait() {
 }
 
 void Graph::analyze() {
+    if (!simulate) { request = nullptr; analyzeLines(); return; }
+    // The equations decide if the drawing has 3D, which changes the other lines
+    const bool before = is3D;
+    analyzeEquations();
+    if (is3D != before) analyzeEquations();
+}
+
+void Graph::analyzeLines() {
     version_++;
     for (auto& [key, t] : tasks_) t.used = false;
     for (auto& [key, t] : solved_) t.used = false;
@@ -1225,7 +1233,7 @@ bool Graph::save(const std::string& path) const {
 }
 
 void Graph::write(std::ostream& file, bool still) const {
-    file << "OpenGLGrapher 3\n" << (magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D") << '\n';
+    file << "OpenGLGrapher 3\n" << (simulate ? "Equations " + sim.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D") << '\n';
     file.precision(17);
     const auto text = [&](const char* name, std::string value) {
         value.erase(std::remove(value.begin(), value.end(), ' '), value.end());
@@ -1246,6 +1254,7 @@ void Graph::write(std::ostream& file, bool still) const {
         if (s.custom >= 0) file << "custom=" << s.custom << ' ';
         text("current", e.current);
         if (e.probe) file << "probe=1 ";
+        for (auto [name, value] : e.start) if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); file << "at_" << name << '=' << value << ' '; }
         text("opacity", s.opacity); text("width", s.width); text("fillopacity", s.fillOpacity); text("colorname", s.colorName);
         for (const auto& [name, limits] : e.domain) { text(("from_" + name).c_str(), limits.first); text(("to_" + name).c_str(), limits.second); }
         file << ": " << (moves ? e.name : e.text) << '\n';
@@ -1269,6 +1278,7 @@ void Graph::setProperty(Expression& e, const std::string& name, const std::strin
     else if (name == "custom") s.custom = whole;
     else if (name == "current") e.current = value;
     else if (name == "probe") e.probe = whole != 0;
+    else if (name.rfind("at_", 0) == 0) { std::string& t = e.start[name.substr(3)]; t = value; std::replace(t.begin(), t.end(), '~', ' '); }
     else if (name == "opacity") s.opacity = value;
     else if (name == "width") s.width = value;
     else if (name == "fillopacity") s.fillOpacity = value;
@@ -1285,10 +1295,15 @@ bool Graph::load(const std::string& path) {
     if (!std::getline(file, line)) return false;
     magnetic = line.rfind("Magnetic", 0) == 0;
     is3D = magnetic || line.rfind("3D", 0) == 0;
+    simulate = line.rfind("Equations", 0) == 0;
     field = FieldOptions{};
-    if (magnetic) {
+    sim = SimulationOptions{};
+    if (magnetic || simulate) {
         std::istringstream in(line);
-        for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) field.set(word.substr(0, equal), word.substr(equal + 1));
+        for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) {
+            if (magnetic) field.set(word.substr(0, equal), word.substr(equal + 1));
+            else sim.set(word.substr(0, equal), word.substr(equal + 1));
+        }
     }
     expressions.clear();
     while (std::getline(file, line)) {

@@ -92,6 +92,7 @@ struct App {
         ui.frame(seconds);
         renderer.field = ui.fieldPicture();
         renderer.fieldScale = ui.fieldScale();
+        renderer.sheet = ui.sheet();
         ImGui::Render();
 
         // Window units to pixels: they are different on some screens
@@ -253,13 +254,14 @@ static void play(App& app, const std::string& input) {
 
 int main(int argc, char** argv) {
     // For the images of the documentation:
-    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--set name value] [--settings page] [--no-panel] [--example number] [--zoom units per pixel] "y = x^2" ...
+    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--set name value] [--settings page] [--no-panel] [--example number] [--zoom units per pixel] "y = x^2" ...
     std::string capturePath;
     bool bench = false;
     int example = 0;
     std::string input;
     std::vector<std::string> texts;
     std::vector<std::pair<int, std::string>> styles;
+    std::vector<std::pair<std::string, std::string>> simulation;   // options of the equations in time
     std::vector<std::pair<std::string, std::string>> field;    // options of the magnetic field
     int width = 1280, height = 800;
     double unitsPerPixel = 0, unitsPerPixelY = 0;
@@ -274,6 +276,9 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--example") && i + 1 < argc) example = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--3d")) app.ui.graph.is3D = true;
         else if (!std::strcmp(argv[i], "--magnetic")) app.ui.graph.is3D = app.ui.graph.magnetic = true;
+        else if (!std::strcmp(argv[i], "--simulate")) app.ui.graph.simulate = true;
+        else if (!std::strcmp(argv[i], "--sim") && i + 2 < argc) { simulation.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
+        else if (!std::strcmp(argv[i], "--time") && i + 1 < argc) app.ui.stopAt(std::atof(argv[++i]));
         else if (!std::strcmp(argv[i], "--field") && i + 2 < argc) { field.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
@@ -351,6 +356,7 @@ int main(int argc, char** argv) {
     for (const auto& [i, text] : styles) if (const size_t equal = text.find('='); i >= 0 && equal != std::string::npos) Graph::setProperty(app.ui.graph.expressions[i], text.substr(0, equal), text.substr(equal + 1));
 
     for (const auto& [name, value] : field) app.ui.graph.field.set(name, value);
+    for (const auto& [name, value] : simulation) app.ui.graph.sim.set(name, value);
 
     if (bench) {
         app.ui.view2D.center = center;

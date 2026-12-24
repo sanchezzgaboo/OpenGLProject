@@ -264,9 +264,56 @@ To repeat it: `cmake --build build --config Release --target benchmarks_vectors`
 
 The integrals with numbers use Gauss-Legendre points in all the directions at the same time. Two rules must agree in 11 digits, and if they do not, an adaptive method does it, which is slower. This one was the only method before: the tetrahedron went from 616 ms to 0.5 ms.
 
+## Equations that evolve in time
+
+The button **Simulate** at the top has two parts: differential equations, and the magnetic field of wires. The equations are written as in a book:
+
+![Equations that evolve in time](docs/simulate.png)
+
+*A rod with a hot end, a double pendulum, the waves of two antennas, and an electromagnetic pulse that finds a glass.*
+
+| Example | Result |
+|---|---|
+| `x'' = -4x - 0.2x'` | An oscillator. Also `dx/dt = y`, and several equations together |
+| `u_t = 0.1 u_xx` | Heat in a rod |
+| `u_tt = c^2 u_xx` | A wave in a string |
+| `u_t = 0.1 \nabla^2 u` | Heat in 1D, 2D or 3D, with the buttons of **Space**. Also `u_xx + u_yy` |
+| `E_t = -H_x/n^2`, `H_t = -E_x`, `n = {x > 0: 2, 1}` | Light that enters a glass. A line can depend on the place |
+| `E = x'^2/2 + 2x^2` | Something calculated from the unknowns, such as an energy |
+| `v = e^(-0.1 pi^2 t) sin(pi x)` | A formula with x and t, to compare a solution with the exact one |
+| `(sin(a), -cos(a))` | A point that moves, with **View: Plane**. **Rods** joins it to the origin. With three parts it is drawn in 3D |
+
+- **Start**: each equation has boxes for its values at t = 0, which can be formulas with the place, such as `sin(pi x)`. If they are empty, an ordinary equation starts at 1 and a partial one with a hill in the middle.
+- **Ends**: each one has a fixed **Value**, a fixed **Slope** (0 is an insulated end), or a **Loop**, where the two ends are joined. The values can change with t.
+- **Time**: all the solution is calculated at once in another thread, so the time can go forwards and backwards. A slider of the list calculates it again.
+- **Colors** in 2D and 3D: one scale for all the time. In 2D the height is also the value, or the value by the number that is written over the scale. In 3D the colors are in a plane that can move with a slider.
+
+How it works: the derivatives in space are central differences of second order, so with twice as many points the error is 4 times smaller. In time there are two methods, and the program chooses:
+
+- **Dormand and Prince**, of order 5, for ordinary equations and waves.
+- **Runge, Kutta and Chebyshev**, of order 2, for heat and other things that fade. The simple method for heat, FTCS (forward Euler), is only stable when `dt <= dx^2 / (2k)`, so twice as many points need 4 times more steps. This one makes steps with s evaluations that are about s^2/3 times longer, so it needs far fewer. For a rod with k = 0.1, during 2 seconds:
+
+| Points | Steps of FTCS, at least | Evaluations here |
+|---|---|---|
+| 101 | 4 000 | 2 273 |
+| 201 | 16 000 | 4 356 |
+| 401 | 64 000 | 8 545 |
+
+Both change their step to keep the error in time small, and FTCS does not. With only first derivatives, as in the equations of Maxwell, a very small fourth difference is added (Kreiss and Oliger), because central differences alone leave a saw behind each reflection.
+
+The tests compare it with exact solutions: a rod with fixed, insulated and moving ends, a source, a ring, a string, a beam, a plate, a membrane and a cube, the period of a pendulum with elliptic integrals, and the reflection of a pulse in a conductor and in a glass.
+
+The limits are:
+
+- The space is a line, a square or a cube, with the same distance between the points. Other shapes need a mesh, see the [road](docs/ROADMAP.md).
+- With more than one dimension, all the sides have the same condition.
+- The unknowns are real. The equation of Schrodinger is written as two equations, for its real and its imaginary part, as in the example.
+- An equation that is stiff and that also oscillates, or one that needs a system solved in each step (`0 = ...`), is slow or not available.
+- In 3D it has 33 points in each direction, up to 81. It shows the idea, but it is not precise.
+
 ## Magnetic field of wires
 
-The button **Magnetic** at the top is the 3D view, where the curves are wires with a current and the program draws the field around them.
+The part **Magnetic field** of **Simulate** is the 3D view, where the curves are wires with a current and the program draws the field around them.
 
 ![Magnetic field of wires](docs/magnetic.png)
 
@@ -287,9 +334,9 @@ The button **Magnetic** at the top is the 3D view, where the curves are wires wi
 
 It uses the law of Biot and Savart, and not finite elements (FEM). For wires in air this is the more exact option: there is no mesh, and the space has no end. The limits are:
 
-- There are no magnetic materials. A coil with an iron core needs finite elements, and here it is calculated as if the core was air. The [road to materials, heat and transformers](docs/ROADMAP.md) is a proposal to add them.
+- There are no magnetic materials. A coil with an iron core needs finite elements, and here it is calculated as if the core was air. The [road to materials, waves and antennas](docs/ROADMAP.md) is a proposal to add them.
 - The wires are thin compared with their curves. The section below has the error when they are not.
-- The currents are constant, or change slowly. A slider can move them, but there are no induced currents and no waves.
+- The currents are constant, or change slowly. A slider can move them, but there are no induced currents and no waves. The equations of the other part have waves, but not these wires.
 - An open wire is not a real circuit. The program shows the field of that piece, and says so.
 
 How it works: each wire is divided in straight segments, with more of them where it turns. The field of each segment has an exact formula, and the points are moved a little outwards to compensate the curvature, so the error falls 16 times with twice as many segments. The lines use the method of Dormand and Prince of order 5. The tests compare it with the formulas of a loop (also outside of its axis, with elliptic integrals), a straight wire, the inside of a wire and a toroid.
@@ -494,6 +541,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/transforms.cpp` | Laplace, Fourier, residues and contours |
 | `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
 | `src/magnetic.cpp`, `src/magnetic_kernel.cpp`, `src/ui_field.cpp` | Magnetic field of wires, its fast sum, and its part of the interface |
+| `src/simulation.cpp`, `src/graph_simulation.cpp`, `src/ui_simulation.cpp` | Equations that evolve in time: the methods, how they are read, and their part of the interface |
 | `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
 | `src/regions.cpp` | Tiles and cubes where an equation can be true, and curves far from the origin |
@@ -502,7 +550,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/background.cpp` | Calculations in other threads |
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
-| `tests/` | Tests of the parser, the list, the formula editor, vectors and the magnetic field |
+| `tests/` | Tests of the parser, the list, the formula editor, vectors, the magnetic field and the equations in time |
 | `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms |
 | `packaging/` | Windows script, installer and icon |
 
@@ -531,6 +579,10 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
   - J. D. Hanson and S. P. Hirshman, Compact expressions for the Biot-Savart fields of a filamentary segment, Physics of Plasmas 9, 2002: the field of a segment.
   - N. McGreivy and others, [Computation of the Biot-Savart line integral with higher-order convergence using straight segments](https://arxiv.org/abs/2105.12522), 2021: the points moved by the curvature.
   - B. Jobard and W. Lefer, Creating evenly-spaced streamlines of arbitrary density, 1997: where the lines start and end.
+- The equations in time follow these works, also with its own code:
+  - J. R. Dormand and P. J. Prince, A family of embedded Runge-Kutta formulae, Journal of Computational and Applied Mathematics 6, 1980.
+  - B. P. Sommeijer, L. F. Shampine and J. G. Verwer, RKC: an explicit solver for parabolic PDEs, Journal of Computational and Applied Mathematics 88, 1998.
+  - H.-O. Kreiss and J. Oliger, Methods for the approximate solution of time dependent problems, 1973: the fourth difference.
 - The conversions of `okhsv` and `oklab` come from B. Ottosson, [Okhsv and Okhsl](https://bottosson.github.io/posts/colorpicker/), with the MIT license.
 - Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, [GLM](https://github.com/g-truc/glm) and [Eigen](https://eigen.tuxfamily.org), with the MPL 2.0 license.
 
@@ -582,7 +634,10 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Delta of Dirac, and the discrete one
 - [x] Undo and redo
 - [x] Magnetic field of wires
+- [x] Ordinary and partial differential equations in time, in 1D, 2D and 3D
 - [ ] Resistance and inductance of the wires
+- [ ] Antennas made of wires, and electromagnetic waves in 2D and 3D ([road](docs/ROADMAP.md#waves-and-antennas))
+- [ ] States of energy and the atom of hydrogen ([road](docs/ROADMAP.md#quantum-physics))
 - [ ] Magnetic materials, heat and transformers, with finite elements ([road](docs/ROADMAP.md))
 - [ ] Tables of data
 - [ ] Save and open different files, and export an image

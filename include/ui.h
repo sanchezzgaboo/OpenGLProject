@@ -28,6 +28,8 @@ public:
     std::string shaderError;              // of the last frame
     std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
     const FieldScale& fieldScale() const { return scale3D_; }
+    std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : nullptr; }
+    void stopAt(double time) { simTime_ = time; simPlaying_ = false; simStill_ = true; }    // of the equations, for the images
 
     void loadFonts();
     void prepare(float dpi);              // before ImGui::NewFrame
@@ -35,13 +37,13 @@ public:
     Viewport graphArea() const { return area_; }
     bool animating() const;
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)); }
+    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
 
-    enum Mode { Flat, Space, Magnetic };
-    int mode() const { return graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
+    enum Mode { Flat, Space, Magnetic, Equations };
+    int mode() const { return graph.simulate ? Equations : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
     void setMode(int mode);
     static std::vector<std::string> exampleNames(int mode);
     void loadExample(int mode, int index);
@@ -101,9 +103,9 @@ private:
         JobPtr job;
         std::shared_ptr<FieldLimits> limits;
     } sweep_;
-    struct Edge { char text[64] = {}; bool active = false; };
+    struct Edge { char text[300] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
-    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0; FieldOptions field; int active = 0; std::vector<int> place; };
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0; FieldOptions field; SimulationOptions sim; int active = 0; std::vector<int> place; };
     std::vector<Moment> undo_, redo_;
     Moment now_;
     Moment moment() const;
@@ -154,6 +156,28 @@ private:
     void fieldPanel(float width);         // options of the magnetic field
     void wireRow(Expression& e, float width);
     void measureRow(const Expression& e, float width);
+    // The equations that evolve in time, in ui_simulation.cpp
+    Simulator simulator_;
+    double simTime_ = 0;
+    bool simPlaying_ = true, simStill_ = false;
+    std::string simProblem_;              // when it changes, the time and the view start again
+    int fitted_ = 2;                      // the view shows it: 1 with a part of the time, 2 with all
+    int lastSimulation_ = Equations;      // the part of the tab that was open
+    std::shared_ptr<const Sheet> simSheet_;
+    double simHigh_ = 0, simHeight_ = 1;  // largest value of the colors, and the height for each unit
+    bool simSigned_ = false;              // the colors have two sides
+    int simShown_ = 0;                    // series with colors
+    int seriesOf(const Simulation& s, const Expression& e, int part) const;    // or -1
+    std::pair<int, int> phase(const Simulation& s) const;
+    void askEquations(double seconds);
+    void fitView(const Simulation& s);
+    void makeSheet(const Simulation& s);
+    void simulationSwitch(float width);
+    void simulationPanel(float width);
+    void equationRow(Expression& e, float width);
+    void simulationRow(const Expression& e);
+    void drawSimulation();
+    void colorBar(const Simulation& s);
     void fieldLabels();                   // the colors, and the field under the mouse
     bool textBox(int id, const char* name, std::string& text, const char* hint, float width, const char* help, bool wrong = false);
     void insert(const std::string& keys);

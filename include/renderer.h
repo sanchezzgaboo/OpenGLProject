@@ -35,6 +35,13 @@ struct View3D {
 // Distance 1, 2 or 5 (times a power of ten) that is at least minimum
 double niceStep(double minimum, int* minorDivisions = nullptr);
 
+// Colors in the space: size x size points of a surface, in the cube [-1, 1]
+struct Sheet {
+    int size = 0;
+    std::vector<glm::vec3> points, colors;
+    bool light = false;                            // darker where it is steep
+};
+
 class Renderer {
 public:
     bool create(std::string& error);
@@ -50,6 +57,7 @@ public:
     // one. Until it ends, the previous values stay on the screen.
     std::shared_ptr<const FieldPicture> field;     // of the wires, or null
     FieldScale fieldScale;                         // its colors
+    std::shared_ptr<const Sheet> sheet;            // of the equations in time, or null
 
     std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
 
@@ -114,7 +122,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id

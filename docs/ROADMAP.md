@@ -1,8 +1,27 @@
-# Road to materials, heat and transformers
+# Road to materials, waves, antennas and quantum physics
 
-This is a proposal, and nothing of it is programmed yet. The order is chosen so that each stage is useful alone, and so that each one has something exact to be compared with.
+The order is chosen so that each stage is useful alone, and so that each one has something exact to be compared with.
 
-Today the program adds the field of thin wires in air (law of Biot and Savart). That is very precise for wires, but it cannot have iron, induced currents or heat. Those need equations in all the space, and a mesh.
+## What already exists
+
+The tab **Simulate** has two parts:
+
+- **Equations**: any ordinary or partial differential equation that evolves in time, written as in a book, in 1D, 2D or 3D. Pendulums, heat, waves, the equations of Maxwell in 1D and the one of Schrodinger are examples. The space is a grid with the same distance between all its points, inside of a line, a square or a cube.
+- **Magnetic field**: the field of thin wires in air (law of Biot and Savart). It is very precise for wires, but it cannot have iron, induced currents or heat.
+
+All that follows is a proposal, and nothing of it is programmed yet. There are three roads from here, and they do not need to be finished in order:
+
+| Road | First step | Why first |
+|---|---|---|
+| [Materials, heat and transformers](#summary) | 1. Resistance and inductance of the wires | It uses the wires that exist |
+| [Waves and antennas](#waves-and-antennas) | W1. Antennas made of wires | The same wires, and the same double integral as stage 1 |
+| [Quantum physics](#quantum-physics) | Q1. States of energy in 1D | It uses the equations that exist |
+
+I would do stage 1 and W1 together. The integral over pairs of segments that gives the inductance is the one of an antenna at low frequency, so one checks the other.
+
+# Materials, heat and transformers
+
+These need equations in all the space, and a mesh that follows the shapes.
 
 ## Summary
 
@@ -16,7 +35,7 @@ Today the program adds the field of thin wires in air (law of Biot and Savart). 
 | 6. Transformers | Voltages, load, inrush current, efficiency | Circuits coupled with the field | Medium |
 | 7. 3D | Any shape with materials | Edge elements | Very large |
 
-I would start with stage 1. It uses what already exists, and it gives the numbers that stage 6 needs to be checked.
+Stage 1 goes first. It uses what already exists, and it gives the numbers that stage 6 needs to be checked.
 
 ## 1. Wires as components
 
@@ -74,6 +93,7 @@ At 50 Hz the skin depth of copper is 9.3 mm. In iron with a relative permeabilit
 
 - **Sources**: `J^2 / sigma` in the conductors, and the losses of the core.
 - **Borders**: fixed temperature, or air that cools it, `h (T - T_air)`, and radiation.
+- Heat in a square or a cube of one material can already be written in the tab. What is new here are the shapes, the materials and the mesh.
 - **Coupling**: the conductivity changes with T. Heat is much slower than the field, so the field is solved at one frequency, its losses are given to the heat, and it is repeated until nothing changes.
 
 Compare with: a round wire with uniform current, where the center is hotter than the surface by `J^2 a^2 / (4 sigma k)`, and TEAM problem 36 (induction heating).
@@ -99,7 +119,96 @@ It needs tetrahedra and edge elements, an iterative solver with a good precondit
 
 Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collection made for this. 7 and 21 are about induced currents and losses, and 13 is about iron that saturates.
 
-## In all the stages
+# Waves and antennas
+
+| Stage | What can be done with it | New mathematics | Size |
+|---|---|---|---|
+| W1. Antennas made of wires | Current, impedance, pattern and gain of dipoles, loops, Yagis and helices | Method of moments | Medium |
+| W2. Waves in 2D | Pulses, reflection, diffraction, slits, waveguides, lenses | FDTD of Yee, and borders that absorb | Medium |
+| W3. Transmission lines | Reflections, standing waves, matching, chart of Smith | Equations of the telegrapher | Small |
+| W4. Waves in 3D | Patch antennas, horns, dielectrics | FDTD in 3D, and the far field from the near one | Large |
+
+## What can already be tried
+
+`E_t = -H_x/n^2`, `H_t = -E_x` is a wave of light in 1D, also with a glass (example "Electromagnetic pulse and glass"), and `u_tt = \\nabla^2 u + source` is a scalar wave in 2D (example "Waves of two antennas"). It shows interference and an array of antennas, but it is not an antenna yet: it has no polarization, no conductor, and its edges only absorb because the equation has a term for it.
+
+## W1. Antennas made of wires
+
+The wires of the magnetic part get a source at one place (a voltage and a frequency) and the program calculates the current along them, which now is not constant.
+
+- **Equation**: the integral one of Pocklington or the mixed potential one, with the exact or the reduced kernel for thin wires. Each segment acts on all the others with `e^(-j k r) / r`, so with N segments it is a full complex matrix N x N. Eigen, which is already in the project, solves it.
+- **Results**: impedance of the input, current along the wire, standing wave ratio against frequency, radiation pattern in 3D, directivity and gain, and the fields E and H near the antenna, with a phase that can play.
+- **Ground**: a perfect one, with images, is simple. A real one is not included.
+- **Arrays**: several wires with their amplitude and phase, which are sliders.
+
+Compare with:
+- A thin dipole of half a wavelength: about 73 + j42.5 ohm and a gain of 2.15 dBi.
+- A small loop: radiation resistance `20 pi^2 (C / wavelength)^4` ohm, with C its circumference.
+- A short dipole: `20 pi^2 (L / wavelength)^2` ohm, for a triangular current.
+- The power that goes out has to be the power that comes in.
+- NEC-2, the classic program for this, whose code is public, with a Yagi.
+
+The matrix has N^2 numbers, so 1000 segments are 16 MB, and a dipole needs less than 100. It can move with a slider.
+
+## W2. Waves in 2D
+
+The tab keeps all the unknowns at the same points. That is good for heat, but for the equations of Maxwell the grid of Yee, where E and H are at different places, is better: it keeps `div B = 0` by itself and it does not need the small correction that the tab adds today.
+
+- **Two problems**: E along z, or H along z.
+- **Borders that absorb**: perfectly matched layers (PML). Without them a wave returns from the edge.
+- **Materials**: regions written as inequalities, with permittivity, permeability and conductivity. A conductor is a region too.
+- **Sources**: a pulse, a sine, or a plane wave with an angle.
+- **Step in time**: `c dt <= h / sqrt(2)`, so it is explicit and simple. It is a good candidate for the graphics card.
+
+Compare with: Fresnel at a flat surface, the modes and the cut frequency of a waveguide, two slits, and the scattering of a cylinder (series of Bessel functions, which the program already has).
+
+## W3. Transmission lines
+
+`v_x = -L i_t - R i`, `i_x = -C v_t - G v`. It can already be written in the tab, but the ends need a generator and a load, which are conditions that join v and i. With them: reflection coefficient, standing waves, matching with a stub, and a chart of Smith.
+
+Compare with: `(ZL - Z0) / (ZL + Z0)`.
+
+## W4. Waves in 3D
+
+The same method of W2 with six fields. The far field comes from the fields on a box around the antenna.
+
+A box of 100 x 100 x 100 cells has 6 million values, 24 MB, and it needs in the order of 1000 steps. That is 6000 million updates: some seconds in the processor, and it fits in the graphics card of a laptop. With 300 cells for each side it is 27 times more memory and 81 times more work.
+
+Compare with: W1 for a dipole, and the resonances of a metallic box, which are exact.
+
+# Quantum physics
+
+| Stage | What can be done with it | New mathematics | Size |
+|---|---|---|---|
+| Q1. States of energy in 1D | Wells, oscillator, double well, bands | Eigenvalues of a sparse matrix | Small |
+| Q2. Complex unknowns | Schrodinger written in one line, packets in 2D | Steps that keep the probability | Medium |
+| Q3. Atom of hydrogen | Orbitals and transitions | Radial equation, spherical harmonics | Medium |
+
+The example "Quantum packet and a barrier" already does the tunnel effect in 1D, with the real part and the imaginary one as two equations.
+
+## Q1. States of energy in 1D
+
+A potential V(x) as a line of the list, and the program shows its levels, and the functions over them. The matrix is tridiagonal, so it takes milliseconds and it can follow a slider.
+
+Compare with: the infinite well `n^2 pi^2 / 2`, the oscillator `n + 1/2`, and the atom of hydrogen without angular momentum, `-1 / (2 n^2)`, in atomic units.
+
+## Q2. Complex unknowns
+
+- `j u_t = -u_xx / 2 + V(x) u` in one line, with the phase as a color.
+- A step that keeps the probability exactly, such as the one of Crank and Nicolson or the split one with a Fourier transform. The methods of today lose a very small part of it.
+- In 2D: two slits, a barrier, a ring.
+
+## Q3. Atom of hydrogen
+
+- **States**: they have an exact formula, with Laguerre polynomials and spherical harmonics. They are drawn as a surface of constant probability, as a cloud, and as a plane with colors. The equations in 3D of today already draw a plane with colors.
+- **Radial equation**: with numbers, for other atoms with a potential that is not only `1/r`.
+- **Combinations** of states that change with time, which show how an electron oscillates, and so why it radiates. This joins this road with the one of the antennas.
+
+Compare with: `-13.6 eV / n^2`, and the radius of Bohr.
+
+A direct simulation in 3D is possible but not a good idea to start: `1/r` is infinite in the center, and the grid needs very small cells there.
+
+# In all the stages
 
 - The calculation runs in another thread, as now, with a quick picture first.
 - Each new equation has a test with an exact solution, and the error has to fall as the theory says when the mesh is finer.
