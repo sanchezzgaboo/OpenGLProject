@@ -1338,6 +1338,17 @@ NodePtr Vectors::integral(const Node& n, const Names& names) {
     fields_ = &fields;
     struct Restore { std::vector<std::string>*& place; std::vector<std::string>* value; ~Restore() { place = value; } } restore{fields_, saved};
     const Shape_ s = shapeOf(n.args[0], names);
+    if (!std::strchr("rsnSAV", n.op)) {                   // f(z) dz, where z = x + jy goes along the curve
+        fields_ = saved;
+        if (s.names.size() != 1 || s.parts.size() != 2) throw ExpressionError("This integral needs a curve C = (x(t), y(t))");
+        if (n.name == "oint" && !closed(s)) throw ExpressionError("This curve is not closed. Use int");
+        const std::string letter(1, n.op);
+        Names open = names;
+        open.erase(letter);
+        const NodePtr unit = makeNode(Type::Imaginary, "", {}), t = s.low[0];
+        const NodePtr f = renamed(number(n.args[1], open, "This integral needs a function whose value is a number"), {{letter, add(s.parts[0], mul(unit, s.parts[1]))}});
+        return loop(s.names[0], t, s.high[0], mul(f, add(slope(s.parts[0], s.names[0]), mul(unit, slope(s.parts[1], s.names[0])))));
+    }
     Names inside_ = names;                               // x, y and z are the points of the region
     for (const std::string& c : XYZ) inside_.erase(c);
     Tensor f = go(n.args[1], inside_);

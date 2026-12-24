@@ -1,7 +1,7 @@
 // Calculus with several variables: the integral as it is, and the same one with the theorems of Green, Gauss and Stokes, or
 // the one of the gradient. Each one with numbers and with its formula. Then the derivatives, and the matrices.
 // cmake --build build --target benchmarks_vectors. A word after the name of the program shows only one part:
-// integrals, derivatives or matrices
+// integrals, derivatives, matrices or transforms
 #include "background.h"
 #include "matrices.h"
 #include "tape.h"
@@ -189,9 +189,45 @@ static void matrices() {
     }
 }
 
+// A transform with its formula, and with numbers. t is a little different each time
+static void transforms() {
+    std::printf("\n%-34s %12s %12s %12s %10s\n", "Transform", "To find it", "Formula", "Numbers", "Difference");
+    struct Case { const char* text; const char* name; double at; const char* numbers; };
+    for (const Case& c : std::initializer_list<Case>{
+             {"laplace(t^2 e^(-3t) sin(2t),t,k)", "Laplace, t^2 e^(-3t) sin(2t)", 1.3, "int_0^infty t^2 e^(-3t) sin(2t) e^(-k t) dt"},
+             {"laplace(|sin(t)|,t,k)", "Laplace, |sin(t)|", 1.3, "int_0^infty |sin(t)| e^(-k t) dt"},
+             {"laplace(step(t-1) t,t,k)", "Laplace, t step(t - 1)", 1.3, "int_0^infty step(t-1) t e^(-k t) dt"},
+             {"fourier(sin(t)^3/t^3,t,k)", "Fourier, sin(t)^3/t^3", 0.7, "int_-infty^infty sin(t)^3/t^3 e^(-j k t) dt"},
+             {"fourier(e^(-|t|) cos(3t),t,k)", "Fourier, e^(-|t|) cos(3t)", 0.7, "int_-infty^infty e^(-|t|) cos(3t) e^(-j k t) dt"},
+             {"invlaplace(1/(s(s^2+2s+10)),s,k)", "Inverse, 1/(s(s^2 + 2s + 10))", 1.3, "1/(s(s^2+2s+10))"},
+             {"invlaplace(s/(s^2+4)^2,s,k)", "Inverse, s/(s^2 + 4)^2", 1.3, "s/(s^2+4)^2"},
+             {"invlaplace((s+1)/(s^4+s+1),s,k)", "Inverse, (s + 1)/(s^4 + s + 1)", 1.3, "(s+1)/(s^4+s+1)"},
+             {"invlaplace(1/((s+1)^2 (s^2+s+3)^2),s,k)", "Inverse, 1/((s + 1)(s^2 + s + 3))^2", 1.3, "1/((s+1)^2 (s^2+s+3)^2)"},
+             {"invlaplace(e^(-sqrt(s))/s,s,k)", "Inverse, e^(-sqrt(s))/s", 1.3, "e^(-sqrt(s))/s"},
+             {"residue(cos(z)/(e^z-1)^2,z=0 k)", "Residue, cos(z)/(e^z - 1)^2", 1, "cos(z)/(e^z-1)^2"}}) {
+        const NodePtr node = parsed(c.text);
+        const NodePtr k = parsed("k");
+        const NodePtr numbers = std::strncmp(c.text, "inv", 3) == 0 ? makeNode(Node::Type::Loop, "s", {k, k, parsed(c.numbers)}, 'T')
+                              : std::strncmp(c.text, "res", 3) == 0 ? makeNode(Node::Type::Loop, "z", {parsed("0k"), parsed("0k"), parsed(c.numbers)}, 'R') : parsed(c.numbers);
+        NodePtr formula;
+        const double find = timeOf([&](int) { Assumptions a; formula = withoutCalculus(node, {}, {}, a); });
+        const auto each = [&](const NodePtr& n) { return timeOf([&](int i) { compute(n, {{"k", c.at + 1e-7 * i}}, {}); }); };
+        const Value a = compute(formula, {{"k", c.at}}, {}), b = compute(numbers, {{"k", c.at}}, {});
+        std::printf("%-34s %12s %12s %12s %10.1e\n", c.name, timeText(find).c_str(), timeText(each(formula)).c_str(), timeText(each(numbers)).c_str(), std::hypot(a.re - b.re, a.im - b.im));
+    }
+    // 500 coefficients of a series of Fourier without formula
+    for (const char* f : {"e^(sin(t))", "|sin(t^2)|"}) {
+        const NodePtr series = parsed(std::string("sum_(n=1)^500 (int_-pi^pi ") + f + " cos(n t) dt) cos(n k)");
+        const auto start = Clock::now();
+        compute(series, {{"k", 0.3}}, {});
+        std::printf("500 coefficients of %-14s %27s %12s\n", f, "", timeText(microseconds(start)).c_str());
+    }
+}
+
 int main(int count, char** words) {
     const auto wanted = [&](const char* part) { return count < 2 || !std::strcmp(words[1], part); };
     if (wanted("integrals")) integrals();
     if (wanted("derivatives")) derivatives();
     if (wanted("matrices")) matrices();
+    if (wanted("transforms")) transforms();
 }

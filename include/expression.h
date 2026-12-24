@@ -18,7 +18,8 @@ struct Node {
     enum class Type { Number, Imaginary, Variable, Negate, Binary, Call, UserCall, Loop, Compare, Choose, Derivative, Antiderivative,
                       Matrix, Operation, Reference,      // vectors, matrices and their operations. See vectors.h
                       Numeric,                           // one cell of the result of an operation with a matrix, done with numbers
-                      Theorem };                         // an integral, and the same one with another theorem
+                      Theorem,                           // an integral, and the same one with another theorem
+                      Transform };                       // laplace, fourier, residue... As a Loop, with what transforms.h says in op
     Type type = Type::Number;
     double value = 0;              // Number, and the order of a Derivative
     char op = 0;                   // Binary: + - * / ^   Loop: + sum, * product, S integral, L stems

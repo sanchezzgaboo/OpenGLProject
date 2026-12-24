@@ -110,6 +110,7 @@ Ex expand(Ex e);
 Ex together(Ex e);                                     // a sum of fractions as only one
 Ex differentiate(Ex e, const std::string& name);
 Ex differentiateJumps(Ex e, const std::string& name);     // the same, but the one of a jump is a delta and not 0
+const Values& valuesNow();                             // of the sliders
 size_t sizeOf(Ex e);                                   // number of pieces, to choose the shortest of two
 int signOf(Ex e);                                      // -1, 1, or 0 when it is not known or not real. It is an assumption
 std::string termText(Ex e);                            // LaTeX
@@ -118,5 +119,6 @@ NodePtr toNode(Ex e);
 // functions are replaced by their definition. solve receives the integrals, and can return null
 using Solver = std::function<Ex(Ex body, const std::string& name, Ex first, Ex last)>;
 Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve);
+bool onlyNumbers(Ex e);                                // it has something that has no formula, see transforms.h
 
 #endif // ALGEBRA_H

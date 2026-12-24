@@ -1,9 +1,12 @@
 #include "algebra.h"
+#include "transforms.h"
 #include "impulses.h"
 #include "background.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <cstdio>
 #include <limits>
 #include <numeric>
 
@@ -700,6 +703,11 @@ static Ex derivativeOf(Ex e, const std::string& x) {
             if (e->name != x && has(body, x)) t.push_back(loopOf('S', e->name, a, b, d(body)));
             return add(t);
         }
+        if (e->op == 'T') {                            // s F(s) is the derivative, for t > 0
+            const Ex s = symbol(e->name);
+            return plus(loopOf('T', e->name, a, b, mul({s, body, d(a)})), loopOf('T', e->name, a, b, d(body)));
+        }
+        if (e->op == 'R') { if (has(a, x)) throw AlgebraError("residue"); return loopOf('R', e->name, a, b, d(body)); }
         if (has(a, x) || has(b, x)) throw ExpressionError("The limits of a sum cannot depend on the variable of the derivative");
         if (e->op == '+') return loopOf('+', e->name, a, b, d(body));
         return times(e, loopOf('+', e->name, a, b, over(d(body), body)));
@@ -729,6 +737,7 @@ static Ex derivativeOf(Ex e, const std::string& x) {
     }
     if (f == "cbrt") return inner(over(num({1, 3}), power(e, num(2))));
     if (f == "erf") return inner(mul({num(2), power(constantPi(), num({-1, 2})), exponential(negative(square))}));
+    if (f == "erfcx") return inner(minus(mul({num(2), u, e}), times(num(2), power(constantPi(), num({-1, 2})))));
     if (f == "erfi") return inner(mul({num(2), power(constantPi(), num({-1, 2})), exponential(square)}));
     if (f == "Si") return inner(over(call("sin", {u}), u));
     if (f == "Ci") return inner(over(call("cos", {u}), u));
@@ -783,6 +792,8 @@ Ex differentiateJumps(Ex e, const std::string& x) {
 // ------------------------------------------------------------------ Numbers
 
 static int calculateSign(Ex e);
+const Values& valuesNow() { return current->values; }
+
 int signOf(Ex e) {
     if (e->isNumber()) return (e->number.n > 0) - (e->number.n < 0);
     if (positive(e)) return 1;
@@ -880,8 +891,10 @@ static Ex exactNumber(double v) {
     throw AlgebraError("number without an exact value");
 }
 
+bool onlyNumbers(Ex e) { return (e->form == Form::Loop && (e->op == 'S' || e->op == 'T' || e->op == 'R')) || std::any_of(e->args.begin(), e->args.end(), onlyNumbers); }
+
 static bool hasIntegral(const NodePtr& n) {
-    return (n->type == Node::Type::Loop && n->op == 'S') || n->type == Node::Type::Antiderivative || n->type == Node::Type::UserCall || std::any_of(n->args.begin(), n->args.end(), hasIntegral);
+    return n->type == Node::Type::Transform || (n->type == Node::Type::Loop && n->op == 'S') || n->type == Node::Type::Antiderivative || n->type == Node::Type::UserCall || std::any_of(n->args.begin(), n->args.end(), hasIntegral);
 }
 
 // With a whole number n, sin(pi n) = 0 and cos(pi n) = (-1)^n
@@ -962,6 +975,20 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
             for (const auto& [name, value] : names) while (value != symbol(name) && has(value, index)) index += "'";
             inner[n->name] = symbol(index);
             const Ex body = go(n->args[indefinite ? n->args.size() - 1 : 2], inner);
+            // The conjugate of a complex variable is not itself
+            if (n->type == Node::Type::Transform && n->op == 'O') {
+                const std::function<bool(const NodePtr&, int)> parts = [&](const NodePtr& m, int level) {
+                    if (m->type == Node::Type::Call && (m->name == "conj" || m->name == "re" || m->name == "im" || m->name == "abs" || m->name == "arg")) return true;
+                    if (m->type == Node::Type::UserCall && level < 20) if (const auto f = functions.find(m->name); f != functions.end() && f->second.body && parts(f->second.body, level + 1)) return true;
+                    return std::any_of(m->args.begin(), m->args.end(), [&](const NodePtr& a) { return parts(a, level); });
+                };
+                if (parts(n->args[2], 0)) {
+                    const Ex turn = times(last, exponential(times(unitJ(), symbol("theta'"))));
+                    inner[n->name] = plus(first, turn);
+                    return loopOf('S', "theta'", num(0), times(num(2), constantPi()), mul({go(n->args[2], inner), unitJ(), turn}));
+                }
+            }
+            if (n->type == Node::Type::Transform) return transformOf(n->op, body, index, first, last);
             if (indefinite || n->op == 'S') {
                 Ex r = solve ? solve(body, index, first, last) : nullptr;
                 if (r && indefinite) if (const auto it = names.find(n->name); it != names.end() && it->second != symbol(index)) r = substitute(r, symbol(index), it->second);
@@ -969,6 +996,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
                 if (indefinite) throw AlgebraError("no antiderivative");
             }
             // An answer that has a division by 0 for some index is not valid there
+            if (n->op == 'T' || n->op == 'R') return loopOf(n->op, index, first, last, body);
             if (n->op != 'S' && first->isNumber() && first->number.integer() && solve && hasIntegral(n->args[2])) for (int64_t k = 0; k < 8; k++) substitute(body, symbol(index), num(first->number + Rational(k)));
             if (n->op != 'S' && first->isNumber() && last->isNumber() && first->number.integer() && last->number.integer() && last->number.n - first->number.n < 12) {
                 std::vector<Ex> parts;
@@ -1049,10 +1077,21 @@ std::string writeProduct(std::vector<Ex> factors) {
     return out;
 }
 
+// The value of a root that is not known in another way, or empty when it needs a power of 10
+std::string decimal(Rational r) {
+    char text[40];
+    std::snprintf(text, sizeof text, "%.6g", r.value());
+    return std::strchr(text, 'e') ? "" : text;
+}
+
 std::string write(Ex e) {
     switch (e->form) {
     case Form::Number:
         if (e->number.integer()) return std::to_string(e->number.n);
+        if (e->number.d > 20000) {                     // a root that only has a decimal value
+            const std::string text = decimal(e->number);
+            if (!text.empty()) return text;
+        }
         return (e->number.n < 0 ? "-" : "") + ("\\frac{" + std::to_string(std::abs(e->number.n))) + "}{" + std::to_string(e->number.d) + "}";
     case Form::Constant: return e->name == "pi" ? "\\pi" : e->name == "infty" ? "\\infty" : "e";
     case Form::Unit: return "j";
@@ -1099,7 +1138,19 @@ std::string write(Ex e) {
         // 1/(1 - x^2) instead of -1/(x^2 - 1)
         for (std::vector<Ex>* side : {&bottom, &top}) for (Ex& f : *side)
             if (c.n < 0 && f->form == Form::Sum && std::any_of(f->args.begin(), f->args.end(), [](Ex t) { return coefficient(t).n < 0; })) { f = negative(f); c = -c; }
-        const std::string sign = c.n < 0 ? "-" : "";
+        if (c.d > 20000) for (Ex& f : top) if (f->form == Form::Sum) {      // 0.5 (1.2 x + 3) as 0.6 x + 1.5
+            std::vector<Ex> t;
+            for (Ex a : f->args) t.push_back(times(num(c), a));
+            f = add(t); c = 1;
+            break;
+        }
+        std::string sign = c.n < 0 ? "-" : "";
+        if (c.d > 20000) if (const std::string text = decimal(c); !text.empty()) {
+            if (top.empty() && bottom.empty()) return text;
+            c = Rational(1);
+            append(sign, text[0] == '-' ? text.substr(1) : text);
+            if (top.empty() || !bottom.empty()) sign += "\\cdot ";
+        }
         const int64_t n = std::abs(c.n);
         if (n != 1) top.insert(top.begin(), num(n));
         if (c.d != 1) bottom.insert(bottom.begin(), num(c.d));

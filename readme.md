@@ -111,9 +111,10 @@ The formula of each integral and derivative appears under its line. Click it to 
 - With limits, the exact value and the decimal one are shown. The limits can have letters: `int_0^t x dx` is `t^2/2`.
 - Many integrals, such as the one of `x^x`, do not have a formula with known functions, and there are others that the program cannot find. Then it says so, and an integral with limits is calculated with numbers.
 - Before a formula is shown, its derivative is compared with the function at several points, and a value with limits is compared with the numerical integral. This finds mistakes, but it is not a proof.
-- The formulas can also have `erf`, `erfi`, `Si`, `Ci`, `Ei`, Bessel functions and elliptic integrals. They can be turned off in Settings, Numbers.
+- The formulas can also have `erf`, `erfi`, `erfcx`, `Si`, `Ci`, `Ei`, Bessel functions and elliptic integrals. They can be turned off in Settings, Numbers.
+- `erfcx(x)` is `e^(x^2) (1 - erf(x))`. As two factors, a computer gives 0 from x = 6, because one is very large and the other one is rounded to 0.
 - The limits can be infinite: write `infty`. If the integral does not have a value, the program does not give one.
-- Fourier and Laplace transforms are integrals like the others, and the variable is the letter that is left. With a slider `T`, `F(omega) = int_-infty^infty rect(t/T) e^(-j omega t) dt` gives `2sin(T omega/2)/omega`, and the inverse transform is an integral over `omega`.
+- The transforms of Fourier and Laplace have [their own functions](#transforms-and-residues), and they can also be written as integrals. The variable is the letter that is left: with a slider `T`, `F(omega) = int_-infty^infty rect(t/T) e^(-j omega t) dt` gives `2sin(T omega/2)/omega`, and the inverse transform is an integral over `omega`.
 - Integrals such as the magnetic field of a ring are written with elliptic integrals, and they can depend on several variables.
 
 ### The delta of Dirac
@@ -158,6 +159,39 @@ A graph needs the value of an integral at thousands of places. For each integral
 - Without a formula: the integral of Fresnel and the power of a dipole antenna.
 
 To repeat it: `cmake --build build --config Release --target benchmarks`, and then run `benchmarks`.
+
+## Transforms and residues
+
+![Inverse transforms of Laplace, and the poles of a transform](docs/transforms.png)
+
+| Example | Result |
+|---|---|
+| `F(s) = laplace(t e^(-2t))` | `1/(s + 2)^2` |
+| `f(t) = t^3`, `F(s) = laplace(f)` | The transform of another line |
+| `g(t) = invlaplace(F)`, `invlaplace(1/(s^2 + 2s + 5))` | The inverse, multiplied by `step(t)` because it starts at t = 0 |
+| `y = invlaplace(1/(s (L C s^2 + R C s + 1)))` | The step response of a circuit, with sliders |
+| `F(w) = fourier(sinc(t)^2)`, `f(t) = invfourier(1/(2 + j w))` | A triangle, and `e^(-2t) step(t)` |
+| `laplace(f(x), x, p)`, `invlaplace(1/s^2, s, 3)` | With other letters, or the value at one place |
+| `residue(cos(z)/(e^z - 1)^2, z = 0)` | -1 |
+| `oint_(\|z\| = 2) e^z/z^3 dz` | `pi j` |
+| `C = (3cos(t), 2sin(t))`, `oint_C 1/z dz` | An integral of complex variable along any curve |
+
+- `laplace` integrates from 0 to infinity, and `fourier` uses `e^(-j w t)`, with `1/(2pi)` in the inverse.
+- Laplace knows delays, pieces, periodic functions such as `|sin(t)|` and `mod(t, 1)`, convolutions `int_0^t f(u) g(t - u) du`, deltas, and functions such as `sin(t)/t`, `besselJ` and `erf`.
+- A formula of Laplace is also drawn where its integral does not exist: `laplace(e^(2t))` is `1/(s - 2)`, although the integral needs s > 2.
+- The inverse writes `F(s)` as partial fractions, whose coefficients are the residues at its poles. It also knows delays `e^(-a s)`, periodic answers such as the one of `tanh(s/2)/s`, and some roots and logarithms. When a polynomial of degree 3 or more has no simple roots, the formula has decimals.
+- An integral around a circle adds the residues that are inside of it. If the circle goes over a pole, it says where.
+- Without a formula, the result is calculated with numbers, and the line says it.
+
+`benchmarks_vectors transforms` compares a formula with the numbers:
+
+| | Formula, for each value | Numbers |
+|---|---|---|
+| Laplace | 7 to 11 µs | 80 to 120 µs |
+| Fourier | 17 to 23 µs | 130 to 1700 µs |
+| Inverse of Laplace | 6 to 42 µs | 19 to 190 µs |
+
+To find the formula takes 0.1 to 2 ms, only once. The coefficients of a Fourier series without a formula share the points of their function: 500 of them take 22 to 37 ms, and before they took 180 to 240 ms.
 
 ## Vectors and matrices
 
@@ -401,6 +435,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/optimize.cpp` | Maximums and minimums, with restrictions |
 | `src/intersections.cpp` | Curves where two surfaces cross |
 | `src/impulses.cpp` | The delta of Dirac in integrals and graphs |
+| `src/transforms.cpp` | Laplace, Fourier, residues and contours |
 | `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
 | `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
@@ -411,7 +446,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
 | `tests/` | Tests of the parser, the list and the formula editor |
-| `benchmarks/` | Integrals with their formula, with numbers and with the theorems, and matrices |
+| `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms |
 | `packaging/` | Windows script, installer and icon |
 
 ## Credits
@@ -429,6 +464,12 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
   - M. Bronstein, [Poor Man's Integrator](https://library.wolfram.com/infocenter/Articles/7387/): candidates with unknown coefficients, a short version of the parallel Risch algorithm.
   - S. Iravanian and others, [Symbolic-numeric integration](https://arxiv.org/abs/2201.12468), 2022: how to choose the candidates.
   - B. Zhu and others, [Efficient symbolic computation via hash consing](https://arxiv.org/abs/2509.20534), 2025: each expression only once in memory.
+- The transforms without a formula follow these works, also with its own code:
+  - L. N. Trefethen, J. A. C. Weideman and T. Schmelzer, [Talbot quadratures and rational approximations](https://doi.org/10.1007/s10543-006-0077-9), 2006, and Weideman and Trefethen, [Parabolic and hyperbolic contours for computing the Bromwich integral](https://www.ams.org/mcom/2007-76-259/S0025-5718-07-01945-X/), 2007: the inverse of Laplace with few points.
+  - Y. Nakatsukasa, O. Sete and L. N. Trefethen, [The AAA algorithm for rational approximation](https://doi.org/10.1137/16M1106122), 2018: to find the poles that the contour would leave out.
+  - J. Abate and W. Whitt, [Numerical inversion of Laplace transforms of probability distributions](https://doi.org/10.1287/ijoc.7.1.36), 1995: for functions with jumps.
+  - L. N. Trefethen and J. A. C. Weideman, [The exponentially convergent trapezoidal rule](https://people.maths.ox.ac.uk/trefethen/sirev56-3_385.pdf), 2014: residues with numbers.
+  - K. Kuhlman, [Review of inverse Laplace transform algorithms](https://arxiv.org/abs/1204.4754), 2013: which method to choose.
 - The conversions of `okhsv` and `oklab` come from B. Ottosson, [Okhsv and Okhsl](https://bottosson.github.io/posts/colorpicker/), with the MIT license.
 - Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, [GLM](https://github.com/g-truc/glm) and [Eigen](https://eigen.tuxfamily.org), with the MPL 2.0 license.
 
@@ -441,6 +482,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - An integral without a formula whose function also depends on x, such as `int_0^x cos(x t^2) dt`, uses between 10 and 200 fixed points in the graphics card, the fewest that give a good result. If 200 are not enough, the processor does it, which is slower.
 - Elliptic integrals only accept real numbers.
 - The inside of a `delta(...)` can be a line or a parabola. Its derivative, its powers and `delta(sin(x))` are not available, and it is only drawn in 2D.
+- An inverse transform that has the derivative of a delta, such as the one of `s^2`, is not available. Without a formula, an inverse of Laplace has about 7 good digits, and near a jump fewer.
 - An integral to infinity without a formula is calculated with numbers, and a narrow peak far from the origin can be missed.
 - A surface with parameters has a fixed number of points, so very small details are not seen when the view is near.
 - Points of interest are not searched in polar curves and curves with parameters.

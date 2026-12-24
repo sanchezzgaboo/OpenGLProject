@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -266,6 +267,31 @@ void Graph::analyze() {
             }
         } catch (const ExpressionError& error) {
             e.error = error.what();
+        }
+    }
+
+    // laplace(sin(t)) alone is a function of s, and y = laplace(sin(t)) is drawn with x
+    for (size_t i = 0; i < expressions.size(); i++) {
+        Statement& s = statements[i];
+        if (!s.lhs || !s.defines.empty() || !s.params.empty() || !s.point.empty()) continue;
+        const auto open = [&](const NodePtr& n) { return n->type == Node::Type::Transform && std::strchr("LlFf", n->op) && n->args[0]->type == Node::Type::Variable && !definedBy.count(n->args[0]->name) && !COORDINATES.count(n->args[0]->name); };
+        if (s.relation.empty()) {
+            std::string name;
+            const std::function<void(const NodePtr&)> look = [&](const NodePtr& n) { if (name.empty() && open(n)) name = n->args[0]->name; for (const NodePtr& a : n->args) look(a); };
+            look(s.lhs);
+            if (name.empty()) continue;
+            s.defines = "transform" + std::to_string(i);
+            s.params = {name};
+            functions[s.defines] = {s.params, s.lhs};
+            definedBy.emplace(s.defines, i);
+        } else if (s.rhs && s.relation == "=" && s.lhs->type == Node::Type::Variable && s.lhs->name == "y") {
+            const std::function<NodePtr(const NodePtr&)> change = [&](const NodePtr& n) -> NodePtr {
+                if (!open(n)) return nullptr;
+                auto copy = std::make_shared<Node>(*n);
+                copy->args[0] = variable("x"); copy->args[2] = rewrite(n->args[2], change);
+                return copy;
+            };
+            s.rhs = rewrite(s.rhs, change);
         }
     }
 

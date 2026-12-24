@@ -142,6 +142,7 @@ int main(int argc, char** argv) {
     typed("[1;2;3]", "\\begin{bmatrix}1\\\\2\\\\3\\end{bmatrix}");
     typed("det[1,0;0,1]", "\\operatorname{det}\\begin{bmatrix}1&0\\\\0&1\\end{bmatrix}");
     typed("nablaf", "\\nabla f"); typed("nablatimesF", "\\nabla\\times F"); typed("partial", "\\partial");
+    typed("laplace(f)", "\\operatorname{laplace}\\left(f\\right)"); typed("invlaplace(1/s", "\\operatorname{invlaplace}\\left(\\frac{1}{s}\\right)"); typed("fourier(f)", "\\operatorname{fourier}\\left(f\\right)"); typed("invfourier(f)", "\\operatorname{invfourier}\\left(f\\right)"); typed("residue(f,z=0)", "\\operatorname{residue}\\left(f,z=0\\right)");
     typed("ointC", "\\oint_{C}^{ }"); typed("iiintV", "\\iiint_{V}^{ }"); typed("oiintS", "\\oiint_{S}^{ }");
     typed("transpose(A)", "\\operatorname{transpose}\\left(A\\right)"); typed("eigenvalues(A)", "\\operatorname{eigenvalues}\\left(A\\right)"); typed("curl(F)", "\\operatorname{curl}\\left(F\\right)");
     for (const char* t : {"[1,2;3,4]", "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}", "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}", "[1, 2; 3, 4]"}) check(t, MathField(t).latex(), "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}");

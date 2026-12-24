@@ -41,6 +41,10 @@ const std::vector<Example>& examples(bool is3D) {
         {"Dirac delta", {"y = 2delta(x - a) - delta(x + 3)", "a = 1 {-6 <= a <= 6}", "f(t) = 3cos(t)", "int_-infty^infty f(t) delta(t - a) dt", "y = int_-infty^x delta(t - a) dt"}},
         {"Fourier transform of a cosine", {"f(t) = cos(a t)", "a = 3 {1 <= a <= 9}", "F(omega) = int_-infty^infty f(t) e^(-j omega t) dt"}, {{0, "opacity=0.35"}}},
         {"Discrete impulse and echo", {"h(n) = delta[n] + 0.6 delta[n - 3] - 0.4 delta[n - 5]", "u(n) = rect(n/5)", "stem_(n=-4)^9 sum_(k=-4)^9 u(k) h(n - k)"}},
+        {"Laplace transform", {"f(t) = e^(-a t) sin(3t)", "a = 0.5 {0 <= a <= 3}", "F(s) = laplace(f)", "g(t) = invlaplace(F)"}, {{0, "opacity=0.35"}, {0, "width=6"}}},
+        {"Response of an RLC circuit", {"H(s) = 1/(L C s^2 + R C s + 1)", "y = invlaplace(H(s)/s)", "R = 1 {0 <= R <= 8}", "L = 1 {0.1 <= L <= 3}", "C = 0.2 {0.05 <= C <= 1}", "y = invlaplace(H(s))"}, {{0, "hidden=1"}, {5, "dash=2"}}},
+        {"Fourier transform and its inverse", {"f(t) = e^(-|t|) cos(a t)", "a = 4 {0 <= a <= 9}", "F(omega) = fourier(f)", "g(t) = invfourier(F)"}, {{0, "opacity=0.35"}, {0, "width=6"}}},
+        {"Residues and a contour", {"x^2 + y^2 = r^2", "r = 3 {0.5 <= r <= 5}", "oint_(|z|=r) e^z/((z - 1)(z^2 + 4)) dz", "2pi j (residue(e^z/((z - 1)(z^2 + 4)), z = 1) + 2re(residue(e^z/((z - 1)(z^2 + 4)), z = 2j)))", "(1, 0)", "(0, 2)", "(0, -2)"}},
         {"Bessel functions", {"besselJ(0, x)", "besselJ(1, x)", "besselJ(2, x)", "besselY(0, x)"}},
         {"Legendre polynomials", {"legendre(n, x) {-1 <= x <= 1}", "n = 3 {0 <= n <= 12}", "r = 4|legendre(n, cos(theta))|"}},
         {"Damped oscillation", {"y = 4e^(-a|x|)cos(b x)", "a = 0.3", "b = 5"}},
@@ -58,6 +62,7 @@ const std::vector<Example>& examples(bool is3D) {
         {"Torus", {"(sqrt(x^2 + y^2) - 3)^2 + z^2 = a^2", "a = 1.2"}},
         {"Your own function", {"f(x, y) = sin(x) + cos(y)", "z = f(x, y) - 3"}},
         {"Magnitude of a complex function", {"z = |sin(x + j y)|"}},
+        {"Poles of a Laplace transform", {"f(t) = e^(-a t) sin(b t)", "a = 1 {0 <= a <= 3}", "b = 2 {0.5 <= b <= 4}", "F(s) = laplace(f)", "z = |F(x + j y)|"}, {{0, "hidden=1"}, {3, "hidden=1"}}},
         {"Spherical coordinates", {"rho = 3 + cos(a theta) sin(phi)^3", "a = 5 {0 <= a <= 12}"}},
         {"Cylindrical coordinates", {"r = 2 + sin(2z)/2", "z = r cos(3 theta)/3 - 3"}},
         {"Curves and surfaces with parameters", {"((3 + cos(v)) cos(u), (3 + cos(v)) sin(u), sin(v))", "((3 + 1.4cos(9t)) cos(2t), (3 + 1.4cos(9t)) sin(2t), 1.4sin(9t))", "(0, 0, a)", "a = 2"}, {{1, "width=4"}}},
@@ -446,6 +451,8 @@ void UI::functionsPopup() {
         {"Vectors and matrices", {{"\\begin{bmatrix} & \\\\ & \\end{bmatrix}", "["}, {"\\operatorname{dot}", "dot("}, {"\\operatorname{cross}", "cross("}, {"\\operatorname{norm}", "norm("}, {"\\operatorname{unit}", "unit("},
                       {"\\det", "det("}, {"\\operatorname{inv}", "inv("}, {"\\operatorname{trace}", "trace("}, {"\\operatorname{rank}", "rank("}, {"\\operatorname{rref}", "rref("}, {"\\operatorname{solve}", "solve("},
                       {"\\operatorname{expm}", "expm("}}},
+        {"Transforms and residues", {{"\\operatorname{laplace}", "laplace("}, {"\\operatorname{invlaplace}", "invlaplace("}, {"\\operatorname{fourier}", "fourier("}, {"\\operatorname{invfourier}", "invfourier("},
+                      {"\\operatorname{residue}", "residue("}, {"\\oint_{\\left|z\\right|=1}", "oint_(|z|=1) "}}},
         {"Several variables", {{"\\operatorname{grad}", "grad("}, {"\\operatorname{div}", "div("}, {"\\operatorname{curl}", "curl("}, {"\\frac{\\partial}{\\partial x}", "\\frac{\\partial}{\\partial x}"},
                       {"\\iint_{ }", "iint"}, {"\\iiint_{ }", "iiint"}, {"\\oint_{ }", "oint"}, {"\\oiint_{ }", "oiint"}}},
         {"Longer names", {{"\\operatorname{eigenvalues}", "eigenvalues("}, {"\\operatorname{laplacian}", "laplacian("}, {"\\operatorname{lagrange}", "lagrange("}, {"\\operatorname{extrema}", "extrema("}}},
@@ -507,6 +514,10 @@ void UI::helpPopup() {
         {"(-y, x), (x, y, z)", "A vector field, in 2D or 3D"}, {"[1, 2; 3, 4]", "A matrix. The comma adds a column and ; a row"}, {"grad(f), div(F), curl(F)", "Also laplacian(f)"},
         {"oint_C F * dr", "A line integral, with C = (cos(t), sin(t))"}, {"iint_S F * dS", "The flux through a surface S = (u, v, u v)"}, {"iint_(x^2+y^2<4) x^2 dA", "A double integral in a region"},
         {"lagrange(x y, x^2+y^2=8)", "Extremes with a restriction. Also extrema(f)"}});
+    table("Transforms and residues", {
+        {"F(s) = laplace(f)", "The transform of a line f(t). Also laplace(sin(3t))"}, {"y = invlaplace(1/(s^2+1))", "Its inverse, for t > 0"}, {"laplace(f(x), x, p)", "With other letters: from x to p"},
+        {"fourier(f), invfourier(F)", "From t to w with e^(-jwt), and back"}, {"residue(e^z/z^3, z = 0)", "The residue at a pole"},
+        {"oint_(|z-1| = 2) f(z) dz", "Around a circle. Also oint_C, with C = (3cos(t), 2sin(t))"}});
     table("Formulas are drawn while you type", {
         {"/  ^  _", "Fraction, exponent, subscript"}, {"sqrt  sum  prod  int  pi", "Change into their symbols"},
         {"Right or Tab", "Leave a fraction, exponent or root"}, {"Up and Down", "Move between the parts"},

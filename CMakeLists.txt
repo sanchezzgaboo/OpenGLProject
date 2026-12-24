@@ -32,7 +32,7 @@ add_custom_command(OUTPUT ${SHADERS_HEADER}
     DEPENDS ${SHADERS} cmake/EmbedShaders.cmake)
 
 # The loops of the calculator, for any processor and for the ones with AVX2
-add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/colors.cpp src/shapes.cpp src/matrices.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
+add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/colors.cpp src/shapes.cpp src/matrices.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
 target_include_directories(calculator PUBLIC include)
 find_package(Threads REQUIRED)
 target_link_libraries(calculator PUBLIC Threads::Threads glm::glm)

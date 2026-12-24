@@ -68,6 +68,13 @@ static void cells(const std::vector<std::string>& texts, const std::vector<Value
     for (size_t i = 0; good && i < values.size(); i++) good = std::hypot(found[i].re - values[i].re, found[i].im - values[i].im) < 1e-9;
     passed(good, texts, e.error + " " + e.numbers);
 }
+// Two lists whose last lines have the same value
+static void near(const std::vector<std::string>& texts, const std::vector<std::string>& others, double error) {
+    const Graph g = graphOf(texts, false), h = graphOf(others, false);
+    const Value a = g.expressions.back().value, b = h.expressions.back().value;
+    const bool good = g.expressions.back().kind == Kind::Constant && h.expressions.back().kind == Kind::Constant;
+    passed(good && std::hypot(a.re - b.re, a.im - b.im) <= error * (1e-3 + std::hypot(b.re, b.im)), texts, g.expressions.back().error + h.expressions.back().error + " " + std::to_string(a.re) + " + " + std::to_string(a.im) + "j, expected " + std::to_string(b.re) + " + " + std::to_string(b.im) + "j");
+}
 static void text(const std::vector<std::string>& texts, const std::string& solution, bool is3D = false) { const Graph g = graphOf(texts, is3D); passed(g.expressions.back().solution == solution, texts, g.expressions.back().error + " " + g.expressions.back().solution); }
 static void kind(const std::vector<std::string>& texts, Kind k, bool is3D = false) { const Graph g = graphOf(texts, is3D); passed(g.expressions.back().kind == k, texts, "kind " + std::to_string((int)g.expressions.back().kind) + " " + g.expressions.back().error); }
 static void error(const std::vector<std::string>& texts, bool is3D = false, int line = -1) { const Graph g = graphOf(texts, is3D); const Expression& e = line < 0 ? g.expressions.back() : g.expressions[line]; passed(e.kind == Kind::Error, texts, "it has no error"); }
@@ -183,6 +190,47 @@ int main(int count, char** arguments) {
     number({"F(w)=int_-infty^infty cos(3t) e^(-j w t) dt", "g(t)=1/(2pi) int_-infty^infty F(w) e^(j w t) dw", "g(0.2)"}, std::cos(0.6)); number({"F(w)=int_-infty^infty (1-|t|) rect(t/2) e^(-j w t) dt", "F(1)"}, 2 - 2 * std::cos(1.0));
     number({"delta[0]"}, 1); number({"delta[2]"}, 0); number({"sum_(n=-10)^10 n^2 delta[n-3]"}, 9); number({"\\delta\\begin{bmatrix}0\\end{bmatrix}"}, 1); number({"delta=3", "delta(2+1)"}, 9);
     error({"int_-1^1 delta(t)^2 dt"}); error({"int_-1^1 delta(sin(t)) dt"}); error({"int_-1^1 delta(t) delta(t) dt"}); error({"int_-1^1 delta(t)/t dt"}); error({"y=d/dx delta(x)"}); error({"stem_(n=-5)^5 delta(n)"}); error({"z=delta(x)"}, true); error({"y=sin(delta(x))"});
+    // Laplace. Its values are the ones of the integral, and the inverse gives the function again
+    for (const char* f : {"1", "t^3", "sqrt(t)", "1/sqrt(t)", "e^(-2t)", "sin(3t)", "cos(3t+1)", "t^2 e^(-3t) sin(2t)", "t cos(2t)", "cosh(t/2) sin(t)", "sinh(t) cosh(t/3)", "sin(t)^2 cos(t)", "step(t-1) t", "step(2-t) e^t", "{0<t<1: t, 0}",
+                          "{t<1: t, t<2: 2-t, 0}", "rect(t-2)", "|t-2|", "sign(t-1)", "sin(t)/t", "(e^(-t)-e^(-3t))/t", "(1-cos(2t))/t", "e^(-t) sin(2t)/t", "|sin(t)|", "sign(sin(t))", "mod(t,1)", "floor(2t)", "t mod(t,1)", "|sin(t)| e^(-t)",
+                          "besselJ(0,2t)", "besselJ(2,t)", "t besselJ(0,t)", "erf(t)", "erf(sqrt(t))", "Si(t)", "e^(-t^2)", "1/(1+t)", "sin(t^2)", "int_0^t sin(u) e^(u-t) du", "int_0^t cos(u^2) du", "sum_(n=1)^5 sin(n t)/n", "2^(-t)", "ln(t)"}) {
+        const std::string text = f;
+        near({"laplace(" + text + ",t,2.3)"}, {"int_0^40 (" + text + ") e^(-2.3t) dt"}, 1e-7);
+    }
+    for (const char* f : {"1/s^3", "1/s^2.5", "(s+3)/((s+1)(s+2))", "1/(s^2+2s+5)", "s/(s^2+4)^2", "1/(s^2+1)^3", "1/(s(s+1)^3)", "1/(s^2-2)", "1/(s^3+s+1)", "(s+1)/(s^4+s+1)", "1/((s^2+1)(s^3+2s+5))", "1/(s^4+3s^2+1)", "1/sqrt(s)", "1/sqrt(s+2)", "1/(s sqrt(s+2))",
+                          "1/sqrt(s^2+2s+5)", "(s^2+1)^(-3/2)", "s (s^2+1)^(-3/2)", "e^(-sqrt(s))", "e^(-2sqrt(s))/s", "e^(-sqrt(s))/sqrt(s)", "ln((s+1)/(s+2))", "ln(1+1/s^2)", "atan(1/s)", "1/(s^2+sqrt(s)+1)", "1/((s+1)^2 (s^2+s+3)^2)", "s^2/(s^3+6s^2+11s+6)"})
+        for (const double t : {0.4, 2.5, 9.0, 60.0}) {        // the formula against the contour of Talbot
+            const NodePtr when = makeNode(Node::Type::Number, "", {}, 0, t);
+            const Value numbers = compute(makeNode(Node::Type::Loop, "s", {when, when, parseStatement(f, {}).lhs}, 'T'), {}, {}), formula = graphOf({std::string("invlaplace(") + f + ",s," + std::to_string(t) + ")"}, false).expressions.back().value;
+            passed(std::fabs(numbers.re - formula.re) <= 3e-7 * std::fabs(formula.re) + 1e-9, {f, std::to_string(t)}, std::to_string(formula.re) + ", with numbers " + std::to_string(numbers.re) + ", difference " + std::to_string(1e9 * (numbers.re / formula.re - 1)) + "e-9");
+        }
+    for (const char* f : {"t^2 e^(-t)", "sin(2t)+3cos(t)", "e^(-t) cos(3t)+t", "t sin(t)", "step(t-1) sin(t-1)", "rect(t-1)", "mod(t,1)", "sign(sin(t))", "|sin(t)|", "cosh(t) cos(t)"})
+        for (const char* t : {"0.3", "1.7", "4.4"}) near({std::string("f(t)=") + f, "F(s)=laplace(f)", std::string("invlaplace(F,s,") + t + ")"}, {std::string("f(t)=") + f, std::string("f(") + t + ")"}, 1e-9);
+    text({"F(s)=laplace(sin(t))"}, "\\frac{1}{s^{2}+1}"); text({"laplace(t e^(-2t))"}, "\\frac{1}{\\left(s+2\\right)^{2}}"); text({"y=laplace(1)"}, "\\frac{1}{x}"); text({"F(s)=laplace(delta(t-2)+3delta(t))"}, "3+e^{-2s}"); text({"f(t)=t^3", "F(p)=laplace(f)"}, "\\frac{6}{p^{4}}");
+    text({"invlaplace(1/(s+1))"}, "e^{-t}\\operatorname{step}\\left(t\\right)"); text({"f(t)=invlaplace(e^(-2s)/s^2)"}, "\\left(t-2\\right)\\operatorname{step}\\left(t-2\\right)"); arrows({"f(t)=invlaplace(s/(s+1))"}, {{0, 1}}); arrows({"f(t)=invlaplace(e^(-3s))"}, {{3, 1}});
+    number({"R=2", "L=1", "C=0.1", "f(t)=invlaplace(1/(s (L C s^2+R C s+1)))", "f(1)"}, 1 - std::exp(-1.0) * (std::cos(3.0) + std::sin(3.0) / 3)); number({"R=20", "L=1", "C=0.1", "f(t)=invlaplace(1/(s (L C s^2+R C s+1)))", "f(1)"}, 1 - (std::exp((-10 + std::sqrt(90.0))) * (10 + std::sqrt(90.0)) - std::exp(-10 - std::sqrt(90.0)) * (10 - std::sqrt(90.0))) / (2 * std::sqrt(90.0)));
+    for (const char* a : {"1", "2", "3"}) near({std::string("a=") + a, "f(t)=invlaplace(1/((s+a)(s+2)))", "f(0.8)"}, {std::string("int_0^0.8 e^(-") + a + "u) e^(-2(0.8-u)) du"}, 1e-10);
+    error({"f(t)=invlaplace(s^2)"}); error({"f(t)=invlaplace(e^s/s)"}); error({"laplace()"}); error({"residue(1/z)"});
+    // Fourier
+    for (const char* f : {"sin(t)^3/t^3", "sin(t)^2/t^2 e^(j t/3)", "t e^(-t^2)", "e^(-2t) step(t)", "t e^(-|t|)", "cos(5t) e^(-t^2)", "rect(t) t", "t^2 e^(-3t) step(t)"})
+        for (const char* w : {"0.4", "2.2"}) near({std::string("fourier(") + f + ",t," + w + ")"}, {std::string("int_-60^60 (") + f + ") e^(-j " + w + " t) dt"}, 6e-3);
+    for (const char* f : {"e^(-2t) step(t)", "e^(-|t|)", "t e^(-t^2)", "e^(-t) sin(3t) step(t)", "rect(t/3)", "sin(t)/t", "cos(2t)", "step(t-1) e^(-t)"})
+        for (const char* t : {"-0.7", "0.6", "1.2"}) near({std::string("f(t)=") + f, "F(w)=fourier(f)", std::string("invfourier(F,w,") + t + ")"}, {std::string("f(t)=") + f, std::string("f(") + t + ")"}, 1e-9);
+    text({"f(t)=invfourier(1/(2+j w))"}, "e^{-2t}\\operatorname{step}\\left(t\\right)"); number({"fourier(sin(t)/t,t,1)"}, PI / 2); arrows({"F(w)=fourier(cos(3t))"}, {{-3, PI}, {3, PI}});
+    // e^(u^2) (1 - erf(u)) is a very large number by almost 0. The values come from another program
+    number({"F(s) = laplace(erf(t))", "F(14)"}, 0.00570000388065); number({"F(s) = laplace(erf(t))", "F(60)"}, 0.000313264814357); number({"F(s) = laplace(e^(-t^2))", "F(14)"}, 0.0707209567991); number({"F(s) = laplace(e^(-t^2))", "F(70)"}, 0.0142798905073);
+    number({"F(s) = laplace(1/sqrt(t+1))", "F(1000)"}, 0.000999500748131); number({"F(s) = laplace(erf(2t+1))", "F(40)"}, 0.0215373073401); number({"F(s) = laplace(t e^(-2t^2-t))", "F(70)"}, 0.000197902978045);
+    number({"f(x) = int_0^infty e^(-t^2-x t) dt", "f(14)"}, 0.0707209567991); number({"f(x) = d/dx erfcx(x)", "f(1)"}, 2*0.42758357615580701-1.1283791670955126); number({"erfcx(30)"}, 0.018795888861416751); number({"erfcx(-1)"}, 5.0089800807622835);
+    // 500 coefficients without a formula, which share the points of their function. The values come from another program
+    number({"sum_(n=1)^500 (int_-pi^pi e^(sin(t)) cos(n t) dt) cos(0.3n)"}, -0.6976882483916, false, 1e-11); number({"sum_(n=1)^500 (int_-1^1 cos(t^3) cos(n pi t) dt) cos(0.3n pi)"}, 0.0679300610245, false, 1e-11);
+    near({"sum_(n=1)^60 (int_-1^3 |sin(t^2)| e^(-j n t) dt) e^(j n/3)"}, {"sum_(n=1)^60 int_-1^3 |sin(t^2)| e^(-j n t) e^(j n/3) dt"}, 1e-8); near({"sum_(n=1)^40 (int_0^4 mod(t,1) sin(n t+1) dt)/n"}, {"int_0^4 mod(t,1) (sum_(n=1)^40 sin(n t+1)/n) dt"}, 1e-8);
+    // Residues and integrals of complex variable
+    number({"residue(e^z/z^3,z=0)"}, 0.5); number({"residue(1/sin(z),z=pi)"}, -1); number({"residue(cos(z)/(e^z-1)^2,z=0)"}, -1); number({"residue(e^(1/z),z=0)"}, 1); number({"residue(z^2 e^(1/z),z=0)"}, 1 / 6.0); number({"residue(1/(z (z-2)^2),z=2)"}, -0.25); number({"residue(tan(z),z=pi/2)"}, -1);
+    number({"im(residue(1/(z^2+1),z=j))"}, -0.5); number({"residue(1/z^2,z=1)"}, 0); number({"residue(1/(z^2 sin(z)),z=0)"}, 1 / 6.0); number({"residue(e^(2z)/(z-1)^4,z,1)"}, 4 / 3.0 * std::exp(2.0)); number({"residue(z/((1-cos(z)) (z-1)),z=0)"}, -2);
+    const auto circle = [&](const std::string& f, const char* path, double turns, double tolerance = 1e-9) { number({"im(\\oint_(" + std::string(path) + ") " + f + " dz)/(2pi)"}, turns, false, tolerance); };
+    circle("1/(z^2+1)", "|z-j|=1", 0); circle("z/(z^2+1)", "|z|=2", 1); circle("e^z/z^3", "|z|=2", 0.5); circle("1/(z (z-2))", "|z|=1", -0.5); circle("1/sin(z)", "|z|=5", -1); circle("tan(z)", "|z|=2", -2); circle("1/(e^z-1)", "|z|=7", 3); circle("e^(1/z)", "|z|=1", 1); circle("conj(z)", "|z|=2", 4); circle("re(z)", "|z|=1", 0.5);
+    circle("1/(z^3+z+1)", "|z|=3", 0); circle("(z^2+1)/(z^3+z+1)", "|z|=3", 1); circle("z^2 e^(1/z)", "|2z-1|=4", 1 / 6.0); number({"C=(3cos(t),2sin(t))", "im(\\oint_C 1/z dz)"}, 2 * PI); number({"C=(t,t^2) {0<t<1}", "im(\\int_C z^2 dz)"}, 2 / 3.0);
+    text({"\\oint_(|z|=2) e^z/z^3 dz"}, "\\pi j"); error({"\\oint_(|z|=1) 1/(z-1) dz"}); error({"\\oint_(x^2+y^2<1) 1/z dz"}); number({"a=2", "im(\\oint_(|z|=3) 1/(z-a) dz)"}, 2 * PI); number({"a=4", "im(\\oint_(|z|=3) 1/(z-a) dz)"}, 0);
     // Lagrange
     extremes({"lagrange(x y, x^2+y^2=8)"}, {{4, 0, {2, 2, 0}}, {4, 0, {-2, -2, 0}}, {-4, 1, {2, -2, 0}}, {-4, 1, {-2, 2, 0}}});
     extremes({"lagrange(x+2y+2z, x^2+y^2+z^2=9)"}, {{9, 0, {1, 2, 2}}, {-9, 1, {-1, -2, -2}}}, true);

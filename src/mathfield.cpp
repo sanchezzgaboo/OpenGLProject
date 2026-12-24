@@ -15,7 +15,7 @@ bool isDigit(char c) { return c >= '0' && c <= '9'; }
 // Names that LaTeX has. The others need \operatorname
 const std::vector<std::string> LATEX_WORDS = {"sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
                                               "exp", "ln", "log", "min", "max", "arg"};
-const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj", "erf", "erfi", "Si", "Ci", "Ei", "rgb", "hsv", "okhsv", "oklab", "oklch", "ellipK", "ellipE", "ellipF", "ellipPi"};
+const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj", "erf", "erfi", "erfcx", "Si", "Ci", "Ei", "rgb", "hsv", "okhsv", "oklab", "oklch", "ellipK", "ellipE", "ellipF", "ellipPi"};
 const std::vector<std::string> BIG = {"sum", "prod", "int", "stem", "iint", "iiint", "oint", "oiint"};
 const std::vector<std::string> FREE = {"grad", "div", "curl", "det", "laplacian"};      // they do not need a bracket
 

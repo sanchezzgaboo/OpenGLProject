@@ -21,7 +21,7 @@ bool isLetter(const std::string& s) { return s.size() == 1 && ((s[0] >= 'a' && s
 std::string glyph(const MathItem& i) {
     static const std::pair<const char*, const char*> table[] = {
         {"\\pi", "\xCF\x80"}, {"\\theta", "\xCE\xB8"}, {"\\alpha", "\xCE\xB1"}, {"\\beta", "\xCE\xB2"}, {"\\gamma", "\xCE\xB3"}, {"\\delta", "\xCE\xB4"},
-        {"\\epsilon", "\xCE\xB5"}, {"\\lambda", "\xCE\xBB"}, {"\\mu", "\xCE\xBC"}, {"\\rho", "\xCF\x81"}, {"\\sigma", "\xCF\x83"}, {"\\tau", "\xCF\x84"},
+        {"\\epsilon", "\xCE\xB5"}, {"\\zeta", "\xCE\xB6"}, {"\\lambda", "\xCE\xBB"}, {"\\mu", "\xCE\xBC"}, {"\\rho", "\xCF\x81"}, {"\\sigma", "\xCF\x83"}, {"\\tau", "\xCF\x84"},
         {"\\phi", "\xCF\x86"}, {"\\omega", "\xCF\x89"}, {"\\Delta", "\xCE\x94"}, {"\\Omega", "\xCE\xA9"}, {"\\infty", "\xE2\x88\x9E"},
         {"\\cdot", "\xC2\xB7"}, {"\\le", "\xE2\x89\xA4"}, {"\\ge", "\xE2\x89\xA5"}, {"-", "\xE2\x88\x92"}, {"\\ ", " "},
         {"sum", "\xE2\x88\x91"}, {"prod", "\xE2\x88\x8F"}, {"int", "\xE2\x88\xAB"},

@@ -2146,6 +2146,26 @@ Ex Integrator::between(Ex f, const std::string& x, Ex first, Ex last) {
 
 // For impulses.cpp
 Ex exponentialsOf(Ex e, const std::function<bool(Ex)>& which) { return asExponentials(e, which); }
+Ex wavesOf(Ex e) { return singleWaves(e); }
+std::vector<std::pair<std::vector<Rational>, int>> factorsOf(std::vector<Rational> p) {
+    std::vector<std::pair<Poly, int>> out;
+    trim(p);
+    p = monic(p);
+    // p, its divisor with p'... In each step a factor loses one repetition
+    for (int order = 1; p.size() > 1; order++) {
+        const Poly repeated = divisor(p, derivative(p)), once = divide(p, repeated, nullptr);
+        const Poly later = divisor(once, repeated);
+        const Poly own = divide(once, later, nullptr);
+        if (own.size() > 1) for (const Poly& f : factors(own)) out.push_back({f, order});
+        p = repeated;
+    }
+    return out;
+}
+static Ex solved(Integrator& integrator, Ex body, const std::string& x, Ex first, Ex last, const Values& values);
+Ex integralOf(Ex body, const std::string& x, Ex first, Ex last) {
+    Integrator integrator(valuesNow());
+    return solved(integrator, body, x, first, last, valuesNow());
+}
 void partsOf(Ex e, Ex& real, Ex& imaginary) { sides(e, real, imaginary); }
 
 // ------------------------------------------------------------------ What the program uses
@@ -2153,7 +2173,7 @@ void partsOf(Ex e, Ex& real, Ex& imaginary) { sides(e, real, imaginary); }
 bool hasCalculus(const NodePtr& node, const Functions& functions) {
     std::set<std::string> seen;
     std::function<bool(const NodePtr&)> look = [&](const NodePtr& n) {
-        if (n->type == Node::Type::Derivative || n->type == Node::Type::Antiderivative || (n->type == Node::Type::Loop && n->op == 'S')) return true;
+        if (n->type == Node::Type::Derivative || n->type == Node::Type::Antiderivative || n->type == Node::Type::Transform || (n->type == Node::Type::Loop && n->op == 'S')) return true;
         if (n->type == Node::Type::UserCall && seen.insert(n->name).second)
             if (const auto f = functions.find(n->name); f != functions.end() && f->second.body && look(f->second.body)) return true;
         return std::any_of(n->args.begin(), n->args.end(), look);
@@ -2216,7 +2236,58 @@ static Ex joinedSquares(Ex e) {
     return e;
 }
 
+// e^(u^2) (1 - erf(u)) is a very large number by one that is rounded to 0, so with u = 7 it already has no good digit.
+// With erf(u) = 1 - e^(-u^2) erfcx(u) or erf(u) = e^(-u^2) erfcx(-u) - 1, the large parts cancel here and not in the result
+static Ex withoutLargeParts(Ex e) {
+    if (e->form == Form::Choose) return rebuild(e, withoutLargeParts);
+    std::vector<Ex> calls;
+    const std::function<void(Ex)> search = [&](Ex a) { if (a->isCall("erf") && std::find(calls.begin(), calls.end(), a) == calls.end()) calls.push_back(a); for (Ex b : a->args) search(b); };
+    search(e);
+    if (calls.empty() || calls.size() > 4 || sizeOf(e) > 900) return e;
+    const Ex flat = expand(e);
+    const std::vector<Ex> terms = flat->form == Form::Sum ? flat->args : std::vector<Ex>{flat};
+    const auto exponentOf = [](Ex term) {
+        Ex out = num(0);
+        for (Ex f : term->form == Form::Product ? term->args : std::vector<Ex>{term}) if (f->form == Form::Power && f->args[0] == constantE()) out = plus(out, f->args[1]); else if (f == constantE()) out = plus(out, num(1));
+        return expand(out);
+    };
+    for (unsigned signs = 0; signs < 1u << calls.size(); signs++) {
+        std::vector<Ex> out, large;
+        for (Ex term : terms) {
+            const std::vector<Ex> factors = term->form == Form::Product ? term->args : std::vector<Ex>{term};
+            Ex one = nullptr;
+            // The same term, with its exponent expanded: ((s + 1)/2)^2 - s^2/4 can be a number
+            if (const Ex had = exponentOf(term); !had->is(0)) {
+                std::vector<Ex> others{exponential(had)};
+                for (Ex f : factors) if (f != constantE() && !(f->form == Form::Power && f->args[0] == constantE())) others.push_back(f);
+                one = mul(others);
+            }
+            for (size_t i = 0; i < calls.size(); i++) {
+                if (std::find(factors.begin(), factors.end(), calls[i]) == factors.end()) continue;
+                const Ex u = expand(calls[i]->args[0]), had = exponentOf(term), left = expand(minus(had, expand(times(u, u))));
+                if (had->isNumber() ? !left->isNumber() || had->number.value() <= 0 || left->number.value() >= had->number.value() : !left->isNumber() && sizeOf(left) >= sizeOf(had)) continue;
+                std::vector<Ex> others;
+                for (Ex f : factors) if (f != calls[i] && f != constantE() && !(f->form == Form::Power && f->args[0] == constantE())) others.push_back(f);
+                const Ex c = mul(others), sign = num(signs >> i & 1 ? -1 : 1);
+                large.push_back(had);
+                one = minus(mul({sign, c, exponential(had)}), mul({sign, c, exponential(left), call("erfcx", {expand(times(sign, u))})}));
+                break;
+            }
+            out.push_back(one ? one : term);
+        }
+        if (large.empty()) return e;
+        const Ex r = expand(add(out));
+        const std::vector<Ex> now = r->form == Form::Sum ? r->args : std::vector<Ex>{r};
+        if (std::none_of(now.begin(), now.end(), [&](Ex t) { return std::find(large.begin(), large.end(), exponentOf(t)) != large.end(); })) return r;
+    }
+    return e;
+}
+
 static Ex shortest(Ex e) {
+    try { e = withoutLargeParts(e); } catch (const AlgebraError&) {}
+    // With decimals, only one fraction for all is not shorter
+    const std::function<bool(Ex)> decimals = [&](Ex a) { return (a->isNumber() && a->number.d > 20000) || std::any_of(a->args.begin(), a->args.end(), decimals); };
+    if (decimals(e)) return e;
     std::vector<Ex> forms{e, expand(e)};
     if (const Ex joined = joinedSquares(e); joined != e) { forms.push_back(joined); forms.push_back(expand(joined)); }
     if (e->unit) { forms.push_back(expand(withoutExponentials(e))); }
@@ -2226,7 +2297,7 @@ static Ex shortest(Ex e) {
 
 // 1/n in a sum that includes n = 0. The integral of that term has another formula, so this one would be wrong
 static bool singularTerm(const NodePtr& n, const Values& known) {
-    if (n->type == Node::Type::Loop && n->op != 'S') {
+    if (n->type == Node::Type::Loop && (n->op == '+' || n->op == '*')) {
         const auto limit = [&](const NodePtr& a, double unknown) {
             try { const Value v = compute(a, known, {}); return std::isfinite(v.re) ? std::clamp(v.re, -20.0, 20.0) : unknown; } catch (const ExpressionError&) { return unknown; }
         };
@@ -2301,7 +2372,7 @@ Exact exactForm(const NodePtr& written, const Functions& functions, const Values
         const Ex best = shortest(e);
         remember(algebra, assumptions);
         if (sizeOf(best) > 900) return out;
-        if (singularTerm(toNode(best), values)) { out.partial = true; return out; }
+        if (onlyNumbers(best) || singularTerm(toNode(best), values)) { out.partial = true; return out; }
         out.latex = termText(best);
         out.found = true;
     } catch (const AlgebraError&) {}
@@ -2326,6 +2397,18 @@ NodePtr withoutCalculus(const NodePtr& node, const Functions& functions, const V
             } catch (const AlgebraError&) {
                 throw ExpressionError(integral ? "No antiderivative was found with known functions. With limits, its value can be calculated" : "This derivative is too long to calculate");
             }
+        }
+        if (n->type == Node::Type::Transform) {
+            try {
+                Algebra algebra;
+                algebra.values = values;
+                const Ex e = fromNode(n, functions, [&](Ex body, const std::string& x, Ex first, Ex last) -> Ex {
+                    Integrator integrator(values);
+                    try { return solved(integrator, body, x, first, last, values); } catch (const AlgebraError&) { return nullptr; }
+                });
+                remember(algebra, assumptions);
+                return toNode(sizeOf(e) > 900 ? e : shortest(e));
+            } catch (const AlgebraError&) { throw ExpressionError("This transform is too long to calculate"); }
         }
         // An integral with deltas: they are taken out, because the numbers cannot see them
         if (n->type == Node::Type::Loop && n->op == 'S' && canHaveImpulses(n, functions)) {
@@ -2364,7 +2447,7 @@ NodePtr formulaOf(const NodePtr& integral, const Functions& functions, const Val
             if (!r) throw AlgebraError("no formula");
             return first ? withConditions(r, integrator) : r;
         });
-        const NodePtr out = toNode(e);
+        const NodePtr out = toNode(withoutLargeParts(e));
         if (sizeOf(e) > 400 || singularTerm(out, values)) return nullptr;
         remember(algebra, assumptions);
         return out;
