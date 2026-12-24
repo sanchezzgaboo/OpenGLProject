@@ -3,27 +3,101 @@
 #include "ui_tools.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
 // The curves of the list are the wires
-void UI::askField() {
+static FieldRequest requestOf(const Graph& graph, double range) {
     FieldRequest r;
     r.options = graph.field;
-    r.range = view3D.range;
+    r.range = range;
     for (const Expression& e : graph.expressions) {
         if (!e.visible || !e.shape || e.shape->flat()) continue;
         if (e.kind == Kind::Point) r.points.push_back({e.id, e.place});
         if (e.kind == Kind::Curve && e.probe) r.probes.push_back({e.id, e.shape, 1});
         if (e.kind == Kind::Curve && !e.probe && std::isfinite(e.amperes)) r.wires.push_back({e.id, e.shape, e.amperes});
     }
+    return r;
+}
+
+// Moves a copy of the graph to some places of the range of the sliders, a few in each frame, and finds the limits of all of them in
+// another thread. Null while it is not ready, or when no slider has moved
+const FieldLimits* UI::sweep() {
+    const bool pressed = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    std::set<int> moved;
+    bool endless = false;                                            // a slider whose limits also move
+    for (const Expression& e : graph.expressions) {
+        if (e.kind != Kind::Slider) continue;
+        const auto before = sweep_.values.find(e.id);
+        if (e.playing || (pressed && before != sweep_.values.end() && before->second != e.value.re)) moved.insert(e.id);
+        sweep_.values[e.id] = e.value.re;
+        endless = endless || (e.animation == Animation::Forever && !e.limited && (e.playing || sweep_.sliders.count(e.id)));
+    }
+    const auto situation = [&] {
+        std::string text = graph.field.text() + std::to_string(view3D.range);
+        for (const Expression& e : graph.expressions) {
+            if (e.kind == Kind::Slider && sweep_.sliders.count(e.id)) {
+                text += "\n" + e.name;
+                if (e.animation != Animation::Forever || e.limited) text += " " + std::to_string(e.sliderMin) + " " + std::to_string(e.sliderMax);
+            } else text += "\n" + e.text;
+            text += (e.visible ? " + " : " - ") + e.current + (e.probe ? " probe" : "");
+            for (const auto& [name, limits] : e.domain) text += " " + name + " " + limits.first + " " + limits.second;
+        }
+        return text;
+    };
+    if (!std::includes(sweep_.sliders.begin(), sweep_.sliders.end(), moved.begin(), moved.end()) || situation() != sweep_.situation) {
+        if (sweep_.job) sweep_.job->cancel();
+        std::map<int, double> values = std::move(sweep_.values);
+        sweep_ = {};
+        sweep_.values = std::move(values);
+        sweep_.sliders = std::move(moved);
+        sweep_.situation = situation();
+        if (!sweep_.sliders.empty() && !endless) {
+            sweep_.graph = std::make_shared<Graph>();
+            Graph& g = *sweep_.graph;
+            g.is3D = g.magnetic = true;
+            g.field = graph.field;
+            g.options = graph.options;
+            g.expressions = graph.expressions;
+            for (Expression& e : g.expressions) { e.job = nullptr; e.playing = false; }
+            g.lookAt(view3D.range);
+        }
+    }
+    if (endless) return nullptr;
+    const int count = 24;
+    if (sweep_.graph) {
+        for (const auto start = std::chrono::steady_clock::now(); sweep_.next <= count && std::chrono::steady_clock::now() - start < std::chrono::milliseconds(4); sweep_.next++) {
+            // Several sliders at the same time go through different places, and the first and the last one are always there
+            double part = (double)sweep_.next / count, turn = 1;
+            for (Expression& e : sweep_.graph->expressions) if (sweep_.sliders.count(e.id)) {
+                const double x = part * turn;
+                graph.setSlider(e, e.sliderMin + (e.sliderMax - e.sliderMin) * (turn == 1 ? x : x - std::floor(x)));
+                turn = turn == 1 ? 6.854 : turn * 2.618;
+            }
+            sweep_.graph->analyze();
+            sweep_.requests.push_back(requestOf(*sweep_.graph, view3D.range));
+        }
+        if (sweep_.next <= count) return nullptr;
+        sweep_.graph = nullptr;
+        sweep_.job = Background::start([requests = std::move(sweep_.requests), out = sweep_.limits = std::make_shared<FieldLimits>()] { *out = limitsOf(requests); Background::changed(); });
+    }
+    return sweep_.job && sweep_.job->done() && sweep_.limits ? sweep_.limits.get() : nullptr;
+}
+
+void UI::askField() {
+    const FieldLimits* all = sweep();
+    const bool waiting = sweep_.graph || (sweep_.job && !sweep_.job->done()), pressed = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    const bool playing = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    FieldRequest r = requestOf(graph, view3D.range);
+    r.moving = playing || (pressed && !sweep_.sliders.empty());
+    // With other wires, such as the ones of another example, the colors start again
+    const auto before = solver_.now();
     solver_.receive();
     solver_.ask(r);
-    // After an animation the colors stay until something else changes
-    const bool playing = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
-    if (std::string key = r.key(); key != asked_) { asked_ = std::move(key); fresh_ = !playing; }
-    if (playing) fresh_ = false;
-    if (solver_.now()) easing_ = scale3D_.follow(*solver_.now(), playing || ImGui::IsMouseDown(ImGuiMouseButton_Left), fresh_, ImGui::GetIO().DeltaTime);
+    const auto& now = solver_.now();
+    if (before && now != before && std::none_of(now->wires.begin(), now->wires.end(), [&](const auto& w) { return before->wires.count(w.first) > 0; })) scale3D_ = {};
+    if (now) easing_ = scale3D_.follow(*now, all, playing || pressed || waiting, ImGui::GetIO().DeltaTime) || waiting;
 }
 
 // A box with one line of text, which can be a formula

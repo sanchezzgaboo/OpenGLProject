@@ -356,15 +356,19 @@ static double nice(double v, bool up) {
 
 double FieldScale::part(double strength) const { return high > low && strength > 0 ? std::clamp(std::log(strength / low) / std::log(high / low), 0.0, 1.0) : 0; }
 
-bool FieldScale::follow(const FieldPicture& p, bool moving, bool fresh, double seconds) {
-    if (p.high > 0) {
-        if (goalHigh_ <= 0 || (fresh && !moving)) {
-            goalHigh_ = moving ? p.high : nice(p.high, true);
-            goalLow_ = moving ? p.low : nice(std::clamp(p.low, goalHigh_ * 1e-4, goalHigh_ * 0.1), false);
-        } else if (moving && p.high > goalHigh_) { goalLow_ *= p.high / goalHigh_; goalHigh_ = p.high; }
-    } else if (!moving && fresh) goalLow_ = goalHigh_ = 0;           // without currents. While they change it is only a moment
+void FieldScale::fit(FieldLimits l) {
+    goalHigh_ = nice(l.high, true);
+    goalLow_ = nice(std::clamp(l.low, goalHigh_ * 1e-4, goalHigh_ * 0.1), false);
+}
+
+bool FieldScale::follow(const FieldPicture& p, const FieldLimits* all, bool moving, double seconds) {
+    if (all && all->high > 0) fit(*all);
+    else if (p.high > 0) {
+        const bool large = p.high > (moving ? 3 : 1.25) * goalHigh_, small = !moving && (p.high < goalHigh_ / 5 || p.low < goalLow_ / 5 || p.low > goalLow_ * 10);
+        if (goalHigh_ <= 0 || large || small) fit({p.low, p.high});
+    } else if (!moving) goalLow_ = goalHigh_ = 0;                    // without currents
     if (high <= 0 || goalHigh_ <= 0) { low = goalLow_; high = goalHigh_; return false; }
-    const double part = 1 - std::exp(-7 * std::clamp(seconds, 0.0, 0.1));
+    const double part = 1 - std::exp(-12 * std::clamp(seconds, 0.0, 0.1));
     const auto near = [&](double& now, double goal) {
         const double away = std::log(goal / now);
         if (std::fabs(away) < 0.003) { now = goal; return true; }
@@ -375,9 +379,43 @@ bool FieldScale::follow(const FieldPicture& p, bool moving, bool fresh, double s
     return !(first && second);
 }
 
+// Without the points nearest to the wires and the ones where the field is almost 0
+static FieldLimits limitsOf(std::vector<double>& sizes) {
+    const auto at = [&](double part) { const auto i = sizes.begin() + (size_t)(part * (sizes.size() - 1)); std::nth_element(sizes.begin(), i, sizes.end()); return *i; };
+    FieldLimits l;
+    l.high = at(0.985);
+    l.low = std::clamp(at(0.03), l.high * 1e-4, l.high * 0.1);
+    return l;
+}
+
+FieldLimits limitsOf(const std::vector<FieldRequest>& requests) {
+    std::vector<double> lows;
+    double high = 0;
+    for (const FieldRequest& r : requests) {
+        std::vector<Wire> wires;
+        for (const auto& line : r.wires) for (Wire& w : makeWires(*line.shape, line.current, r.range)) wires.push_back(std::move(w));
+        const MagneticField field(wires, FieldOptions::metres(r.options.unit), r.options.thickness, 0.12);
+        if (!field.segments()) continue;
+        const int size = 41;
+        std::vector<dvec3> places;
+        for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) places.push_back(r.options.place(r.range * (2.0 * i / (size - 1) - 1), r.range * (2.0 * j / (size - 1) - 1)));
+        std::vector<double> sizes;
+        for (const dvec3& b : field.at(places)) if (const double l = glm::length(b); l > 0 && std::isfinite(l)) sizes.push_back(l);
+        if (sizes.empty()) continue;
+        const FieldLimits l = limitsOf(sizes);
+        high = std::max(high, l.high);
+        lows.push_back(l.low);
+    }
+    if (lows.empty()) return {};
+    // The one in the middle. The least of all would be almost 0 when a current changes its direction
+    std::sort(lows.begin(), lows.end());
+    return {std::clamp(lows[lows.size() / 2], high * 1e-4, high * 0.1), high};
+}
+
 std::string FieldRequest::key() const {
     std::string text = options.text();
     char n[200];
+    if (moving) text += " moving";
     std::snprintf(n, sizeof n, " %.17g %.17g %.17g", range, options.offset, options.thickness);
     text += n;
     for (const auto* list : {&wires, &probes}) for (const Line& l : *list) {
@@ -458,13 +496,13 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
         picture.slice = out;
         picture.size = size;
     };
-    // With few segments it has more points from the start, so it changes less while a slider moves
-    const int complete = quick.segments() > 4000 ? 193 : 321, start = std::clamp((int)std::sqrt(6e6 / quick.segments()), 65, complete);
+    // Always the same sizes, so the plane does not change while a slider moves, nor when it stops
+    const int complete = quick.segments() > 4000 ? 193 : 321, start = std::min(quick.segments() < 200 ? 321 : quick.segments() < 5000 ? 129 : 65, complete);
     plane(start, true);
     if (sizes.empty()) sizes.push_back(1e-30);
-    std::sort(sizes.begin(), sizes.end());
-    picture.high = sizes[(size_t)(0.985 * (sizes.size() - 1))];
-    picture.low = std::clamp(sizes[(size_t)(0.03 * (sizes.size() - 1))], picture.high * 1e-4, picture.high * 0.1);
+    const FieldLimits limits = limitsOf(sizes);
+    picture.low = limits.low;
+    picture.high = limits.high;
     if (o.arrows) {
         const double apart = 2 * range / (o.space ? std::min(o.density, 12) : o.density * 1.5);
         const int half = (int)std::floor(range * 0.99 / apart);
@@ -486,7 +524,7 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
         picture.lines = lines;
     } else picture.lines = std::make_shared<std::vector<FieldLine>>();
     send(picture);
-    if (!o.slice || start == complete) return;
+    if (!o.slice || start == complete || request.moving) return;
     plane(complete, false);
     send(picture);
 }

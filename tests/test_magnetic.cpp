@@ -97,6 +97,34 @@ int main() {
         std::printf("   with segments 4 times longer it changes %.1e\n", other);
         check("any segments", other < 0.12 * 0.12 / 12 / a);
     }
+    // The colors: with the limits of all the range of a slider they never change
+    {
+        const auto request = [](double current) { Graph g; g.is3D = g.magnetic = true; g.add("(3cos(t), 3sin(t), 0)"); g.analyze(); g.wait(); g.analyze(); FieldRequest r; r.wires.push_back({1, g.expressions[0].shape, current}); return r; };
+        std::vector<FieldRequest> all;
+        for (int i = 0; i <= 24; i++) all.push_back(request(10 * std::cos(2 * PI * i / 24)));
+        const FieldLimits limits = limitsOf(all), one = limitsOf({all[0]});
+        check("the limits are the ones of the strongest current", limits.high, one.high, 1e-12);
+        check("a current that is 0 for a moment", limits.low > one.low / 5 && limits.low <= one.low);
+        FieldScale scale;
+        FieldPicture p;
+        bool steady = true;
+        double low = 0, high = 0;
+        for (int i = 0; i < 100; i++) {
+            const double part = std::fabs(std::cos(0.1 * i));
+            p.low = one.low * part; p.high = one.high * part;
+            scale.follow(p, &limits, true, 0.02);
+            if (!i) { low = scale.low; high = scale.high; }
+            steady = steady && scale.low == low && scale.high == high;
+        }
+        check("the colors do not change while a slider moves", steady && high >= one.high);
+        // Without a slider: small changes do nothing, and large ones do
+        p.low = one.low; p.high = one.high * 1.1;
+        for (int i = 0; i < 50; i++) scale.follow(p, nullptr, false, 0.02);
+        const double before = scale.high;
+        p.high = before * 20; p.low = p.high / 100;
+        for (int i = 0; i < 100; i++) scale.follow(p, nullptr, false, 0.02);
+        check("a large change", before == high && scale.high >= p.high);
+    }
     // Coils
     const auto helix = [](double t) { return dvec3(std::cos(t), std::sin(t), t / 20); };
     const MagneticField coil = fieldOf("(cos(t), sin(t), t/20) {-60 <= t <= 60}");

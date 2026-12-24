@@ -374,7 +374,7 @@ void UI::frame(double seconds) {
 
     mouse();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }     // a point moved
-    if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; asked_.clear(); }
+    if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; sweep_ = {}; }
     graph.is3D ? labels3D() : labels2D();
     if (graph.magnetic) fieldLabels();
     if (panelOpen) panel(panelWidth, size.y);

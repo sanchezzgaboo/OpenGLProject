@@ -282,7 +282,7 @@ The button **Magnetic** at the top is the 3D view, where the curves are wires wi
 - **Current**: each wire has a box with its current in amperes. It can be a formula with sliders, such as `5cos(a)`. The triangles on the wire show the direction, which is the one of the parameter, and **Reverse** changes it.
 - **Wire or Probe**: a probe has no current. It shows the strength of the field along the curve, and if it is closed, the current that goes through it by the law of Ampere.
 - **Show**: lines that follow the field, arrows, and a plane with the strength in colors. Point at the plane to read the value. The place of the plane can be a slider.
-- **Colors**: while a slider plays, the scale can only grow, and little by little. So one color is always the same strength, and a field that disappears is seen dark. After another change the scale fits the field again.
+- **Colors**: when a slider plays or is dragged, the program looks at all its range, and uses one scale for all of it. So the scale does not follow the field, one color is always the same strength, and a field that disappears is seen dark. With coils of many turns this takes about a second, and the colors can change once. Without a slider, the scale changes only when the field changes a lot.
 - **1 unit**: length of 1 in the graph, in m, cm or mm. **Radius** is the one of the wires, in units of the graph. They are drawn with that radius, and the current is in all the section, so inside of them the field decreases towards the center.
 
 It uses the law of Biot and Savart, and not finite elements (FEM). For wires in air this is the more exact option: there is no mesh, and the space has no end. The limits are:
@@ -317,7 +317,7 @@ A coil with straight sides and round corners has no exact result here. This prog
 
 This comparison found an error that is now corrected: inside of a curved wire the field depended on how the wire was divided, and it could be twice the correct one.
 
-On the laptop of the section Performance, the first picture of a loop takes 21 ms, with all the points of the plane, and its lines are ready at 26 ms. A coil of 19 turns, with 4112 segments, takes 18 ms for the first picture and 0.8 s with all its lines.
+On the laptop of the section Performance, the first picture of a loop takes 23 ms, with all the points of the plane, and its lines are ready at 28 ms. A coil of 19 turns, with 4112 segments, takes 57 ms for the first picture and 0.9 s with all its lines.
 
 ## Colors and styles
 

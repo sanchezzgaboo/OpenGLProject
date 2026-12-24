@@ -69,6 +69,7 @@ struct FieldRequest {
     std::vector<Point> points;
     FieldOptions options;
     double range = 5;
+    bool moving = false;                         // the plane has always the same number of points
     std::string key() const;                     // equal only when the picture is equal
 };
 struct FieldPicture {
@@ -86,16 +87,21 @@ struct FieldPicture {
     std::shared_ptr<const std::vector<FieldLine>> lines;       // only their parts inside of the box
     std::vector<FieldArrow> arrows;
 };
-// The limits of the colors that are on the screen. While a slider moves they only grow, and little by little, so the same color
-// is always the same strength. At the end they fit the picture again
+struct FieldLimits { double low = 0, high = 0; };          // of the strength, in teslas
+// The ones of several pictures together, such as all the places of a slider
+FieldLimits limitsOf(const std::vector<FieldRequest>& requests);
+
+// The limits of the colors that are on the screen. While a slider moves they are the ones of all its range, so they do not change
+// and the same color is always the same strength. Without a slider, they change only when the field changes a lot
 struct FieldScale {
     double low = 0, high = 0;                    // in teslas
     double part(double strength) const;          // its place in the colors, from 0 to 1
-    // moving: a slider is changing. fresh: the picture is of something else, and it can be fitted. True while it is still changing
-    bool follow(const FieldPicture& picture, bool moving, bool fresh, double seconds);
+    // all: the limits of the range of the sliders, or null. moving: something is changing with the mouse. True while the colors change
+    bool follow(const FieldPicture& picture, const FieldLimits* all, bool moving, double seconds);
 
 private:
     double goalLow_ = 0, goalHigh_ = 0;
+    void fit(FieldLimits limits);
 };
 // send is called several times, each one with more parts
 void solveField(const FieldRequest& request, const std::function<void(FieldPicture)>& send);

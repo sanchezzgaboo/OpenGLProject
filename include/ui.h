@@ -89,8 +89,18 @@ private:
     double changedAt_ = 0;
     FieldSolver solver_;
     FieldScale scale3D_;                  // colors of the field
-    std::string asked_;                   // the last FieldRequest
-    bool easing_ = false, fresh_ = true;  // the colors are changing, and they can be fitted
+    bool easing_ = false;                 // the colors are changing
+    // The limits of the colors for all the range of the sliders that move. See UI::sweep
+    struct Sweep {
+        std::string situation;            // everything, without the values of these sliders
+        std::set<int> sliders;            // by id
+        std::map<int, double> values;     // of all the sliders, in the last frame
+        std::shared_ptr<Graph> graph;     // a copy, whose sliders are moved
+        std::vector<FieldRequest> requests;
+        int next = 0;
+        JobPtr job;
+        std::shared_ptr<FieldLimits> limits;
+    } sweep_;
     struct Edge { char text[64] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
     struct Moment { std::string key; std::vector<Expression> lines; int mode = 0; FieldOptions field; int active = 0; std::vector<int> place; };
@@ -140,6 +150,7 @@ private:
     void pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 color, bool exact);
     void labels3D();
     void askField();
+    const FieldLimits* sweep();
     void fieldPanel(float width);         // options of the magnetic field
     void wireRow(Expression& e, float width);
     void measureRow(const Expression& e, float width);

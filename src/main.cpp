@@ -240,7 +240,7 @@ static void play(App& app, const std::string& input) {
         } else if (name == "show") { for (const Expression& e : app.ui.graph.expressions) std::cout << e.text << (e.current.empty() ? "" : " I=" + e.current) << (e.probe ? " probe" : "") << " | "; std::cout << "mode " << app.ui.mode() << std::endl; }
         else if (name == "scale") {           // the colors of the magnetic field, each frame
             in >> a;
-            for (const double end = glfwGetTime() + a; glfwGetTime() < end;) { app.draw(); std::cout << "scale " << glfwGetTime() << ' ' << app.ui.fieldScale().low << ' ' << app.ui.fieldScale().high << std::endl; }
+            for (const double end = glfwGetTime() + a; glfwGetTime() < end;) { app.draw(); std::cout << "scale " << glfwGetTime() << ' ' << app.ui.fieldScale().low << ' ' << app.ui.fieldScale().high << ' ' << (app.ui.fieldPicture() ? app.ui.fieldPicture()->size : 0) << std::endl; }
         } else if (name == "text") { std::string text; in >> text; io.AddInputCharactersUTF8(text.c_str()); }
         else if (name == "wait") { in >> a; for (const double end = glfwGetTime() + a; glfwGetTime() < end;) app.draw(); }
         for (int i = 0; i < 3; i++) app.draw();
