@@ -227,6 +227,11 @@ void Graph::analyze() {
         if (functionHeader(e.text, name, params, options)) names.insert(name);
     }
 
+    options.deltaIsLetter = std::any_of(expressions.begin(), expressions.end(), [](const Expression& e) {
+        static const std::regex own("^\\s*(\\\\?delta|\xCE\xB4)\\s*=");
+        return std::regex_search(e.text, own);
+    });
+
     // 2. Syntax
     std::map<size_t, std::pair<NodePtr, NodePtr>> limits;   // of the sliders, when they are in the text
     std::vector<Statement> statements(expressions.size());
@@ -236,7 +241,7 @@ void Graph::analyze() {
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
         e.error.clear(); e.missing.clear(); e.name.clear(); e.function = nullptr; e.shape = nullptr;
-        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.note.clear(); e.tape = e.exact = nullptr; e.period = 0; e.prepared = false; e.limited = false; e.terms = 0; e.slow = nullptr; e.content.clear(); e.job = nullptr; e.solution.clear(); e.tint.reset(); e.shades.clear(); e.paint.clear(); e.strict = false; e.unsolved = false; e.value = {}; e.result = false; e.arrows.clear(); e.rows = 0; e.cells.clear(); e.numbers.clear(); e.integer = false; e.inequality = 0; e.kind = Kind::Error;
+        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.impulses.clear(); e.note.clear(); e.tape = e.exact = nullptr; e.period = 0; e.prepared = false; e.limited = false; e.terms = 0; e.slow = nullptr; e.content.clear(); e.job = nullptr; e.solution.clear(); e.tint.reset(); e.shades.clear(); e.paint.clear(); e.strict = false; e.unsolved = false; e.value = {}; e.result = false; e.arrows.clear(); e.rows = 0; e.cells.clear(); e.numbers.clear(); e.integer = false; e.inequality = 0; e.kind = Kind::Error;
         if (e.text.find_first_not_of(" \t") == std::string::npos) { e.kind = Kind::Empty; continue; }
         try {
             Statement& s = statements[i];
@@ -538,6 +543,7 @@ void Graph::analyze() {
             if (e.error.empty() && e.function) {
                 // A function of another letter that cannot be drawn is still useful in other lines
                 const Statement& s = statements[i];
+                takeImpulses(e);
                 try { generate(e); } catch (const ExpressionError&) { if (s.params.empty() || s.params[0] == "x") throw; e.kind = Kind::Definition; e.function = nullptr; }
             }
         } catch (const ExpressionError& error) {
@@ -979,8 +985,47 @@ void Graph::prepareExact(const Expression& e) const {
     }
 }
 
+// The deltas of a curve become arrows, and the curve is drawn without them
+void Graph::takeImpulses(Expression& e) {
+    if (!mentionsImpulses(e.function, functions)) return;
+    if (e.kind != Kind::CurveY && e.kind != Kind::CurveX) throw ExpressionError("A delta is only drawn in a curve, such as y = delta(x)");
+    const std::string x = e.kind == Kind::CurveY ? "x" : "y";
+    const auto result = calculate("arrows " + x, {e.function}, [x, node = e.function](Result& r, const Values& c, const Functions& f) { r.arrows = arrowsOf(node, x, f, c); });
+    Budget budget(QUICK);
+    std::map<double, Value> all;
+    bool complex = false;
+    try {
+        for (const DeltaArrow& a : result->arrows) {
+            Values v = constants;
+            std::function<void(size_t)> next = [&](size_t k) {
+                if (k < a.sums.size()) {
+                    const NodePtr& s = a.sums[k];
+                    const double first = std::round(compute(s->args[0], v, functions).re), last = std::round(compute(s->args[1], v, functions).re);
+                    if (!(last - first < 5000)) throw ExpressionError("There are too many deltas");
+                    for (double i = first; i <= last; i++) { v[s->name] = i; next(k + 1); }
+                    v.erase(s->name);
+                    return;
+                }
+                const Value place = compute(a.place, v, functions), weight = compute(a.weight, v, functions);
+                if (!std::isfinite(place.re) || std::fabs(place.im) > 1e-9 || !std::isfinite(weight.re) || !std::isfinite(weight.im)) return;
+                Value& total = all[place.re];
+                total = Value(total.re + weight.re, total.im + weight.im);
+                complex = complex || std::fabs(weight.im) > 1e-12;
+            };
+            next(0);
+        }
+    } catch (const TooHeavy&) { throw ExpressionError("These deltas take too long to calculate"); }
+    for (const auto& [place, w] : all) {
+        const double shown = !complex ? w.re : options.complexAs == 0 ? w.re : options.complexAs == 1 ? w.im : options.complexAs == 2 ? std::hypot(w.re, w.im) : std::atan2(w.im, w.re);
+        if (std::fabs(shown) > 1e-12) e.impulses.push_back({place, shown});
+    }
+    if (complex) e.note = PROJECTION_NOTES[options.complexAs];
+    e.function = withoutImpulses(e.function, functions);
+}
+
 void Graph::calculateStems(Expression& e, const NodePtr& loop) {
     if (is3D) throw ExpressionError("Stems are only drawn in 2D");
+    if (mentionsImpulses(loop, functions)) throw ExpressionError("With whole numbers write delta[n], which is 1 at n = 0");
     std::set<std::string> names;
     collectVariables(loop, names);
     for (const std::string& name : names)

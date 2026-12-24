@@ -1,4 +1,5 @@
 #include "symbolic.h"
+#include "impulses.h"
 #include "algebra.h"
 #include "background.h"
 #ifdef _MSC_VER
@@ -2143,6 +2144,10 @@ Ex Integrator::between(Ex f, const std::string& x, Ex first, Ex last) {
 
 } // namespace
 
+// For impulses.cpp
+Ex exponentialsOf(Ex e, const std::function<bool(Ex)>& which) { return asExponentials(e, which); }
+void partsOf(Ex e, Ex& real, Ex& imaginary) { sides(e, real, imaginary); }
+
 // ------------------------------------------------------------------ What the program uses
 
 bool hasCalculus(const NodePtr& node, const Functions& functions) {
@@ -2260,6 +2265,16 @@ std::string theoremIn(const NodePtr& n) {
 }
 static bool hasTheorem(const NodePtr& n) { return n->type == Node::Type::Theorem || std::any_of(n->args.begin(), n->args.end(), hasTheorem); }
 
+// The integral of body, or null. The deltas go first
+static Ex solved(Integrator& integrator, Ex body, const std::string& x, Ex first, Ex last, const Values& values) {
+    const Sifted s = sift(body, x, first, last, values);
+    const Ex rest = s.found ? s.rest : body;
+    Ex r = s.found && rest->is(0) ? rest : first ? integrator.between(rest, x, first, last) : integrator.find(rest, x);
+    if (r && !first && !rest->is(0) && (!integrator.correct(r, rest, x) || integrator.jumps(r, rest, x))) return nullptr;
+    if (r && first && !rest->is(0)) r = withConditions(r, integrator);
+    return r && s.found ? plus(s.value, r) : r;
+}
+
 Exact exactForm(const NodePtr& written, const Functions& functions, const Values& values, Assumptions& assumptions) {
     Exact out;
     NodePtr node = written;
@@ -2277,10 +2292,9 @@ Exact exactForm(const NodePtr& written, const Functions& functions, const Values
         const Ex e = fromNode(node, functions, [&](Ex body, const std::string& x, Ex first, Ex last) -> Ex {
             Integrator integrator(values);
             Ex r = nullptr;
-            try { r = first ? integrator.between(body, x, first, last) : integrator.find(body, x); if (r && first) r = withConditions(r, integrator); }
+            try { r = solved(integrator, body, x, first, last, values); }
             catch (const AlgebraError&) {}
             catch (const ExpressionError&) {}
-            if (!first && r && (!integrator.correct(r, body, x) || integrator.jumps(r, body, x))) r = nullptr;
             if (!r) out.partial = true;
             return r;
         });
@@ -2305,14 +2319,31 @@ NodePtr withoutCalculus(const NodePtr& node, const Functions& functions, const V
                 const Ex e = fromNode(n, functions, [&](Ex body, const std::string& x, Ex first, Ex) -> Ex {
                     if (first) return nullptr;         // an integral with limits stays as it is
                     Integrator integrator(values);
-                    const Ex r = integrator.find(body, x);
-                    return r && integrator.correct(r, body, x) && !integrator.jumps(r, body, x) ? r : nullptr;
+                    return solved(integrator, body, x, nullptr, nullptr, values);
                 });
                 remember(algebra, assumptions);
                 return toNode(e);
             } catch (const AlgebraError&) {
                 throw ExpressionError(integral ? "No antiderivative was found with known functions. With limits, its value can be calculated" : "This derivative is too long to calculate");
             }
+        }
+        // An integral with deltas: they are taken out, because the numbers cannot see them
+        if (n->type == Node::Type::Loop && n->op == 'S' && canHaveImpulses(n, functions)) {
+            const bool written = mentionsImpulses(n, functions);
+            bool found = false;
+            try {
+                Algebra algebra;
+                algebra.values = values;
+                const Ex e = fromNode(n, functions, [&](Ex body, const std::string& x, Ex first, Ex last) -> Ex {
+                    if (!first) { Integrator integrator(values); return solved(integrator, body, x, first, last, values); }
+                    const Sifted s = sift(body, x, first, last, values);
+                    if (!s.found) return nullptr;
+                    found = true;
+                    return s.rest->is(0) ? s.value : plus(s.value, loopOf('S', x, first, last, s.rest));
+                });
+                if (found) { remember(algebra, assumptions); return toNode(e); }
+            } catch (const AlgebraError&) { if (written) throw ExpressionError("This integral with a delta is too long to calculate"); }
+            catch (const ExpressionError&) { if (written || found) throw; }
         }
         if (n->args.empty()) return n;
         auto copy = std::make_shared<Node>(*n);

@@ -5,6 +5,7 @@
 #include "settings.h"
 #include "shapes.h"
 #include "symbolic.h"
+#include "impulses.h"
 #include "tape.h"
 #include "theme.h"
 #include "vectors.h"
@@ -81,6 +82,7 @@ struct Expression {
     bool unsolved = false;               // it has an integral without a known formula
     std::string note;                    // something that the user should know, not an error
     std::vector<std::pair<double, double>> points;  // Stem
+    std::vector<std::pair<double, double>> impulses;   // of a curve: place and area of its deltas, drawn as arrows
     // Its style, with the values of the other lines
     float opacity = 1, lineWidth = -1, fillOpacity = -1;   // -1: the ones of the settings
     std::optional<glm::vec3> tint;       // color that is not in the palette. Of a Color: its value
@@ -157,6 +159,7 @@ private:
     void makeShape(Expression& e, Shape shape);
     void paintColor(Expression& e, const NodePtr& color);
     void applyStyles();
+    void takeImpulses(Expression& e);
     void calculateStems(Expression& e, const NodePtr& loop);
 
     // What takes time in an expression. It is calculated here when it is quick, and if not in a Job
@@ -173,6 +176,7 @@ private:
         Extremes extremes;
         NodePtr node;                    // of solve
         Exact exact;
+        std::vector<DeltaArrow> arrows;
         struct Line { std::vector<Tensor> sides; std::string error, note, solution; bool later = false; };
         std::vector<Line> lines;         // of lowerVectors
         Assumptions assumptions;

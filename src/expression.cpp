@@ -261,6 +261,9 @@ const Builtin BUILTINS[] = {
     {"sinc", "m_sinc", 1, 1, REAL { return a == 0 ? 1 : std::sin(PI * a) / (PI * a); }},
     {"rect", "m_rect", 1, 1, REAL { return std::fabs(a) < 0.5 ? 1 : std::fabs(a) == 0.5 ? 0.5 : a * 0; }},
     {"step", "m_step", 1, 1, REAL { return a > 0 ? 1 : a == 0 ? 0.5 : a * 0; }},
+    // delta(x) and delta[n], see impulses.h. Integrals and graphs take out the first one before calculating it
+    {"dirac", "m_dirac", 1, 1, REAL { return a == 0 ? INFINITY : a * 0; }},
+    {"kronecker", "m_kronecker", 1, 1, REAL { return std::fabs(a) < 1e-9 ? 1 : a * 0; }},
     // Colors: they are not numbers, and Graph reads them
     {"rgb", "", 3, 3, nullptr}, {"hsv", "", 3, 3, nullptr}, {"okhsv", "", 3, 3, nullptr}, {"oklab", "", 3, 3, nullptr}, {"oklch", "", 3, 3, nullptr},
     {"min", "min", 2, 2, nullptr}, {"max", "max", 2, 2, nullptr}, {"mod", "mod", 2, 2, nullptr},
@@ -636,6 +639,14 @@ private:
                 return evaluated(make(Node::Type::Operation, t.text == "eig" ? "eigenvalues" : t.text, args));
             }
             if (findBuiltin(t.text)) return builtinCall(t.text);
+            if (t.text == "delta" && !isBound && !functions_.count(t.text) && !options_.deltaIsLetter) {
+                if (is("(")) return builtinCall("dirac");
+                if (accept("[")) {
+                    const NodePtr n = sum();
+                    if (!accept("]")) throw ExpressionError("Write only one number in delta[ ]");
+                    return makeCall(findBuiltin("kronecker"), {n});
+                }
+            }
             if (isBound) return make(Node::Type::Variable, t.text, {});
             if (functions_.count(t.text) && is("("))
                 return make(Node::Type::UserCall, t.text, arguments());
@@ -2813,6 +2824,8 @@ float m_chebyshev(float n, float x) {
 }
 float m_sinc(float a) { a *= 3.141592654; return abs(a) < 1e-3 ? 1.0 - a * a / 6.0 : sin(a) / a; }
 float m_rect(float a) { return abs(a) < 0.5 ? 1.0 : 0.0; }
+float m_dirac(float a) { return 0.0; }
+float m_kronecker(float a) { return abs(a) < 1e-6 ? 1.0 : 0.0; }
 float m_step(float a) { return a > 0.0 ? 1.0 : 0.0; }
 float m_erf(float a) {                      // Numerical Recipes, error below 1.2e-7
     float t = 1.0 / (1.0 + 0.5 * abs(a));

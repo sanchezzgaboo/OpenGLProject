@@ -52,6 +52,7 @@ struct Value {
 struct MathOptions {
     bool exact = true;             // the formula of the integrals and derivatives
     bool formulas = true;          // the integrals are calculated with their formulas, when they are known
+    bool deltaIsLetter = false;    // the list has delta = ..., so delta(x) is a product
     bool alsoI = false;            // j is always the imaginary unit, and with this also i
     bool degrees = false;
     int complexAs = 0;             // what a curve shows of a complex value: 0 re, 1 im, 2 abs, 3 arg

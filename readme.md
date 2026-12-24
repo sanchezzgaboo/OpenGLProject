@@ -116,6 +116,27 @@ The formula of each integral and derivative appears under its line. Click it to 
 - Fourier and Laplace transforms are integrals like the others, and the variable is the letter that is left. With a slider `T`, `F(omega) = int_-infty^infty rect(t/T) e^(-j omega t) dt` gives `2sin(T omega/2)/omega`, and the inverse transform is an integral over `omega`.
 - Integrals such as the magnetic field of a ring are written with elliptic integrals, and they can depend on several variables.
 
+### The delta of Dirac
+
+![The delta of Dirac](docs/delta.png)
+
+Write `delta(t)`. It is drawn as an arrow, and the height of the arrow is its area.
+
+| Example | Result |
+|---|---|
+| `y = 2delta(x - 1)` | An arrow of height 2 at x = 1 |
+| `int_-infty^infty f(t) delta(t - a) dt` | `f(a)` |
+| `int_-1^3 t^2 delta(2t - 1) dt` | 1/8: the value at t = 1/2, divided by the slope 2 |
+| `int_-infty^x delta(t - 1) dt`, `d/dx step(x - 1)` | `step(x - 1)`, and back to `delta(x - 1)` |
+| `F(omega) = int_-infty^infty cos(3t) e^(-j omega t) dt` | `pi delta(omega - 3) + pi delta(omega + 3)` |
+| `y = sum_(n=-5)^5 delta(x - n)` | A row of arrows, as in sampling |
+| `delta[n]` | The discrete one: 1 at n = 0, and 0 in the other whole numbers |
+
+- The integral is exact. The delta is taken out before any calculation with numbers, which could not see it.
+- A delta at the first limit counts, and one at the last limit does not. So `int_0^infty delta(t) dt` is 1, as in the transform of Laplace.
+- `delta[n]` is a normal function, for sums and `stem`: `sum_(k=-9)^9 u(k) delta[n - k]` is `u(n)`.
+- If the list has a line `delta = ...`, then `delta` is that number.
+
 ### Formula or numbers
 
 A graph needs the value of an integral at thousands of places. For each integral the program looks for a formula and compares it with the numerical integral at 28 places. If they agree, it uses the formula; if there is none, it uses the numbers. For the graphics card it also measures the error of both methods with 7 digits, because some formulas subtract numbers that are almost equal.
@@ -379,6 +400,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/vectors.cpp`, `src/matrices.cpp` | Vectors, matrices, and calculus with several variables |
 | `src/optimize.cpp` | Maximums and minimums, with restrictions |
 | `src/intersections.cpp` | Curves where two surfaces cross |
+| `src/impulses.cpp` | The delta of Dirac in integrals and graphs |
 | `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
 | `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
@@ -418,6 +440,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - `\sqrt[3]{-8}` is -2, the real root. Desmos gives the complex one in its complex mode, which here is `(-8)^(1/3)`.
 - An integral without a formula whose function also depends on x, such as `int_0^x cos(x t^2) dt`, uses between 10 and 200 fixed points in the graphics card, the fewest that give a good result. If 200 are not enough, the processor does it, which is slower.
 - Elliptic integrals only accept real numbers.
+- The inside of a `delta(...)` can be a line or a parabola. Its derivative, its powers and `delta(sin(x))` are not available, and it is only drawn in 2D.
 - An integral to infinity without a formula is calculated with numbers, and a narrow peak far from the origin can be missed.
 - A surface with parameters has a fixed number of points, so very small details are not seen when the view is near.
 - Points of interest are not searched in polar curves and curves with parameters.
@@ -452,6 +475,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Fourier transforms, Bessel functions and Legendre polynomials
 - [x] Vectors, matrices, vector fields, and integrals over curves, surfaces and volumes
 - [x] Intersections of surfaces and Lagrange multipliers
+- [x] Delta of Dirac, and the discrete one
 - [ ] Tables of data
 - [ ] Save and open different files, and export an image
 

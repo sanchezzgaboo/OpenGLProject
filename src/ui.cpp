@@ -38,6 +38,9 @@ const std::vector<Example>& examples(bool is3D) {
         {"Parametric curves", {"(5sin(a t), 4sin(b t))", "a = 3 {1 <= a <= 9}", "b = 2 {1 <= b <= 9}", "(6cos(t), 6sin(t)) {y > 0}", "(1, 2)"}},
         {"Fourier transform of a pulse", {"F(omega) = int_-infty^infty f(t) e^(-j omega t) dt", "f(t) = rect(t/T)", "T = 2 {0.5 <= T <= 6}",
                                           "g(t) = 1/(2pi) int_-W^W F(omega) e^(j omega t) d omega", "W = 12 {1 <= W <= 40}"}},
+        {"Dirac delta", {"y = 2delta(x - a) - delta(x + 3)", "a = 1 {-6 <= a <= 6}", "f(t) = 3cos(t)", "int_-infty^infty f(t) delta(t - a) dt", "y = int_-infty^x delta(t - a) dt"}},
+        {"Fourier transform of a cosine", {"f(t) = cos(a t)", "a = 3 {1 <= a <= 9}", "F(omega) = int_-infty^infty f(t) e^(-j omega t) dt"}, {{0, "opacity=0.35"}}},
+        {"Discrete impulse and echo", {"h(n) = delta[n] + 0.6 delta[n - 3] - 0.4 delta[n - 5]", "u(n) = rect(n/5)", "stem_(n=-4)^9 sum_(k=-4)^9 u(k) h(n - k)"}},
         {"Bessel functions", {"besselJ(0, x)", "besselJ(1, x)", "besselJ(2, x)", "besselY(0, x)"}},
         {"Legendre polynomials", {"legendre(n, x) {-1 <= x <= 1}", "n = 3 {0 <= n <= 12}", "r = 4|legendre(n, cos(theta))|"}},
         {"Damped oscillation", {"y = 4e^(-a|x|)cos(b x)", "a = 0.3", "b = 5"}},
@@ -437,7 +440,7 @@ void UI::functionsPopup() {
                       {"\\sinh", "sinh("}, {"\\cosh", "cosh("}, {"\\tanh", "tanh("}, {"\\exp", "exp("}, {"\\ln", "ln("}, {"\\log", "log("},
                       {"\\operatorname{floor}", "floor("}, {"\\operatorname{ceil}", "ceil("}, {"\\operatorname{round}", "round("},
                       {"\\operatorname{sign}", "sign("}, {"\\operatorname{mod}", "mod("}, {"\\min", "min("}, {"\\max", "max("}, {"\\operatorname{erf}", "erf("}, {"\\operatorname{Si}", "Si("}, {"\\operatorname{Ci}", "Ci("}, {"\\operatorname{Ei}", "Ei("},
-                      {"\\operatorname{sinc}", "sinc("}, {"\\operatorname{rect}", "rect("}, {"\\operatorname{step}", "step("}}},
+                      {"\\operatorname{sinc}", "sinc("}, {"\\operatorname{rect}", "rect("}, {"\\operatorname{step}", "step("}, {"\\delta\\left(t\\right)", "delta("}, {"\\delta\\left[n\\right]", "delta["}}},
         {"Special functions, with their order first", {{"\\operatorname{legendre}", "legendre("}, {"\\operatorname{hermite}", "hermite("}, {"\\operatorname{laguerre}", "laguerre("}, {"\\operatorname{chebyshev}", "chebyshev("},
                       {"\\operatorname{besselJ}", "besselJ("}, {"\\operatorname{besselY}", "besselY("}, {"\\operatorname{besselI}", "besselI("}, {"\\operatorname{besselK}", "besselK("}}},
         {"Vectors and matrices", {{"\\begin{bmatrix} & \\\\ & \\end{bmatrix}", "["}, {"\\operatorname{dot}", "dot("}, {"\\operatorname{cross}", "cross("}, {"\\operatorname{norm}", "norm("}, {"\\operatorname{unit}", "unit("},
@@ -508,7 +511,7 @@ void UI::helpPopup() {
         {"/  ^  _", "Fraction, exponent, subscript"}, {"sqrt  sum  prod  int  pi", "Change into their symbols"},
         {"Right or Tab", "Leave a fraction, exponent or root"}, {"Up and Down", "Move between the parts"},
         {"sum, then 1, Right, 9, Right", "A sum from n = 1 to 9"}, {"int, 0, Right, 1, Right, t dt", "An integral"},
-        {"d/dx, Right, sin(x)", "A derivative. Also f'(x)"}, {"int x dx", "An integral without limits"}, {"infty", "Infinity, for the limits of an integral"},
+        {"d/dx, Right, sin(x)", "A derivative. Also f'(x)"}, {"int x dx", "An integral without limits"}, {"delta(t), delta[n]", "The delta of Dirac, and the discrete one"}, {"infty", "Infinity, for the limits of an integral"},
         {"stem", "Like sum, but draws each value"}});
     table("Complex numbers", {
         {"j", "Imaginary unit: sqrt(-1) = j"}, {"w = 3 + 4j", "A complex number"}, {"|w|, arg(w), re(w), im(w)", "Its parts"}});
@@ -721,10 +724,25 @@ void UI::labels2D() {
     double bestDistance = 14 * scale_, bestY = 0, bestX = 0;
     list->PushClipRect({(float)area_.x, 0}, {right, bottom});
     for (const Expression& e : graph.expressions) {
-        if (e.kind != Kind::Stem || !e.visible) continue;
+        if ((e.kind != Kind::Stem && e.impulses.empty()) || !e.visible) continue;
         const ImU32 c = color(colorOf(e, t), e.opacity);
         const float thick = (e.lineWidth < 0 ? settings.lineWidth : e.lineWidth) * dpi_;
         if (thick <= 0) continue;
+        for (const auto& [place, area] : e.impulses) {   // deltas: arrows from the axis, as high as their area
+            const bool up = e.kind == Kind::CurveY;
+            const glm::dvec2 at = up ? glm::dvec2(place, area) : glm::dvec2(area, place), foot = up ? glm::dvec2(place, 0) : glm::dvec2(0, place);
+            const glm::dvec2 p = glm::clamp(view2D.toPixel(at, area_), -1e5, 1e5), q = glm::clamp(view2D.toPixel(foot, area_), -1e5, 1e5);
+            const double length = glm::distance(p, q);
+            if (length < 0.5) continue;
+            const glm::dvec2 way = (p - q) / length, side = {-way.y, way.x};
+            const double head = std::min(length, 5.0 * thick + 3 * scale_), half = head * 0.42;
+            const glm::dvec2 neck = p - way * head;
+            const auto vec = [](glm::dvec2 v) { return ImVec2((float)v.x, (float)v.y); };
+            if (length > head) styledLine(list, {vec(q), vec(neck + way)}, c, thick, dashOf(e));
+            list->AddTriangleFilled(vec(p), vec(neck + side * half), vec(neck - side * half), c);
+            const double d = std::hypot(io.MousePos.x - p.x, io.MousePos.y - p.y);
+            if (d < bestDistance) { best = &e; bestDistance = d; bestX = at.x; bestY = at.y; }
+        }
         for (const auto& [x, y] : e.points) {
             if (!std::isfinite(y)) continue;
             const glm::dvec2 p = glm::clamp(view2D.toPixel({x, y}, area_), -1e5, 1e5);

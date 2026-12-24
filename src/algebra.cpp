@@ -1,4 +1,5 @@
 #include "algebra.h"
+#include "impulses.h"
 #include "background.h"
 
 #include <algorithm>
@@ -19,6 +20,7 @@ int64_t addition(int64_t a, int64_t b) {
 }
 
 thread_local Algebra* current = nullptr;
+thread_local bool impulsive = false;                   // see differentiateJumps
 
 uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 0x9E3779B97F4A7C15ull ^ (h >> 29); }
 
@@ -469,6 +471,13 @@ Ex call(std::string f, std::vector<Ex> args) {
     }
     if (args.size() == 2 && a->is(0) && (f == "ellipF" || f == "ellipE")) return a;
     if (args.size() == 2) return make(Form::Call, args, f);
+    if (f == "dirac" || f == "kronecker") {
+        if (!a->unit && a->isNumber() && (!a->is(0) || f == "kronecker")) return num(a->is(0));
+        if (!a->unit && startsNegative(a)) return call(f, {negative(a)});
+        std::set<std::string> names;
+        if (!a->unit && !a->isNumber()) { collectVariables(toNode(a), names); if (names.empty() && signOf(a)) return num(0); }
+        return make(Form::Call, args, f);
+    }
     if (f == "sinc") return a->is(0) ? num(1) : over(call("sin", {times(constantPi(), a)}), times(constantPi(), a));
     if (a->is(0) && f == "ellipK") return over(constantPi(), num(2));
     if (a->is(0) && f == "ellipE") return over(constantPi(), num(2));
@@ -699,6 +708,7 @@ static Ex derivativeOf(Ex e, const std::string& x) {
     default: return zero;
     }
     const std::string& f = e->name;
+    if (f == "dirac") throw ExpressionError("The derivative of a delta is not available");
     const Ex u = e->args[0], v = e->args.size() > 1 ? e->args[1] : nullptr, one = num(1);
     auto inner = [&](Ex slope) { return times(slope, d(u)); };
     const Ex square = power(u, num(2));
@@ -725,7 +735,12 @@ static Ex derivativeOf(Ex e, const std::string& x) {
     if (f == "Ei") return inner(over(exponential(u), u));
     if (f == "abs" && !u->unit) return inner(call("sign", {u}));
     if (f == "abs") return over(call("re", {times(call("conj", {u}), d(u))}), e);
-    if (f == "sign" || f == "floor" || f == "ceil" || f == "round" || f == "step" || f == "rect") return zero;
+    if (impulsive && !u->unit) {
+        if (f == "step") return inner(call("dirac", {u}));
+        if (f == "sign") return inner(times(num(2), call("dirac", {u})));
+        if (f == "rect") return inner(minus(call("dirac", {plus(u, num(HALF))}), call("dirac", {minus(u, num(HALF))})));
+    }
+    if (f == "sign" || f == "kronecker" || f == "floor" || f == "ceil" || f == "round" || f == "step" || f == "rect") return zero;
     if (f == "re" || f == "im" || f == "conj") return call(f, {d(u)});
     if (f == "arg") return u->unit ? call("im", {over(d(u), u)}) : zero;
     if (f == "mod") return minus(d(u), times(call("floor", {over(u, v)}), d(v)));
@@ -754,10 +769,15 @@ static Ex derivativeOf(Ex e, const std::string& x) {
 
 Ex differentiate(Ex e, const std::string& x) {
     if (!has(e, x)) return num(0);
-    const uint64_t key = (uint64_t)e->id << 32 | symbol(x)->id;
+    const uint64_t key = (uint64_t)e->id << 32 | (uint64_t)impulsive << 31 | symbol(x)->id;
     if (const auto it = current->derivatives.find(key); it != current->derivatives.end()) return it->second;
     const Ex r = derivativeOf(e, x);
     return current->derivatives[key] = r;
+}
+
+Ex differentiateJumps(Ex e, const std::string& x) {
+    struct Use { Use() { impulsive = true; } ~Use() { impulsive = false; } } use;
+    return differentiate(e, x);
 }
 
 // ------------------------------------------------------------------ Numbers
@@ -917,7 +937,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
                 if (f->second.params.size() != 1 || n->args[0]->args.size() != 1) throw ExpressionError("With several variables, write d/dx " + n->args[0]->name + "(x, y)");
                 const std::string own = f->second.params[0] + "'" + std::to_string(++depth);
                 Ex r = go(f->second.body, {{f->second.params[0], symbol(own)}});
-                for (int i = 0; i < (int)n->value; i++) r = differentiate(r, own);
+                for (int i = 0; i < (int)n->value; i++) r = sampled(differentiateJumps(r, own), own);
                 depth--;
                 return substitute(r, symbol(own), go(n->args[0]->args[0], names));
             }
@@ -929,7 +949,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
             const Ex own = symbol(other ? n->name + "'" : n->name);
             inner[n->name] = own;
             Ex r = go(n->args[0], inner);
-            for (int i = 0; i < (int)n->value; i++) r = differentiate(r, own->name);
+            for (int i = 0; i < (int)n->value; i++) r = sampled(differentiateJumps(r, own->name), own->name);
             return other ? substitute(r, own, outside->second) : r;
         }
         case Node::Type::Theorem: return at(0);
@@ -1105,6 +1125,8 @@ std::string write(Ex e) {
         if (e->name == "abs") return "\\left|" + inside + "\\right|";
         if (e->name == "cbrt") return "\\sqrt[3]{" + inside + "}";
         if (e->name == "fact") return (e->args[0]->form == Form::Symbol ? inside : brackets(inside)) + "!";
+        if (e->name == "dirac") return "\\delta" + brackets(inside);
+        if (e->name == "kronecker") return "\\delta\\begin{bmatrix}" + inside + "\\end{bmatrix}";
         static const std::set<std::string> latex = {"sin", "cos", "tan", "sinh", "cosh", "tanh", "ln", "min", "max", "arg"};
         if (e->name == "asin" || e->name == "acos" || e->name == "atan") return "\\arc" + e->name.substr(1) + brackets(inside);
         return (latex.count(e->name) ? "\\" + e->name : "\\operatorname{" + e->name + "}") + brackets(inside);

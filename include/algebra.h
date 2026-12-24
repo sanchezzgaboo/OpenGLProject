@@ -109,6 +109,7 @@ Ex rebuild(Ex e, const std::function<Ex(Ex)>& change);  // the same expression w
 Ex expand(Ex e);
 Ex together(Ex e);                                     // a sum of fractions as only one
 Ex differentiate(Ex e, const std::string& name);
+Ex differentiateJumps(Ex e, const std::string& name);     // the same, but the one of a jump is a delta and not 0
 size_t sizeOf(Ex e);                                   // number of pieces, to choose the shortest of two
 int signOf(Ex e);                                      // -1, 1, or 0 when it is not known or not real. It is an assumption
 std::string termText(Ex e);                            // LaTeX
