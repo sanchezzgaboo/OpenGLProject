@@ -1,0 +1,100 @@
+#ifndef FEM_H
+#define FEM_H
+
+#include "mesh.h"
+
+#include <complex>
+#include <map>
+#include <string>
+
+// Finite elements in the plane: magnetic fields, electric fields and heat, for a section that is the same along z, or for a shape
+// that turns around the axis y. The triangles are of second order, with curved sides. The space around has no end: at the circle
+// where the triangles stop, the field is a sum of the ones that vanish far away, so nothing is reflected or cut there.
+// Everything here is in metres, amperes, volts, watts and teslas. Alternating values are the largest ones, with e^(j w t).
+
+struct FemMaterial {
+    double mu = 1;                               // relative permeability, with little field
+    double saturation = 0;                       // tesla that the iron can add. 0: it does not saturate
+    double conductivity = 0;                     // S/m
+    double epsilon = 1;                          // relative permittivity
+    double heat = 1;                             // W/(m K)
+    glm::dvec2 remanence{0};                     // of a magnet, in tesla
+    double warmer = 0;                           // the resistivity grows this part for each degree, from 20
+};
+struct FemPart {
+    FemMaterial material;
+    // Magnetic field
+    double amperes = 0;                          // through all its section: turns by current
+    double turns = 1;
+    bool driven = false;                         // it has a current, also when it is 0
+    bool solid = false;                          // currents can be induced in it. If not, it is made of thin wires or sheets
+    // Electric field. A metal has the same voltage everywhere
+    bool metal = false, floating = false;        // floating: its charge is known, and not its voltage
+    double volts = 0, charge = 0;
+    // Heat
+    double watts = 0;                            // that appear in it, also from its currents
+    bool fixed = false;
+    double temperature = 0;
+};
+struct FemProblem {
+    enum Kind { Magnetic, Electric, Heat };
+    int kind = Magnetic;
+    bool axial = false;                          // it turns around the axis y
+    double unit = 1;                             // metres of 1 in the mesh
+    double depth = 1;                            // along z, when it does not turn
+    double frequency = 0;
+    glm::dvec2 outside{0};                       // uniform field that already existed, in tesla or V/m
+    double air = 20, exchange = 10;              // temperature, and W/(m2 K) that each surface loses
+    std::vector<FemPart> parts;                  // one for each region of the mesh
+};
+
+struct FemSolution {
+    using Complex = std::complex<double>;
+    std::shared_ptr<const Mesh> mesh;
+    FemProblem problem;
+    std::string error, warning;
+    std::vector<Complex> value;                  // of each point: vector potential in Wb/m, volts or degrees
+    std::vector<Complex> flux;                   // the same, or 2 pi r A when it turns: its curves are the lines of the field
+    // The field (B, E or the flow of heat), continuous inside of each region. The corners and middles of triangle t are at 6 t
+    struct Field { Complex x, y; };
+    std::vector<Field> field;
+    std::vector<int> smooth;                     // position in "field" for each corner and middle of each triangle
+    std::vector<double> wrong;                   // error of each triangle, as part of all the energy
+    double error2 = 0;                           // of all of them
+    double energy = 0, coenergy = 0;             // joules. Of alternating fields, the average
+    double lost = 0;                             // watts
+    int unknowns = 0, steps = 0;                 // steps: of Newton, when something saturates
+    struct Part {
+        double area = 0, volume = 0;
+        glm::dvec2 force{0};                     // N, of it and all that touches it
+        double torque = 0;                       // N m around the origin
+        glm::dvec2 push{0};                      // N, only of the field over its current
+        int body = -1;                           // the ones that touch have the same number
+        bool alone = true;
+        Complex linkage = 0;                     // Wb: flux through all its turns
+        Complex volts = 0, amperes = 0;          // of a solid one: the voltage along it, and its current
+        double lost = 0;                         // W
+        double charge = 0;                       // C
+        double highest = 0, mean = 0;            // field, or temperature
+        double coldest = 0, hottest = 0;
+    };
+    std::vector<Part> parts;
+    double highest = 0;                          // largest field
+
+    // Values at a place of the mesh. False when it is outside
+    bool at(const glm::dvec2& place, Complex& value, Field& field, int& region) const;
+    Complex current(const glm::dvec2& place, int region, Complex value) const;      // A/m2
+
+    std::vector<int> cells, first;               // triangles near each place, for at()
+    int side = 0;
+};
+
+// One mesh
+std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh);
+// The mesh gets smaller where the error is larger, until the energy has this error or there are too many triangles
+std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, Mesher& mesher, double error, int most, const std::function<void(std::shared_ptr<FemSolution>)>& each = {});
+
+// H for each B of a material that saturates, in A/m, and its slope
+void magnetize(const FemMaterial& m, double b, double& h, double& slope);
+
+#endif // FEM_H
