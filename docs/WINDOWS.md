@@ -27,7 +27,9 @@ Formulas are drawn while you type: `/` makes a fraction, and `sqrt`, `sum`, `int
 
 For a Fourier series, click **Examples** and choose **Fourier: square wave**. Move the slider `N` to add terms. The gear at the right opens the settings, with the themes and colors.
 
-**Undo** brings back the list that was there before **Clear all** or an example.
+**Ctrl + Z** undoes any change, also **Clear all** or an example, and **Ctrl + Y** does it again. The two arrows below the list do the same.
+
+The button **Magnetic** at the top draws the magnetic field of wires. Click **Examples** and choose **Current loop** to start.
 
 ## If something fails
 

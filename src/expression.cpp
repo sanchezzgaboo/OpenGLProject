@@ -502,6 +502,8 @@ public:
     // {0 < x < 5} is 1 where it is true and undefined in the rest, so it hides part of a graph.
     // {x < 0: -x, x < 2: 5, 3} takes the first value whose condition is true, or the last one
     NodePtr conditions() {
+        struct Allow { bool& now; const bool before; ~Allow() { now = before; } } allow{infinite_, infinite_};
+        infinite_ = true;                          // such as {-infty < t < infty}, all the curve
         if (accept("}")) return number(1);
         const int saved = absDepth_;
         absDepth_ = 0;

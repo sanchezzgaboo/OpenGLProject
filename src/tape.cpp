@@ -21,6 +21,24 @@ bool kernelAvx2(int op, const double* a, const double* b, double* r, int n);
 double (*builtinFunction(const std::string& name))(double);   // in expression.cpp
 double (*builtinOfTwo(const std::string& name))(double, double);
 
+bool processorHasAvx2() {
+#ifdef HAVE_AVX2_KERNELS
+#if defined(_MSC_VER)
+    int info[4];
+    __cpuid(info, 0);
+    if (info[0] < 7) return false;
+    __cpuid(info, 1);
+    const bool system = (info[2] & (1 << 27)) && (_xgetbv(0) & 6) == 6;   // it keeps the large registers
+    __cpuidex(info, 7, 0);
+    return system && (info[1] & (1 << 5));
+#else
+    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+#endif
+#else
+    return false;
+#endif
+}
+
 namespace {
 
 const int MOST_OPERATIONS = 20000;
@@ -28,24 +46,12 @@ const double LONG_SUM = 300;                     // terms that are not written o
 
 using Kernel = bool (*)(int, const double*, const double*, double*, int);
 
-Kernel chooseKernel() {
+const Kernel kernel = [] {
 #ifdef HAVE_AVX2_KERNELS
-#if defined(_MSC_VER)
-    int info[4];
-    __cpuid(info, 0);
-    if (info[0] >= 7) {
-        __cpuid(info, 1);
-        const bool system = (info[2] & (1 << 27)) && (_xgetbv(0) & 6) == 6;   // it keeps the large registers
-        __cpuidex(info, 7, 0);
-        if (system && (info[1] & (1 << 5))) return kernelAvx2;
-    }
-#else
-    if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) return kernelAvx2;
-#endif
+    if (processorHasAvx2()) return kernelAvx2;
 #endif
     return kernelBasic;
-}
-const Kernel kernel = chooseKernel();
+}();
 
 struct Unsupported {};
 

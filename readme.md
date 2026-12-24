@@ -264,6 +264,36 @@ To repeat it: `cmake --build build --config Release --target benchmarks_vectors`
 
 The integrals with numbers use Gauss-Legendre points in all the directions at the same time. Two rules must agree in 11 digits, and if they do not, an adaptive method does it, which is slower. This one was the only method before: the tetrahedron went from 616 ms to 0.5 ms.
 
+## Magnetic field of wires
+
+The button **Magnetic** at the top is the 3D view, where the curves are wires with a current and the program draws the field around them.
+
+![Magnetic field of wires](docs/magnetic.png)
+
+*Helmholtz coils, the rotating field of a three-phase motor, a toroid and two parallel wires.*
+
+| Example | Result |
+|---|---|
+| `(3cos(t), 3sin(t), 0)` | A loop. Any curve with a parameter can be a wire |
+| `(cos(t), sin(t), t/10) {-30 < t < 30}` | A coil |
+| `(1, 0, t) {-infty < t < infty}` | A straight wire without end |
+| `(0, 0, 1)` | A point that shows the field in it |
+
+- **Current**: each wire has a box with its current in amperes. It can be a formula with sliders, such as `5cos(a)`. The triangles on the wire show the direction, which is the one of the parameter, and **Reverse** changes it.
+- **Wire or Probe**: a probe has no current. It shows the strength of the field along the curve, and if it is closed, the current that goes through it by the law of Ampere.
+- **Show**: lines that follow the field, arrows, and a plane with the strength in colors. Point at the plane to read the value. The place of the plane can be a slider.
+- **1 unit**: length of 1 in the graph, in m, cm or mm. **Radius** is the one of the wires: inside of them the field decreases to 0 at the center.
+
+It uses the law of Biot and Savart, and not finite elements (FEM). For wires in air this is the more exact option: there is no mesh, and the space has no end. The limits are:
+
+- There are no magnetic materials. A coil with an iron core needs finite elements, and here it is calculated as if the core was air.
+- The currents are constant, or change slowly. A slider can move them, but there are no induced currents and no waves.
+- An open wire is not a real circuit. The program shows the field of that piece, and says so.
+
+How it works: each wire is divided in straight segments, with more of them where it turns. The field of each segment has an exact formula, and the points are moved a little outwards to compensate the curvature, so the error falls 16 times with twice as many segments. The lines use the method of Dormand and Prince of order 5. The tests compare it with the formulas of a loop (also outside of its axis, with elliptic integrals), a straight wire, the inside of a wire and a toroid.
+
+On the laptop of the section Performance, the first picture of a loop takes 4 ms, and all of it 25 ms. A coil of 19 turns, with 4112 segments, takes 26 ms for the first picture and 0.8 s with all its lines.
+
 ## Colors and styles
 
 Hold the icon of a line, or right click it, to open its style: color, opacity, width, and solid, dashed or dotted lines. Regions also have the opacity of their fill. The opacity and the width can be the name of a slider.
@@ -344,6 +374,7 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 | Hold the icon, or right click it | Change its color and style |
 | Drag the icon | Move the line to another place of the list |
 | Click the arrows under the play button | Change how the slider moves, and its speed |
+| Ctrl + Z, Ctrl + Y | Undo and redo any change of the list, also **Clear all**, an example or another tab |
 | Enter | New line |
 | Up and Down | Go to another line |
 | Backspace on an empty line | Delete it |
@@ -437,6 +468,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/impulses.cpp` | The delta of Dirac in integrals and graphs |
 | `src/transforms.cpp` | Laplace, Fourier, residues and contours |
 | `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
+| `src/magnetic.cpp`, `src/magnetic_kernel.cpp`, `src/ui_field.cpp` | Magnetic field of wires, its fast sum, and its part of the interface |
 | `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
 | `src/regions.cpp` | Tiles and cubes where an equation can be true, and curves far from the origin |
@@ -445,7 +477,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/background.cpp` | Calculations in other threads |
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
-| `tests/` | Tests of the parser, the list and the formula editor |
+| `tests/` | Tests of the parser, the list, the formula editor, vectors and the magnetic field |
 | `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms |
 | `packaging/` | Windows script, installer and icon |
 
@@ -470,6 +502,10 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
   - J. Abate and W. Whitt, [Numerical inversion of Laplace transforms of probability distributions](https://doi.org/10.1287/ijoc.7.1.36), 1995: for functions with jumps.
   - L. N. Trefethen and J. A. C. Weideman, [The exponentially convergent trapezoidal rule](https://people.maths.ox.ac.uk/trefethen/sirev56-3_385.pdf), 2014: residues with numbers.
   - K. Kuhlman, [Review of inverse Laplace transform algorithms](https://arxiv.org/abs/1204.4754), 2013: which method to choose.
+- The magnetic field follows these works, also with its own code:
+  - J. D. Hanson and S. P. Hirshman, Compact expressions for the Biot-Savart fields of a filamentary segment, Physics of Plasmas 9, 2002: the field of a segment.
+  - N. McGreivy and others, [Computation of the Biot-Savart line integral with higher-order convergence using straight segments](https://arxiv.org/abs/2105.12522), 2021: the points moved by the curvature.
+  - B. Jobard and W. Lefer, Creating evenly-spaced streamlines of arbitrary density, 1997: where the lines start and end.
 - The conversions of `okhsv` and `oklab` come from B. Ottosson, [Okhsv and Okhsl](https://bottosson.github.io/posts/colorpicker/), with the MIT license.
 - Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, [GLM](https://github.com/g-truc/glm) and [Eigen](https://eigen.tuxfamily.org), with the MPL 2.0 license.
 
@@ -484,6 +520,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - The inside of a `delta(...)` can be a line or a parabola. Its derivative, its powers and `delta(sin(x))` are not available, and it is only drawn in 2D.
 - An inverse transform that has the derivative of a delta, such as the one of `s^2`, is not available. Without a formula, an inverse of Laplace has about 7 good digits, and near a jump fewer.
 - An integral to infinity without a formula is calculated with numbers, and a narrow peak far from the origin can be missed.
+- The lines of the magnetic field do not always close, because the ones of most coils never do. The program ends them when they pass near themselves.
 - A surface with parameters has a fixed number of points, so very small details are not seen when the view is near.
 - Points of interest are not searched in polar curves and curves with parameters.
 - The limits of a region are found only when it has an end in all directions and its borders can be solved. If not, write the integral with its limits.
@@ -518,6 +555,9 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Vectors, matrices, vector fields, and integrals over curves, surfaces and volumes
 - [x] Intersections of surfaces and Lagrange multipliers
 - [x] Delta of Dirac, and the discrete one
+- [x] Undo and redo
+- [x] Magnetic field of wires
+- [ ] Magnetic materials, with finite elements
 - [ ] Tables of data
 - [ ] Save and open different files, and export an image
 

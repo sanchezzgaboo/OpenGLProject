@@ -26,7 +26,7 @@ if errorlevel 1 (
 )
 echo.
 echo [2/4] Building...
-cmake --build build-windows --config Release --target OpenGLGrapher tests tests_mathfield tests_vectors --parallel -- /v:minimal /nologo
+cmake --build build-windows --config Release --target OpenGLGrapher tests tests_mathfield tests_vectors tests_magnetic --parallel -- /v:minimal /nologo
 if errorlevel 1 goto failed
 echo.
 echo [3/4] Testing...
@@ -35,6 +35,8 @@ if errorlevel 1 goto failed
 build-windows\Release\tests_mathfield.exe
 if errorlevel 1 goto failed
 build-windows\Release\tests_vectors.exe
+if errorlevel 1 goto failed
+build-windows\Release\tests_magnetic.exe
 if errorlevel 1 goto failed
 
 if not exist dist mkdir dist

@@ -1,0 +1,194 @@
+// The magnetic field of wires, against the formulas of books and against an integral with many points.
+// cmake --build build --target tests_magnetic
+#include "background.h"
+#include "graph.h"
+#include "magnetic.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+using glm::dvec3;
+static const double PI = 3.14159265358979323846, MU = 4e-7 * PI;
+static int passed = 0, total = 0;
+
+static void check(const std::string& name, double value, double expected, double tolerance) {
+    total++;
+    if (std::fabs(value - expected) <= tolerance * std::max(std::fabs(expected), 1e-300)) passed++;
+    else std::printf("FAILED: %s\n   %.12g, expected %.12g, relative error %.2g\n", name.c_str(), value, expected, std::fabs(value / expected - 1));
+}
+static void check(const std::string& name, bool good) { total++; if (good) passed++; else std::printf("FAILED: %s\n", name.c_str()); }
+
+static std::vector<Wire> wires(const std::string& text, double current = 1, double reach = 5) {
+    Graph g;
+    g.is3D = true;
+    g.add(text);
+    g.analyze(); g.wait(); g.analyze();
+    if (!g.expressions[0].shape) { std::printf("%s: %s\n", text.c_str(), g.expressions[0].error.c_str()); return {}; }
+    return makeWires(*g.expressions[0].shape, current, reach);
+}
+static MagneticField fieldOf(const std::string& text, double current = 1, double unit = 1, double radius = 1e-9, double turn = 0) { return MagneticField(wires(text, current), unit, radius, turn); }
+
+// The law of Biot and Savart with n points
+template <class F> static dvec3 slowly(const F& curve, double low, double high, dvec3 at, int n) {
+    dvec3 b(0);
+    const double h = (high - low) / n;
+    for (int i = 0; i < n; i++) {
+        const double t = low + h * (i + 0.5), d = 1e-5;
+        const dvec3 dl = (curve(t + d) - curve(t - d)) / (2 * d) * h, r = at - curve(t);
+        b += glm::cross(dl, r) / std::pow(glm::dot(r, r), 1.5);
+    }
+    return b * 1e-7;
+}
+
+// The version for processors without AVX2. In magnetic_kernel.cpp
+void magneticBasic(const double* x, const double* y, const double* z, const double* w, int count, double thin, const double* place, double* out);
+
+int main() {
+    const MagneticField loop = fieldOf("(cos(t), sin(t), 0)");
+    std::printf("loop: %d segments\n", loop.segments());
+    for (const double z : {0.0, 0.5, 1.0, 3.0}) check("axis of a loop", loop.at({0, 0, z}).z, MU / (2 * std::pow(1 + z * z, 1.5)), 1e-6);
+    check("no other component", std::hypot(loop.at({0, 0, 0.7}).x, loop.at({0, 0, 0.7}).y) < 1e-15);
+    // Outside of the axis it has elliptic integrals. std::comp_ellint takes the modulus k
+    for (const dvec3 p : {dvec3(0.5, 0, 0), dvec3(0.9, 0, 0.05), dvec3(1.5, 0, 0.8), dvec3(0.99, 0, 0), dvec3(4, 0, -3)}) {
+        const double r = p.x, z = p.z, a2 = (1 + r) * (1 + r) + z * z, b2 = (1 - r) * (1 - r) + z * z, k = std::sqrt(4 * r / a2), K = std::comp_ellint_1(k), E = std::comp_ellint_2(k);
+        check("loop, Bz", loop.at(p).z, MU / (2 * PI * std::sqrt(a2)) * (K + (1 - r * r - z * z) / b2 * E), 3e-5);
+        if (z != 0) check("loop, Br", loop.at(p).x, MU * z / (2 * PI * r * std::sqrt(a2)) * (-K + (1 + r * r + z * z) / b2 * E), 3e-5);
+    }
+    const MagneticField part = fieldOf("(0, 0, t) {-2 <= t <= 2}", 3);
+    check("a straight wire is one segment", part.segments() == 1);
+    check("part of a wire", part.at({1, 0, 0}).y, MU * 3 / (4 * PI) * 2 * 2 / std::sqrt(5.0), 1e-12);
+    check("very near", part.at({1e-6, 0, 0.3}).y, MU * 3 / (2 * PI * 1e-6), 1e-9);
+    const MagneticField line = fieldOf("(0, 0, t) {-infty <= t <= infty}", 10, 0.01);
+    check("wire without end", line.at({2, 0, 1}).y, MU * 10 / (2 * PI * 0.02), 1e-7);
+    check("few segments", line.segments() <= 2);
+    // Inside of the wire
+    const MagneticField thick = fieldOf("(0, 0, t) {-infty <= t <= infty}", 10, 1, 0.5);
+    check("inside", thick.at({0.2, 0, 0}).y, MU * 10 * 0.2 / (2 * PI * 0.25), 1e-6);
+    check("border", thick.at({0.5, 0, 0}).y, MU * 10 / (2 * PI * 0.5), 1e-6);
+    check("center", glm::length(thick.at({0, 0, 0})) == 0);
+    const double middle = glm::length(fieldOf("(cos(t), sin(t), 0)", 1, 1, 0.05).at({1, 0, 0}));
+    check("center of the wire of a loop", std::isfinite(middle) && middle < 2 * MU / (2 * PI * 0.05));
+    // Coils
+    const auto helix = [](double t) { return dvec3(std::cos(t), std::sin(t), t / 20); };
+    const MagneticField coil = fieldOf("(cos(t), sin(t), t/20) {-60 <= t <= 60}");
+    std::printf("coil of 19 turns: %d segments\n", coil.segments());
+    for (const dvec3 p : {dvec3(0.1, 0.2, 0.3), dvec3(1.4, -0.3, 1), dvec3(0, 0, 4)}) {
+        const dvec3 exact = slowly(helix, -60, 60, p, 400000), b = coil.at(p);
+        check("coil", glm::length(b - exact) / glm::length(exact) < 1e-6);
+    }
+    const auto many = wires("(cos(256 pi t), sin(256 pi t), t) {-1 <= t <= 1}");
+    check("many turns are not lost", many.size() == 1 && std::fabs(many[0].length / std::hypot(256 * 2 * PI, 2) - 1) < 1e-3);
+    // The law of Ampere: B around a torus with 20 turns
+    const MagneticField torus = fieldOf("((3+cos(20t))cos(t), (3+cos(20t))sin(t), sin(20t))");
+    std::printf("torus of 20 turns: %d segments\n", torus.segments());
+    double around = 0;
+    for (int i = 0; i < 720; i++) { const double t = 2 * PI * i / 720; around += glm::dot(torus.at({3 * std::cos(t), 3 * std::sin(t), 0}), dvec3(-std::sin(t), std::cos(t), 0)) * 3 * 2 * PI / 720; }
+    check("law of Ampere", std::fabs(around), MU * 20, 1e-6);
+    const auto square = wires("(max(-1, min(1, 1.5 cos(t))), max(-1, min(1, 1.5 sin(t))), 0)");
+    check("closed", square.size() == 1 && square[0].closed);
+    // With the curvature the error falls 16 times with half the length
+    double before = 0;
+    for (const int n : {16, 32, 64}) {
+        Wire w;
+        for (int i = 0; i <= n; i++) w.points.push_back({std::cos(2 * PI * i / n), std::sin(2 * PI * i / n), 0});
+        w.points.back() = w.points[0];
+        w.closed = true;
+        const double error = std::fabs(MagneticField({w}, 1, 1e-9).at({0, 0, 0.5}).z / (MU / (2 * std::pow(1.25, 1.5))) - 1);
+        if (before > 0) check("fourth order", before / error > 12);
+        before = error;
+    }
+    check("pieces", wires("(cos(t), sin(t), 0) {sin(3t) > 0}").size() >= 3);
+
+    // Both versions of the sum, with a number of segments that does not fill the last group
+    {
+        Wire w;
+        w.current = 2;
+        std::vector<double> x, y, z, currents;
+        for (int i = 0; i < 24; i++) { w.points.push_back({i % 3, i * 0.4, i % 5}); x.push_back(i % 3); y.push_back(i * 0.4); z.push_back(i % 5); if (i) currents.push_back(2); }
+        for (int i = 0; i < 8; i++) { x.push_back(x.back()); y.push_back(y.back()); z.push_back(z.back()); currents.push_back(0); }
+        const dvec3 p(0.7, 3.1, 1.9), one = MagneticField({w}, 1, 0.01).at(p);
+        dvec3 other;
+        magneticBasic(x.data(), y.data(), z.data(), currents.data(), 23, 1e-4, &p.x, &other.x);
+        check("without AVX2", glm::length(other * 1e-7 - one) < 1e-13 * glm::length(one));
+    }
+
+    // Lines
+    const FieldLine one = followField(loop, {0.5, 0, 0}, 5, 0.4);
+    check("a line of a loop is closed", one.closed);
+    double away = 0;
+    for (const dvec3& p : one.points) away = std::max(away, std::fabs(p.y));
+    check("and stays in its plane", away < 1e-9);
+    // The flux inside of a line of a loop is the same in all its points: r A is constant
+    const auto rA = [](const dvec3& p) { const double r = std::hypot(p.x, p.y), a2 = (1 + r) * (1 + r) + p.z * p.z, k2 = 4 * r / a2, k = std::sqrt(k2); return std::sqrt(a2) * ((1 - k2 / 2) * std::comp_ellint_1(k) - std::comp_ellint_2(k)); };
+    double worst = 0;
+    for (const dvec3& p : one.points) worst = std::max(worst, std::fabs(rA(p) / rA({0.5, 0, 0}) - 1));
+    std::printf("line: %d points, flux constant to %.1g\n", (int)one.points.size(), worst);
+    check("flux", worst < 2e-3);
+
+    // With fewer segments, for the pictures
+    const std::string torusText = "((3+cos(20t))cos(t), (3+cos(20t))sin(t), sin(20t))";
+    const MagneticField quickLoop = fieldOf("(cos(t), sin(t), 0)", 1, 1, 1e-9, 0.12), quickCoil = fieldOf("(cos(t), sin(t), t/20) {-60 <= t <= 60}", 1, 1, 1e-9, 0.12), quickTorus = fieldOf(torusText, 1, 1, 1e-9, 0.12);
+    std::printf("quick: %d, %d and %d segments\n", quickLoop.segments(), quickCoil.segments(), quickTorus.segments());
+    for (const auto& [a, b] : {std::pair<const MagneticField*, const MagneticField*>{&loop, &quickLoop}, {&coil, &quickCoil}, {&torus, &quickTorus}}) {
+        double most = 0;
+        for (const dvec3 p : {dvec3(0.1, 0.2, 0.3), dvec3(1.3, 0.4, 0.2), dvec3(3, 0.2, 0.1), dvec3(0, 0, 4)}) most = std::max(most, glm::length(a->at(p) - b->at(p)) / glm::length(a->at(p)));
+        std::printf("   largest difference %.1g\n", most);
+        check("quick", most < 1e-3);
+    }
+    using Clock = std::chrono::steady_clock;
+    const auto since = [](Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+    for (const auto& [name, f] : {std::pair<const char*, const MagneticField*>{"loop", &quickLoop}, {"coil", &quickCoil}, {"torus", &quickTorus}}) {
+        std::vector<dvec3> places;
+        for (int i = 0; i < 129 * 129; i++) places.push_back({-5 + 10.0 * (i % 129) / 128, 0, -5 + 10.0 * (i / 129) / 128});
+        auto t = Clock::now();
+        const auto b = f->at(places);
+        const double plane = since(t);
+        FieldOptions o;
+        t = Clock::now();
+        const auto lines = fieldLines(*f, o, 5);
+        const double follow = since(t);
+        size_t points = 0, closed = 0;
+        for (const FieldLine& l : lines) { points += l.points.size(); closed += l.closed; }
+        std::printf("%-6s plane of 129 x 129: %.1f ms (%.2f ns for each segment), %d lines (%d closed, %d points): %.1f ms\n", name, plane, plane * 1e6 / (129.0 * 129 * f->segments()), (int)lines.size(), (int)closed, (int)points, follow);
+    }
+    // The whole picture, as the window asks for it
+    for (const std::string text : {"(3cos(t), 3sin(t), 0)", "(cos(t), sin(t), t/20) {-60 <= t <= 60}", "((3+cos(20t))cos(t), (3+cos(20t))sin(t), sin(20t))"}) {
+        Graph g;
+        g.is3D = g.magnetic = true;
+        g.add(text); g.add("(3cos(t), 3sin(t), 0)");
+        g.analyze(); g.wait(); g.analyze();
+        FieldRequest r;
+        r.wires.push_back({1, g.expressions[0].shape, 2});
+        r.probes.push_back({2, g.expressions[1].shape, 1});
+        r.points.push_back({3, {0, 0, 0}});
+        const auto start = Clock::now();
+        std::printf("picture:");
+        FieldPicture last;
+        solveField(r, [&](FieldPicture p) { std::printf(" %.0f", since(start)); last = std::move(p); });
+        std::printf(" ms\n");
+        bool inside = !last.lines->empty();
+        for (const FieldLine& l : *last.lines) for (const dvec3& p : l.points) inside = inside && std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(p.z)}) <= 5.0001;
+        check("lines inside of the box", inside);
+        check("colors", last.low > 0 && last.high >= 10 * last.low * 0.99 && last.slice && last.slice->size() == (size_t)last.size * last.size);
+        if (text[1] == '(') check("circulation", std::fabs(last.probes[2].circulation), MU * 40, 1e-5);
+    }
+    // What is saved
+    Graph g, h;
+    g.is3D = g.magnetic = true;
+    g.field.set("plane", "2"); g.field.set("at", "a + 1"); g.field.set("density", "20"); g.field.set("lines", "0");
+    g.add("(cos(t), sin(t), 0)"); g.add("(0, t, 0)"); g.add("a = 3");
+    g.expressions[0].current = "5cos(a)"; g.expressions[1].probe = true;
+    g.analyze();
+    check("current with a slider", g.expressions[0].amperes, 5 * std::cos(3.0), 1e-6);
+    check("place of the plane", g.field.offset, 4, 1e-6);
+    check("save", g.save("test_magnetic.txt") && h.load("test_magnetic.txt"));
+    std::remove("test_magnetic.txt");
+    check("load", h.magnetic && h.is3D && h.expressions.size() == 3 && h.expressions[0].current == "5cos(a)" && h.expressions[1].probe && !h.expressions[2].probe && h.field.text() == g.field.text());
+    g.expressions[0].current = "5 +* 2";
+    g.analyze();
+    check("wrong current", std::isnan(g.expressions[0].amperes));
+    std::printf("%d of %d checks passed\n", passed, total);
+    return passed != total;
+}

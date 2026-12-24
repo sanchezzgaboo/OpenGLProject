@@ -48,6 +48,8 @@ public:
 
     // Expressions with too many terms for the graphics card are calculated by the processor, in a Job for each
     // one. Until it ends, the previous values stay on the screen.
+    std::shared_ptr<const FieldPicture> field;     // of the wires, or null
+
     std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
 
     // The finished image is kept, so a frame where nothing changed only copies it.
@@ -93,6 +95,8 @@ private:
     std::map<std::string, Program> programs_;      // by source, to compile each function once
     std::map<int, Slow> slow_;                     // by id of the expression
     std::map<int, Traced> traced_;                 // the same
+    unsigned int slice_ = 0, sliceTexture_ = 0, colored_ = 0;   // of the magnetic field. colored: path_ with a color for each point
+    std::shared_ptr<const std::vector<float>> sliceShown_;
     unsigned int patch_ = 0, path_ = 0, pathVao_ = 0, pathVbo_ = 0;
     std::map<int, std::vector<DashAnchor>> anchors_, newAnchors_;   // by id of the expression
     unsigned int dash_ = 0, mask_ = 0, maskTexture_ = 0, dashVao_ = 0, dashVbo_ = 0, grid2D_ = 0;   // see Dash.shader
@@ -108,7 +112,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id
@@ -143,6 +147,8 @@ private:
     void drawCrossings(const Graph& graph, const glm::mat4& mvp, double range, const Viewport& v, float scale, const Settings& settings, bool search);
     void drawArrows(const Graph& graph, const Expression& e, const std::vector<Arrow>& arrows, const glm::mat4& matrix, const Viewport& v, float width, glm::vec3 color);
     void drawVertices(const Graph& graph, const Expression& e, const void* vertices, size_t count, float width, glm::vec3 color, bool dashes);
+    void drawField(const View3D& view, const glm::mat4& mvp, const Viewport& v, float scale, const Settings& settings, bool plane);
+    void drawCurrent(const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color);
     void createMesh(int size);
     void setValues(unsigned int program, const Graph& graph, const Expression& e);
 };

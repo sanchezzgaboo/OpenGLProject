@@ -762,7 +762,7 @@ void Graph::makeShape(Expression& e, Shape shape) {
     const auto limit = [&](const NodePtr& n) {
         Budget budget(QUICK);
         const Value v = compute(n, constants, functions);
-        if (v.im != 0 || !std::isfinite(v.re)) throw ExpressionError("The limits must be real numbers");
+        if (v.im != 0 || std::isnan(v.re)) throw ExpressionError("The limits must be real numbers");
         return v.re;
     };
     std::vector<NodePtr> free;
@@ -792,10 +792,20 @@ void Graph::makeShape(Expression& e, Shape shape) {
         if (half == (int)i && !low && !high) { p.high = turn / 2; if (p.line > 0) p.line = turn / 24; }
         try {
             const auto written = e.domain.find(p.name);
-            const auto read = [&](const std::string& text, NodePtr& n) { if (text.find_first_not_of(' ') != std::string::npos) n = parseStatement(text, {}, options).lhs; };
+            const auto read = [&](const std::string& text, NodePtr& n) {
+                std::string only;
+                for (const char c : text) if (c != ' ' && c != '\\') only += c;
+                if (only == "infty" || only == "+infty" || only == "-infty") {
+                    auto edge = std::make_shared<Node>();
+                    edge->value = only[0] == '-' ? -INFINITY : INFINITY;
+                    n = edge;
+                }
+                else if (text.find_first_not_of(' ') != std::string::npos) n = parseStatement(text, {}, options).lhs;
+            };
             if (written != e.domain.end()) { read(written->second.first, low); read(written->second.second, high); }
-            if (low) { p.low = limit(low); p.lowEdge = Edge::Number; }
-            if (high) { p.high = limit(high); p.highEdge = Edge::Number; }
+            // Infinity is the edge of the graph
+            if (low) { p.low = limit(low); p.lowEdge = p.low == -INFINITY ? Edge::MinusReach : Edge::Number; }
+            if (high) { p.high = limit(high); p.highEdge = p.high == INFINITY ? Edge::Reach : Edge::Number; }
         } catch (const TooHeavy&) { throw ExpressionError("The limits take too long to calculate"); }
         e.shape = std::make_shared<Shape>(shape);                  // so the limits can be corrected
         if (p.lowEdge == Edge::Number && p.highEdge == Edge::Number && !(p.low < p.high)) throw ExpressionError("The first limit must be smaller than the last one");
@@ -983,8 +993,12 @@ void Graph::applyStyles() {
             return std::isfinite(v.re) ? std::clamp((float)v.re, low, high) : otherwise;
         } catch (const std::exception&) { return otherwise; } catch (const TooHeavy&) { return otherwise; }
     };
+    field.offset = number(field.at, 0, -1e9f, 1e9f);
+    field.thickness = number(field.radius, (float)FieldOptions().thickness, 1e-9f, 1e9f);
     for (Expression& e : expressions) {
         if (e.kind == Kind::Color) continue;
+        if (magnetic && e.kind == Kind::Curve)
+            e.amperes = number(e.current, e.current.find_first_not_of(' ') == std::string::npos ? 1 : NAN, -1e12f, 1e12f);
         e.opacity = number(e.style.opacity, 1, 0, 1);
         e.lineWidth = number(e.style.width, -1, 0, 50);
         e.fillOpacity = number(e.style.fillOpacity, -1, 0, 1);
@@ -1182,6 +1196,7 @@ bool Graph::setLimits(Expression& e, const std::string& low, const std::string& 
 bool Graph::animate(double seconds) {
     bool changed = false;
     for (Expression& e : expressions) {
+        if (e.kind == Kind::Empty && !e.text.empty()) continue;            // the list is new
         if (e.kind != Kind::Slider) { e.playing = false; continue; }
         if (!e.playing) continue;
         double& v = e.exactValue;
@@ -1205,7 +1220,12 @@ bool Graph::animate(double seconds) {
 // Each line has its properties, " : " and the text. The ones with their normal value are not written
 bool Graph::save(const std::string& path) const {
     std::ofstream file(std::filesystem::u8path(path));
-    file << "OpenGLGrapher 3\n" << (is3D ? "3D" : "2D") << '\n';
+    write(file);
+    return file.good();
+}
+
+void Graph::write(std::ostream& file, bool still) const {
+    file << "OpenGLGrapher 3\n" << (magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D") << '\n';
     file.precision(17);
     const auto text = [&](const char* name, std::string value) {
         value.erase(std::remove(value.begin(), value.end(), ' '), value.end());
@@ -1213,9 +1233,10 @@ bool Graph::save(const std::string& path) const {
     };
     for (const Expression& e : expressions) {
         const Style& s = e.style;
+        const bool moves = still && e.playing;
         file << "color=" << e.color << ' ';
         if (!e.visible) file << "hidden=1 ";
-        if (e.sliderMin != -10 || e.sliderMax != 10) file << "min=" << e.sliderMin << " max=" << e.sliderMax << ' ';
+        if (!moves && (e.sliderMin != -10 || e.sliderMax != 10)) file << "min=" << e.sliderMin << " max=" << e.sliderMax << ' ';
         if (e.step != 0) file << "step=" << e.step << ' ';
         if (e.animation != Animation::Bounce) file << "animation=" << (int)e.animation << ' ';
         if (e.speed != 1) file << "speed=" << e.speed << ' ';
@@ -1223,11 +1244,12 @@ bool Graph::save(const std::string& path) const {
         if (!s.fill) file << "fill=0 ";
         if (s.dash) file << "dash=" << s.dash << ' ';
         if (s.custom >= 0) file << "custom=" << s.custom << ' ';
+        text("current", e.current);
+        if (e.probe) file << "probe=1 ";
         text("opacity", s.opacity); text("width", s.width); text("fillopacity", s.fillOpacity); text("colorname", s.colorName);
         for (const auto& [name, limits] : e.domain) { text(("from_" + name).c_str(), limits.first); text(("to_" + name).c_str(), limits.second); }
-        file << ": " << e.text << '\n';
+        file << ": " << (moves ? e.name : e.text) << '\n';
     }
-    return file.good();
 }
 
 void Graph::setProperty(Expression& e, const std::string& name, const std::string& value) {
@@ -1245,6 +1267,8 @@ void Graph::setProperty(Expression& e, const std::string& name, const std::strin
     else if (name == "fill") s.fill = whole != 0;
     else if (name == "dash") s.dash = std::clamp(whole, 0, 3);
     else if (name == "custom") s.custom = whole;
+    else if (name == "current") e.current = value;
+    else if (name == "probe") e.probe = whole != 0;
     else if (name == "opacity") s.opacity = value;
     else if (name == "width") s.width = value;
     else if (name == "fillopacity") s.fillOpacity = value;
@@ -1259,7 +1283,13 @@ bool Graph::load(const std::string& path) {
     if (!std::getline(file, line) || line.rfind("OpenGLGrapher ", 0) != 0 || line.size() < 15 || line[14] < '1' || line[14] > '3') return false;
     const int version = line[14] - '0';
     if (!std::getline(file, line)) return false;
-    is3D = line.rfind("3D", 0) == 0;
+    magnetic = line.rfind("Magnetic", 0) == 0;
+    is3D = magnetic || line.rfind("3D", 0) == 0;
+    field = FieldOptions{};
+    if (magnetic) {
+        std::istringstream in(line);
+        for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) field.set(word.substr(0, equal), word.substr(equal + 1));
+    }
     expressions.clear();
     while (std::getline(file, line)) {
         std::istringstream in(line);

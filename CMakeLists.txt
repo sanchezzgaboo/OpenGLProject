@@ -32,19 +32,19 @@ add_custom_command(OUTPUT ${SHADERS_HEADER}
     DEPENDS ${SHADERS} cmake/EmbedShaders.cmake)
 
 # The loops of the calculator, for any processor and for the ones with AVX2
-add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/colors.cpp src/shapes.cpp src/matrices.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
+add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/colors.cpp src/shapes.cpp src/magnetic.cpp src/magnetic_kernel.cpp src/matrices.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
 target_include_directories(calculator PUBLIC include)
 find_package(Threads REQUIRED)
 target_link_libraries(calculator PUBLIC Threads::Threads glm::glm)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
-    add_library(kernels_avx2 OBJECT src/kernels.cpp)
+    add_library(kernels_avx2 OBJECT src/kernels.cpp src/magnetic_kernel.cpp)
     target_compile_definitions(kernels_avx2 PRIVATE KERNELS_AVX2)
     target_compile_definitions(calculator PRIVATE HAVE_AVX2_KERNELS)
     target_link_libraries(calculator PUBLIC $<TARGET_OBJECTS:kernels_avx2>)
     target_compile_options(kernels_avx2 PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/arch:AVX2,-mavx2;-mfma>)
 endif()
 set_source_files_properties(src/matrices.cpp PROPERTIES INCLUDE_DIRECTORIES ${eigen_SOURCE_DIR} COMPILE_DEFINITIONS EIGEN_MPL2_ONLY)
-set_source_files_properties(src/kernels.cpp PROPERTIES COMPILE_OPTIONS $<IF:$<CXX_COMPILER_ID:MSVC>,/fp:fast,-O3>)
+set_source_files_properties(src/kernels.cpp src/magnetic_kernel.cpp PROPERTIES COMPILE_OPTIONS $<IF:$<CXX_COMPILER_ID:MSVC>,/fp:fast,-O3>)
 if(MSVC)
     target_compile_options(calculator PRIVATE /utf-8)
     set_property(SOURCE src/matrices.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
@@ -52,7 +52,7 @@ endif()
 
 set(IMGUI external/imgui)
 add_executable(OpenGLGrapher WIN32
-    src/main.cpp src/ui.cpp src/ui_list.cpp src/settings_window.cpp src/renderer.cpp src/dashes.cpp src/regions.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp src/points.cpp
+    src/main.cpp src/ui.cpp src/ui_list.cpp src/ui_field.cpp src/settings_window.cpp src/renderer.cpp src/dashes.cpp src/regions.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp src/points.cpp
     src/settings.cpp src/theme.cpp src/mathfield.cpp src/math_view.cpp
     ${SHADERS_HEADER}
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
@@ -66,6 +66,9 @@ target_include_directories(tests PRIVATE include)
 add_executable(tests_vectors EXCLUDE_FROM_ALL tests/test_vectors.cpp src/graph.cpp src/settings.cpp src/theme.cpp)
 target_link_libraries(tests_vectors PRIVATE calculator glm::glm)
 target_include_directories(tests_vectors PRIVATE include)
+add_executable(tests_magnetic EXCLUDE_FROM_ALL tests/test_magnetic.cpp src/graph.cpp src/settings.cpp src/theme.cpp)
+target_link_libraries(tests_magnetic PRIVATE calculator glm::glm)
+target_include_directories(tests_magnetic PRIVATE include)
 add_executable(tests_mathfield EXCLUDE_FROM_ALL tests/test_mathfield.cpp src/mathfield.cpp)
 target_link_libraries(tests_mathfield PRIVATE calculator)
 target_include_directories(tests_mathfield PRIVATE include)

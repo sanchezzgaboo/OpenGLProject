@@ -62,6 +62,8 @@ public:
     void selectAll();
     bool undo();
     bool redo();
+    std::vector<int> place() const { return place(cursor_); }     // of the cursor, valid also after set
+    void setPlace(const std::vector<int>& p) { setCursor(find(p), false); }
 
     std::string selectedLatex() const;
     void removeSelection();

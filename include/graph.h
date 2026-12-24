@@ -6,6 +6,7 @@
 #include "shapes.h"
 #include "symbolic.h"
 #include "impulses.h"
+#include "magnetic.h"
 #include "tape.h"
 #include "theme.h"
 #include "vectors.h"
@@ -63,6 +64,8 @@ struct Expression {
     bool playing = false;
     int direction = 1;                   // of the animation
     double exactValue = 0;               // of the animation, because the text is rounded
+    std::string current;                 // of a wire, in amperes. It can use the names of other lines. Empty: 1
+    bool probe = false;                  // the curve is not a wire: it measures the field
 
     // Written by Graph::analyze
     Kind kind = Kind::Empty;
@@ -84,6 +87,7 @@ struct Expression {
     std::vector<std::pair<double, double>> points;  // Stem
     std::vector<std::pair<double, double>> impulses;   // of a curve: place and area of its deltas, drawn as arrows
     // Its style, with the values of the other lines
+    double amperes = 1;                  // of a wire, or NAN when its text is wrong
     float opacity = 1, lineWidth = -1, fillOpacity = -1;   // -1: the ones of the settings
     std::optional<glm::vec3> tint;       // color that is not in the palette. Of a Color: its value
     std::vector<glm::vec3> shades;       // of a color that changes with x, y or z: some of them, to show it
@@ -119,6 +123,8 @@ class Graph {
 public:
     std::vector<Expression> expressions;
     bool is3D = false;
+    bool magnetic = false;               // also is3D: the curves are wires
+    FieldOptions field;
     MathOptions options;
     double defaultMin = -10, defaultMax = 10;  // of new sliders
     double sweepTime = 6;                // seconds that a playing slider takes from side to side
@@ -142,6 +148,7 @@ public:
     bool animate(double seconds);        // moves the sliders that are playing
 
     bool save(const std::string& path) const;
+    void write(std::ostream& file, bool still = false) const;   // still: without the values of the sliders that are playing
     bool load(const std::string& path);
     static void setProperty(Expression& e, const std::string& name, const std::string& value);   // the ones of the file
 

@@ -8,13 +8,14 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <sstream>
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace {
 
 struct Example { const char* name; std::vector<std::string> lines; std::vector<std::pair<int, const char*>> styles = {}; };   // position of the line, and name=value
 
-const std::vector<Example>& examples(bool is3D) {
+const std::vector<Example>& examples(int mode) {
     static const std::vector<Example> flat = {
         {"Parabola with sliders", {"y = a x^2 + b x + c", "a = 1", "b = 0", "c = -2"}},
         {"Your own function", {"f(x) = sin(x^2)", "y = f(x/2) + 3", "y = -f(x) - 3"}},
@@ -76,7 +77,22 @@ const std::vector<Example>& examples(bool is3D) {
         {"Intersection of surfaces", {"x^2 + y^2 + z^2 = 9", "(x - 1.5)^2 + y^2 = 2.25", "z = x/2"}, {{0, "opacity=0.4"}, {1, "opacity=0.4"}, {2, "opacity=0.4"}}},
         {"Lagrange on an intersection", {"x^2 + y^2 = 4", "x + z = 1", "lagrange(x + y + z, x^2 + y^2 = 4, x + z = 1)"}, {{0, "opacity=0.4"}, {1, "opacity=0.4"}}},
     };
-    return is3D ? space : flat;
+    // Here the names in styles that no line has are options of the field
+    static const std::vector<Example> magnetic = {
+        {"Current loop", {"(3cos(t), 3sin(t), 0)", "(0, 0, 1)"}},
+        {"Solenoid", {"(1.5cos(t), 1.5sin(t), t/(2pi n)) {-3.5(2pi n) <= t <= 3.5(2pi n)}", "n = 3 {1 <= n <= 6}", "(0, 0, 0)"}, {{-1, "density=8"}}},
+        {"Helmholtz coils", {"(R cos(t), R sin(t), d/2)", "(R cos(t), R sin(t), -d/2)", "R = 2.5 {1 <= R <= 4}", "d = 2.5 {0.5 <= d <= 6}", "(0, 0, t) {-4 <= t <= 4}"}, {{0, "current=100"}, {1, "current=100"}, {4, "probe=1"}}},
+        {"Two parallel wires", {"(d/2, 0, t) {-infty <= t <= infty}", "(-d/2, 0, t) {-infty <= t <= infty}", "d = 3 {0.5 <= d <= 8}", "a = 10 {-20 <= a <= 20}"}, {{0, "current=10"}, {1, "current=-a"}, {-1, "plane=0"}}},
+        {"Three-phase cable", {"(1.2cos(0), 1.2sin(0), t) {-infty <= t <= infty}", "(1.2cos(2pi/3), 1.2sin(2pi/3), t) {-infty <= t <= infty}", "(1.2cos(4pi/3), 1.2sin(4pi/3), t) {-infty <= t <= infty}", "a = 0 {0 <= a <= 6.283}"},
+            {{0, "current=100cos(a)"}, {1, "current=100cos(a-2pi/3)"}, {2, "current=100cos(a-4pi/3)"}, {3, "animation=1"}, {3, "speed=0.7"}, {3, "playing=1"}, {-1, "plane=0"}}},
+        {"Rotating field of a motor", {"(3, 4sin(t), 4cos(t))", "(-3, 4sin(t), 4cos(t))", "(3cos(2pi/3) - 4sin(t)sin(2pi/3), 3sin(2pi/3) + 4sin(t)cos(2pi/3), 4cos(t))", "(-3cos(2pi/3) - 4sin(t)sin(2pi/3), -3sin(2pi/3) + 4sin(t)cos(2pi/3), 4cos(t))",
+            "(3cos(4pi/3) - 4sin(t)sin(4pi/3), 3sin(4pi/3) + 4sin(t)cos(4pi/3), 4cos(t))", "(-3cos(4pi/3) - 4sin(t)sin(4pi/3), -3sin(4pi/3) + 4sin(t)cos(4pi/3), 4cos(t))", "a = 0 {0 <= a <= 6.283}", "(0, 0, 0)"},
+            {{0, "current=-50cos(a)"}, {1, "current=-50cos(a)"}, {2, "current=-50cos(a-2pi/3)"}, {3, "current=-50cos(a-2pi/3)"}, {4, "current=-50cos(a-4pi/3)"}, {5, "current=-50cos(a-4pi/3)"},
+             {0, "color=0"}, {1, "color=0"}, {2, "color=1"}, {3, "color=1"}, {4, "color=2"}, {5, "color=2"}, {6, "animation=1"}, {6, "speed=0.7"}, {6, "playing=1"}, {-1, "plane=0"}, {-1, "arrows=1"}, {-1, "lines=0"}}},
+        {"Toroid and Ampere's law", {"((3 + cos(n t))cos(t), (3 + cos(n t))sin(t), sin(n t))", "n = 24 {4 <= n <= 40}", "(3cos(t), 3sin(t), 0)"}, {{0, "current=2"}, {1, "step=1"}, {2, "probe=1"}, {-1, "plane=0"}, {-1, "density=8"}}},
+        {"Knot", {"(1.3(sin(t) + 2sin(2t)), 1.3(cos(t) - 2cos(2t)), -1.3sin(3t))"}, {{0, "current=10"}, {-1, "slice=0"}, {-1, "space=1"}, {-1, "density=8"}}},
+    };
+    return mode == UI::Magnetic ? magnetic : mode == UI::Space ? space : flat;
 }
 
 std::string shortNumber(double v) {
@@ -95,9 +111,9 @@ void label(ImDrawList* list, ImVec2 p, const std::string& text, const Theme& t) 
 
 } // namespace
 
-std::vector<std::string> UI::exampleNames(bool is3D) {
+std::vector<std::string> UI::exampleNames(int mode) {
     std::vector<std::string> names;
-    for (const Example& e : examples(is3D)) names.push_back(e.name);
+    for (const Example& e : examples(mode)) names.push_back(e.name);
     return names;
 }
 
@@ -214,19 +230,21 @@ bool UI::takeSaveRequest() {
 }
 
 void UI::replaceAll(const std::vector<std::string>& texts) {
-    previous_ = graph.expressions;
     graph.expressions.clear();
     for (const std::string& t : texts) graph.add(t);
     fields_.clear();
     chooseCurve_ = changed_ = true;
 }
 
-void UI::loadExample(bool is3D, int index) {
-    graph.is3D = is3D;
-    const Example& e = examples(is3D).at(index);
+void UI::loadExample(int mode, int index) {
+    setMode(mode);
+    graph.field = FieldOptions{};
+    const Example& e = examples(mode).at(index);
     replaceAll(e.lines);
     for (const auto& [line, text] : e.styles) {
         const std::string s = text;
+        if (line < 0) { graph.field.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); continue; }
+        if (s == "playing=1") { graph.expressions.at(line).playing = true; continue; }
         Graph::setProperty(graph.expressions.at(line), s.substr(0, s.find('=')), s.substr(s.find('=') + 1));
     }
     resetView();
@@ -237,10 +255,83 @@ void UI::resetView() {
     else { view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(20.0 / std::max(std::min(area_.width, area_.height), 200)); }
 }
 
-void UI::set3D(bool is3D) {
-    if (graph.is3D == is3D) return;
-    graph.is3D = is3D;
+void UI::setMode(int to) {
+    if (mode() == to) return;
+    graph.is3D = to != Flat;
+    graph.magnetic = to == Magnetic;
     changed_ = true;
+}
+
+// ------------------------------------------------------------------ Undo and redo
+
+UI::Moment UI::moment() const {
+    Moment m;
+    std::ostringstream text;
+    graph.write(text, true);
+    m.key = text.str();
+    m.mode = mode();
+    m.field = graph.field;
+    m.active = activeId_;
+    for (const Expression& e : graph.expressions) {                // only what the user edits
+        Expression c;
+        c.id = e.id; c.text = e.text; c.color = e.color; c.visible = e.visible; c.style = e.style; c.domain = e.domain; c.current = e.current; c.probe = e.probe;
+        c.sliderMin = e.sliderMin; c.sliderMax = e.sliderMax; c.step = e.step; c.animation = e.animation; c.speed = e.speed;
+        m.lines.push_back(std::move(c));
+    }
+    if (const auto it = fields_.find(activeId_); it != fields_.end()) m.place = it->second.math.place();
+    return m;
+}
+
+void UI::remember(bool all) {
+    std::ostringstream text;
+    graph.write(text, true);
+    std::string key = text.str();
+    const double now = ImGui::GetTime();
+    if (key != changing_) { changing_ = key; changedAt_ = now; }
+    if (key == now_.key) return;
+    if (now_.key.empty()) { now_ = moment(); return; }             // the start
+    const bool other = mode() != now_.mode || graph.expressions.size() != now_.lines.size();
+    const bool typing = !other && (ImGui::GetIO().WantTextInput || focused_) && now - changedAt_ < PAUSE;
+    if (!all && (typing || ImGui::IsMouseDown(ImGuiMouseButton_Left))) return;
+    undo_.push_back(std::move(now_));
+    if (undo_.size() > 300) undo_.erase(undo_.begin());
+    redo_.clear();
+    now_ = moment();
+}
+
+void UI::restore(const Moment& m) {
+    setMode(m.mode);
+    graph.field = m.field;
+    graph.expressions = m.lines;
+    now_ = m;
+    changing_ = m.key;
+    activeId_ = m.active;
+    limitsId_ = movingPoint_ = 0;
+    changed_ = true;
+    for (const Expression& e : graph.expressions) if (e.id == m.active) {
+        field(e).math.setPlace(m.place);
+        focusId_ = e.id;
+        return;
+    }
+    focused_ = 0;
+}
+
+void UI::undo() {
+    remember(true);
+    if (undo_.empty()) return;
+    redo_.push_back(now_);
+    const Moment m = std::move(undo_.back());
+    undo_.pop_back();
+    restore(m);
+}
+
+void UI::redo() {
+    remember(true);                                                // a new change removes them
+    if (redo_.empty()) return;
+    undo_.push_back(now_);
+    const Moment m = std::move(redo_.back());
+    redo_.pop_back();
+    restore(m);
 }
 
 void UI::insert(const std::string& keys) {
@@ -270,6 +361,11 @@ void UI::frame(double seconds) {
     graph.defaultMin = settings.sliderMin; graph.defaultMax = settings.sliderMax; graph.sweepTime = settings.sweepTime;
 
     if (graph.expressions.empty()) graph.add("");
+    // Inside of a box with a number, Dear ImGui has its own
+    if (!ImGui::GetIO().WantTextInput && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_Repeat)) undo();
+        else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y, ImGuiInputFlags_Repeat) || ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_Repeat)) redo();
+    }
     if (graph.animate(std::min(seconds, 0.1))) changed_ = true;
     if (graph.lookAt(graph.is3D ? view3D.range : std::max(std::fabs(view2D.center.x) + 0.5 * area_.width * view2D.unitsPerPixel.x,
                                                           std::fabs(view2D.center.y) + 0.5 * area_.height * view2D.unitsPerPixel.y)) && !changed_) graph.analyze();
@@ -278,11 +374,14 @@ void UI::frame(double seconds) {
 
     mouse();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }     // a point moved
+    if (graph.magnetic) askField(); else solver_.clear();
     graph.is3D ? labels3D() : labels2D();
+    if (graph.magnetic) fieldLabels();
     if (panelOpen) panel(panelWidth, size.y);
     toolbar();
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Comma)) settingsOpen = !settingsOpen;
     if (settingsOpen) settingsWindow();
+    remember(false);
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }
 }
 
@@ -326,6 +425,7 @@ void UI::panel(float width, float height) {
 
     const float footer = ImGui::GetFrameHeight() + 22 * scale_;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+    if (graph.magnetic) { ImGui::PopStyleVar(); fieldPanel(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
     ImGui::BeginChild("##list", {width - 5 * scale_, height - ImGui::GetCursorPosY() - footer});
     ImGui::PopStyleVar();
     rows();
@@ -346,14 +446,23 @@ void UI::panel(float width, float height) {
     tooltip("Ctrl + ,");
     ImGui::SameLine();
     if (ImGui::Button("Clear all")) replaceAll({""});
-    if (previous_) {
-        ImGui::SameLine();
-        if (ImGui::Button("Undo")) {
-            graph.expressions = *previous_;
-            previous_.reset();
-            changed_ = true;
-        }
-        tooltip("Bring back the list that was here before");
+    // Arrows that turn back and forward
+    for (const bool forward : {false, true}) {
+        const bool some = forward ? !redo_.empty() : !undo_.empty();
+        const float size = ImGui::GetFrameHeight();
+        ImGui::SameLine(0, forward ? 2 * scale_ : 8 * scale_);
+        const ImVec2 p = ImGui::GetCursorScreenPos(), c = {p.x + size / 2, p.y + size / 2 + 1.5f * scale_};
+        ImGui::BeginDisabled(!some);
+        if (ImGui::Button(forward ? "##redo" : "##undo", {size, size})) forward ? redo() : undo();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip(forward ? "Redo (Ctrl + Y)" : "Undo (Ctrl + Z)");
+        ImDrawList* list = ImGui::GetWindowDrawList();
+        const float r = 5.5f * scale_, side = forward ? 1.0f : -1.0f, a = 3.6f * scale_;
+        const ImU32 ink = color(t.text, some ? 0.9f : 0.3f);
+        list->PathArcTo(c, r, forward ? -3.6f : -2.7f, forward ? -0.45f : 0.45f, 20);
+        list->PathStroke(ink, 0, 1.6f * scale_);
+        const ImVec2 tip = {c.x + side * r * 0.94f, c.y - r * 0.35f};
+        list->AddTriangleFilled({tip.x + side * a * 0.75f, tip.y - a * 0.9f}, {tip.x + side * a * 0.35f, tip.y + a * 0.85f}, {tip.x - side * a * 0.95f, tip.y + a * 0.1f}, ink);
     }
     helpPopup();
     // The edge can be dragged to see longer expressions
@@ -383,8 +492,6 @@ UI::Key UI::keyboard(MathField& math) {
             if (!text.empty() && ImGui::IsKeyDown(ImGuiKey_X)) math.removeSelection();
         }
         if (pressed(ImGuiKey_V)) if (const char* text = ImGui::GetClipboardText()) math.insert(text);
-        if (pressed(ImGuiKey_Z)) shift ? math.redo() : math.undo();
-        if (pressed(ImGuiKey_Y)) math.redo();
     } else {
         for (const ImWchar c : io.InputQueueCharacters) {
             // In Spanish and Portuguese keyboards, ^ followed by e gives one character
@@ -476,12 +583,14 @@ void UI::functionsPopup() {
 void UI::examplesPopup() {
     ImGui::SetNextWindowPos({popupX_, popupY_}, ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("examples")) return;
-    for (const bool is3D : {false, true}) {
-        ImGui::SeparatorText(is3D ? "3D" : "2D");
-        ImGui::PushID(is3D);
-        const auto names = exampleNames(is3D);
+    // The mode that is open goes first
+    for (int k = 0; k < 3; k++) {
+        const int m = k == 0 ? mode() : k <= mode() ? k - 1 : k;
+        ImGui::SeparatorText(m == Magnetic ? "Magnetic field" : m == Space ? "3D" : "2D");
+        ImGui::PushID(m);
+        const auto names = exampleNames(m);
         for (int i = 0; i < (int)names.size(); i++)
-            if (ImGui::MenuItem(names[i].c_str())) loadExample(is3D, i);
+            if (ImGui::MenuItem(names[i].c_str())) loadExample(m, i);
         ImGui::PopID();
     }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
@@ -514,6 +623,9 @@ void UI::helpPopup() {
         {"(-y, x), (x, y, z)", "A vector field, in 2D or 3D"}, {"[1, 2; 3, 4]", "A matrix. The comma adds a column and ; a row"}, {"grad(f), div(F), curl(F)", "Also laplacian(f)"},
         {"oint_C F * dr", "A line integral, with C = (cos(t), sin(t))"}, {"iint_S F * dS", "The flux through a surface S = (u, v, u v)"}, {"iint_(x^2+y^2<4) x^2 dA", "A double integral in a region"},
         {"lagrange(x y, x^2+y^2=8)", "Extremes with a restriction. Also extrema(f)"}});
+    table("Magnetic field of wires", {
+        {"(3cos(t), 3sin(t), 0)", "A wire. Below it are its current and its direction"}, {"5cos(a)", "The current can use sliders, such as a"}, {"(0, 0, t) {-infty < t < infty}", "A wire without end"},
+        {"(0, 0, 1)", "The field at a point"}, {"Wire, then Probe", "The curve measures the field along it"}});
     table("Transforms and residues", {
         {"F(s) = laplace(f)", "The transform of a line f(t). Also laplace(sin(3t))"}, {"y = invlaplace(1/(s^2+1))", "Its inverse, for t > 0"}, {"laplace(f(x), x, p)", "With other letters: from x to p"},
         {"fourier(f), invfourier(F)", "From t to w with e^(-jwt), and back"}, {"residue(e^z/z^3, z = 0)", "The residue at a pole"},
@@ -530,7 +642,7 @@ void UI::helpPopup() {
         {"Click its icon", "Show or hide it"}, {"Hold its icon, or right click it", "Color, opacity, width, dashes"}, {"Drag its icon", "Move it to another place"},
         {"Click a limit of a slider", "Change its limits and its step"}, {"C = rgb(86, 101, 179)", "A color. Also hsv, okhsv, oklab, oklch"}, {"C = hsv(40 x, 1, 1)", "A color that changes with x"}});
     table("Mouse", {{"Drag", "Move in 2D, turn in 3D"}, {"Shift + drag an axis", "Change the scale of that axis"}, {"Shift + drag", "Change both scales"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}, {"Click a curve", "Select it, to see its points of interest"}, {"Click a point", "Keep its coordinates"}});
-    table("Keyboard", {{"Enter", "New expression"}, {"Ctrl + Z, C, X, V", "Undo and clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}});
+    table("Keyboard", {{"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}});
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
@@ -550,19 +662,23 @@ void UI::toolbar() {
     }
 
     // 2D | 3D
-    ImGui::SetNextWindowPos({area_.x + area_.width * 0.5f, margin}, 0, {0.5f, 0});
+    // In a small window it is narrower, and next to the buttons of the right side
+    const float space = area_.width - 3 * margin - ImGui::GetFrameHeight() - 4 * scale_, narrow = std::clamp((space - 76 * scale_) / 2, 34 * scale_, 58 * scale_);
+    const float wide = std::clamp(space - 2 * narrow, 76 * scale_, 88 * scale_), whole = 2 * narrow + wide + 4 * scale_;
+    ImGui::SetNextWindowPos({area_.x + std::max(std::min((area_.width - whole) * 0.5f, margin + space + 4 * scale_ - whole), 0.0f), margin});
     ImGui::Begin("##mode", nullptr, flags);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {2 * scale_, 0});
-    for (const bool is3D : {false, true}) {
-        if (is3D) ImGui::SameLine();
-        const bool selected = graph.is3D == is3D;
+    for (const int m : {Flat, Space, Magnetic}) {
+        if (m) ImGui::SameLine();
+        const bool selected = mode() == m;
         if (selected) {
             const ImVec4 c = vec(t.palette[settings.accent]);
             ImGui::PushStyleColor(ImGuiCol_Button, c);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, c);
             ImGui::PushStyleColor(ImGuiCol_Text, t.dark ? vec(t.border) : ImVec4(1, 1, 1, 1));
         }
-        if (ImGui::Button(is3D ? "3D" : "2D", {58 * scale_, 0})) set3D(is3D);
+        if (ImGui::Button(m == Magnetic ? "Magnetic" : m == Space ? "3D" : "2D", {m == Magnetic ? wide : narrow, 0})) setMode(m);
+        if (m == Magnetic) tooltip("The curves are wires, and the field around them is drawn");
         if (selected) ImGui::PopStyleColor(3);
     }
     ImGui::PopStyleVar();
@@ -991,7 +1107,7 @@ JobPtr UI::jobOf(const Expression& e) const {
 }
 
 bool UI::waiting() const {
-    return std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
+    return (graph.magnetic && solver_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
 }
 
 void UI::labels3D() {

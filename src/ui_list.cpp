@@ -506,7 +506,7 @@ bool UI::row(int index, float width) {
     view.drawSelection(list, f.math, position, active ? ImGui::GetColorU32(ImGuiCol_TextSelectedBg) : 0);
     view.draw(list, f.math, position);
     if (f.math.empty() && index == 0 && graph.expressions.size() == 1) {
-        MathField example(graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
+        MathField example(graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
         view.layout(example, formulaSize());
         view.draw(list, example, {position.x + 4 * scale_, position.y}, 0.35f);
     }
@@ -619,6 +619,11 @@ bool UI::row(int index, float width) {
         ImGui::Dummy({1, 4 * scale_});
     }
     if (e.shape && e.kind != Kind::Field) for (int i = 0; i < (int)e.shape->parameters.size(); i++) { ImGui::SetCursorPosX(side); domainRow(e, i, width - side - 12 * scale_); }
+    if (graph.magnetic && (e.kind == Kind::Curve || e.kind == Kind::Point) && e.shape && !e.shape->flat()) {
+        if (e.kind == Kind::Curve) { ImGui::SetCursorPosX(side); wireRow(e, width - side - 12 * scale_); }
+        ImGui::SetCursorPosX(side + 9 * scale_);
+        measureRow(e, width - side - 24 * scale_);
+    }
     if (e.unsolved && (e.kind != Kind::Error || !e.missing.empty())) {
         ImGui::SetCursorPosX(side + 9 * scale_);
         ImGui::TextDisabled(e.kind == Kind::Error ? "No formula was found" : "No formula was found. It is calculated with numbers");

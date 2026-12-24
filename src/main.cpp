@@ -90,6 +90,7 @@ struct App {
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
         ui.frame(seconds);
+        renderer.field = ui.fieldPicture();
         ImGui::Render();
 
         // Window units to pixels: they are different on some screens
@@ -114,7 +115,9 @@ struct App {
     bool working() const { return ui.graph.loading() || ui.searching() || !renderer.jobs().empty(); }
     void drawAll() {
         // The end of a calculation can start another one in the next frame
+        const double start = glfwGetTime();
         for (int idle = 0; idle < 3; idle++) {
+            if (ui.animating() && glfwGetTime() - start > 1.5) break;      // a slider that plays has no end
             draw();
             if (renderer.pending() || working()) idle = -1;
             if (working()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -230,6 +233,10 @@ static void play(App& app, const std::string& input) {
         else if (name == "click") { io.AddMouseButtonEvent(0, true); app.draw(); io.AddMouseButtonEvent(0, false); }
         else if (name == "enter") { io.AddKeyEvent(ImGuiKey_Enter, true); app.draw(); io.AddKeyEvent(ImGuiKey_Enter, false); }
         else if (name == "tab") { io.AddKeyEvent(ImGuiKey_Tab, true); app.draw(); io.AddKeyEvent(ImGuiKey_Tab, false); }
+        else if (name == "undo" || name == "redo") {
+            const ImGuiKey key = name == "undo" ? ImGuiKey_Z : ImGuiKey_Y;
+            io.AddKeyEvent(ImGuiMod_Ctrl, true); io.AddKeyEvent(key, true); app.draw(); io.AddKeyEvent(key, false); io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        } else if (name == "show") { for (const Expression& e : app.ui.graph.expressions) std::cout << e.text << (e.current.empty() ? "" : " I=" + e.current) << (e.probe ? " probe" : "") << " | "; std::cout << "mode " << app.ui.mode() << std::endl; }
         else if (name == "text") { std::string text; in >> text; io.AddInputCharactersUTF8(text.c_str()); }
         else if (name == "wait") { in >> a; for (const double end = glfwGetTime() + a; glfwGetTime() < end;) app.draw(); }
         for (int i = 0; i < 3; i++) app.draw();
@@ -242,13 +249,14 @@ static void play(App& app, const std::string& input) {
 
 int main(int argc, char** argv) {
     // For the images of the documentation:
-    // grapher --capture image.ppm [--size 1280x800] [--3d] [--set name value] [--settings page] [--no-panel] [--example number] [--zoom units per pixel] "y = x^2" ...
+    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--set name value] [--settings page] [--no-panel] [--example number] [--zoom units per pixel] "y = x^2" ...
     std::string capturePath;
     bool bench = false;
     int example = 0;
     std::string input;
     std::vector<std::string> texts;
     std::vector<std::pair<int, std::string>> styles;
+    std::vector<std::pair<std::string, std::string>> field;    // options of the magnetic field
     int width = 1280, height = 800;
     double unitsPerPixel = 0, unitsPerPixelY = 0;
     glm::dvec2 center(0);
@@ -261,6 +269,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--example") && i + 1 < argc) example = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--3d")) app.ui.graph.is3D = true;
+        else if (!std::strcmp(argv[i], "--magnetic")) app.ui.graph.is3D = app.ui.graph.magnetic = true;
+        else if (!std::strcmp(argv[i], "--field") && i + 2 < argc) { field.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
         else if (!std::strcmp(argv[i], "--no-panel")) app.ui.panelOpen = false;
@@ -333,8 +343,10 @@ int main(int argc, char** argv) {
     int result = 0;
     const std::string session = !app.capturing ? dataPath("session.txt") : "";
     if (!texts.empty()) for (const std::string& t : texts) app.ui.graph.add(t);
-    else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.graph.is3D, std::clamp(example, 0, (int)UI::exampleNames(app.ui.graph.is3D).size() - 1));
+    else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.mode(), std::clamp(example, 0, (int)UI::exampleNames(app.ui.mode()).size() - 1));
     for (const auto& [i, text] : styles) if (const size_t equal = text.find('='); i >= 0 && equal != std::string::npos) Graph::setProperty(app.ui.graph.expressions[i], text.substr(0, equal), text.substr(equal + 1));
+
+    for (const auto& [name, value] : field) app.ui.graph.field.set(name, value);
 
     if (bench) {
         app.ui.view2D.center = center;

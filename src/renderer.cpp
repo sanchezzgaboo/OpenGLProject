@@ -87,6 +87,10 @@ bool Renderer::create(std::string& error) {
     if (!patch_) return false;
     path_ = CreateShader(ParseShader(complete(SHADER_Path, "", "")), error);
     if (!path_) return false;
+    colored_ = CreateShader(ParseShader(InsertCode(SHADER_Path, "//PAINT", "vec3 paint(vec3 p) { return p; }\n")), error);
+    if (!colored_) return false;
+    slice_ = CreateShader(ParseShader(SHADER_Slice), error);
+    if (!slice_) return false;
     // With this extension the driver compiles in other threads, and the program can ask if it finished
     int extensions = 0;
     glGetIntegerv(GL_NUM_EXTENSIONS, &extensions);
@@ -100,6 +104,7 @@ bool Renderer::create(std::string& error) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
+    glGenTextures(1, &sliceTexture_);
     glGenTextures(1, &values_);
     glBindTexture(GL_TEXTURE_2D, values_);
     for (const unsigned int side : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, side, GL_CLAMP_TO_EDGE);
@@ -187,7 +192,8 @@ void Renderer::destroy() {
     slow_.clear();
     for (auto& [id, s] : traced_) { if (s.job) s.job->cancel(); glDeleteVertexArrays(1, &s.vao); glDeleteBuffers(2, s.buffers); }
     traced_.clear();
-    glDeleteProgram(grid_); glDeleteProgram(basic_); glDeleteProgram(curve_); glDeleteProgram(surface_); glDeleteProgram(contour_); glDeleteProgram(dash_); glDeleteProgram(mask_); glDeleteProgram(patch_); glDeleteProgram(path_);
+    glDeleteProgram(grid_); glDeleteProgram(basic_); glDeleteProgram(curve_); glDeleteProgram(surface_); glDeleteProgram(contour_); glDeleteProgram(dash_); glDeleteProgram(mask_); glDeleteProgram(patch_); glDeleteProgram(path_); glDeleteProgram(colored_); glDeleteProgram(slice_);
+    glDeleteTextures(1, &sliceTexture_);
     glDeleteTextures(1, &samples_); glDeleteTextures(1, &values_); glDeleteTextures(1, &tables_); glDeleteTextures(1, &maskTexture_); glDeleteTextures(1, &grid2D_); glDeleteFramebuffers(1, &samplesTarget_); glDeleteFramebuffers(1, &heightsTarget_);
     for (auto* stored : {&heights_, &cells_}) { for (auto& [id, x] : *stored) glDeleteTextures(1, &x.texture); stored->clear(); }
     for (Image* i : {&image_, &smooth_}) { glDeleteFramebuffers(1, &i->target); glDeleteRenderbuffers(1, &i->color); glDeleteRenderbuffers(1, &i->depth); }
@@ -514,7 +520,7 @@ unsigned long long contentKey(const Graph& graph, const Expression& e, double ra
 bool Renderer::same(const Shown& now) {
     static_assert(std::is_trivially_copyable_v<Settings>, "Settings are compared by their bytes");
     const bool equal = ready_ && now.version == last_.version && now.is3D == last_.is3D && now.width == last_.width && now.height == last_.height &&
-                       now.scale == last_.scale && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
+                       now.scale == last_.scale && now.field == last_.field && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
     if (!equal) { last_ = now; std::memcpy(&last_.settings, &now.settings, sizeof(Settings)); }
     return equal;
 }
@@ -577,7 +583,7 @@ std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewpor
 
 std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
     if (receive()) ready_ = false;
-    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings})) {
+    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings, graph.magnetic ? field : nullptr})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(smooth_, v.width, v.height, 4);
@@ -1062,6 +1068,18 @@ void Renderer::drawArrows(const Graph& graph, const Expression& e, const std::ve
     drawVertices(graph, e, vertices.data(), vertices.size(), width, color, false);
 }
 
+// Triangles where each point has its color
+static void drawColored(unsigned int program, unsigned int vao, unsigned int vbo, const std::vector<PathVertex>& vertices, float opacity) {
+    if (vertices.empty()) return;
+    glUseProgram(program);
+    set(program, "u_opacity", opacity);
+    set(program, "u_dash", 0.0f);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(PathVertex), vertices.data(), GL_STREAM_DRAW);
+    GLCall(glDrawArrays(GL_TRIANGLES, 0, (int)vertices.size()));
+}
+
 // The curves where the visible surfaces cross. The part that is behind something is weaker
 void Renderer::drawCrossings(const Graph& graph, const glm::mat4& mvp, double range, const Viewport& v, float scale, const Settings& settings, bool search) {
     if (!settings.crossings) return;
@@ -1114,6 +1132,126 @@ void Renderer::drawCrossings(const Graph& graph, const glm::mat4& mvp, double ra
         glDepthFunc(GL_LESS);
         glDepthMask(GL_TRUE);
     }
+}
+
+// Triangles along the wire that show where the current goes
+void Renderer::drawCurrent(const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color) {
+    double all = 0;
+    for (const Path& p : paths) for (size_t i = 1; i < p.size(); i++) all += glm::length(p[i] - p[i - 1]);
+    if (!(all > 0)) return;
+    const double apart = std::max(all / std::ceil(all / (0.9 * range)), all / 60);
+    const glm::vec2 half = glm::vec2(v.width, v.height) * 0.5f;
+    std::vector<PathVertex> vertices;
+    double next = apart / 2, travelled = 0;
+    for (const Path& path : paths) for (size_t i = 1; i < path.size(); i++) {
+        const glm::dvec3 a = path[i - 1], d = path[i] - a;
+        const double length = glm::length(d);
+        for (; length > 0 && next <= travelled + length; next += apart) {
+            const glm::dvec3 p = a + d * ((next - travelled) / length), along = d / length * (0.02 * range * (e.amperes < 0 ? -1 : 1));
+            const glm::vec4 c = mvp * glm::vec4(glm::vec3(p / (double)range), 1), q = mvp * glm::vec4(glm::vec3((p + along) / (double)range), 1);
+            const glm::vec2 u = (glm::vec2(q) / q.w - glm::vec2(c) / c.w) * half;
+            const float l = glm::length(u), size = 3 + 2.6f * width;
+            if (c.w <= 0 || l < 1e-3f) continue;
+            // Seen from the front it is shorter
+            const float seen = std::min(l / (glm::length(half) * 0.02f / c.w), 1.0f);
+            const glm::vec2 t = u / l * std::max(seen, 0.35f), n(-u.y / l, u.x / l);
+            const auto put = [&](glm::vec2 pixels) { vertices.push_back({glm::vec4(glm::vec2(c) + pixels / half * c.w, c.z - 0.004f * c.w, c.w), color, {0, 0, -1}}); };
+            put(t * size * 1.1f); put(-t * size * 0.9f + n * size); put(-t * size * 0.9f - n * size);
+        }
+        travelled += length;
+    }
+    drawColored(colored_, pathVao_, pathVbo_, vertices, e.opacity);
+}
+
+// Lines and arrows, and then the plane with the strength
+void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewport& v, float scale, const Settings& settings, bool plane) {
+    const FieldPicture& f = *field;
+    const Theme t = currentTheme(settings);
+    if (f.high <= 0 || f.range != view.range) return;
+    const float range = (float)view.range;
+    if (plane) {
+        if (!f.options.slice || !f.slice || std::fabs(f.options.offset) > view.range) return;
+        glBindTexture(GL_TEXTURE_2D, sliceTexture_);
+        if (sliceShown_ != f.slice) {
+            for (const unsigned int side : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, side, GL_CLAMP_TO_EDGE);
+            for (const unsigned int filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, filter, GL_LINEAR);
+            GLCall(glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, f.size, f.size, 0, GL_RED, GL_FLOAT, f.slice->data()));
+            sliceShown_ = f.slice;
+        }
+        glUseProgram(slice_);
+        set(slice_, "u_MVP", mvp);
+        const glm::dvec3 o = f.options.place(0, 0), a = f.options.place(1, 0) - o, b = f.options.place(0, 1) - o;
+        set(slice_, "u_center", glm::vec3(o / view.range));
+        set(slice_, "u_right", glm::vec3(a));
+        set(slice_, "u_up", glm::vec3(b));
+        set(slice_, "u_values", 0);
+        set(slice_, "u_size", (float)f.size);
+        set(slice_, "u_limits", glm::vec2(std::log10(f.low), std::log10(f.high)));
+        set(slice_, "u_opacity", 0.8f);
+        glm::vec3 colors[9];
+        for (int i = 0; i < 9; i++) colors[i] = strengthColor(i / 8.0);
+        glUniform3fv(glGetUniformLocation(slice_, "u_colors"), 9, &colors[0].x);
+        glBindVertexArray(quadVao_);
+        GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+        return;
+    }
+    const glm::vec2 half = glm::vec2(v.width, v.height) * 0.5f;
+    const auto place = [&](const glm::dvec3& p) { glm::vec4 c = mvp * glm::vec4(glm::vec3(p / (double)range), 1); c.z -= 0.0015f * c.w; return c; };
+    std::vector<PathVertex> vertices;
+    const auto colorAt = [&](double strength) { return f.options.slice ? glm::mix(t.text, t.background(), 0.1f) : strengthColor(f.part(strength)); };
+    const auto triangle = [&](const glm::vec4& c, glm::vec2 u, float size, glm::vec3 color, float alpha) {
+        const glm::vec2 n(-u.y, u.x);
+        for (const glm::vec2 q : {u * size * 1.2f, -u * size * 0.8f + n * size * 0.75f, -u * size * 0.8f - n * size * 0.75f})
+            vertices.push_back({glm::vec4(glm::vec2(c) + q / half * c.w, c.z, c.w), color, {0, 0, -alpha}});
+    };
+    const float width = 1.5f * scale;
+    if (f.options.lines && f.lines) for (const FieldLine& line : *f.lines) {
+        std::vector<glm::vec4> c;
+        for (const glm::dvec3& p : line.points) c.push_back(place(p));
+        double length = 0;
+        for (size_t i = 1; i < c.size(); i++) length += glm::length(line.points[i] - line.points[i - 1]);
+        const double apart = length / std::max(1.0, std::round(length / (2.2 * range)));
+        double next = apart / 2, travelled = 0;
+        PathVertex last[2];
+        glm::vec2 before(0);
+        for (size_t i = 0; i < c.size(); i++) {
+            const glm::vec2 s = glm::vec2(c[i]) / c[i].w * half;
+            const auto to = [&](size_t k) { return glm::vec2(c[k]) / c[k].w * half; };
+            glm::vec2 u = to(std::min(i + 1, c.size() - 1)) - to(i ? i - 1 : 0);
+            const float l = glm::length(u);
+            u = l > 1e-4f ? u / l : before;
+            before = u;
+            const glm::vec2 n(-u.y, u.x);
+            const glm::vec3 color = colorAt(line.strength[i]);
+            const auto at = [&](float side) { return PathVertex{glm::vec4(glm::vec2(c[i]) + n * (side * width * 0.5f) / half * c[i].w, c[i].z, c[i].w), color, {side, 0, 0}}; };
+            const PathVertex now[] = {at(1), at(-1)};
+            if (i) for (const PathVertex& q : {last[0], last[1], now[0], last[1], now[1], now[0]}) vertices.push_back(q);
+            last[0] = now[0]; last[1] = now[1];
+            if (!i) continue;
+            const double step = glm::length(line.points[i] - line.points[i - 1]);
+            for (; step > 0 && next <= travelled + step && next < length; next += apart) {
+                const glm::vec4 m = place(line.points[i - 1] + (line.points[i] - line.points[i - 1]) * ((next - travelled) / step));
+                const glm::vec2 w = s - glm::vec2(c[i - 1]) / c[i - 1].w * half;
+                if (glm::length(w) > 1e-3f) triangle(m, glm::normalize(w), 4.2f * scale, color, 1);
+            }
+            travelled += step;
+        }
+    }
+    if (f.options.arrows) for (const auto& arrow : f.arrows) {
+        const glm::vec4 a = place(arrow.from), b = place(arrow.to);
+        const glm::vec2 p = glm::vec2(a) / a.w * half, q = glm::vec2(b) / b.w * half;
+        const float length = glm::length(q - p);
+        if (length < 1) continue;
+        const glm::vec2 u = (q - p) / length, n(-u.y, u.x);
+        const glm::vec3 color = colorAt(arrow.strength);
+        // On the plane they have only one color, so the weak ones are more transparent
+        const float alpha = f.options.slice ? 0.35f + 0.65f * (float)f.part(arrow.strength) : 1, head = std::min(4.6f * scale, 0.4f * length), wide = 0.5f * std::min(1.6f * scale, head);
+        const glm::vec4 neck = a + (b - a) * (1 - 1.6f * head / length);
+        const auto put = [&](const glm::vec4& c, glm::vec2 s) { vertices.push_back({glm::vec4(glm::vec2(c) + s / half * c.w, c.z, c.w), color, {0, 0, -alpha}}); };
+        put(a, n * wide); put(a, -n * wide); put(neck, n * wide); put(a, -n * wide); put(neck, -n * wide); put(neck, n * wide);
+        put(neck, n * head * 0.75f); put(neck, -n * head * 0.75f); put(b, {0, 0});
+    }
+    drawColored(colored_, pathVao_, pathVbo_, vertices, 1);
 }
 
 void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v, float scale, const Settings& settings) {
@@ -1179,7 +1317,9 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
                 const Traced* found = tracePaths(*ready, sight);
                 if (!found) continue;
                 const std::vector<Path> paths = clipPaths(found->now->paths, sight.low, sight.high);
-                layers([&] { drawPaths3D(graph, item, paths, mvp, range, v, width, color); });
+                const bool wire = graph.magnetic && !item.probe;
+                layers([&] { drawPaths3D(graph, item, paths, mvp, range, v, wire ? 1.8f * width : width, color); });
+                if (wire && std::isfinite(item.amperes) && item.amperes != 0) drawCurrent(item, paths, mvp, range, v, width, color);
                 continue;
             }
             Traced* found = trace(*ready, ready->shape->content + placeText({view.range}), [shape = ready->shape, sight](const std::function<void(Drawing)>& send) {
@@ -1269,6 +1409,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     }
 
     drawCrossings(graph, mvp, view.range, v, scale, settings, false);
+    if (graph.magnetic && field) for (const bool plane : {false, true}) drawField(view, mvp, v, scale, settings, plane);
 
     // Grid on the plane z = 0, box and axes, after the surfaces because they are transparent
     std::vector<float> lines;

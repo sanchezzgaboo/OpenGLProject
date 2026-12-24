@@ -26,6 +26,7 @@ public:
     bool panelOpen = true;
     std::map<int, JobPtr> jobs;           // of the renderer, by the id of the expression
     std::string shaderError;              // of the last frame
+    std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
 
     void loadFonts();
     void prepare(float dpi);              // before ImGui::NewFrame
@@ -33,13 +34,16 @@ public:
     Viewport graphArea() const { return area_; }
     bool animating() const;
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching(); }
+    bool searching() const { return points_.searching() || (graph.magnetic && solver_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
 
-    static std::vector<std::string> exampleNames(bool is3D);
-    void loadExample(bool is3D, int index);
+    enum Mode { Flat, Space, Magnetic };
+    int mode() const { return graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
+    void setMode(int mode);
+    static std::vector<std::string> exampleNames(int mode);
+    void loadExample(int mode, int index);
 
 private:
     Viewport area_;
@@ -78,7 +82,21 @@ private:
     bool held_ = false, pressing_ = false, picking_ = false;   // the left side of a line, and the picker of colors is visible
     bool changed_ = true, saveRequest_ = false, dragging_ = false;
     double lastEdit_ = -1;                // when the text changed, in seconds
-    std::optional<std::vector<Expression>> previous_;  // for Undo
+    // Ctrl + Z and Ctrl + Y: the whole list after each change. One that is still happening, such as a drag, waits until it ends
+    static constexpr double PAUSE = 0.6;  // seconds without typing that end a change
+    std::string changing_;                // the key of the last frame
+    double changedAt_ = 0;
+    FieldSolver solver_;
+    struct Edge { char text[64] = {}; bool active = false; };
+    std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0; FieldOptions field; int active = 0; std::vector<int> place; };
+    std::vector<Moment> undo_, redo_;
+    Moment now_;
+    Moment moment() const;
+    void remember(bool all);              // all: also the change that is still happening
+    void restore(const Moment& m);
+    void undo();
+    void redo();
 
     void panel(float width, float height);
     void rows();
@@ -117,9 +135,14 @@ private:
     JobPtr jobOf(const Expression& e) const;
     void pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 color, bool exact);
     void labels3D();
+    void askField();
+    void fieldPanel(float width);         // options of the magnetic field
+    void wireRow(Expression& e, float width);
+    void measureRow(const Expression& e, float width);
+    void fieldLabels();                   // the colors, and the field under the mouse
+    bool textBox(int id, const char* name, std::string& text, const char* hint, float width, const char* help, bool wrong = false);
     void insert(const std::string& keys);
     void replaceAll(const std::vector<std::string>& texts);
-    void set3D(bool is3D);
     void resetView();
 };
 
