@@ -10,6 +10,7 @@
 #include "backends/imgui_impl_opengl3.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -119,10 +120,87 @@ struct App {
     }
 };
 
+// Times on this computer, in milliseconds: grapher --bench [--3d] "z = x y" ...
+static void benchmark(App& app) {
+    using Clock = std::chrono::steady_clock;
+    auto since = [](Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+    auto median = [](std::vector<double> v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
+    Graph& graph = app.ui.graph;
+    glfwSwapInterval(0);
+    int width, height;
+    glfwGetFramebufferSize(app.window, &width, &height);
+    const Viewport v{0, 0, width, height};
+    unsigned int query;
+    glGenQueries(1, &query);
+    // The image ends in a simple buffer, which is what the screen receives
+    unsigned int shown[2];
+    glGenFramebuffers(1, &shown[0]); glGenRenderbuffers(1, &shown[1]);
+    glBindRenderbuffer(GL_RENDERBUFFER, shown[1]);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+    glBindFramebuffer(GL_FRAMEBUFFER, shown[0]);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, shown[1]);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    std::vector<double> gpu, whole;
+    auto frame = [&] {
+        const auto start = Clock::now();
+        glBeginQuery(GL_TIME_ELAPSED, query);
+        app.ui.shaderError = graph.is3D ? app.renderer.draw(graph, app.ui.view3D, v, height, 1, app.ui.settings)
+                                        : app.renderer.draw(graph, app.ui.view2D, v, height, 1, app.ui.settings);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, shown[0]);
+        glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glEndQuery(GL_TIME_ELAPSED);
+        GLuint64 ns = 0;
+        glGetQueryObjectui64v(query, GL_QUERY_RESULT, &ns);
+        glFinish();
+        gpu.push_back(ns / 1e6); whole.push_back(since(start));
+    };
+    auto start = Clock::now();
+    graph.lookAt(graph.is3D ? app.ui.view3D.range : app.ui.view2D.unitsPerPixel * width / 2);
+    graph.analyze();
+    const double analysis = since(start);
+    start = Clock::now();
+    do frame(); while (app.renderer.pending());
+    const double first = since(start);
+
+    std::printf("analysis %.2f, first frame %.1f", analysis, first);
+    auto test = [&](const char* name, auto&& change) {
+        for (int i = 0; i < 10; i++) { change(i); frame(); }        // the graphics card raises its speed
+        gpu.clear(); whole.clear();
+        const auto limit = Clock::now();
+        for (int i = 0; i < 100 && since(limit) < 1500; i++) { change(i); frame(); }
+        std::printf(", %s %.2f (gpu %.2f)", name, median(whole), median(gpu));
+    };
+    test("still", [](int) {});
+    test("moving", [&](int i) {
+        app.ui.view2D.center.x += (i % 50 < 25 ? 3 : -3) * app.ui.view2D.unitsPerPixel;
+        app.ui.view3D.yaw += 1;
+    });
+    for (Expression& e : graph.expressions) {
+        if (e.kind != Kind::Slider) continue;
+        std::vector<double> work;
+        const double value = e.value.re;
+        test("slider", [&](int i) {
+            const auto t = Clock::now();
+            graph.setSlider(e, e.integer ? value + i % 10 : value + 0.01 * (i % 50));
+            graph.analyze();
+            work.push_back(since(t));
+        });
+        std::printf(" (analysis %.2f)", median(work));
+        break;
+    }
+    std::printf("\n");
+    for (const Expression& e : graph.expressions) if (!e.error.empty()) std::printf("  %s: %s\n", e.text.c_str(), e.error.c_str());
+    if (!app.ui.shaderError.empty()) std::printf("  %s\n", app.ui.shaderError.c_str());
+    glDeleteQueries(1, &query);
+    glDeleteFramebuffers(1, &shown[0]); glDeleteRenderbuffers(1, &shown[1]);
+}
+
 int main(int argc, char** argv) {
     // For the images of the documentation:
     // grapher --capture image.ppm [--size 1280x800] [--3d] [--set name value] [--settings page] [--no-panel] [--zoom units per pixel] "y = x^2" ...
     std::string capturePath;
+    bool bench = false;
     std::vector<std::string> texts;
     int width = 1280, height = 800;
     double unitsPerPixel = 0;
@@ -131,6 +209,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--capture") && i + 1 < argc) capturePath = argv[++i];
         else if (!std::strcmp(argv[i], "--size") && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &width, &height);
         else if (!std::strcmp(argv[i], "--zoom") && i + 1 < argc) unitsPerPixel = std::atof(argv[++i]);
+        else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--3d")) app.ui.graph.is3D = true;
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
@@ -138,7 +217,7 @@ int main(int argc, char** argv) {
         else texts.push_back(argv[i]);
     }
 
-    app.capturing = !capturePath.empty();
+    app.capturing = bench || !capturePath.empty();
     const std::string settingsPath = app.capturing ? "" : dataPath("settings.txt");
     if (!settingsPath.empty()) app.ui.settings.load(settingsPath);
 
@@ -148,8 +227,8 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
-    glfwWindowHint(GLFW_SAMPLES, 4);
-    glfwWindowHint(GLFW_SCALE_TO_MONITOR, capturePath.empty() ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_SAMPLES, 0);           // the renderer smooths the graph by itself
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, !app.capturing ? GLFW_TRUE : GLFW_FALSE);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     glfwWindowHintString(GLFW_WAYLAND_APP_ID, "opengl-grapher");
     app.window = glfwCreateWindow(width, height, TITLE, nullptr, nullptr);
@@ -159,7 +238,7 @@ int main(int argc, char** argv) {
         glfwTerminate();
         return 1;
     }
-    if (capturePath.empty()) {
+    if (!app.capturing) {
         // The window must fit in the screen, without the taskbar
         int x, y, w, h, ww, wh, left, top, right, bottom;
         glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(), &x, &y, &w, &h);
@@ -198,11 +277,14 @@ int main(int argc, char** argv) {
     });
 
     int result = 0;
-    const std::string session = capturePath.empty() ? dataPath("session.txt") : "";
+    const std::string session = !app.capturing ? dataPath("session.txt") : "";
     if (!texts.empty()) for (const std::string& t : texts) app.ui.graph.add(t);
     else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.graph.is3D, 0);
 
-    if (!capturePath.empty()) {
+    if (bench) {
+        if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = unitsPerPixel; app.ui.view3D.range = unitsPerPixel; }
+        benchmark(app);
+    } else if (!capturePath.empty()) {
         if (unitsPerPixel > 0) { app.draw(); app.ui.view2D.unitsPerPixel = unitsPerPixel; app.ui.view3D.range = unitsPerPixel; }
         const double start = glfwGetTime();
         do app.draw(); while (app.renderer.pending());

@@ -2,6 +2,7 @@
 #define GRAPH_H
 
 #include "settings.h"
+#include "tape.h"
 
 // What an expression draws, after looking at the whole list
 enum class Kind {
@@ -41,6 +42,8 @@ struct Expression {
     std::string glsl;                    // functions and uniforms for the shaders, with F(x, y, z)
     std::set<std::string> uniforms;      // constants used by the code
     std::vector<std::vector<float>> tables;  // values calculated by the processor, see GLSL_LIBRARY
+    std::shared_ptr<const Tape> tape;    // of an equation, to find the regions without solutions
+    double terms = 0;                    // of the sums, for each point
     bool integer = false;                // Slider that is the limit of a sum
 
     int id = 0;                          // does not change while the program runs
@@ -57,6 +60,8 @@ public:
     Functions functions;
 
     void analyze();                      // call it after any change
+    long version() const { return version_; }   // changes with each analysis
+    bool lookAt(double largest);         // largest visible coordinate. True when analyze is needed
     int add(const std::string& text, int position = -1);
     void setSlider(Expression& e, double value);  // also rewrites the text
     bool animate(double seconds);        // moves the sliders that are playing
@@ -66,6 +71,9 @@ public:
 
 private:
     int nextId_ = 1;
+    long version_ = 0;
+    double reach_ = 0;                   // power of two, see toGLSL
+    bool usesReach_ = false;
     void interpret(Expression& e, const Statement& s);
     void generate(Expression& e);
     void calculateStems(Expression& e, const NodePtr& loop);

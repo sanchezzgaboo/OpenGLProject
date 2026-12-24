@@ -31,47 +31,48 @@ std::string InsertCode(std::string text, const std::string& marker, const std::s
     return text;
 }
 
-unsigned int CompileShader(unsigned int type, const std::string& source, std::string& error) {
-    unsigned int id = glCreateShader(type);
-    const char* src = source.c_str();
-    glShaderSource(id, 1, &src, nullptr);
-    glCompileShader(id);
-
-    int result;
-    glGetShaderiv(id, GL_COMPILE_STATUS, &result);
-    if (result == GL_FALSE) {
-        int length = 0;
-        glGetShaderiv(id, GL_INFO_LOG_LENGTH, &length);
-        std::vector<char> message(length + 1);
-        glGetShaderInfoLog(id, length, &length, message.data());
-        error = std::string(type == GL_VERTEX_SHADER ? "Vertex" : "Fragment") + " shader: " + message.data();
-        glDeleteShader(id);
-        return 0;
+unsigned int StartShader(const ShaderProgramSource& source) {
+    const unsigned int program = glCreateProgram();
+    const std::pair<unsigned int, const std::string*> parts[] = {{GL_VERTEX_SHADER, &source.VertexSource}, {GL_FRAGMENT_SHADER, &source.FragmentSource}};
+    for (const auto& [type, text] : parts) {
+        const unsigned int id = glCreateShader(type);
+        const char* src = text->c_str();
+        glShaderSource(id, 1, &src, nullptr);
+        glCompileShader(id);
+        glAttachShader(program, id);
+        glDeleteShader(id);              // it stays until the program is deleted
     }
-    return id;
+    glLinkProgram(program);
+    return program;
+}
+
+bool FinishShader(unsigned int& program, std::string& error) {
+    int linked;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (linked == GL_TRUE) return true;
+    unsigned int shaders[2];
+    int count = 0;
+    glGetAttachedShaders(program, 2, &count, shaders);
+    char message[2048] = "";
+    for (int i = 0; i < count && error.empty(); i++) {
+        int compiled, type;
+        glGetShaderiv(shaders[i], GL_COMPILE_STATUS, &compiled);
+        if (compiled == GL_TRUE) continue;
+        glGetShaderiv(shaders[i], GL_SHADER_TYPE, &type);
+        glGetShaderInfoLog(shaders[i], sizeof message, nullptr, message);
+        error = std::string(type == GL_VERTEX_SHADER ? "Vertex" : "Fragment") + " shader: " + message;
+    }
+    if (error.empty()) {
+        glGetProgramInfoLog(program, sizeof message, nullptr, message);
+        error = std::string("Link: ") + message;
+    }
+    glDeleteProgram(program);
+    program = 0;
+    return false;
 }
 
 unsigned int CreateShader(const ShaderProgramSource& source, std::string& error) {
-    unsigned int vs = CompileShader(GL_VERTEX_SHADER, source.VertexSource, error);
-    if (vs == 0) return 0;
-    unsigned int fs = CompileShader(GL_FRAGMENT_SHADER, source.FragmentSource, error);
-    if (fs == 0) { glDeleteShader(vs); return 0; }
-
-    unsigned int program = glCreateProgram();
-    glAttachShader(program, vs);
-    glAttachShader(program, fs);
-    glLinkProgram(program);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-
-    int linked;
-    glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    if (linked == GL_FALSE) {
-        char message[1024] = "";
-        glGetProgramInfoLog(program, sizeof message, nullptr, message);
-        error = std::string("Link: ") + message;
-        glDeleteProgram(program);
-        return 0;
-    }
+    unsigned int program = StartShader(source);
+    FinishShader(program, error);
     return program;
 }

@@ -54,7 +54,17 @@ int Graph::add(const std::string& text, int position) {
     return position;
 }
 
+bool Graph::lookAt(double largest) {
+    if (!(largest > 0) || !std::isfinite(largest)) return false;
+    const double needed = std::pow(2.0, std::ceil(std::log2(largest * 1.05)));
+    if (needed <= reach_ && needed >= reach_ / 4) return false;
+    reach_ = needed;
+    return usesReach_;
+}
+
 void Graph::analyze() {
+    version_++;
+    usesReach_ = false;
     constants.clear();
     functions.clear();
 
@@ -72,7 +82,7 @@ void Graph::analyze() {
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
         e.error.clear(); e.missing.clear(); e.name.clear(); e.function = nullptr;
-        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.note.clear(); e.value = {}; e.integer = false; e.inequality = 0; e.kind = Kind::Error;
+        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.note.clear(); e.tape = nullptr; e.terms = 0; e.value = {}; e.integer = false; e.inequality = 0; e.kind = Kind::Error;
         if (e.text.find_first_not_of(" \t") == std::string::npos) { e.kind = Kind::Empty; continue; }
         try {
             Statement& s = statements[i];
@@ -263,7 +273,7 @@ static const char* const PROJECTION_NOTES[] = {"Complex values: showing the real
 
 void Graph::generate(Expression& e) {
     const bool implicit = e.kind == Kind::Implicit || e.kind == Kind::Implicit3D;
-    const ShaderCode code = toGLSL(e.function, constants, functions, options, implicit ? "" : PROJECTIONS[options.complexAs]);
+    const ShaderCode code = toGLSL(e.function, constants, functions, options, implicit ? "" : PROJECTIONS[options.complexAs], reach_);
     // Work for each frame that a modest graphics card can do. Curves need few points, the others all the pixels
     const double most = e.kind == Kind::Implicit3D ? 30 : e.kind == Kind::Surface ? 600 : e.kind == Kind::Implicit ? 600 : 20000;
     if (code.terms > most) {
@@ -274,6 +284,10 @@ void Graph::generate(Expression& e) {
     e.glsl = code.source;
     e.uniforms = code.uniforms;
     e.tables = code.tables;
+    e.terms = code.terms;
+    usesReach_ = usesReach_ || code.usesReach;
+    if (implicit) e.tape = Tape::build(e.function, constants, functions, {"x", "y", "z"});
+    if (e.tape && e.tape->complex()) e.tape = nullptr;
     if (code.complex) {
         e.function = callBuiltin(PROJECTIONS[options.complexAs], e.function);
         e.note = PROJECTION_NOTES[options.complexAs];

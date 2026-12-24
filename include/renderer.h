@@ -36,21 +36,34 @@ public:
     bool create(std::string& error);
     void destroy();
 
-    // Compiling a function takes about 0.2 s, so only one is compiled in each frame, and none
-    // while the user types. Until then the last version of the expression stays on the screen.
+    // Compiling a function takes about 0.1 s. The driver does it in other threads when it can,
+    // and if not only one is compiled in each frame. None is compiled while the user types.
+    // Until then the last version of the expression stays on the screen.
     bool typing = false;
     bool pending() const { return pending_; }      // some function is waiting to be compiled
 
+    // The finished image is kept, so a frame where nothing changed only copies it.
     // windowHeight and scale are in framebuffer pixels. Returns the first error of a shader, if any
     std::string draw(const Graph& graph, const View2D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings);
     std::string draw(const Graph& graph, const View3D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings);
 
 private:
-    struct Program { unsigned int id = 0; std::string error; bool used = false; };
+    struct Program { unsigned int id = 0; std::string error; bool used = false, compiling = false; };
+    struct Stored { unsigned int texture = 0; int size = 0; unsigned long long key = 0; bool used = false; };
+    struct Image { unsigned int target = 0, color = 0, depth = 0; int width = 0, height = 0; };
     std::map<std::string, Program> programs_;      // by source, to compile each function once
-    unsigned int grid_ = 0, basic_ = 0, curve_ = 0;
+    std::map<int, Stored> heights_, cells_;        // by id of the expression, see Heights.shader and Regions
+    unsigned int grid_ = 0, basic_ = 0, curve_ = 0, surface_ = 0, contour_ = 0;
     unsigned int samples_ = 0, samplesTarget_ = 0, tables_ = 0;   // textures and framebuffer
     int samplesSize_ = 0;
+    unsigned int values_ = 0;                      // see Values.shader
+    int valuesWidth_ = 0, valuesHeight_ = 0;
+    unsigned int heightsTarget_ = 0, tilesVao_ = 0, tilesVbo_ = 0;
+    Image image_, smooth_;                         // the finished one, and the one with 4 samples for 3D
+    std::string error_;
+    bool ready_ = false, parallel_ = false;
+    // What the image shows
+    struct Shown { long version = -1; bool is3D = false; double view[3] = {}; int width = 0, height = 0; float scale = 0; Settings settings; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id
@@ -58,7 +71,13 @@ private:
 
     // Returns null when there is nothing to draw yet. e can change to the last version
     const Program* program(const Expression*& e, std::string& error);
-    void startFrame() { pending_ = compiled_ = false; }
+    bool same(const Shown& now);
+    void prepare(Image& image, int width, int height, int samples);
+    void show(const Viewport& v, int windowHeight);
+    void draw2D(const Graph& graph, const View2D& view, const Viewport& v, float scale, const Settings& settings);
+    void draw3D(const Graph& graph, const View3D& view, const Viewport& v, const Settings& settings);
+    const Stored& heights(const Program& p, const Graph& graph, const Expression& e, double range);
+    const Stored& cells(const Graph& graph, const Expression& e, double range);
     void removeUnused();
     void createMesh(int size);
     void setValues(unsigned int program, const Graph& graph, const Expression& e);

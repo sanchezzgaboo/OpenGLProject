@@ -1,13 +1,46 @@
 #shader vertex
 #version 330 core
-layout (location = 0) in vec2 aPos;
-
+// The curve is drawn in strips of 8 pixels along its axis, each one only as tall as the
+// curve inside it. So the empty part of the screen costs nothing.
+uniform sampler2D u_samples;   // see Samples.shader
 uniform vec2 u_halfSize;
+uniform vec2 u_center;
+uniform float u_step;
+uniform float u_pixel;
+uniform int u_count;
+uniform float u_width;
+uniform int u_kind;
+uniform int u_inequality;
 out vec2 vOffset;
 
+const float STRIP = 8.0;
+
 void main() {
-    vOffset = aPos * u_halfSize;
-    gl_Position = vec4(aPos, 0.0, 1.0);
+    vec2 size = u_kind == 0 ? u_halfSize : u_halfSize.yx;          // along the axis, and across
+    float half_ = size.x / u_pixel, tall = size.y / u_pixel;
+    float start = float(gl_InstanceID) * STRIP - half_, end = min(start + STRIP, half_);
+    float low = -tall, high = tall;
+    if (u_inequality == 0) {
+        float reach = u_width * 0.5 + 1.0, spacing = u_step / u_pixel, across = u_kind == 0 ? u_center.y : u_center.x;
+        int first = max(int(floor((start - reach) / spacing + 0.5 * float(u_count))), 0);
+        int last = min(int(ceil((end + reach) / spacing + 0.5 * float(u_count))), u_count - 1);
+        low = 1e6; high = -1e6;
+        vec2 a = texelFetch(u_samples, ivec2(first, 0), 0).xy;
+        for (int i = first; i < last; i++) {
+            vec2 b = texelFetch(u_samples, ivec2(i + 1, 0), 0).xy;
+            if (a.y < 0.5) {
+                vec2 v = clamp((vec2(a.x, b.x) - across) / u_pixel, -1e5, 1e5);
+                low = min(low, min(v.x, v.y)); high = max(high, max(v.x, v.y));
+            }
+            a = b;
+        }
+        low = max(low - reach - 1.0, -tall); high = min(high + reach + 1.0, tall);
+    }
+    vec2 p = vec2((gl_VertexID & 1) == 0 ? start : end, (gl_VertexID & 2) == 0 ? low : high);
+    if (low >= high) p = vec2(0.0);                                 // nothing in this strip
+    if (u_kind != 0) p = p.yx;
+    vOffset = p * u_pixel;
+    gl_Position = vec4(vOffset / u_halfSize, 0.0, 1.0);
 }
 
 #shader fragment

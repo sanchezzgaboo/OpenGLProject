@@ -1,4 +1,5 @@
 #include "expression.h"
+#include "tape.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <queue>
 
 namespace {
@@ -43,6 +45,72 @@ Complex arctangent(const Complex& a) {
     return {-r.imag() / 2, r.real() / 2};
 }
 
+// Symmetric elliptic integrals, with the duplication method of B. C. Carlson, "Numerical
+// computation of real or complex elliptic integrals", 1995. Each step divides by 4 the
+// differences between the variables, and a short series gives the rest.
+double carlsonF(double x, double y, double z) {
+    if (!(x >= 0 && y >= 0 && z >= 0) || (x == 0) + (y == 0) + (z == 0) > 1) return x < 0 || y < 0 || z < 0 ? NOT_A_NUMBER : std::numeric_limits<double>::infinity();
+    const double start = (x + y + z) / 3;
+    double a = start, scale = 1;
+    const double Q = 400 * std::max({std::fabs(a - x), std::fabs(a - y), std::fabs(a - z)}), x0 = x, y0 = y;   // (3 eps)^(-1/6)
+    while (scale * Q > a) {
+        const double sx = std::sqrt(x), sy = std::sqrt(y), sz = std::sqrt(z), l = sx * sy + sx * sz + sy * sz;
+        x = (x + l) / 4; y = (y + l) / 4; z = (z + l) / 4; a = (a + l) / 4; scale /= 4;
+    }
+    const double X = (start - x0) * scale / a, Y = (start - y0) * scale / a, Z = -X - Y, e2 = X * Y - Z * Z, e3 = X * Y * Z;
+    return (1 - e2 / 10 + e3 / 14 + e2 * e2 / 24 - 3 * e2 * e3 / 44) / std::sqrt(a);
+}
+double carlsonC(double x, double y) {                // R_F(x, y, y)
+    if (!(x >= 0 && y > 0)) return NOT_A_NUMBER;
+    const double d = std::sqrt(std::fabs(y - x));
+    if (d < 1e-4 * std::sqrt(y)) { const double s = (y - x) / y; return (1 + s / 6 + 3 * s * s / 40) / std::sqrt(y); }
+    return x < y ? std::atan2(d, std::sqrt(x)) / d : std::log((std::sqrt(x) + d) / std::sqrt(y)) / d;
+}
+double carlsonJ(double x, double y, double z, double p) {      // with p = z it is R_D
+    if (!(x >= 0 && y >= 0 && z >= 0 && p > 0) || (x == 0) + (y == 0) + (z == 0) > 1) return NOT_A_NUMBER;
+    const double start = (x + y + z + 2 * p) / 5, x0 = x, y0 = y, z0 = z;
+    double a = start, scale = 1, sum = 0;
+    const double Q = 400 * std::max({std::fabs(a - x), std::fabs(a - y), std::fabs(a - z), std::fabs(a - p)});
+    double delta = (p - x) * (p - y) * (p - z);
+    while (scale * Q > a) {
+        const double sx = std::sqrt(x), sy = std::sqrt(y), sz = std::sqrt(z), sp = std::sqrt(p), l = sx * sy + sx * sz + sy * sz;
+        const double d = (sp + sx) * (sp + sy) * (sp + sz);
+        sum += scale / d * carlsonC(1, 1 + delta / (d * d));
+        x = (x + l) / 4; y = (y + l) / 4; z = (z + l) / 4; p = (p + l) / 4; a = (a + l) / 4; scale /= 4; delta /= 64;
+    }
+    const double X = (start - x0) * scale / a, Y = (start - y0) * scale / a, Z = (start - z0) * scale / a, P = -(X + Y + Z) / 2;
+    const double e2 = X * Y + X * Z + Y * Z - 3 * P * P, e3 = X * Y * Z + 2 * e2 * P + 4 * P * P * P;
+    const double e4 = (2 * X * Y * Z + e2 * P + 3 * P * P * P) * P, e5 = X * Y * Z * P * P;
+    return scale / (a * std::sqrt(a)) * (1 - 3 * e2 / 14 + e3 / 6 + 9 * e2 * e2 / 88 - 3 * e4 / 22 - 9 * e2 * e3 / 52 + 3 * e5 / 26) + 6 * sum;
+}
+// Complete integrals of modulus k, with the arithmetic-geometric mean: the correct digits double in each step
+double completeE(double k, double* first = nullptr) {
+    if (!(std::fabs(k) <= 1)) { if (first) *first = NOT_A_NUMBER; return NOT_A_NUMBER; }
+    if (std::fabs(k) == 1) { if (first) *first = std::numeric_limits<double>::infinity(); return 1; }
+    double a = 1, b = std::sqrt((1 - k) * (1 + k)), c = k, power = 0.5, sum = 0.5 * k * k;
+    while (std::fabs(c) > 1e-9 * a) {
+        c = (a - b) / 2;
+        const double next = (a + b) / 2;
+        b = std::sqrt(a * b); a = next; power *= 2; sum += power * c * c;
+    }
+    const double K = PI / (2 * a);
+    if (first) *first = K;
+    return K * (1 - sum);
+}
+double completeK(double k) { double K; completeE(k, &K); return K; }
+double incomplete(double phi, double k, bool second) {
+    const double turns = std::floor(phi / PI + 0.5), angle = phi - turns * PI, s = std::sin(angle), c = std::cos(angle);
+    const double q = (1 - k * s) * (1 + k * s);
+    double r = q < 0 ? NOT_A_NUMBER : s * carlsonF(c * c, q, 1);
+    if (second) r -= k * k * s * s * s / 3 * carlsonJ(c * c, q, 1, 1);
+    if (second && q == 0 && c == 0) r = s;
+    return turns == 0 ? r : r + 2 * turns * (second ? completeE(k) : completeK(k));
+}
+double completePi(double n, double k) {
+    const double q = (1 - k) * (1 + k);
+    return n >= 1 || q <= 0 ? NOT_A_NUMBER : completeK(k) + n / 3 * carlsonJ(0, q, 1, 1 - n);
+}
+
 #define REAL [](double a) -> double
 #define COMPLEX [](const Complex& a) -> Complex
 const Builtin BUILTINS[] = {
@@ -72,6 +140,10 @@ const Builtin BUILTINS[] = {
     {"round", "m_round", 1, 1, REAL { return std::floor(a + 0.5); }},
     {"sign", "sign", 1, 1, REAL { return sign(a); }},
     {"fact", "m_fact", 1, 1, REAL { return a < 0 && a == std::floor(a) ? NOT_A_NUMBER : std::tgamma(a + 1); }},   // n!
+    // Elliptic integrals. k is the modulus: ellipK(k) = int_0^(pi/2) 1/sqrt(1 - k^2 sin(t)^2) dt
+    {"ellipK", "m_ellipK", 1, 1, completeK}, {"ellipE", "m_ellipE", 1, 2, REAL { return completeE(a); }},
+    {"ellipF", "m_ellipF", 2, 2, nullptr}, {"ellipPi", "m_ellipPi", 2, 2, nullptr},
+    {"erf", "m_erf", 1, 1, REAL { return std::erf(a); }},
     {"min", "min", 2, 2, nullptr}, {"max", "max", 2, 2, nullptr}, {"mod", "mod", 2, 2, nullptr},
     // Complex numbers
     {"re", "m_re", 1, 1, REAL { return a; }, "c_re", COMPLEX { return a.real(); }, true},
@@ -174,7 +246,7 @@ std::string knownWord(const std::string& s, size_t i) {
         }
         best = word;
     };
-    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact"};
+    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact", "erf"};
     for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : nullptr);
     for (const char* loop : LOOPS) test(loop, "(_");
     test("frac", "{(");
@@ -634,6 +706,9 @@ double twoValues(const char* name, double a, double b) {
     if (f == "max") return std::max(a, b);
     if (f == "mod") return a - b * std::floor(a / b);
     if (f == "log") return std::log(a) / std::log(b);
+    if (f == "ellipF") return incomplete(a, b, false);
+    if (f == "ellipE") return incomplete(a, b, true);
+    if (f == "ellipPi") return completePi(a, b);
     return std::atan2(a, b);
 }
 
@@ -679,13 +754,19 @@ void describe(const NodePtr& n, std::string& out) {
     out += ')';
 }
 
-using Remembered = std::map<std::vector<double>, Value>;
+// Integrals already calculated, and the fast version of what is inside
+struct Remembered {
+    std::mutex mutex;                          // several threads calculate coefficients
+    std::map<std::vector<double>, Value> values;
+    std::shared_ptr<const Tape> tape;
+    bool compiled = false;
+};
 
 // Calculates with the processor. The names are replaced by positions first, because
 // a Fourier coefficient evaluates the same expression thousands of times.
 class Evaluator {
 public:
-    Evaluator(const Values& constants, const Functions& functions) : constants_(constants), functions_(functions), stack_(20000) {}
+    Evaluator(const Values& constants, const Functions& functions) : constants_(constants), functions_(functions), stack_(1000) {}
 
     // index: name with a value from outside, or empty
     Value eval(const NodePtr& n, const std::string& index = "", double value = 0) {
@@ -865,6 +946,7 @@ private:
     // between frames: moving N does not calculate the previous coefficients again.
     void remember(const NodePtr& n, const Scope& scope, Step& s) {
         static std::map<std::string, std::shared_ptr<Remembered>> all;
+        static std::mutex mutex;
         std::string text;
         describe(n, text);
         std::set<std::string> own, names, called, locals;
@@ -901,21 +983,36 @@ private:
             text += ";" + name + "=" + value;
         }
         for (const std::string& name : locals) text += ";local " + name;
-        if (all.size() > 300) all.clear();
-        std::shared_ptr<Remembered>& known = all[text];
-        if (!known) known = std::make_shared<Remembered>();
-        s.known = known;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (all.size() > 300) all.clear();
+            std::shared_ptr<Remembered>& known = all[text];
+            if (!known) known = std::make_shared<Remembered>();
+            s.known = known;
+        }
+        std::lock_guard<std::mutex> lock(s.known->mutex);
+        if (!s.known->compiled) {
+            std::vector<std::string> inputs;
+            for (const size_t slot : s.locals) inputs.push_back(scope.names[slot]);
+            inputs.push_back(n->name);
+            s.known->tape = Tape::build(n->args[2], constants_, functions_, inputs);
+            s.known->compiled = true;
+        }
     }
 
     Value integral(const Step& s, Value* base) {
         const double from = limit(*s.args[0], base), to = limit(*s.args[1], base);
         std::vector<double> key{from, to};
         for (const size_t slot : s.locals) key.insert(key.end(), {base[slot].re, base[slot].im, (double)base[slot].complex});
-        const auto it = s.known->find(key);
-        if (it != s.known->end()) return it->second;
+        {
+            std::lock_guard<std::mutex> lock(s.known->mutex);
+            const auto it = s.known->values.find(key);
+            if (it != s.known->values.end()) return it->second;
+        }
         const Value v = integrate(s, from, to, base);
-        if (s.known->size() > 20000) s.known->clear();
-        return (*s.known)[key] = v;
+        std::lock_guard<std::mutex> lock(s.known->mutex);
+        if (s.known->values.size() > 20000) s.known->values.clear();
+        return s.known->values[key] = v;
     }
 
     // Adaptive Gauss-Kronrod: divides the pieces with the largest error, such as those with a jump
@@ -931,41 +1028,71 @@ private:
             bool operator<(const Part& other) const { return error < other.error; }
         };
         bool complex = false;
-        auto part = [&](double a, double b) {
-            const double c = 0.5 * (a + b), h = 0.5 * (b - a);
-            Complex kronrod = 0, gauss = 0;
-            double size = 0;
-            for (int i = 0; i < 8; i++)
-                for (int side = -1; side <= (i == 7 ? -1 : 1); side += 2) {
-                    base[s.slot] = c + side * h * X[i];
-                    const Value v = run(*s.args[2], base);
-                    complex = complex || v.complex;
-                    kronrod += K[i] * toComplex(v);
-                    if (i % 2) gauss += G[i / 2] * toComplex(v);
-                    size += K[i] * std::abs(toComplex(v));
+        const Tape* tape = s.known->tape.get();
+        for (const size_t slot : s.locals) if (base[slot].complex) tape = nullptr;
+        std::vector<double> inputs(tape ? (s.locals.size() + 1) * Tape::BLOCK : 0);
+        std::vector<const double*> places;
+        if (tape) for (size_t i = 0; i <= s.locals.size(); i++) {
+            if (i < s.locals.size()) std::fill_n(&inputs[i * Tape::BLOCK], Tape::BLOCK, base[s.locals[i]].re);
+            places.push_back(&inputs[i * Tape::BLOCK]);
+        }
+        double real[Tape::BLOCK], imag[Tape::BLOCK];
+        // Several pieces together, 15 points in each one
+        auto calculate = [&](Part* list, int count) {
+            double* const points = tape ? &inputs[s.locals.size() * Tape::BLOCK] : nullptr;
+            bool fast = tape != nullptr;
+            if (fast) {
+                for (int p = 0, i = 0; p < count; p++) {
+                    const double c = 0.5 * (list[p].a + list[p].b), h = 0.5 * (list[p].b - list[p].a);
+                    for (int k = 0; k < 15; k++) points[i++] = k < 8 ? c - h * X[k] : c + h * X[14 - k];
                 }
-            // Difference between both rules, corrected as in QUADPACK because Kronrod is much better
-            double error = std::abs(kronrod - gauss);
-            if (size > 0) error = std::min(error, size * std::pow(200 * error / size, 1.5));
-            return Part{a, b, error * std::fabs(h), std::fabs(size * h), kronrod * h};
+                fast = tape->run(places.data(), 15 * count, real, imag);
+                if (fast) { complex = complex || tape->complex(); steps_ += 15 * count; }
+                else tape = nullptr;               // it left its domain, and that needs complex numbers
+            }
+            for (int p = 0; p < count; p++) {
+                Part& part = list[p];
+                const double c = 0.5 * (part.a + part.b), h = 0.5 * (part.b - part.a);
+                Complex kronrod = 0, gauss = 0;
+                double size = 0;
+                for (int k = 0; k < 15; k++) {
+                    const int i = k < 8 ? k : 14 - k;
+                    Complex v;
+                    if (fast) v = {real[15 * p + k], tape->complex() ? imag[15 * p + k] : 0};
+                    else {
+                        base[s.slot] = k < 8 ? c - h * X[i] : c + h * X[i];
+                        const Value one = run(*s.args[2], base);
+                        complex = complex || one.complex;
+                        v = toComplex(one);
+                    }
+                    kronrod += K[i] * v;
+                    if (i % 2) gauss += G[i / 2] * v;
+                    size += K[i] * std::abs(v);
+                }
+                // Difference between both rules, corrected as in QUADPACK because Kronrod is much better
+                double error = std::abs(kronrod - gauss);
+                if (size > 0) error = std::min(error, size * std::pow(200 * error / size, 1.5));
+                part.error = error * std::fabs(h); part.size = std::fabs(size * h); part.value = kronrod * h;
+            }
         };
         std::priority_queue<Part> parts;
         Complex total = 0;
         double error = 0, size = 0;
         auto add = [&](const Part& p, double sign) { total += sign * p.value; error += sign * p.error; size += sign * p.size; };
         const int START = 16;
-        for (int i = 0; i < START; i++) {
-            const Part p = part(from + (to - from) * i / START, from + (to - from) * (i + 1) / START);
-            add(p, 1);
-            parts.push(p);
-        }
+        Part first[START];
+        for (int i = 0; i < START; i++) first[i] = {from + (to - from) * i / START, from + (to - from) * (i + 1) / START, 0, 0, 0};
+        calculate(first, START);
+        for (const Part& p : first) { add(p, 1); parts.push(p); }
         while (error > 1e-9 * size && parts.size() < 600) {
             const Part p = parts.top();
             const double middle = 0.5 * (p.a + p.b);
             if (middle == p.a || middle == p.b) break;
             parts.pop();
             add(p, -1);
-            for (const Part& half : {part(p.a, middle), part(middle, p.b)}) { add(half, 1); parts.push(half); }
+            Part halves[2] = {{p.a, middle, 0, 0, 0}, {middle, p.b, 0, 0, 0}};
+            calculate(halves, 2);
+            for (const Part& half : halves) { add(half, 1); parts.push(half); }
         }
         // What is left after two halves cancel is rounding: without this, arg(0) would be random
         double re = total.real(), im = total.imag();
@@ -1008,6 +1135,8 @@ public:
     std::set<std::string> uniforms;
     std::string prototypes, bodies;
     std::vector<std::vector<float>> tables;
+    double reach = 0;
+    bool usesReach = false;
 
     Code emit(const NodePtr& n, const Locals& locals) {
         Code table;
@@ -1108,8 +1237,14 @@ private:
             index = *it;
         }
         std::vector<float> row{(float)index.first, 0};
-        for (int k = 0; k < index.count; k++) {
-            const Value v = evaluator_.eval(n, local, index.first + k);
+        std::vector<Value> values(index.count);
+        const int groups = index.count < 8 ? 1 : std::min(16, index.count / 4);
+        parallelFor(groups, [&](int g) {
+            if (groups == 1) { for (int k = 0; k < index.count; k++) values[k] = evaluator_.eval(n, local, index.first + k); return; }
+            Evaluator own(constants_, functions_);
+            for (int k = g; k < index.count; k += groups) values[k] = own.eval(n, local, index.first + k);
+        });
+        for (const Value& v : values) {
             if (v.complex && v.im != 0) out.type = Full;
             row.push_back((float)v.re);
             row.push_back((float)v.im);
@@ -1199,6 +1334,92 @@ private:
         return {name + "(" + values + ")", instance->second.type, terms + instance->second.terms};
     }
 
+    // An integral such as int_0^x sin(t^2) dt, where only the limits depend on x, is the difference
+    // of two values of its antiderivative. The table has it, and its slope, at CELLS + 1 points,
+    // and between them the graphics card uses a cubic. False when that is not possible.
+    static const int CELLS = 4096;
+    bool antiderivative(const Node& n, const Locals& locals) {
+        if (reach <= 0) return false;
+        std::set<std::string> names;
+        collectVariables(n.args[2], names);
+        names.erase(n.name);
+        for (const std::string& name : names) if (locals.count(name)) return false;
+        // Where the limits can be
+        std::vector<std::string> inputs;
+        for (const auto& [name, local] : locals) { if (local.type != Real) return false; inputs.push_back(name); }
+        const std::vector<Interval> visible(inputs.size(), Interval{-reach, reach});
+        double low = INFINITY, high = -INFINITY, start = 0;
+        for (int i = 0; i < 2; i++) {
+            const auto limit = Tape::build(n.args[i], constants_, functions_, inputs);
+            if (!limit || limit->complex()) return false;
+            const Interval v = limit->run(visible.data());
+            low = std::min(low, v.low); high = std::max(high, v.high);
+            if (i == 0 && v.high - v.low < 1e-5 * (1 + std::fabs(v.low))) start = 0.5 * (v.low + v.high);
+        }
+        low = std::max(low, -16 * reach); high = std::min(high, 16 * reach);
+        if (!(low < high)) return false;
+        const auto tape = Tape::build(n.args[2], constants_, functions_, {n.name});
+        if (!tape || tape->complex()) return false;
+
+        // Five points of Gauss-Legendre in each cell, and the ones between cells
+        static const double X[5] = {-0.9061798459386640, -0.5384693101056831, 0, 0.5384693101056831, 0.9061798459386640};
+        static const double W[5] = {0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891};
+        const double h = (high - low) / CELLS;
+        std::vector<double> slope(CELLS + 1), piece(CELLS, NOT_A_NUMBER), middle(CELLS);
+        const int GROUP = 32;
+        parallelFor(CELLS / GROUP, [&](int g) {
+            double t[Tape::BLOCK], v[Tape::BLOCK];
+            const double* const input = t;
+            auto cells = [&](int from, int count) {
+                for (int c = 0; c < count; c++) {
+                    t[6 * c] = low + (from + c) * h;
+                    for (int k = 0; k < 5; k++) t[6 * c + 1 + k] = low + (from + c + 0.5 + 0.5 * X[k]) * h;
+                }
+                if (!tape->run(&input, 6 * count, v, nullptr)) return false;
+                for (int c = 0; c < count; c++) {
+                    double sum = 0;
+                    for (int k = 0; k < 5; k++) sum += W[k] * v[6 * c + 1 + k];
+                    slope[from + c] = v[6 * c]; middle[from + c] = v[6 * c + 3]; piece[from + c] = 0.5 * h * sum;
+                }
+                return true;
+            };
+            if (!cells(g * GROUP, GROUP)) for (int c = 0; c < GROUP; c++) if (!cells(g * GROUP + c, 1)) slope[g * GROUP + c] = NOT_A_NUMBER;
+        });
+        const double* const end = &high;
+        if (!tape->run(&end, 1, &slope[CELLS], nullptr)) slope[CELLS] = NOT_A_NUMBER;
+
+        // Where the cubic is not enough, such as a jump, the piece is calculated again with more care
+        std::vector<int> difficult;
+        double size = 0;
+        for (const double p : piece) if (std::isfinite(p)) size += std::fabs(p);
+        for (int c = 0; c < CELLS; c++) {
+            const double cubic = 1.5 * piece[c] / h - 0.25 * (slope[c] + slope[c + 1]);
+            if (std::isfinite(piece[c]) && std::fabs(cubic - middle[c]) * h * 0.15 > 1e-7 * size) difficult.push_back(c);
+        }
+        if (difficult.size() > CELLS / 16) return false;
+        auto exact = std::make_shared<Node>(n);
+        for (const int c : difficult) {
+            for (int i = 0; i < 2; i++) {
+                auto limit = std::make_shared<Node>();
+                limit->value = low + (c + i) * h;
+                exact->args[i] = limit;
+            }
+            const Value v = Evaluator(constants_, functions_).eval(std::make_shared<Node>(*exact));
+            if (v.im == 0) piece[c] = v.re;
+        }
+
+        std::vector<double> total(CELLS + 1, NOT_A_NUMBER);
+        const int from = std::clamp((int)std::floor((start - low) / h + 0.5), 0, CELLS);
+        total[from] = 0;
+        for (int c = from; c < CELLS && std::isfinite(piece[c]); c++) total[c + 1] = total[c] + piece[c];
+        for (int c = from; c > 0 && std::isfinite(piece[c - 1]); c--) total[c - 1] = total[c] - piece[c - 1];
+        std::vector<float> row{(float)low, (float)(1 / h)};
+        for (int c = 0; c <= CELLS; c++) { row.push_back((float)total[c]); row.push_back((float)slope[c]); }
+        tables.push_back(row);
+        usesReach = true;
+        return true;
+    }
+
     Code loop(const Node& n, const Locals& locals) {
         if (n.op == 'L') throw ExpressionError(STEM_ERROR);
         Code first = emit(n.args[0], locals), last = emit(n.args[1], locals);
@@ -1224,6 +1445,7 @@ private:
             if (std::isnan(count)) count = 0;
             index.count = (int)count;
         }
+        const int primitive = n.op == 'S' && antiderivative(n, locals) ? (int)tables.size() - 1 : -1;
         Locals inner = locals;
         inner[n.name] = {Real, n.op != 'S'};
         indices_.push_back(index);
@@ -1237,7 +1459,14 @@ private:
             params += std::string(", ") + typeName(information.type) + " v_" + local;
             values += ", v_" + local;
         }
-        std::string code = type + " total = " + type + (n.op == '*' ? (body.complex() ? "(1.0, 0.0)" : "(1.0)") : "(0.0)") + ";\n";
+        std::string code;
+        if (primitive >= 0) {
+            const std::string row = std::to_string(primitive), difference = "b - a";
+            code = "float a = m_primitive(" + row + ", first), b = m_primitive(" + row + ", last);\n    if (!m_bad(a) && !m_bad(b)) return " +
+                   (body.complex() ? "vec2(b - a, 0.0)" : difference) + ";\n    ";
+            count = 2;
+        }
+        code += type + " total = " + type + (n.op == '*' ? (body.complex() ? "(1.0, 0.0)" : "(1.0)") : "(0.0)") + ";\n";
         if (n.op == 'S') {
             code += "    float h = 0.5 * (last - first) / 40.0;\n"
                     "    for (int k = 0; k < 40; k++) for (int j = 0; j < 5; j++) {\n"
@@ -1259,8 +1488,9 @@ private:
 } // namespace
 
 ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions& functions,
-                  const MathOptions& options, const std::string& projection) {
+                  const MathOptions& options, const std::string& projection, double reach) {
     Emitter emitter(constants, functions, options);
+    emitter.reach = reach;
     Emitter::Code code = emitter.emit(node, {{"x", {}}, {"y", {}}, {"z", {}}});
     ShaderCode out;
     out.complex = code.type == Emitter::Full;
@@ -1278,11 +1508,12 @@ ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions&
     out.uniforms = emitter.uniforms;
     out.tables = emitter.tables;
     out.terms = code.terms;
+    out.usesReach = emitter.usesReach;
     return out;
 }
 
 // GLSL leaves the result undefined outside the domain of these functions.
-const char* const GLSL_LIBRARY = R"(
+static const char* const GLSL_LIBRARY = R"(
 float m_nan() { return uintBitsToFloat(0x7fc00000u); }
 bool m_isnan(float a) { return (floatBitsToUint(a) & 0x7fffffffu) > 0x7f800000u; }
 bool m_bad(float a) { return (floatBitsToUint(a) & 0x7f800000u) == 0x7f800000u; }
@@ -1376,7 +1607,129 @@ vec2 m_table(int row, float n) {
     return texelFetch(u_tables, ivec2(1 + int(m_round(n - first)), row), 0).xy;
 }
 
+// Antiderivative of a function: each row has its start and the cells for each unit, and
+// then its value and its slope between cells
+float m_primitive(int row, float x) {
+    vec2 head = texelFetch(u_tables, ivec2(0, row), 0).xy;
+    float u = (x - head.x) * head.y;
+    if (!(u >= 0.0 && u <= 4096.0)) return m_nan();
+    int i = min(int(u), 4095);
+    vec2 a = texelFetch(u_tables, ivec2(1 + i, row), 0).xy, b = texelFetch(u_tables, ivec2(2 + i, row), 0).xy;
+    u -= float(i);
+    return a.x + u * u * (3.0 - 2.0 * u) * (b.x - a.x) + u * (1.0 - u) * ((1.0 - u) * a.y - u * b.y) / head.y;
+}
+
+// Elliptic integrals: the same methods as in the processor, until 7 digits
+float m_carlsonF(vec3 v) {
+    if (min(v.x, min(v.y, v.z)) < 0.0) return m_nan();
+    for (int i = 0; i < 6; i++) { vec3 s = sqrt(v); v = 0.25 * (v + dot(s, s.yzx)); }
+    float a = (v.x + v.y + v.z) / 3.0;
+    vec3 d = 1.0 - v / a;
+    float e2 = d.x * d.y - d.z * d.z, e3 = d.x * d.y * d.z;
+    return (1.0 - e2 / 10.0 + e3 / 14.0 + e2 * e2 / 24.0) / sqrt(a);
+}
+float m_carlsonC(float e) {                 // R_C(1, 1 + e)
+    if (abs(e) < 0.01) return 1.0 - e / 3.0 + e * e / 5.0 - e * e * e / 7.0;
+    float d = sqrt(abs(e));
+    return e > 0.0 ? atan(d) / d : log((1.0 + d) / sqrt(1.0 + e)) / d;
+}
+float m_carlsonJ(vec3 v, float p) {
+    if (min(v.x, min(v.y, v.z)) < 0.0 || p <= 0.0) return m_nan();
+    float scale = 1.0, sum = 0.0;
+    for (int i = 0; i < 6; i++) {
+        vec3 s = sqrt(v), q = sqrt(p) + s;
+        float d = q.x * q.y * q.z, l = dot(s, s.yzx);
+        vec3 e = p - v;
+        sum += scale / d * m_carlsonC(e.x / d * e.y / d * e.z);
+        v = 0.25 * (v + l); p = 0.25 * (p + l); scale *= 0.25;
+    }
+    float a = (v.x + v.y + v.z + 2.0 * p) / 5.0, P = 1.0 - p / a;
+    vec3 d = 1.0 - v / a;
+    float e2 = dot(d, d.yzx) - 3.0 * P * P, e3 = d.x * d.y * d.z + 2.0 * e2 * P + 4.0 * P * P * P;
+    return scale / (a * sqrt(a)) * (1.0 - 3.0 * e2 / 14.0 + e3 / 6.0 + 9.0 * e2 * e2 / 88.0) + 6.0 * sum;
+}
+vec2 m_complete(float k) {                  // K and E, with the arithmetic-geometric mean
+    if (abs(k) > 1.0) return vec2(m_nan());
+    if (abs(k) == 1.0) return vec2(m_nan(), 1.0);
+    float a = 1.0, b = sqrt((1.0 - k) * (1.0 + k)), power = 0.5, sum = 0.5 * k * k;
+    for (int i = 0; i < 5; i++) {
+        float c = 0.5 * (a - b), next = 0.5 * (a + b);
+        b = sqrt(a * b); a = next; power *= 2.0; sum += power * c * c;
+    }
+    float K = 1.570796327 / a;
+    return vec2(K, K * (1.0 - sum));
+}
+float m_ellipK(float k) { return m_complete(k).x; }
+float m_ellipE(float k) { return m_complete(k).y; }
+float m_ellipPi(float n, float k) {
+    if (n >= 1.0 || abs(k) >= 1.0) return m_nan();
+    return m_complete(k).x + n / 3.0 * m_carlsonJ(vec3(0.0, (1.0 - k) * (1.0 + k), 1.0), 1.0 - n);
+}
+float m_ellipF(float phi, float k) {
+    float turns = floor(phi / 3.141592654 + 0.5), s = sin(phi), c = cos(phi);
+    if (mod(turns, 2.0) != 0.0) s = -s;
+    float r = s * m_carlsonF(vec3(c * c, (1.0 - k * s) * (1.0 + k * s), 1.0));
+    return turns == 0.0 ? r : r + 2.0 * turns * m_complete(k).x;
+}
+float m_ellipE(float phi, float k) {
+    float turns = floor(phi / 3.141592654 + 0.5), s = sin(phi), c = cos(phi);
+    if (mod(turns, 2.0) != 0.0) s = -s;
+    vec3 v = vec3(c * c, (1.0 - k * s) * (1.0 + k * s), 1.0);
+    float r = s * m_carlsonF(v) - k * k * s * s * s / 3.0 * m_carlsonJ(v, 1.0);
+    return turns == 0.0 ? r : r + 2.0 * turns * m_complete(k).y;
+}
+float m_erf(float a) {                      // Numerical Recipes, error below 1.2e-7
+    float t = 1.0 / (1.0 + 0.5 * abs(a));
+    float r = 1.0 - t * exp(-a * a - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
+              t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return a >= 0.0 ? r : -r;
+}
+
 // Points and weights of Gauss-Legendre for the integrals
 const float G_X[5] = float[5](-0.906179846, -0.538469310, 0.0, 0.538469310, 0.906179846);
 const float G_W[5] = float[5](0.236926885, 0.478628670, 0.568888889, 0.478628670, 0.236926885);
 )";
+
+// Only the functions that the code uses, because the driver takes time to read them
+std::string glslLibrary(const std::string& code) {
+    struct Piece { std::string name, text; bool used = false; };
+    static const std::vector<Piece> library = [] {
+        std::vector<Piece> pieces;
+        std::string text = GLSL_LIBRARY;
+        for (size_t start = 0; start < text.size();) {
+            size_t end = text.find('\n', start);
+            end = end == std::string::npos ? text.size() : end + 1;
+            const std::string line = text.substr(start, end - start);
+            start = end;
+            const bool begins = isLetter(line[0]);       // the rest of a function has spaces or a brace
+            if (!begins) { if (!pieces.empty()) pieces.back().text += line; continue; }
+            size_t last = line.find_first_of("([;=");    // the name is before it
+            if (line.compare(0, 5, "const") == 0) last = line.find('[');
+            const size_t first = line.find_last_of(' ', last) + 1;
+            pieces.push_back({line.substr(first, last - first), line});
+        }
+        return pieces;
+    }();
+    std::vector<Piece> pieces = library;
+    std::vector<std::string> pending{code + " m_bad m_isnan m_nan"};
+    while (!pending.empty()) {
+        const std::string text = pending.back();
+        pending.pop_back();
+        std::set<std::string> words;
+        for (size_t i = 0; i < text.size();) {
+            size_t j = i;
+            while (j < text.size() && (isLetter(text[j]) || isDigit(text[j]) || text[j] == '_')) j++;
+            if (j > i) words.insert(text.substr(i, j - i));
+            i = std::max(j, i + 1);
+        }
+        for (Piece& p : pieces) if (!p.used && words.count(p.name)) { p.used = true; pending.push_back(p.text); }
+    }
+    std::string out;
+    for (const Piece& p : pieces) if (p.used) out += p.text;
+    return out;
+}
+
+double (*builtinFunction(const std::string& name))(double) {
+    const Builtin* b = findBuiltin(name);
+    return b ? b->real : nullptr;
+}

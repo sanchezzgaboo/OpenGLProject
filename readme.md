@@ -28,6 +28,8 @@ Windows can show the message "Windows protected your PC", because the installer 
 | `y = sum_(n=1)^N sin(n x)/n` | A sum. `prod_(n=1)^N` is a product |
 | `y = int_0^x sin(t^2) dt` | An integral |
 | `stem_(n=-9)^9 abs(c(n))` | One value for each n, to see a spectrum |
+| `ellipK(k)`, `ellipE(k)`, `ellipPi(n, k)`, `ellipF(phi, k)`, `ellipE(phi, k)` | Elliptic integrals. `k` is the modulus, not `m = k^2` |
+| `erf(x)` | The error function |
 | `w = 3 + 4j` | A complex number, with its magnitude and argument |
 | `abs(w)`, `arg(w)`, `re(w)`, `im(w)`, `conj(w)` | Parts of a complex number |
 
@@ -129,6 +131,34 @@ make
 4. In 2D, one shader calculates the curve at four points for each pixel of its axis, and another one draws the line between them. So a sum with many terms is not repeated for every pixel. In 3D, `z = f(x, y)` is a mesh and other equations are found by following a ray from each pixel.
 5. Integrals and sums that do not depend on x, such as Fourier coefficients, are calculated once by the processor and sent to the graphics card in a table.
 
+## Performance
+
+The program avoids work before trying to do it faster:
+
+- **Nothing changes, nothing is calculated.** The finished image is kept, and a frame without changes only copies it.
+- **Expressions become a list of operations** (`tape.cpp`). Repeated parts are calculated once, and the list runs on blocks of 256 points with AVX2 instructions, if the processor has them, and on all its cores.
+- **Interval arithmetic finds the empty regions** (`regions.cpp`). For an equation such as `x^2 + y^2 = 16`, the screen is divided in tiles, and a tile where the equation cannot be true is not drawn. In 3D the same is done with cubes, and the rays jump over the empty ones.
+- **Tables for integrals.** `int_0^x f(t) dt` is one table with 4096 cells and cubic interpolation, instead of a new integral for each pixel. The table is not used if the function changes too fast for it.
+- **Elliptic integrals** use the arithmetic-geometric mean and the methods of Carlson, which need a few steps instead of an integral.
+- **Expensive surfaces keep their heights** in a texture, so turning them does not calculate them again.
+
+These are milliseconds for each image of 1500x900, measured on a laptop with a Ryzen 7 3700U and its integrated graphics. A screen of 60 Hz gives 16.7 ms.
+
+| Graph | Before | Now, still | Now, moving |
+|---|---|---|---|
+| Parabola | 4.5 | 1.0 | 1.5 |
+| Six curves | 16.6 | 1.1 | 2.7 |
+| Fourier series with 81 terms | 7.5 | 1.0 | 2.4 |
+| Circle, as an equation | 2.0 | 1.1 | 1.8 |
+| Equation with a sum of 50 terms | 5.4 | 1.0 | 3.5 |
+| Surface `z = sin(a x) cos(y)` | 2.1 | 1.1 | 2.6 |
+| Surface with an integral | 17.9 | 1.1 | 3.2 |
+| Gyroid | 16.3 | 1.2 | 7.3 |
+
+"Before" is the version without these changes, while moving. A simple surface takes a little more while it moves, because its image is also stored.
+
+To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900 "y = x^2"`, with `--3d` before the expressions for the 3D view.
+
 | Path | Content |
 |---|---|
 | `src/main.cpp` | Window and main loop |
@@ -138,6 +168,8 @@ make
 | `src/renderer.cpp` | 2D and 3D drawing |
 | `src/graph.cpp` | Meaning of each line, sliders and saved list |
 | `src/expression.cpp` | Parser, evaluation and translation to GLSL |
+| `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
+| `src/regions.cpp` | Tiles and cubes where an equation can be true |
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
 | `tests/` | Tests of the parser, the list and the formula editor |
@@ -148,6 +180,11 @@ make
 - I learned the basics of OpenGL with the [OpenGL series](https://www.youtube.com/playlist?list=PLlrATfBNZ98foTJPJ_Ev03o2oq3-GGOS2) by The Cherno. The shader files with `#shader` sections, their parser and the `GLCall` error checking follow that series.
 - The interface is inspired by [Desmos](https://www.desmos.com). The formula editor follows the behavior of its editor, [MathQuill](https://github.com/desmosinc/mathquill), but has no code from it. This project is not related to Desmos.
 - The themes One Dark and One Light use the colors of the [Atom](https://github.com/atom/atom) editor.
+- The optimizations follow these works. The code was written for this project:
+  - J. Tupper, [Reliable two-dimensional graphing methods for mathematical formulae with two free variables](https://history.siggraph.org/?p=116900), 2001: interval arithmetic to graph equations.
+  - M. Keeter, [Massively parallel rendering of complex closed-form implicit surfaces](https://www.mattkeeter.com/research/mpr/keeter_mpr20.pdf), 2020: expressions as a list of operations, and regions that are divided. Here the intervals run on the processor and the list is not shortened for each region.
+  - A. Knoll and others, [Fast ray tracing of arbitrary implicit surfaces with interval and affine arithmetic](https://www.sci.utah.edu/~knolla/cgrtia.pdf), 2009: intervals for equations in 3D.
+  - B. Carlson, [Numerical computation of real or complex elliptic integrals](https://arxiv.org/pdf/math/9409227), 1995, and the [Digital Library of Mathematical Functions](https://dlmf.nist.gov/19.36), chapter 19.
 - Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, and [GLM](https://github.com/g-truc/glm).
 
 ## Known issues
@@ -156,7 +193,8 @@ make
 - The graphics card uses numbers with about 7 digits, so curves lose precision when zooming in very far from the origin.
 - Inequalities and stems are only drawn in 2D.
 - `\sqrt[3]{-8}` is -2, the real root. Desmos gives the complex one in its complex mode, which here is `(-8)^(1/3)`.
-- An integral with x inside uses 200 fixed points, so it is less exact than the ones without x.
+- An integral where the function also depends on x, such as `int_0^1 sin(x t) dt`, uses 200 fixed points in the graph, so it is less exact than the others.
+- Elliptic integrals only accept real numbers.
 - Each sum has a maximum of 500 terms in a graph, which can be changed in Settings.
 
 ## Pending

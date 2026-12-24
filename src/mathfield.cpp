@@ -15,7 +15,7 @@ bool isDigit(char c) { return c >= '0' && c <= '9'; }
 // Names that LaTeX has. The others need \operatorname
 const std::vector<std::string> LATEX_WORDS = {"sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
                                               "exp", "ln", "log", "min", "max", "arg"};
-const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj"};
+const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj", "erf", "ellipK", "ellipE", "ellipF", "ellipPi"};
 const std::vector<std::string> BIG = {"sum", "prod", "int", "stem"};
 
 bool contains(const std::vector<std::string>& list, const std::string& s) { return std::find(list.begin(), list.end(), s) != list.end(); }

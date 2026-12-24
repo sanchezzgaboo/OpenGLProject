@@ -31,6 +31,7 @@ const std::vector<Example>& examples(bool is3D) {
         {"Fourier: magnitudes", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "stem_(n=-9)^9 |c(n)|", "c(1)"}},
         {"Fourier: arguments", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "stem_(n=-9)^9 arg(c(n))"}},
         {"Complex plane", {"|x + j y - 3| + |x + j y + 3| = 8", "|x + j y - w| < 1", "w = 2 + j", "|w|", "arg(w)"}},
+        {"Period of a pendulum", {"T(a) = 4 ellipK(sin(a/2))", "y = T(x)", "y = 2pi"}},
         {"Damped oscillation", {"y = 4e^(-a|x|)cos(b x)", "a = 0.3", "b = 5"}},
     };
     static const std::vector<Example> space = {
@@ -236,6 +237,8 @@ void UI::frame(double seconds) {
 
     if (graph.expressions.empty()) graph.add("");
     if (graph.animate(std::min(seconds, 0.1))) changed_ = true;
+    if (graph.lookAt(graph.is3D ? view3D.range : std::max(std::fabs(view2D.center.x) + 0.5 * area_.width * view2D.unitsPerPixel,
+                                                          std::fabs(view2D.center.y) + 0.5 * area_.height * view2D.unitsPerPixel)) && !changed_) graph.analyze();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }
 
     mouse();
@@ -641,7 +644,8 @@ void UI::functionsPopup() {
         {"Functions", {{"\\sin", "sin("}, {"\\cos", "cos("}, {"\\tan", "tan("}, {"\\arcsin", "arcsin("}, {"\\arccos", "arccos("}, {"\\arctan", "arctan("},
                       {"\\sinh", "sinh("}, {"\\cosh", "cosh("}, {"\\tanh", "tanh("}, {"\\exp", "exp("}, {"\\ln", "ln("}, {"\\log", "log("},
                       {"\\operatorname{floor}", "floor("}, {"\\operatorname{ceil}", "ceil("}, {"\\operatorname{round}", "round("},
-                      {"\\operatorname{sign}", "sign("}, {"\\operatorname{mod}", "mod("}, {"\\min", "min("}, {"\\max", "max("}}},
+                      {"\\operatorname{sign}", "sign("}, {"\\operatorname{mod}", "mod("}, {"\\min", "min("}, {"\\max", "max("}, {"\\operatorname{erf}", "erf("}}},
+        {"Elliptic integrals", {{"\\operatorname{ellipK}", "ellipK("}, {"\\operatorname{ellipE}", "ellipE("}, {"\\operatorname{ellipF}", "ellipF("}, {"\\operatorname{ellipPi}", "ellipPi("}}},
         {"Signs", {{"=", "="}, {"<", "<"}, {">", ">"}, {"\\le", "<="}, {"\\ge", ">="}, {"\\cdot", "*"}}},
     };
     for (const auto& [name, items] : groups) {

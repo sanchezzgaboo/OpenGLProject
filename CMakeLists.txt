@@ -29,20 +29,38 @@ add_custom_command(OUTPUT ${SHADERS_HEADER}
             -P ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
     DEPENDS ${SHADERS} cmake/EmbedShaders.cmake)
 
+# The loops of the calculator, for any processor and for the ones with AVX2
+add_library(calculator STATIC src/expression.cpp src/tape.cpp src/kernels.cpp)
+target_include_directories(calculator PUBLIC include)
+find_package(Threads REQUIRED)
+target_link_libraries(calculator PUBLIC Threads::Threads)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
+    add_library(kernels_avx2 OBJECT src/kernels.cpp)
+    target_compile_definitions(kernels_avx2 PRIVATE KERNELS_AVX2)
+    target_compile_definitions(calculator PRIVATE HAVE_AVX2_KERNELS)
+    target_link_libraries(calculator PUBLIC $<TARGET_OBJECTS:kernels_avx2>)
+    target_compile_options(kernels_avx2 PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/arch:AVX2,-mavx2;-mfma>)
+endif()
+set_source_files_properties(src/kernels.cpp PROPERTIES COMPILE_OPTIONS $<IF:$<CXX_COMPILER_ID:MSVC>,/fp:fast,-O3>)
+if(MSVC)
+    target_compile_options(calculator PRIVATE /utf-8)
+endif()
+
 set(IMGUI external/imgui)
 add_executable(OpenGLGrapher WIN32
-    src/main.cpp src/ui.cpp src/settings_window.cpp src/renderer.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp src/expression.cpp
+    src/main.cpp src/ui.cpp src/settings_window.cpp src/renderer.cpp src/regions.cpp src/shader.cpp src/gl_debug.cpp src/graph.cpp
     src/settings.cpp src/theme.cpp src/mathfield.cpp src/math_view.cpp
     ${SHADERS_HEADER}
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
     ${IMGUI}/backends/imgui_impl_glfw.cpp ${IMGUI}/backends/imgui_impl_opengl3.cpp)
 target_include_directories(OpenGLGrapher PRIVATE include ${CMAKE_BINARY_DIR}/generated ${IMGUI} ${glfw_SOURCE_DIR}/deps)
-target_link_libraries(OpenGLGrapher PRIVATE glfw glm::glm)
+target_link_libraries(OpenGLGrapher PRIVATE calculator glfw glm::glm)
 
-add_executable(tests EXCLUDE_FROM_ALL tests/test_expression.cpp src/graph.cpp src/expression.cpp src/settings.cpp src/theme.cpp)
-target_link_libraries(tests PRIVATE glm::glm)
+add_executable(tests EXCLUDE_FROM_ALL tests/test_expression.cpp src/graph.cpp src/regions.cpp src/settings.cpp src/theme.cpp)
+target_link_libraries(tests PRIVATE calculator glm::glm)
 target_include_directories(tests PRIVATE include)
-add_executable(tests_mathfield EXCLUDE_FROM_ALL tests/test_mathfield.cpp src/mathfield.cpp src/expression.cpp)
+add_executable(tests_mathfield EXCLUDE_FROM_ALL tests/test_mathfield.cpp src/mathfield.cpp)
+target_link_libraries(tests_mathfield PRIVATE calculator)
 target_include_directories(tests_mathfield PRIVATE include)
 
 if(MSVC)

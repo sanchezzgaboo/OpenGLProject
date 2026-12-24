@@ -86,12 +86,14 @@ struct ShaderCode {
     std::vector<std::vector<float>> tables;    // see u_tables in GLSL_LIBRARY
     bool complex = false;                      // it has complex numbers, and projection was applied
     double terms = 0;                          // of all the nested sums, for each point
+    bool usesReach = false;                    // some table depends on the visible part of the graph
 };
 // A curve such as sqrt(x) exists only where the result is real. The ones written with complex
 // numbers show one of their parts.
 // projection: function applied to a complex result, or empty to reject it
+// reach: largest coordinate that is visible. Integrals up to x are calculated once until there
 ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions& functions,
-                  const MathOptions& options, const std::string& projection);
+                  const MathOptions& options, const std::string& projection, double reach = 0);
 
 // Greek letters that can be used as names, written omega or \omega
 extern const std::vector<std::string> GREEK_LETTERS;
@@ -101,6 +103,6 @@ std::string symbolsToLatex(std::string text);
 std::string knownWord(const std::string& text, size_t i);
 
 // GLSL functions that the generated code needs
-extern const char* const GLSL_LIBRARY;
+std::string glslLibrary(const std::string& code);
 
 #endif // EXPRESSION_H

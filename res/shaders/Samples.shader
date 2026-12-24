@@ -19,25 +19,27 @@ uniform int u_kind;        // 0: y = f(x), 1: x = f(y)
 
 float curve(float t) { return u_kind == 0 ? F(t, 0.0, 0.0) : F(0.0, t, 0.0); }
 
-// True when the curve jumps between a and b, such as tan(x) at pi/2. Each step
-// keeps the half with the larger change: in a continuous curve it tends to zero.
-bool jumps(float a, float fa, float b, float fb) {
-    float first = abs(fb - fa);
-    if (first < 4.0 * u_pixel) return false;
-    for (int i = 0; i < 10; i++) {
-        float m = 0.5 * (a + b), fm = curve(m);
-        if (m_bad(fm)) return true;
-        if (abs(fm - fa) > abs(fb - fm)) { b = m; fb = fm; }
-        else { a = m; fa = fm; }
-    }
-    return abs(fb - fa) > 0.4 * first;
-}
-
 float place(float i) { return u_center + (i - 0.5 * float(u_count)) * u_step; }
 
+// The curve is called from one place only, because the driver copies its code for each call.
+// First the two ends. If they are far, there can be a jump between them, such as tan(x) at pi/2:
+// each step keeps the half with the larger change, which in a continuous curve tends to zero.
 void main() {
-    float i = floor(gl_FragCoord.x);
-    float a = place(i), b = place(i + 1.0);
-    float fa = curve(a), fb = curve(b);
-    FragColor = vec2(fa, m_bad(fa) || m_bad(fb) || jumps(a, fa, b, fb) ? 1.0 : 0.0);
+    float i = floor(gl_FragCoord.x), a = place(i), b = place(i + 1.0);
+    float fa = 0.0, fb = 0.0, value = 0.0, first = 0.0, jump = 0.0;
+    for (int k = 0; k < 12; k++) {
+        float t = k == 0 ? a : k == 1 ? b : 0.5 * (a + b), f = curve(t);
+        if (k == 0) value = fa = f;
+        if (m_bad(f)) { jump = 1.0; break; }
+        if (k == 1) {
+            fb = f;
+            first = abs(fb - fa);
+            if (first < 4.0 * u_pixel) break;
+        } else if (k > 1) {
+            if (abs(f - fa) > abs(fb - f)) { b = t; fb = f; }
+            else { a = t; fa = f; }
+            if (k == 11 && abs(fb - fa) > 0.4 * first) jump = 1.0;
+        }
+    }
+    FragColor = vec2(value, jump);
 }

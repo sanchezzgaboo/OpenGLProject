@@ -19,6 +19,7 @@ uniform float u_range;
 uniform float u_step;
 uniform vec3 u_color;
 uniform vec3 u_eye;
+uniform sampler3D u_cells;             // see Regions
 uniform float u_pixelAngle;           // angle covered by a pixel, in radians
 
 //FUNCTIONS
@@ -38,33 +39,56 @@ void main() {
     if (start >= end) discard;
     origin *= u_range; direction *= u_range;
 
-    const int STEPS = 180;
-    float h = (end - start) / float(STEPS);
-    float t0 = start, f0 = value(origin + t0 * direction);
-    for (int i = 1; i <= STEPS; i++) {
-        float t1 = start + float(i) * h, f1 = value(origin + t1 * direction);
-        if (!m_bad(f0) && !m_bad(f1) && (f0 < 0.0) != (f1 < 0.0)) {
-            float lo = t0, hi = t1, fl = f0, fm = f0;
-            for (int k = 0; k < 14; k++) {
-                float m = 0.5 * (lo + hi);
-                fm = value(origin + m * direction);
-                if ((fm < 0.0) == (fl < 0.0)) { lo = m; fl = fm; } else hi = m;
+    // The cube is divided in cells. The processor marked the ones that cannot have a solution, in
+    // blocks of 1, 2, 4... cells, so the ray jumps over them and only calculates F near the surface
+    float cells = float(textureSize(u_cells, 0).x);
+    vec3 from = (u_eye * 0.5 + 0.5) * cells, speed = direction / u_range * 0.5 * cells;
+    vec3 inverse_ = 1.0 / (speed + vec3(equal(speed, vec3(0.0))) * 1e-20);
+    float small = 1e-3 / max(max(abs(speed.x), abs(speed.y)), abs(speed.z));
+    float t0 = start, f0 = 0.0;
+    bool known = false;
+    for (int i = 0; i < 400 && t0 < end; i++) {
+        vec3 cell = clamp(floor(from + (t0 + small) * speed), 0.0, cells - 1.0);
+        float empty = texelFetch(u_cells, ivec3(cell), 0).x * 255.0;
+        float block = empty > 0.5 ? exp2(empty - 1.0) : 1.0;
+        vec3 corner = floor(cell / block) * block;
+        vec3 exits = (corner + step(0.0, speed) * block - from) * inverse_;
+        float out_ = min(max(min(exits.x, min(exits.y, exits.z)), t0 + small), end);
+        if (empty > 0.5) { t0 = out_; known = false; continue; }
+        if (!known) f0 = value(origin + t0 * direction);
+        known = true;
+        const int PARTS = 4;
+        float h = (out_ - t0) / float(PARTS), begin = t0;
+        for (int k = 1; k <= PARTS; k++) {
+            float t1 = begin + float(k) * h, f1 = value(origin + t1 * direction);
+            if (!m_bad(f0) && !m_bad(f1) && (f0 < 0.0) != (f1 < 0.0)) {
+                // Illinois method: a secant that never leaves the interval, faster than halving it
+                float lo = t0, hi = t1, fl = f0, fh = f1, m = lo, fm = f0;
+                for (int j = 0; j < 7; j++) {
+                    m = clamp(lo + (hi - lo) * fl / (fl - fh), min(lo, hi), max(lo, hi));
+                    fm = value(origin + m * direction);
+                    if ((fm < 0.0) == (fh < 0.0)) { hi = m; fh = fm; fl *= 0.5; }
+                    else { lo = hi; fl = fh; hi = m; fh = fm; }
+                }
+                // At a pole the sign also changes, but F grows
+                if (!m_bad(fm) && abs(fm) <= max(abs(f0), abs(f1)) * 0.5) {
+                    vec3 p = origin + m * direction;
+                    float e = u_range * 1e-3;
+                    vec3 n = vec3(0.0);
+                    for (int j = 0; j < 6; j++) {
+                        vec3 axis = vec3(equal(ivec3(j / 2), ivec3(0, 1, 2)));
+                        float side = j % 2 == 0 ? 1.0 : -1.0;
+                        n += axis * side * value(p + axis * side * e);
+                    }
+                    vec4 clip = u_MVP * vec4(p / u_range, 1.0);
+                    gl_FragDepth = clip.z / clip.w * 0.5 + 0.5;
+                    float facing = abs(dot(normalize(n + vec3(1e-20)), direction)) / u_range;
+                    FragColor = vec4(shade(p, n, vec2(m * u_range * u_pixelAngle / max(facing, 0.15))), 1.0);
+                    return;
+                }
             }
-            // At a pole the sign also changes, but F grows
-            if (!m_bad(fm) && abs(fm) <= max(abs(f0), abs(f1)) * 0.5) {
-                vec3 p = origin + lo * direction;
-                float e = u_range * 1e-3;
-                vec3 n = vec3(value(p + vec3(e, 0, 0)) - value(p - vec3(e, 0, 0)),
-                              value(p + vec3(0, e, 0)) - value(p - vec3(0, e, 0)),
-                              value(p + vec3(0, 0, e)) - value(p - vec3(0, 0, e)));
-                vec4 clip = u_MVP * vec4(p / u_range, 1.0);
-                gl_FragDepth = clip.z / clip.w * 0.5 + 0.5;
-                float facing = abs(dot(normalize(n + vec3(1e-20)), direction)) / u_range;
-                FragColor = vec4(shade(p, n, vec2(lo * u_range * u_pixelAngle / max(facing, 0.15))), 1.0);
-                return;
-            }
+            t0 = t1; f0 = f1;
         }
-        t0 = t1; f0 = f1;
     }
     discard;
 }

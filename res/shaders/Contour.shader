@@ -1,18 +1,25 @@
 #shader vertex
 #version 330 core
 layout (location = 0) in vec2 aPos;
+layout (location = 1) in vec4 aTile;   // corner and size in pixels, and 1 when all of it is filled
 
 uniform vec2 u_halfSize;
+uniform vec2 u_pixels;                 // size of the graph
 out vec2 vOffset;
+flat out float vFilled;
 
+// Only the tiles that can have part of the graph, see Regions
 void main() {
-    vOffset = aPos * u_halfSize;
-    gl_Position = vec4(aPos, 0.0, 1.0);
+    vec2 p = 2.0 * min(aTile.xy + (aPos * 0.5 + 0.5) * aTile.z, u_pixels) / u_pixels - 1.0;
+    vOffset = p * u_halfSize;
+    vFilled = aTile.w;
+    gl_Position = vec4(p, 0.0, 1.0);
 }
 
 #shader fragment
 #version 330 core
 in vec2 vOffset;
+flat in float vFilled;
 out vec4 FragColor;
 
 uniform vec2 u_center;
@@ -24,7 +31,14 @@ uniform int u_inequality;  // -1: fill where F < 0, 1: where F > 0
 
 //FUNCTIONS
 
-float implicitF(vec2 p) { return F(p.x, p.y, 0.0); }
+// With many terms, u_stored is 1 and Values.shader calculated F once for each pixel
+uniform int u_stored;
+uniform sampler2D u_values;
+uniform vec2 u_halfSize;
+float implicitF(vec2 p) {
+    if (u_stored == 1) return textureLod(u_values, (p - u_center) / u_halfSize * 0.5 + 0.5, 0.0).x;
+    return F(p.x, p.y, 0.0);
+}
 
 // Distance in pixels to F = 0, estimated with the slope of F
 float distanceToImplicit(vec2 p, float value) {
@@ -46,6 +60,7 @@ float distanceToImplicit(vec2 p, float value) {
 }
 
 void main() {
+    if (vFilled > 0.5) { FragColor = vec4(u_color, u_opacity); return; }
     vec2 p = u_center + vOffset;
     float value = implicitF(p), d = distanceToImplicit(p, value);
     float half_ = u_width * 0.5;

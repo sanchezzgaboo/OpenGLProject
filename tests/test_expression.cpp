@@ -51,6 +51,96 @@ static Value last(std::vector<std::string> texts) {
     return e.value;
 }
 
+// The fast versions must give the same as the normal calculation
+static void testTape() {
+    const char* const texts[] = {"x^2 + y^2 - 9", "sin(x y) + cos(x) - sin(y)", "sum_(n=1)^20 sin(n x)/n - y", "tan(x) - y", "1/x - y", "|x| - floor(y)",
+        "x^3 - 3x y + y^3", "e^(-x^2) cosh(y) - 1", "mod(x, 2) - y", "sqrt(x^2 + 1) - y", "sqrt(x) - y", "ln(x) + y", "x^y - 2", "max(x, y) - min(x, 1)",
+        "|x + j y| - 2", "re((x + j y)^3)", "arctan(x) + round(y)", "sec(x) - y", "|e^(j x) + y| - 1", "cbrt(x) - sinh(y)", "prod_(n=1)^4 (x - n) - y",
+        "sign(x) y - 1", "arcsin(x) - y", "|sqrt(x)| - y", "(x - y)^2", "erf(x) - y", "tanh(x y) - x/(y^2 + 1)", "arctan(y, x)", "arg(x + j y) - 1"};
+    unsigned int seed = 1;
+    auto random = [&](double a, double b) { seed = seed * 1664525u + 1013904223u; return a + (b - a) * (seed / 4294967296.0); };
+    int empty = 0;
+    for (const char* text : texts) {
+        const NodePtr node = parseStatement(text, {}).lhs;
+        const auto tape = Tape::build(node, {}, {}, {"x", "y"});
+        expect(tape != nullptr && !tape->complex(), std::string("tape of ") + text);
+        if (!tape) continue;
+        bool same = true, inside = true;
+        for (int t = 0; t < 300; t++) {
+            const double size = std::pow(10.0, random(-3, 0.7)), x = random(-6, 6), y = random(-6, 6);
+            const Interval box[2] = {{x, x + size}, {y, y + size}};
+            const Interval all = tape->run(box);
+            empty += all.low > 0 || all.high < 0;
+            double xs[16], ys[16], out[16];
+            for (int i = 0; i < 16; i++) { xs[i] = random(x, x + size); ys[i] = random(y, y + size); }
+            const double* const inputs[2] = {xs, ys};
+            const bool ran = tape->run(inputs, 16, out, nullptr);
+            for (int i = 0; i < 16; i++) {
+                const double v = evaluate(node, {{"x", xs[i]}, {"y", ys[i]}}, {});
+                if (ran && std::isfinite(v) && std::fabs(out[i] - v) > 1e-10 * (1 + std::fabs(v))) same = false;
+                if (!std::isnan(v) && !(v >= all.low && v <= all.high)) inside = false;
+            }
+        }
+        expect(same, std::string("the tape gives another value: ") + text);
+        expect(inside, std::string("a value is outside its interval: ") + text);
+    }
+    expect(empty > 1500, "the intervals find empty regions: " + std::to_string(empty));
+}
+
+static void testElliptic() {
+    // Values of the NIST Digital Library and of Abramowitz and Stegun, and symmetric relations
+    equal("ellipK(0)", std::acos(-1.0) / 2);   equal("ellipE(0)", std::acos(-1.0) / 2);   equal("ellipE(1)", 1);
+    equal("ellipK(1/sqrt(2))", 1.8540746773013719); equal("ellipE(1/sqrt(2))", 1.3506438810476755);
+    equal("erf(1)", 0.8427007929497149);       equal("ellipPi(0, 0.5)", 1.6857503548125961);
+    for (const std::string k : {"0.1", "0.5", "0.9", "0.99"}) {
+        // Relation of Legendre between the integrals of k and its complement
+        const std::string c = "sqrt(1-" + k + "^2)";
+        equal("ellipE(" + k + ") ellipK(" + c + ") + ellipE(" + c + ") ellipK(" + k + ") - ellipK(" + k + ") ellipK(" + c + ")", std::acos(-1.0) / 2);
+        for (const std::string phi : {"0.3", "1.2", "pi/2", "2.5", "-4"}) {
+            auto same = [&](const std::string& a, const std::string& b) {
+                const double u = value(a), v = value(b);
+                expect(std::fabs(u - v) < 1e-9 * (1 + std::fabs(v)), a + " = " + std::to_string(u) + ", not " + std::to_string(v));
+            };
+            same("ellipF(" + phi + "," + k + ")", "int_0^(" + phi + ") 1/sqrt(1 - (" + k + " sin(t))^2) dt");
+            same("ellipE(" + phi + "," + k + ")", "int_0^(" + phi + ") sqrt(1 - (" + k + " sin(t))^2) dt");
+        }
+        for (const std::string n : {"-3", "0.2", "0.8"}) {
+            const double u = value("ellipPi(" + n + "," + k + ")"), v = value("int_0^(pi/2) 1/((1 - " + n + " sin(t)^2) sqrt(1 - (" + k + " sin(t))^2)) dt");
+            expect(std::fabs(u - v) < 1e-9 * v, "ellipPi(" + n + "," + k + ") = " + std::to_string(u) + ", not " + std::to_string(v));
+        }
+    }
+    expect(std::isnan(value("ellipK(1.5)")), "ellipK(1.5)");
+}
+
+// The table of an integral up to x, read as the graphics card does
+static void testAntiderivative() {
+    struct Case { const char* text; const char* same; bool table; } cases[] = {
+        {"int_0^x cos(t) dt", "sin(x)", true}, {"int_1^x 1/t dt", "ln(x)", true}, {"int_0^x sign(sin(3t)) dt", "arccos(cos(3x))/3", true},
+        {"int_0^x e^(-t^2) dt", "erf(x) sqrt(pi)/2", true}, {"int_x^(2x) 2t dt", "3x^2", true}, {"int_0^x t x dt", "x^3/2", false}};
+    for (const Case& c : cases) {
+        const NodePtr node = parseStatement(c.text, {}).lhs, same = parseStatement(c.same, {}).lhs;
+        const ShaderCode code = toGLSL(node, {}, {}, {}, "re", 8);
+        expect((code.tables.size() == 1) == c.table && code.usesReach == c.table, std::string("table of ") + c.text);
+        if (!c.table || code.tables.empty()) continue;
+        const std::vector<float>& t = code.tables[0];
+        auto read = [&](double x) {
+            const double u = (x - t[0]) * t[1];
+            const int i = std::min((int)u, 4095);
+            const double f = u - i, a = t[2 + 2 * i], b = t[4 + 2 * i], p = t[3 + 2 * i], q = t[5 + 2 * i];
+            return a + f * f * (3 - 2 * f) * (b - a) + f * (1 - f) * ((1 - f) * p - f * q) / t[1];
+        };
+        double worst = 0;
+        for (double x = 0.0137; x < 8; x += 0.0931) {
+            const bool both = std::string(c.text).find("2x") != std::string::npos;
+            const double v = both ? read(2 * x) - read(x) : read(x) - read(std::string(c.text).find("_1") != std::string::npos ? 1 : 0);
+            worst = std::max(worst, std::fabs(v - evaluate(same, {{"x", x}}, {})));
+        }
+        // Beside a jump or a pole the cubic is less exact, but much less than a pixel (0.01 here)
+        const bool rough = std::string(c.text).find("sign") != std::string::npos || std::string(c.text).find("1/t") != std::string::npos;
+        expect(worst < (rough ? 5e-4 : 2e-5), c.text + (" has an error of " + std::to_string(worst)));
+    }
+}
+
 static void testComplexAndSums() {
     const double pi = std::acos(-1.0);
     near("j^2", {-1, 0}, 1e-15);      near("(1+2j)(3-j)", {5, 5});     near("(1+2j)/(3-4j)", {-0.2, 0.4});
@@ -142,6 +232,9 @@ static void testComplexAndSums() {
 int main() {
     const double pi = std::acos(-1.0);
     testComplexAndSums();
+    testTape();
+    testElliptic();
+    testAntiderivative();
     // Precedence and products without a sign
     equal("2+3*4", 14);        equal("2^3^2", 512);       equal("-x^2", -9, 3);
     equal("2^-1", 0.5);        equal("8/4/2", 1);         equal("1-2-3", -4);
