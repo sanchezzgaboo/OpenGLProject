@@ -189,7 +189,7 @@ These are milliseconds for each image of 1500x900, measured on a laptop with a R
 
 "Before" is the version without these changes, while moving. A simple surface takes a little more while it moves, because its image is also stored.
 
-On the same laptop, `y = sum_(n=1)^500000 sin(n x)/n` takes about 3 s in a window of 1600x880, and its points of interest some seconds more. With 5000000 terms the window always answered in less than 7 ms while the curve was loading.
+On the same laptop, `y = sum_(n=1)^500000 sin(n x)/n` takes about 3 s in a window of 1600x880, and its points of interest some seconds more. With 5000000 terms the window always answered in less than 10 ms while the curve was loading.
 
 To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900 "y = x^2"`, with `--3d` before the expressions for the 3D view.
 
