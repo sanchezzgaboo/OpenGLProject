@@ -303,6 +303,13 @@ void Graph::analyze() {
                 if (definitions) functions[s.defines].body = s.lhs;
             } catch (const ExpressionError& error) { e.error = error.what(); e.unsolved = true; }
             catch (const Loading& l) { e.job = pending = l.job; e.kind = Kind::Loading; }
+            if (!e.error.empty() || e.kind == Kind::Loading || !options.formulas) continue;
+            // The integrals with limits are calculated with numbers until their formulas are ready
+            for (NodePtr* side : {&s.lhs, &s.rhs}) if (*side && hasCalculus(*side, {})) {
+                try { *side = solve("formulas ", *side, known, functions, [node = *side, known, all = functions](Result& r) { r.node = withFormulas(node, all, known, r.assumptions); })->node; }
+                catch (const ExpressionError&) {} catch (const Loading&) {}
+            }
+            if (definitions) functions[s.defines].body = s.lhs;
         }
         // The lines that use a function that is not ready
         std::function<bool(const NodePtr&, int)> open = [&](const NodePtr& n, int depth) {
@@ -516,7 +523,9 @@ void Graph::generate(Expression& e) {
         // Work for each frame that a modest graphics card can do. Curves need few points, the others all the pixels
         const double most = kind == Kind::Implicit3D ? 30 : kind == Kind::Surface || kind == Kind::Implicit ? 600 : 20000;
         try {
-            r.code = toGLSL(node, c, f, options, implicit ? "" : PROJECTIONS[options.complexAs], reach);
+            const std::string projection = implicit ? "" : PROJECTIONS[options.complexAs];
+            try { r.code = toGLSL(node, c, f, options, projection, reach); }
+            catch (const NeedsProcessor&) { if (kind != Kind::Implicit3D) throw; r.code = toGLSL(node, c, f, options, projection, reach, true); }
             if (r.code.terms > most) {
                 char text[160];
                 std::snprintf(text, sizeof text, "This needs %.0f terms for each point, and the maximum here is %.0f. Use fewer terms", r.code.terms, most);
@@ -524,7 +533,8 @@ void Graph::generate(Expression& e) {
             }
             if (implicit) r.tape = Tape::build(node, c, f, {"x", "y", "z"});
             if (r.tape && r.tape->complex()) r.tape = nullptr;
-        } catch (const TooManyTerms&) {
+        } catch (const TooManyTerms& reason) {
+            if (kind == Kind::Implicit3D && dynamic_cast<const NeedsProcessor*>(&reason)) throw ExpressionError(reason.what());
             if (kind == Kind::Implicit3D) throw ExpressionError("An equation in 3D can have up to 30 terms. A surface such as z = f(x, y) can have more");
             r.code = {};
             const std::vector<std::string> inputs = kind == Kind::CurveY ? std::vector<std::string>{"x"} : kind == Kind::CurveX ? std::vector<std::string>{"y"} : std::vector<std::string>{"x", "y"};
@@ -569,7 +579,7 @@ void Graph::paintColor(Expression& e, const NodePtr& color) {
         for (int i = 0; i < 16; i++) e.shades.push_back(at((i - 7.5) * 0.4));
         std::string parts[3];
         for (int i = 0; i < 3; i++) {
-            const ShaderCode code = toGLSL(color->args[i], constants, functions, options, PROJECTIONS[0], reach_);
+            const ShaderCode code = toGLSL(color->args[i], constants, functions, options, PROJECTIONS[0], reach_, true);
             if (!code.tables.empty() || code.terms > 60) throw ExpressionError("This color has too many terms");
             // The names cannot be the ones of the function that uses the color
             std::string source = std::regex_replace(code.source, std::regex("\\b([fs])_"), "k" + std::to_string(i) + "$1_");
@@ -580,6 +590,7 @@ void Graph::paintColor(Expression& e, const NodePtr& color) {
         }
         e.paint += "vec3 paint(vec3 p) { return k_" + color->name + "(vec3(k_part0(p.x, p.y, p.z), k_part1(p.x, p.y, p.z), k_part2(p.x, p.y, p.z))); }\n";
     } catch (const TooHeavy&) { throw ExpressionError("This color takes too long to calculate"); }
+    catch (const NeedsProcessor& error) { throw ExpressionError(error.what()); }
     catch (const TooManyTerms&) { throw ExpressionError("This color has too many terms"); }
 }
 

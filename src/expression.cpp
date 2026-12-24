@@ -152,6 +152,64 @@ double imaginaryErf(double x) {                      // erfi(x) = erf(j x)/j
     return sum * 2 / std::sqrt(PI);
 }
 
+// Orthogonal polynomials, with n = 0, 1, 2...
+bool isOrder(double n) { return n >= 0 && n < 10000 && n == std::floor(n); }
+double legendre(double n, double x) {
+    if (!isOrder(n)) return NOT_A_NUMBER;
+    double a = 1, b = x;
+    if (n == 0) return 1;
+    for (double k = 1; k < n; k++) { const double c = ((2 * k + 1) * x * b - k * a) / (k + 1); a = b; b = c; }
+    return b;
+}
+double hermite(double n, double x) {
+    if (!isOrder(n)) return NOT_A_NUMBER;
+    double a = 1, b = 2 * x;
+    if (n == 0) return 1;
+    for (double k = 1; k < n; k++) { const double c = 2 * x * b - 2 * k * a; a = b; b = c; }
+    return b;
+}
+double laguerre(double n, double x) {
+    if (!isOrder(n)) return NOT_A_NUMBER;
+    double a = 1, b = 1 - x;
+    if (n == 0) return 1;
+    for (double k = 1; k < n; k++) { const double c = ((2 * k + 1 - x) * b - k * a) / (k + 1); a = b; b = c; }
+    return b;
+}
+double chebyshev(double n, double x) {
+    if (!isOrder(n)) return NOT_A_NUMBER;
+    double a = 1, b = x;
+    if (n == 0) return 1;
+    for (double k = 1; k < n; k++) { const double c = 2 * x * b - a; a = b; b = c; }
+    return b;
+}
+// kind: J, Y, I or K. The library needs n >= 0 and x >= 0
+double bessel(char kind, double n, double x) {
+    if (std::isnan(n) || std::isnan(x)) return NOT_A_NUMBER;
+    const bool whole = n == std::floor(n), odd = std::fmod(std::fabs(n), 2) == 1;
+    double sign = 1;
+    if (n < 0) {
+        if (kind != 'K' && !whole) return NOT_A_NUMBER;
+        if (odd && (kind == 'J' || kind == 'Y')) sign = -sign;
+        n = -n;
+    }
+    if (x < 0) {
+        if (!whole || kind == 'Y' || kind == 'K') return NOT_A_NUMBER;
+        if (odd) sign = -sign;
+        x = -x;
+    }
+    if (x == 0 && kind == 'Y') return -sign * INFINITY;
+    if (x == 0 && kind == 'K') return INFINITY;
+    if (kind == 'K' && x > 700) return 0;
+    if (kind == 'I' && x > 700) return sign * INFINITY;
+    // Far away the library takes too long, and this is exact
+    if ((kind == 'J' || kind == 'Y') && x > 1000 && x > 10 * n * n) {
+        const double m = 4 * n * n, z = 8 * x, phase = x - (n / 2 + 0.25) * PI;
+        const double p = 1 - (m - 1) * (m - 9) / (2 * z * z), q = (m - 1) / z - (m - 1) * (m - 9) * (m - 25) / (6 * z * z * z);
+        return sign * std::sqrt(2 / (PI * x)) * (kind == 'J' ? p * std::cos(phase) - q * std::sin(phase) : p * std::sin(phase) + q * std::cos(phase));
+    }
+    return sign * (kind == 'J' ? std::cyl_bessel_j(n, x) : kind == 'Y' ? std::cyl_neumann(n, x) : kind == 'I' ? std::cyl_bessel_i(n, x) : std::cyl_bessel_k(n, x));
+}
+
 double completePi(double n, double k) {
     const double q = (1 - k) * (1 + k);
     return n >= 1 || q <= 0 ? NOT_A_NUMBER : completeK(k) + n / 3 * carlsonJ(0, q, 1, 1 - n);
@@ -194,6 +252,13 @@ const Builtin BUILTINS[] = {
     {"Si", "m_Si", 1, 1, REAL { double s, c; sineCosineIntegral(a, s, c); return s; }},     // int_0^x sin(t)/t dt
     {"Ci", "m_Ci", 1, 1, REAL { if (a < 0) return NOT_A_NUMBER; double s, c; sineCosineIntegral(a, s, c); return c; }},
     {"Ei", "m_Ei", 1, 1, exponentialIntegral},
+    // Orthogonal polynomials and Bessel functions: the order goes first. The ones without a GLSL name are done by the processor
+    {"legendre", "m_legendre", 2, 2, nullptr}, {"hermite", "m_hermite", 2, 2, nullptr}, {"laguerre", "m_laguerre", 2, 2, nullptr}, {"chebyshev", "m_chebyshev", 2, 2, nullptr},
+    {"besselJ", "", 2, 2, nullptr}, {"besselY", "", 2, 2, nullptr}, {"besselI", "", 2, 2, nullptr}, {"besselK", "", 2, 2, nullptr},
+    // Signals. sinc(x) = sin(pi x)/(pi x), as in signal processing
+    {"sinc", "m_sinc", 1, 1, REAL { return a == 0 ? 1 : std::sin(PI * a) / (PI * a); }},
+    {"rect", "m_rect", 1, 1, REAL { return std::fabs(a) < 0.5 ? 1 : std::fabs(a) == 0.5 ? 0.5 : a * 0; }},
+    {"step", "m_step", 1, 1, REAL { return a > 0 ? 1 : a == 0 ? 0.5 : a * 0; }},
     // Colors: they are not numbers, and Graph reads them
     {"rgb", "", 3, 3, nullptr}, {"hsv", "", 3, 3, nullptr}, {"okhsv", "", 3, 3, nullptr}, {"oklab", "", 3, 3, nullptr}, {"oklch", "", 3, 3, nullptr},
     {"min", "min", 2, 2, nullptr}, {"max", "max", 2, 2, nullptr}, {"mod", "mod", 2, 2, nullptr},
@@ -258,7 +323,7 @@ std::string normalize(const std::string& text) {
         {"\\{", "\x01"}, {"\\}", "\x02"},     // conditions, see Parser::conditions
         {"\\left|", " abs("}, {"\\right|", ")"}, {"\\left", ""}, {"\\right", ""}, {"\\cdot", "*"}, {"\\times", "*"},
         {"\\leq", "<="}, {"\\geq", ">="}, {"\\le", "<="}, {"\\ge", ">="}, {"\\dfrac", " frac"}, {"\\tfrac", " frac"},
-        {"\\,", " "}, {"\\;", " "}, {"\\", " "},
+        {"\\varphi", "\\phi"}, {"\\varepsilon", "\\epsilon"}, {"\\vartheta", "\\theta"}, {"\\,", " "}, {"\\;", " "}, {"\\", " "},
     };
     std::string s = symbolsToLatex(text);
     for (const std::string name : {"\\operatorname{", "\\mathrm{"})
@@ -295,7 +360,7 @@ std::string symbolsToLatex(std::string s) {
     static const std::pair<const char*, const char*> table[] = {
         {"\xC2\xB2", "^2"}, {"\xC2\xB3", "^3"}, {"\xC2\xB7", "*"}, {"\xE2\x8B\x85", "*"}, {"\xC3\x97", "*"}, {"\xC3\xB7", "/"},
         {"\xE2\x88\x92", "-"}, {"\xE2\x89\xA4", "<="}, {"\xE2\x89\xA5", ">="}, {"\xE2\x88\x9A", "\\sqrt "}, {"\xE2\x88\x91", "\\sum "},
-        {"\xCE\xA3", "\\sum "}, {"\xE2\x88\x8F", "\\prod "}, {"\xE2\x88\xAB", "\\int "}, {"\xE2\x88\x9E", "\\infty "}, {"\xC2\xB5", "\\mu "},
+        {"\xCE\xA3", "\\sum "}, {"\xE2\x88\x8F", "\\prod "}, {"\xE2\x88\xAB", "\\int "}, {"\xE2\x88\x9E", "\\infty "}, {"\xC2\xB5", "\\mu "}, {"\xCF\x95", "\\phi "},
     };
     for (size_t i = 0; i < GREEK_LETTERS.size(); i++) replaceAll(s, letters[i], "\\" + GREEK_LETTERS[i] + " ");
     for (const auto& [from, to] : table) replaceAll(s, from, to);
@@ -312,10 +377,11 @@ std::string knownWord(const std::string& s, size_t i) {
         }
         best = word;
     };
-    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact", "erf", "erfi", "Si", "Ci", "Ei"};
+    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact", "erf", "erfi", "Si", "Ci", "Ei", "step", "rect", "sinc"};
     for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : nullptr);
     for (const char* loop : LOOPS) test(loop, std::strcmp(loop, "int") ? "(_" : nullptr);     // an integral can have no limits
     test("frac", "{(");
+    test("infty", nullptr); test("infinity", nullptr);
     for (const std::string& letter : GREEK_LETTERS) test(letter, nullptr);
     return best;
 }
@@ -325,8 +391,6 @@ namespace {
 bool isGreek(const std::string& name) { return std::find(GREEK_LETTERS.begin(), GREEK_LETTERS.end(), name) != GREEK_LETTERS.end(); }
 
 std::vector<Token> tokenize(const std::string& input) {
-    if (symbolsToLatex(input).find("\\infty") != std::string::npos)
-        throw ExpressionError("Infinity cannot be calculated. Use a large number, such as 50");
     const std::string s = normalize(input);
     std::vector<Token> out;
     size_t i = 0;
@@ -390,6 +454,7 @@ public:
     }
     bool atEnd() const { return peek().type == Token::Type::End; }
     const Token& peek() const { return tokens_[position]; }
+    const Token& token(size_t i) const { return tokens_[std::min(i, tokens_.size() - 1)]; }
 
     NodePtr sum() {
         if (++depth_ > 200) throw ExpressionError("This expression is too long");
@@ -402,11 +467,43 @@ public:
         return left;
     }
 
+    // {0 < x < 5} is 1 where it is true and undefined in the rest, so it hides part of a graph.
+    // {x < 0: -x, x < 2: 5, 3} takes the first value whose condition is true, or the last one
+    NodePtr conditions() {
+        if (accept("}")) return number(1);
+        const int saved = absDepth_;
+        absDepth_ = 0;
+        std::vector<std::pair<NodePtr, NodePtr>> cases;
+        NodePtr otherwise = number(NOT_A_NUMBER);
+        for (bool more = true; more;) {
+            NodePtr left = sum(), condition;
+            while (const char op = comparison()) {
+                const NodePtr right = sum();
+                const NodePtr one = make(Node::Type::Compare, "", {left, right}, op);
+                condition = condition ? make(Node::Type::Compare, "", {condition, one}, '&') : one;
+                left = right;
+            }
+            if (!condition) {
+                if (cases.empty() || is(":")) throw ExpressionError("Write a condition inside { }, such as 0 < x < 5");
+                if (is(",")) throw ExpressionError("Only the last value inside { } can have no condition");
+                otherwise = left;
+                break;
+            }
+            cases.push_back({condition, accept(":") ? sum() : number(1)});
+            more = accept(",");
+        }
+        absDepth_ = saved;
+        if (!accept("}")) throw ExpressionError("A closing } is missing");
+        for (size_t i = cases.size(); i-- > 0;) otherwise = make(Node::Type::Choose, "", {cases[i].first, cases[i].second, otherwise});
+        return otherwise;
+    }
+
 private:
     std::vector<Token> tokens_;
     const std::set<std::string>& functions_;
     const MathOptions& options_;
     int absDepth_ = 0, depth_ = 0;
+    bool infinite_ = false;                    // infinity can be written here
 
     // True when the next token can start a factor, so 2x means 2*x
     bool startsFactor() const {
@@ -491,6 +588,10 @@ private:
             if (functions_.count(t.text)) throw ExpressionError(t.text + " is a function, write " + t.text + "(x)");
             if (t.text == "pi") return number(PI);
             if (t.text == "e") return number(E);
+            if (t.text == "infty" || t.text == "infinity") {
+                if (!infinite_) throw ExpressionError("Infinity can only be a limit of an integral. In a sum use a large number, such as 500");
+                return number(INFINITY);
+            }
             if (t.text == "j" || (options_.alsoI && t.text == "i")) return make(Node::Type::Imaginary, "", {});
             return make(Node::Type::Variable, t.text, {});
         }
@@ -531,37 +632,6 @@ private:
     char comparison() {
         for (const auto& [text, op] : {std::pair{"<", '<'}, {">", '>'}, {"<=", 'L'}, {">=", 'G'}, {"=", '='}}) if (accept(text)) return op;
         return 0;
-    }
-
-    // {0 < x < 5} is 1 where it is true and undefined in the rest, so it hides part of a graph.
-    // {x < 0: -x, x < 2: 5, 3} takes the first value whose condition is true, or the last one
-    NodePtr conditions() {
-        if (accept("}")) return number(1);
-        const int saved = absDepth_;
-        absDepth_ = 0;
-        std::vector<std::pair<NodePtr, NodePtr>> cases;
-        NodePtr otherwise = number(NOT_A_NUMBER);
-        for (bool more = true; more;) {
-            NodePtr left = sum(), condition;
-            while (const char op = comparison()) {
-                const NodePtr right = sum();
-                const NodePtr one = make(Node::Type::Compare, "", {left, right}, op);
-                condition = condition ? make(Node::Type::Compare, "", {condition, one}, '&') : one;
-                left = right;
-            }
-            if (!condition) {
-                if (cases.empty() || is(":")) throw ExpressionError("Write a condition inside { }, such as 0 < x < 5");
-                if (is(",")) throw ExpressionError("Only the last value inside { } can have no condition");
-                otherwise = left;
-                break;
-            }
-            cases.push_back({condition, accept(":") ? sum() : number(1)});
-            more = accept(",");
-        }
-        absDepth_ = saved;
-        if (!accept("}")) throw ExpressionError("A closing } is missing");
-        for (size_t i = cases.size(); i-- > 0;) otherwise = make(Node::Type::Choose, "", {cases[i].first, cases[i].second, otherwise});
-        return otherwise;
     }
 
     // { a }
@@ -637,8 +707,10 @@ private:
         const char op = name == "sum" ? '+' : name == "prod" ? '*' : name == "int" ? 'S' : 'L';
         const std::string help = op == 'S' ? "Write the limits, and dt at the end" : "Write a letter with its first value below, such as n = 1, and the last value above";
         const int saved = absDepth_;
+        const bool allowed = infinite_;
         absDepth_ = 0;
         NodePtr first, last, body;
+        const auto upTo = [&](auto parse) { infinite_ = op == 'S'; const NodePtr n = parse(); infinite_ = false; return n; };
         std::string variable;
         auto inside = [&](auto parse) {
             bound.push_back(variable);
@@ -658,9 +730,9 @@ private:
         if (!indefinite && accept("(")) {
             variable = index();
             if (!accept("=") && !accept(",")) throw ExpressionError(help);
-            first = sum();
+            first = upTo([&] { return sum(); });
             if (!accept(",")) throw ExpressionError(help);
-            last = sum();
+            last = upTo([&] { return sum(); });
             if (!accept(",")) throw ExpressionError(help);
             body = inside([&] { return sum(); });
             if (!accept(")")) throw ExpressionError("A closing ) is missing");
@@ -672,17 +744,17 @@ private:
                 position++;
                 variable = index();
                 position++;
-                first = sum();
+                first = upTo([&] { return sum(); });
                 if (!accept(")")) throw ExpressionError("A closing ) is missing");
             } else if (op == 'S') {
-                if (!indefinite) first = limit();
+                if (!indefinite) first = upTo([&] { return limit(); });
             } else {
                 throw ExpressionError(help);
             }
             if (!indefinite) {
                 if (!accept("^")) throw ExpressionError(help);
                 if (op == 'S' && is("(") && tokens_[position + 1].text == ")") throw ExpressionError("Write both limits, or leave both empty");
-                last = limit();
+                last = upTo([&] { return limit(); });
             }
             if (!named) {
                 const size_t start = position, end = differential();
@@ -699,6 +771,7 @@ private:
             }
         }
         absDepth_ = saved;
+        infinite_ = allowed;
         auto n = std::make_shared<Node>();
         if (indefinite) { n->type = Node::Type::Antiderivative; n->name = variable; n->args = {body}; return n; }
         n->type = Node::Type::Loop; n->op = op; n->name = variable; n->args = {first, last, body};
@@ -785,6 +858,32 @@ bool functionHeader(const std::string& text, std::string& name, std::vector<std:
     catch (const ExpressionError&) { return false; }
 }
 
+// (a, b) or (a, b, c), and a condition after it. False when it is another thing, such as (x + 1)^2
+static bool readPoint(Parser& parser, Statement& s) {
+    const size_t start = parser.position;
+    if (!parser.is("(")) return false;
+    int depth = 0;
+    bool comma = false;
+    size_t end = start;
+    for (;; end++) {
+        const Token& t = parser.token(end);
+        if (t.type == Token::Type::End) return false;
+        if (t.type != Token::Type::Symbol) continue;
+        if (t.text == "(" || t.text == "{" || t.text == "[") depth++;
+        if ((t.text == ")" || t.text == "}" || t.text == "]") && --depth == 0) break;
+        if (t.text == "," && depth == 1) comma = true;
+    }
+    if (!comma || (parser.token(end + 1).type != Token::Type::End && parser.token(end + 1).text != "{")) return false;
+    parser.accept("(");
+    s.point = {parser.sum()};
+    while (parser.accept(",")) s.point.push_back(parser.sum());
+    if (!parser.accept(")")) throw ExpressionError("A closing ) is missing");
+    if (s.point.size() > 3) throw ExpressionError("A point has two or three coordinates");
+    while (parser.accept("{")) s.point[0] = binary('*', s.point[0], parser.conditions());
+    s.lhs = s.point[0];
+    return true;
+}
+
 Statement parseStatement(const std::string& text, const std::set<std::string>& functions, const MathOptions& options) {
     const std::vector<Token> tokens = tokenize(text);
     Statement s;
@@ -801,9 +900,17 @@ Statement parseStatement(const std::string& text, const std::set<std::string>& f
             if (p == "e" || p == "pi" || p == "j") throw ExpressionError(p + " is a constant, use another name");
         parser.position = start;
         parser.bound = s.params;
-        s.lhs = parser.sum();
+        readPoint(parser, s) || (s.lhs = parser.sum());
     } else {
         s.params.clear();
+        const bool named = tokens.size() > 3 && tokens[0].type == Token::Type::Name && !isReserved(tokens[0].text) && !findBuiltin(tokens[0].text) && tokens[1].text == "=";
+        if (named) parser.position = 2;
+        if (readPoint(parser, s)) {
+            if (named) s.defines = tokens[0].text;
+            if (!parser.atEnd()) throw ExpressionError("Unexpected \"" + parser.peek().text + "\"");
+            return s;
+        }
+        parser.position = 0;
         s.lhs = parser.sum();
         for (const char* r : {"=", "<=", ">=", "<", ">"})
             if (parser.accept(r)) { s.relation = r; s.rhs = parser.sum(); break; }
@@ -845,21 +952,41 @@ void collectFunctions(const NodePtr& node, std::set<std::string>& functions) {
     for (const NodePtr& a : node->args) collectFunctions(a, functions);
 }
 
+NodePtr rewrite(const NodePtr& n, const std::function<NodePtr(const NodePtr&)>& change) {
+    if (const NodePtr r = change(n)) return r;
+    auto copy = std::make_shared<Node>(*n);
+    bool same = true;
+    for (NodePtr& a : copy->args) { const NodePtr r = rewrite(a, change); same = same && r == a; a = r; }
+    return same ? n : copy;
+}
+
+NodePtr renamed(const NodePtr& n, const std::map<std::string, NodePtr>& names) {
+    if (names.empty()) return n;
+    if (n->type == Node::Type::Variable) { const auto it = names.find(n->name); return it == names.end() ? n : it->second; }
+    if (n->args.empty()) return n;
+    auto copy = std::make_shared<Node>(*n);
+    std::map<std::string, NodePtr> inner = names;
+    if (n->type == Node::Type::Loop) {
+        inner.erase(n->name);
+        // Its index can have the name of something that enters
+        std::set<std::string> used;
+        for (const auto& [name, value] : inner) collectVariables(value, used);
+        if (used.count(n->name)) {
+            auto index = std::make_shared<Node>();
+            index->type = Node::Type::Variable; index->name = copy->name = n->name + "'";
+            inner[n->name] = index;
+        }
+    }
+    for (size_t i = 0; i < copy->args.size(); i++) copy->args[i] = renamed(copy->args[i], n->type == Node::Type::Loop && i == 2 ? inner : names);
+    return copy;
+}
+
 namespace {
 
 bool hasVariable(const NodePtr& n, const std::string& name) {
     std::set<std::string> v;
     collectVariables(n, v);
     return v.count(name) != 0;
-}
-
-// Copy of the tree where change gives the new nodes, or null to look inside
-NodePtr rewrite(const NodePtr& n, const std::function<NodePtr(const NodePtr&)>& change) {
-    if (NodePtr r = change(n)) return r;
-    if (n->args.empty()) return n;
-    auto copy = std::make_shared<Node>(*n);
-    for (NodePtr& a : copy->args) a = rewrite(a, change);
-    return copy;
 }
 
 bool isNumber(const NodePtr& n) {
@@ -923,6 +1050,11 @@ double twoValues(const char* name, double a, double b) {
     if (f == "ellipF") return incomplete(a, b, false);
     if (f == "ellipE") return incomplete(a, b, true);
     if (f == "ellipPi") return completePi(a, b);
+    if (f == "legendre") return legendre(a, b);
+    if (f == "hermite") return hermite(a, b);
+    if (f == "laguerre") return laguerre(a, b);
+    if (f == "chebyshev") return chebyshev(a, b);
+    if (f.compare(0, 6, "bessel") == 0) return bessel(f[6], a, b);
     return std::atan2(a, b);
 }
 
@@ -1015,18 +1147,42 @@ struct Remembered {
 // Calculates with the processor. The names are replaced by positions first, because
 // a Fourier coefficient evaluates the same expression thousands of times.
 class Evaluator {
+    static bool isInfinite(const NodePtr& n) { return n->type == Node::Type::Negate ? isInfinite(n->args[0]) : n->type == Node::Type::Number && std::isinf(n->value); }
+    static void collectWaves(const NodePtr& n, const std::string& name, const Functions& functions, std::vector<NodePtr>& out, int depth) {
+        if (out.size() > 20 || depth > 20 || n->type == Node::Type::Loop) return;
+        if (n->type == Node::Type::UserCall) {
+            const auto f = functions.find(n->name);
+            if (f == functions.end() || !f->second.body || f->second.params.size() != n->args.size()) return;
+            std::map<std::string, NodePtr> values;
+            for (size_t i = 0; i < n->args.size(); i++) values[f->second.params[i]] = n->args[i];
+            collectWaves(renamed(f->second.body, values), name, functions, out, depth + 1);
+            return;
+        }
+        if (n->type == Node::Type::Call && (n->name == "sin" || n->name == "cos") && hasVariable(n->args[0], name)) out.push_back(n->args[0]);
+        else if (n->type == Node::Type::Call && n->name == "sinc" && hasVariable(n->args[0], name)) out.push_back(binary('*', number(PI), n->args[0]));
+        else if (n->type == Node::Type::Call && n->name.compare(0, 6, "bessel") == 0 && hasVariable(n->args[1], name)) out.push_back(n->args[1]);
+        else if (((n->type == Node::Type::Binary && n->op == '^') || (n->type == Node::Type::Call && n->name == "exp")) && hasVariable(n->args.back(), name))
+            out.push_back(makeCall(findBuiltin("im"), {n->args.back()}));
+        for (const NodePtr& a : n->args) collectWaves(a, name, functions, out, depth);
+    }
+
 public:
     Evaluator(const Values& constants, const Functions& functions) : constants_(constants), functions_(functions), stack_(1000) {}
 
     // index: name with a value from outside, or empty
     Value eval(const NodePtr& n, const std::string& index = "", double value = 0) {
-        Scope& scope = roots_[{n.get(), index}];
+        return eval(n, index.empty() ? std::vector<std::string>() : std::vector<std::string>{index}, &value);
+    }
+    Value eval(const NodePtr& n, const std::vector<std::string>& names, const double* values) {
+        std::string all;
+        for (const std::string& name : names) all += name + ",";
+        Scope& scope = roots_[{n.get(), all}];
         if (!scope.body) {
-            if (!index.empty()) scope.names.push_back(index);
-            scope.size = scope.names.size();
+            scope.names = names;
+            scope.size = names.size();
             scope.body = compile(n, scope);
         }
-        stack_[0] = value;
+        std::copy(values, values + names.size(), stack_.begin());
         size_ = scope.size;
         return run(*scope.body, stack_.data());
     }
@@ -1049,6 +1205,7 @@ private:
         std::vector<size_t> locals;            // integral: names that change its value
         std::vector<std::string> names;        // of a sum: the ones around, and its index
         std::shared_ptr<Remembered> known;     // integral
+        std::vector<std::unique_ptr<Step>> waves;   // integral: what is inside of its sines, to know how fast they change
     };
     using StepPtr = std::unique_ptr<Step>;
     struct Scope {                             // a function, with the positions of its names
@@ -1091,7 +1248,13 @@ private:
             scope.names.push_back(n->name);
             scope.size = std::max(scope.size, scope.names.size());
             s->args.push_back(compile(n->args[2], scope));
+            if (n->op == 'S' && (isInfinite(n->args[0]) || isInfinite(n->args[1]))) {
+                std::vector<NodePtr> waves;
+                collectWaves(n->args[2], n->name, functions_, waves, 0);
+                for (const NodePtr& w : waves) s->waves.push_back(compile(w, scope));
+            }
             scope.names.pop_back();
+            if (n->args.size() > 3) s->args.push_back(compile(n->args[3], scope));
             return s;
         case Node::Type::UserCall: {
             const auto f = functions_.find(n->name);
@@ -1293,6 +1456,10 @@ private:
     }
 
     Value integral(const Step& s, Value* base) {
+        if (s.args.size() > 3) {                   // the formula, except where it is 0/0
+            const Value v = run(*s.args[3], base);
+            if (std::isfinite(v.re) && std::isfinite(v.im)) return v;
+        }
         const double from = limit(*s.args[0], base), to = limit(*s.args[1], base);
         std::vector<double> key{from, to};
         for (const size_t slot : s.locals) key.insert(key.end(), {base[slot].re, base[slot].im, (double)base[slot].complex});
@@ -1307,9 +1474,133 @@ private:
         return s.known->values[key] = v;
     }
 
-    // Adaptive Gauss-Kronrod: divides the pieces with the largest error, such as those with a jump
     Value integrate(const Step& s, double from, double to, Value* base) {
-        if (!std::isfinite(from) || !std::isfinite(to)) return NOT_A_NUMBER;
+        if (std::isnan(from) || std::isnan(to)) return NOT_A_NUMBER;
+        if (std::isfinite(from) && std::isfinite(to)) return pieces(s, from, to, base, 0);
+        if (from == to) return 0.0;
+        if (from > to) return arithmetic('-', 0.0, integrate(s, to, from, base));
+        // First with a change of variable that brings infinity here. In the end, t f(t) must go to 0
+        bool good = false;
+        const auto ends = [&](double size) {
+            const auto largest = [&](int side, double far) {
+                double most = 0;
+                for (const double t : {far, 1.3 * far, 1.7 * far}) {
+                    base[s.slot] = side * t;
+                    const Value v = run(*s.args[2], base);
+                    most = std::max(most, std::hypot(v.re, v.im) * t);
+                }
+                return most;
+            };
+            for (const int side : {1, -1}) {
+                if (std::isfinite(side > 0 ? to : from)) continue;
+                const double end = largest(side, 1e12);
+                if (end > 1e-5 * size && end > 0.1 * largest(side, 1e6)) return false;
+            }
+            return true;
+        };
+        const auto finish = [&](const Value& v) { return ends(std::hypot(v.re, v.im)); };
+        const Value direct = pieces(s, from, to, base, 120, &good);
+        if (good && finish(direct)) return direct;
+        // A wave that decreases slowly, such as sin(t)/t: the integrals of its halves are a sequence that changes its
+        // sign, and Wynn's epsilon algorithm finds where it goes. See Weniger, "Nonlinear sequence transformations", 1989
+        double speed = 0;
+        bool straight = true;
+        for (const StepPtr& w : s.waves) {
+            double at[3];
+            for (int i = 0; i < 3; i++) { base[s.slot] = 1.0 + i; at[i] = run(*w, base).re; }
+            const double slope = std::fabs(at[1] - at[0]);
+            if (std::isfinite(at[2]) && std::fabs(at[2] - 2 * at[1] + at[0]) < 1e-9 * (1 + slope)) speed += slope;
+            else straight = false;
+        }
+        const bool bent = !straight && s.waves.size() == 1;        // cos(t^2): each half is shorter than the one before it
+        if (speed < 1e-6 && !bent) { const Value v = pieces(s, from, to, base, 0, &good); return good && finish(v) ? v : NOT_A_NUMBER; }
+        const double middle = std::isfinite(from) ? from : std::isfinite(to) ? to : 0;
+        Complex total = 0;
+        bool complex = false;
+        for (const int side : {1, -1}) {
+            if (std::isfinite(side > 0 ? to : from)) continue;
+            Complex sum = 0, best = 0;
+            std::vector<Complex> table;                // the last diagonal of the algorithm
+            double change = INFINITY, size = 0;
+            int calm = 0;
+            const double h = PI / speed;
+            std::vector<double> halves;
+            double reached = middle, step = 1;
+            const auto phase = [&](double t) { base[s.slot] = t; return run(*s.waves[0], base).re; };
+            for (int k = 0; k < 80 && calm < 2; k++) {
+                const double a = reached;
+                double b = middle + side * (k + 1) * h;
+                if (bent) {
+                    const double start = phase(a);
+                    double low = 0, high = step;
+                    for (int i = 0; i < 60 && !(std::fabs(phase(a + side * high) - start) >= PI); i++) { low = high; high *= 2; }
+                    for (int i = 0; i < 50; i++) { const double m = 0.5 * (low + high); (std::fabs(phase(a + side * m) - start) >= PI ? high : low) = m; }
+                    b = a + side * high;
+                    step = high;
+                }
+                reached = b;
+                const Value piece = pieces(s, std::min(a, b), std::max(a, b), base, 0);
+                if (!std::isfinite(piece.re) || !std::isfinite(piece.im)) return NOT_A_NUMBER;
+                complex = complex || piece.complex;
+                halves.push_back(std::hypot(piece.re, piece.im));
+                sum += toComplex(piece);
+                size = std::max(size, std::abs(sum));
+                std::vector<Complex> next{sum};
+                for (size_t i = 0; i < table.size(); i++) {
+                    const Complex d = next[i] - table[i];
+                    if (std::abs(d) < 1e-300) break;
+                    next.push_back((i ? table[i - 1] : 0.0) + 1.0 / d);
+                }
+                if (next.size() < table.size() + 1 && next.size() % 2 == 0) next.pop_back();
+                const Complex now = next[(next.size() - 1) / 2 * 2];
+                change = std::abs(now - best);
+                best = now;
+                calm = k > 3 && change <= 1e-11 * (size + 1e-300) ? calm + 1 : 0;
+                table = std::move(next);
+            }
+            // The halves of a wave that does not decrease, such as sin(t), have no integral
+            const auto half = halves.begin() + halves.size() / 2;
+            const double before = *std::max_element(halves.begin(), half), after = *std::max_element(half, halves.end());
+            if (after > 1e-9 * size && after > 0.99 * before) return NOT_A_NUMBER;
+            if (!(change <= 1e-7 * size) && size > 0) {
+                // sin(t)^2/t^2 has always the same sign. The sums up to 1, 2, 4... whole periods are the sequence
+                if (bent) return NOT_A_NUMBER;
+                sum = best = 0;
+                table.clear();
+                change = INFINITY;
+                double a = middle;
+                for (int k = 0; k < 11 && !(change <= 1e-9 * std::abs(best)); k++) {
+                    const double b = middle + side * 2 * h * std::pow(2.0, k);
+                    const Value piece = pieces(s, std::min(a, b), std::max(a, b), base, 0);
+                    a = b;
+                    sum += toComplex(piece);
+                    std::vector<Complex> next{sum};
+                    for (size_t i = 0; i < table.size(); i++) next.push_back((i ? table[i - 1] : 0.0) + 1.0 / (next[i] - table[i]));
+                    const Complex now = next[(next.size() - 1) / 2 * 2];
+                    change = std::abs(now - best);
+                    best = now;
+                    table = std::move(next);
+                }
+                if (!(change <= 1e-6 * std::abs(best)) || !ends(std::abs(best))) return NOT_A_NUMBER;
+            }
+            total += best;
+        }
+        return complex ? Value(total.real(), total.imag()) : Value(total.real());
+    }
+
+    // Adaptive Gauss-Kronrod: divides the pieces with the largest error, such as those with a jump.
+    // most: number of pieces, or 0. good: the error is small
+    Value pieces(const Step& s, double from, double to, Value* base, size_t most, bool* good = nullptr) {
+        // u goes from 0 to 1, or from -1 to 1, when a limit is infinite
+        const int mode = std::isfinite(from) ? (std::isfinite(to) ? 0 : 1) : std::isfinite(to) ? 2 : 3;
+        const double corner = mode == 1 ? from : to;
+        if (mode) { from = mode == 3 ? -1 : 0; to = 1; }
+        const auto place = [&](double u, double& weight) {
+            if (mode == 0) { weight = 1; return u; }
+            if (mode == 3) { const double d = (1 - u) * (1 + u); weight = (1 + u * u) / (d * d); return u / d; }
+            weight = 1 / ((1 - u) * (1 - u));
+            return mode == 1 ? corner + u / (1 - u) : corner - u / (1 - u);
+        };
         static const double X[8] = {0.9914553711208126, 0.9491079123427585, 0.8648644233597691, 0.7415311855993944,
                                     0.5860872354676911, 0.4058451513773972, 0.2077849550078985, 0};
         static const double K[8] = {0.0229353220105292, 0.0630920926299786, 0.1047900103222502, 0.1406532597155259,
@@ -1331,31 +1622,37 @@ private:
         double real[Tape::BLOCK], imag[Tape::BLOCK];
         // Several pieces together, 15 points in each one
         auto calculate = [&](Part* list, int count) {
-            double* const points = tape ? &inputs[s.locals.size() * Tape::BLOCK] : nullptr;
+            double where[Tape::BLOCK], weight[Tape::BLOCK];
+            for (int p = 0, i = 0; p < count; p++) {
+                const double c = 0.5 * (list[p].a + list[p].b), h = 0.5 * (list[p].b - list[p].a);
+                for (int k = 0; k < 15; k++, i++) where[i] = place(k < 8 ? c - h * X[k] : c + h * X[14 - k], weight[i]);
+            }
             bool fast = tape != nullptr;
             if (fast) {
-                for (int p = 0, i = 0; p < count; p++) {
-                    const double c = 0.5 * (list[p].a + list[p].b), h = 0.5 * (list[p].b - list[p].a);
-                    for (int k = 0; k < 15; k++) points[i++] = k < 8 ? c - h * X[k] : c + h * X[14 - k];
-                }
+                std::copy(where, where + 15 * count, &inputs[s.locals.size() * Tape::BLOCK]);
                 fast = tape->run(places.data(), 15 * count, real, imag);
                 if (fast) { complex = complex || tape->complex(); Background::spend(count * (long)tape->size() + 1); }
                 else tape = nullptr;               // it left its domain, and that needs complex numbers
             }
             for (int p = 0; p < count; p++) {
                 Part& part = list[p];
-                const double c = 0.5 * (part.a + part.b), h = 0.5 * (part.b - part.a);
+                const double h = 0.5 * (part.b - part.a);
                 Complex kronrod = 0, gauss = 0;
                 double size = 0;
                 for (int k = 0; k < 15; k++) {
                     const int i = k < 8 ? k : 14 - k;
                     Complex v;
+                    const double t = where[15 * p + k];
                     if (fast) v = {real[15 * p + k], tape->complex() ? imag[15 * p + k] : 0};
-                    else {
-                        base[s.slot] = k < 8 ? c - h * X[i] : c + h * X[i];
+                    if (!fast || (tape->usesFormulas() && !(std::isfinite(v.real()) && std::isfinite(v.imag())))) {
+                        base[s.slot] = t;
                         const Value one = run(*s.args[2], base);
                         complex = complex || one.complex;
                         v = toComplex(one);
+                    }
+                    if (mode) {                        // far away, infinity by 0 is 0
+                        v *= weight[15 * p + k];
+                        if (std::fabs(t) > 300 && !(std::isfinite(v.real()) && std::isfinite(v.imag()))) v = 0;
                     }
                     kronrod += K[i] * v;
                     if (i % 2) gauss += G[i / 2] * v;
@@ -1376,7 +1673,7 @@ private:
         for (int i = 0; i < START; i++) first[i] = {from + (to - from) * i / START, from + (to - from) * (i + 1) / START, 0, 0, 0};
         calculate(first, START);
         for (const Part& p : first) { add(p, 1); parts.push(p); }
-        while (error > 1e-9 * size && parts.size() < 600) {
+        while (error > 1e-9 * size && parts.size() < (most ? most : 600)) {
             const Part p = parts.top();
             const double middle = 0.5 * (p.a + p.b);
             if (middle == p.a || middle == p.b) break;
@@ -1386,6 +1683,7 @@ private:
             calculate(halves, 2);
             for (const Part& half : halves) { add(half, 1); parts.push(half); }
         }
+        if (good) *good = error <= 1e-7 * size && std::isfinite(size);
         // What is left after two halves cancel is rounding: without this, arg(0) would be random
         double re = total.real(), im = total.imag();
         if (std::fabs(re) < 1e-9 * size) re = 0;
@@ -1403,6 +1701,15 @@ Value compute(const NodePtr& node, const Values& values, const Functions& functi
 void computeMany(const NodePtr& node, const std::string& name, const double* values, int count, const Values& constants, const Functions& functions, Value* results) {
     Evaluator evaluator(constants, functions);
     for (int i = 0; i < count; i++) results[i] = evaluator.eval(node, name, values[i]);
+}
+
+void computeMany(const NodePtr& node, const std::vector<std::string>& names, const double* const* inputs, int count, const Values& constants, const Functions& functions, Value* results) {
+    Evaluator evaluator(constants, functions);
+    std::vector<double> point(names.size());
+    for (int i = 0; i < count; i++) {
+        for (size_t k = 0; k < names.size(); k++) point[k] = inputs[k][i];
+        results[i] = evaluator.eval(node, names, point.data());
+    }
 }
 
 std::string contentOf(const NodePtr& node, const Values& constants, const Functions& functions) { return content(node, constants, functions, {}); }
@@ -1437,7 +1744,7 @@ public:
     std::string prototypes, bodies;
     std::vector<std::vector<float>> tables;
     double reach = 0;
-    bool usesReach = false;
+    bool usesReach = false, onlyGraphics = false;
 
     Code emit(const NodePtr& n, const Locals& locals) {
         Code table;
@@ -1601,6 +1908,7 @@ private:
 
     Code call(const Node& n, const Locals& locals) {
         const Builtin& b = BUILTINS[n.builtin];
+        if (!*b.glsl) throw NeedsProcessor(n.name + " cannot be used in an equation in 3D nor in a color");
         const Code first = emit(n.args[0], locals);
         if (n.args.size() == 2) {
             const Code second = emit(n.args[1], locals);
@@ -1655,7 +1963,7 @@ private:
     // and between them the graphics card uses a cubic. False when that is not possible.
     static const int CELLS = 4096;
     bool antiderivative(const Node& n, const Locals& locals) {
-        if (reach <= 0) return false;
+        if (reach <= 0 || infinite(n.args[0]) || infinite(n.args[1])) return false;
         std::set<std::string> names;
         collectVariables(n.args[2], names);
         names.erase(n.name);
@@ -1736,9 +2044,152 @@ private:
         return true;
     }
 
+    static bool infinite(const NodePtr& n) { return n->type == Node::Type::Negate ? infinite(n->args[0]) : n->type == Node::Type::Number && std::isinf(n->value); }
+    // The variable of an integral with infinite limits, and its weight, for u between 0 and 1 or -1 and 1
+    static int modeOf(const Node& n) { return (infinite(n.args[1]) ? 1 : 0) + (infinite(n.args[0]) ? 2 : 0); }
+
+    // How the graphics card does an integral that is not in a table: with its formula, or adding 5 points in each of some
+    // pieces. It has numbers of 7 digits, so both ways are tried in many places of the graph with that precision, and the
+    // fastest one that is good enough is used. When none is, the processor must draw the expression.
+    struct Plan { int pieces = 40; bool formula = false; double cost = 0; };
+    Plan choose(const Node& n, const Locals& locals) {
+        // While a slider moves a little, the choice is the same
+        std::string key = contentOf(std::make_shared<Node>(n), {}, functions_) + std::to_string(reach) + (onlyGraphics ? "g" : "");
+        for (const auto& [name, local] : locals) key += "," + name + std::to_string(local.type) + std::to_string(local.integer);
+        std::set<std::string> letters;
+        for (const NodePtr& a : n.args) collectVariables(a, letters, &functions_);
+        for (const std::string& l : letters) if (const auto c = constants_.find(l); c != constants_.end() && !locals.count(l))
+            key += "," + l + std::to_string(c->second.re < 0) + std::to_string(c->second.re == 0 ? -999 : (int)std::floor(2 * std::log2(std::fabs(c->second.re))));
+        static std::map<std::string, std::pair<Plan, std::string>> known;
+        static std::mutex mutex;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (const auto it = known.find(key); it != known.end()) { if (!it->second.second.empty()) throw NeedsProcessor(it->second.second); return it->second.first; }
+        }
+        std::pair<Plan, std::string> result;
+        try { result.first = test(n, locals); } catch (const NeedsProcessor& e) { result.second = e.what(); }
+        std::lock_guard<std::mutex> lock(mutex);
+        if (known.size() > 500) known.clear();
+        known[key] = result;
+        if (!result.second.empty()) throw NeedsProcessor(result.second);
+        return result.first;
+    }
+
+    Plan test(const Node& n, const Locals& locals) {
+        Plan plan;
+        const NodePtr formula = n.args.size() > 3 ? n.args[3] : nullptr;
+        std::set<std::string> names;
+        for (const NodePtr& a : n.args) if (&a != &n.args[2]) collectVariables(a, names);
+        std::set<std::string> inside;
+        collectVariables(n.args[2], inside);
+        inside.erase(n.name);
+        names.insert(inside.begin(), inside.end());
+        std::vector<std::string> inputs;
+        std::vector<Index> ranges;
+        for (const auto& [name, local] : locals) {
+            if (!names.count(name)) continue;
+            if (local.type != Real) return plan;
+            inputs.push_back(name);
+            Index range{"", 0, 0};
+            if (local.integer) { range = {name, 1, 30}; for (const Index& i : indices_) if (i.name == name && i.count > 0) range = i; }
+            ranges.push_back(range);
+        }
+        const int mode = modeOf(n), COUNT = 72;
+        const double size = reach > 0 ? reach : 16;
+        std::vector<std::vector<double>> places(inputs.size(), std::vector<double>(COUNT));
+        unsigned int seed = 7;
+        const auto random = [&] { seed = seed * 1664525u + 1013904223u; return seed / 4294967296.0; };
+        for (int i = 0; i < COUNT; i++) for (size_t k = 0; k < inputs.size(); k++) {
+            const double u = 2 * random() - 1;
+            if (ranges[k].count > 0) places[k][i] = ranges[k].first + std::floor((0.5 + 0.5 * u) * 0.9999 * ranges[k].count);
+            // Everywhere, near 0, and in one axis
+            else places[k][i] = i < COUNT / 2 ? size * u : i < COUNT - 12 || i % inputs.size() == k ? (u < 0 ? -1 : 1) * size * std::pow(2.0, -13 * std::fabs(u)) : 0.013 * size;
+        }
+        std::vector<const double*> pointers;
+        for (const auto& p : places) pointers.push_back(p.data());
+        const auto low = Tape::build(n.args[0], constants_, functions_, inputs), high = Tape::build(n.args[1], constants_, functions_, inputs);
+        inputs.push_back(n.name);
+        const auto body = Tape::build(n.args[2], constants_, functions_, inputs);
+        inputs.pop_back();
+        const auto exact = formula ? Tape::build(formula, constants_, functions_, inputs) : nullptr;
+        if (!body || !low || !high || low->complex() || high->complex()) {
+            // Another integral is inside, or something that only the processor does
+            if (exact || onlyGraphics) { plan.formula = exact != nullptr; return plan; }
+            throw NeedsProcessor("This integral cannot be used here");
+        }
+        auto node = std::make_shared<Node>(n);
+        std::vector<Value> right(COUNT);
+        std::vector<double> sizes;
+        for (int i = 0; i < COUNT; i++) {
+            std::vector<double> point;
+            for (const double* p : pointers) point.push_back(p[i]);
+            right[i] = evaluator_.eval(node, inputs, point.data());
+            const double s = std::hypot(right[i].re, right[i].im);
+            if (std::isfinite(s)) sizes.push_back(s);
+        }
+        if (sizes.empty()) return plan;
+        std::nth_element(sizes.begin(), sizes.begin() + sizes.size() / 2, sizes.end());
+        const double usual = sizes[sizes.size() / 2];
+        const auto error = [&](int i, double re, double im) {
+            const double s = std::hypot(right[i].re, right[i].im);
+            if (!std::isfinite(s) || s > 1e6 * usual + 1e6) return 0.0;
+            const double e = std::hypot(re - right[i].re, im - right[i].im) / (s + 0.3 * usual + 1e-30);
+            return std::isfinite(e) ? e : 1e9;
+        };
+        const double ENOUGH = 3e-4;
+        double worst = INFINITY;
+        std::vector<double> re(COUNT), im(COUNT);
+        if (exact) {
+            bool domain = true;
+            for (int i = 0; i < COUNT; i++) {
+                std::vector<const double*> one(pointers);
+                for (const double*& p : one) p += i;
+                re[i] = im[i] = 0;
+                if (!exact->runSingle(one.data(), 1, &re[i], &im[i])) { domain = false; re[i] = NOT_A_NUMBER; }
+            }
+            double e = 0;
+            int undefined = 0;
+            for (int i = 0; i < COUNT; i++) { if (std::isfinite(re[i]) && std::isfinite(im[i])) e = std::max(e, error(i, re[i], im[i])); else undefined++; }
+            if ((domain || !exact->complex()) && undefined < COUNT / 4) { worst = e; plan.formula = true; plan.cost = exact->cost(); }
+        }
+        const bool good = plan.formula && worst < ENOUGH;
+        std::vector<double> a(COUNT), b(COUNT);
+        if (!low->run(pointers.data(), COUNT, a.data(), nullptr) || !high->run(pointers.data(), COUNT, b.data(), nullptr)) return plan;
+        for (const int pieces : {2, 4, 10, 40}) {
+            const int points = 5 * pieces;
+            const double cost = points * (body->cost() + 4);
+            if (good && cost > plan.cost) break;
+            double e = 0;
+            std::vector<double> t(points), weight(points), r(points), j(points);
+            std::vector<std::vector<double>> held(inputs.size(), std::vector<double>(points));
+            std::vector<const double*> all;
+            for (const auto& h : held) all.push_back(h.data());
+            all.push_back(t.data());
+            for (int i = 0; i < COUNT && e < worst; i++) {
+                const double from = mode == 3 ? -1 : mode ? 0 : a[i], to = mode ? 1 : b[i], h = 0.5 * (to - from) / pieces;
+                static const double X[5] = {-0.9061798459386640, -0.5384693101056831, 0, 0.5384693101056831, 0.9061798459386640};
+                static const double W[5] = {0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891};
+                for (int k = 0; k < points; k++) {
+                    const double u = from + h * (2 * (k / 5) + 1 + X[k % 5]), d = mode == 3 ? 1 - u * u : 1 - u;
+                    weight[k] = h * W[k % 5] * (mode == 0 ? 1 : mode == 3 ? (1 + u * u) / (d * d) : 1 / (d * d));
+                    t[k] = mode == 0 ? u : mode == 3 ? u / d : mode == 1 ? a[i] + u / d : b[i] - u / d;
+                }
+                for (size_t k = 0; k < held.size(); k++) std::fill(held[k].begin(), held[k].end(), places[k][i]);
+                std::fill(j.begin(), j.end(), 0.0);
+                if (!body->runSingle(all.data(), points, r.data(), j.data())) { e = 1e9; break; }
+                double x = 0, y = 0;
+                for (int k = 0; k < points; k++) { const double p = weight[k] * r[k], q = weight[k] * j[k]; x += std::isfinite(p) ? p : 0; y += std::isfinite(q) ? q : 0; }
+                e = std::max(e, error(i, x, y));
+            }
+            if (e < (good ? ENOUGH : worst)) { worst = e; plan = {pieces, false, cost}; if (e < ENOUGH) break; }
+        }
+        if (worst >= ENOUGH && !onlyGraphics) throw NeedsProcessor("This integral cannot be calculated by the graphics card");
+        return plan;
+    }
+
     Code loop(const Node& n, const Locals& locals) {
         if (n.op == 'L') throw ExpressionError(STEM_ERROR);
-        Code first = emit(n.args[0], locals), last = emit(n.args[1], locals);
+        Code first = infinite(n.args[0]) ? Code{"0.0"} : emit(n.args[0], locals), last = infinite(n.args[1]) ? Code{"0.0"} : emit(n.args[1], locals);
         if (first.type == Full || last.type == Full) throw ExpressionError(LIMITS_ERROR);
         first = onlyReal(first, n.name);
         last = onlyReal(last, n.name);
@@ -1762,6 +2213,9 @@ private:
             index.count = (int)count;
         }
         const int primitive = n.op == 'S' && antiderivative(n, locals) ? (int)tables.size() - 1 : -1;
+        const Plan plan = n.op == 'S' && primitive < 0 ? choose(n, locals) : Plan();
+        if (n.op == 'S') count = plan.formula ? 1 + plan.cost / 40 : 5 * plan.pieces;
+        const Code formula = plan.formula ? emit(n.args[3], locals) : Code();
         Locals inner = locals;
         inner[n.name] = {Real, n.op != 'S'};
         indices_.push_back(index);
@@ -1782,12 +2236,22 @@ private:
                    (body.complex() ? "vec2(b - a, 0.0)" : difference) + ";\n    ";
             count = 2;
         }
+        const int mode = n.op == 'S' ? modeOf(n) : 0;
+        if (plan.formula && (!formula.complex() || body.type == Full)) {     // and where it is 0/0, the sum
+            const bool wide = body.complex();
+            code = type + " known = " + (wide ? asComplex(formula) : formula.text) + ";\n    if (" + (wide ? "!m_bad(known.x) && !m_bad(known.y)" : "!m_bad(known)") + ") return known;\n    ";
+        }
         code += type + " total = " + type + (n.op == '*' ? (body.complex() ? "(1.0, 0.0)" : "(1.0)") : "(0.0)") + ";\n";
         if (n.op == 'S') {
-            code += "    float h = 0.5 * (last - first) / 40.0;\n"
-                    "    for (int k = 0; k < 40; k++) for (int j = 0; j < 5; j++) {\n"
-                    "        float " + variable + " = first + h * (float(2 * k + 1) + G_X[j]);\n"
-                    "        total += G_W[j] * " + body.text + ";\n    }\n    return total * h;";
+            const std::string pieces = std::to_string(plan.pieces), from = mode == 0 ? "first" : mode == 3 ? "-1.0" : "0.0";
+            code += "    float h = 0.5 * (" + (mode ? "1.0 - " + ("(" + from + ")") : std::string("last - first")) + ") / " + pieces + ".0;\n"
+                    "    for (int k = 0; k < " + pieces + "; k++) for (int j = 0; j < 5; j++) {\n";
+            if (!mode) code += "        float " + variable + " = first + h * (float(2 * k + 1) + G_X[j]);\n"
+                               "        total += G_W[j] * " + body.text + ";\n    }\n    return total * h;";
+            else code += "        float u = " + from + " + h * (float(2 * k + 1) + G_X[j]), d = " + (mode == 3 ? "1.0 - u * u" : "1.0 - u") + ";\n"
+                         "        float " + variable + " = " + (mode == 1 ? "first + u / d" : mode == 2 ? "last - u / d" : "u / d") + ";\n"
+                         "        " + type + " part = G_W[j] * " + (mode == 3 ? "(1.0 + u * u)" : "1.0") + " / (d * d) * " + body.text + ";\n"
+                         "        if (" + (body.complex() ? "!m_bad(part.x) && !m_bad(part.y)" : "!m_bad(part)") + ") total += part;\n    }\n    return total * h;";
         } else {
             code += "    first = m_round(first);\n    float count = m_round(last) - first + 1.0;\n"
                     "    if (!(count <= " + literal(options_.maxTerms) + ")) return " + type + "(m_nan());\n"
@@ -1804,9 +2268,10 @@ private:
 } // namespace
 
 ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions& functions,
-                  const MathOptions& options, const std::string& projection, double reach) {
+                  const MathOptions& options, const std::string& projection, double reach, bool onlyGraphics) {
     Emitter emitter(constants, functions, options);
     emitter.reach = reach;
+    emitter.onlyGraphics = onlyGraphics;
     Emitter::Code code = emitter.emit(node, {{"x", {}}, {"y", {}}, {"z", {}}});
     ShaderCode out;
     out.complex = code.type == Emitter::Full;
@@ -1994,6 +2459,37 @@ float m_ellipE(float phi, float k) {
     float r = s * m_carlsonF(v) - k * k * s * s * s / 3.0 * m_carlsonJ(v, 1.0);
     return turns == 0.0 ? r : r + 2.0 * turns * m_complete(k).y;
 }
+float m_legendre(float n, float x) {        // the polynomials use the recurrence that gives each one from the two before it
+    float a = 1.0, b = x;
+    if (n < 0.0 || n != floor(n)) return m_nan();
+    if (n == 0.0) return 1.0;
+    for (float k = 1.0; k < n; k++) { float c = ((2.0 * k + 1.0) * x * b - k * a) / (k + 1.0); a = b; b = c; }
+    return b;
+}
+float m_hermite(float n, float x) {
+    float a = 1.0, b = 2.0 * x;
+    if (n < 0.0 || n != floor(n)) return m_nan();
+    if (n == 0.0) return 1.0;
+    for (float k = 1.0; k < n; k++) { float c = 2.0 * x * b - 2.0 * k * a; a = b; b = c; }
+    return b;
+}
+float m_laguerre(float n, float x) {
+    float a = 1.0, b = 1.0 - x;
+    if (n < 0.0 || n != floor(n)) return m_nan();
+    if (n == 0.0) return 1.0;
+    for (float k = 1.0; k < n; k++) { float c = ((2.0 * k + 1.0 - x) * b - k * a) / (k + 1.0); a = b; b = c; }
+    return b;
+}
+float m_chebyshev(float n, float x) {
+    float a = 1.0, b = x;
+    if (n < 0.0 || n != floor(n)) return m_nan();
+    if (n == 0.0) return 1.0;
+    for (float k = 1.0; k < n; k++) { float c = 2.0 * x * b - a; a = b; b = c; }
+    return b;
+}
+float m_sinc(float a) { a *= 3.141592654; return abs(a) < 1e-3 ? 1.0 - a * a / 6.0 : sin(a) / a; }
+float m_rect(float a) { return abs(a) < 0.5 ? 1.0 : 0.0; }
+float m_step(float a) { return a > 0.0 ? 1.0 : 0.0; }
 float m_erf(float a) {                      // Numerical Recipes, error below 1.2e-7
     float t = 1.0 / (1.0 + 0.5 * abs(a));
     float r = 1.0 - t * exp(-a * a - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
@@ -2094,4 +2590,15 @@ std::string glslLibrary(const std::string& code) {
 double (*builtinFunction(const std::string& name))(double) {
     const Builtin* b = findBuiltin(name);
     return b ? b->real : nullptr;
+}
+double (*builtinOfTwo(const std::string& f))(double, double) {
+#define TWO [](double a, double b) -> double
+    static const std::map<std::string, double (*)(double, double)> table = {
+        {"ellipF", TWO { return incomplete(a, b, false); }}, {"ellipE", TWO { return incomplete(a, b, true); }}, {"ellipPi", completePi},
+        {"legendre", legendre}, {"hermite", hermite}, {"laguerre", laguerre}, {"chebyshev", chebyshev},
+        {"besselJ", TWO { return bessel('J', a, b); }}, {"besselY", TWO { return bessel('Y', a, b); }},
+        {"besselI", TWO { return bessel('I', a, b); }}, {"besselK", TWO { return bessel('K', a, b); }}};
+#undef TWO
+    const auto it = table.find(f);
+    return it == table.end() ? nullptr : it->second;
 }

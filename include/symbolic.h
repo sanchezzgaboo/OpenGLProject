@@ -24,4 +24,10 @@ Exact exactForm(const NodePtr& node, const Functions& functions, const Values& v
 // Throws ExpressionError when it is not possible
 NodePtr withoutCalculus(const NodePtr& node, const Functions& functions, const Values& values, Assumptions& assumptions);
 
+// The answer of an integral with limits, or null when it is not known
+NodePtr formulaOf(const NodePtr& integral, const Functions& functions, const Values& values, Assumptions& assumptions);
+// The same expression, where the integrals that have a formula also carry it, to calculate them with it. Before that,
+// each formula is compared with the numerical integral in many places
+NodePtr withFormulas(const NodePtr& node, const Functions& functions, const Values& values, Assumptions& assumptions);
+
 #endif // SYMBOLIC_H

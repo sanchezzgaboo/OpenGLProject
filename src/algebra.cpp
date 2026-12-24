@@ -76,6 +76,7 @@ Ex num(Rational v) { Term t; t.number = v; return current->intern(std::move(t));
 Ex symbol(const std::string& name) { return make(Form::Symbol, {}, name); }
 Ex constantPi() { return make(Form::Constant, {}, "pi"); }
 Ex constantE() { return make(Form::Constant, {}, "e"); }
+Ex infinity() { return make(Form::Constant, {}, "infty"); }
 Ex unitJ() { return make(Form::Unit, {}); }
 Ex undefined() { return make(Form::Undefined, {}); }
 Ex loopOf(char op, const std::string& name, Ex first, Ex last, Ex body) {
@@ -272,7 +273,7 @@ static bool positive(Ex e) {
         return (positive(e->args[0]) && !p->unit);
     }
     case Form::Sum: case Form::Product: return std::all_of(e->args.begin(), e->args.end(), positive);
-    case Form::Call: return e->name == "cosh" && !e->unit;
+    case Form::Call: return (e->name == "cosh" || e->name == "abs") && !e->unit;
     default: return false;
     }
 }
@@ -447,7 +448,30 @@ Ex call(std::string f, std::vector<Ex> args) {
         if (a->isNumber() && args[1]->isNumber()) return (a->number < args[1]->number) == (f == "min") ? a : args[1];
         return make(Form::Call, args, f);
     }
+    if (args.size() == 2 && a->isNumber() && a->number.integer()) {
+        const int64_t n = a->number.n;
+        const Ex x = args[1];
+        if (f.compare(0, 6, "bessel") == 0) {
+            if (n < 0) { const Ex r = call(f, {num(-n), x}); return n % 2 && (f[6] == 'J' || f[6] == 'Y') ? negative(r) : r; }
+            if (x->is(0) && (f[6] == 'J' || f[6] == 'I')) return num(n == 0);
+            if (startsNegative(x) && (f[6] == 'J' || f[6] == 'I')) { const Ex r = call(f, {a, negative(x)}); return n % 2 ? negative(r) : r; }
+        } else if (n >= 0 && n <= 20 && (f == "legendre" || f == "hermite" || f == "laguerre" || f == "chebyshev")) {
+            Ex p = num(1), q = f == "hermite" ? times(num(2), x) : f == "laguerre" ? minus(num(1), x) : x;
+            if (n == 0) return p;
+            for (int64_t k = 1; k < n; k++) {
+                const Ex r = f == "legendre" ? over(minus(mul({num(2 * k + 1), x, q}), times(num(k), p)), num(k + 1))
+                           : f == "laguerre" ? over(minus(times(minus(num(2 * k + 1), x), q), times(num(k), p)), num(k + 1))
+                           : minus(mul({num(2), x, q}), f == "hermite" ? times(num(2 * k), p) : p);
+                p = q; q = expand(r);
+            }
+            return q;
+        }
+    }
+    if (args.size() == 2 && a->is(0) && (f == "ellipF" || f == "ellipE")) return a;
     if (args.size() == 2) return make(Form::Call, args, f);
+    if (f == "sinc") return a->is(0) ? num(1) : over(call("sin", {times(constantPi(), a)}), times(constantPi(), a));
+    if (a->is(0) && f == "ellipK") return over(constantPi(), num(2));
+    if (a->is(0) && f == "ellipE") return over(constantPi(), num(2));
     if (!a->unit) {
         if (f == "re" || f == "conj") return a;
         if (f == "im") return num(0);
@@ -496,8 +520,8 @@ Ex call(std::string f, std::vector<Ex> args) {
             factor(a->number.n, 1); factor(a->number.d, -1);
             return add(terms);
         }
-        if (a->form == Form::Power && positive(a->args[0])) return mul({a->args[1], ln(a->args[0])});
-        if (a->form == Form::Product && std::all_of(a->args.begin(), a->args.end(), positive)) { std::vector<Ex> t; for (Ex x : a->args) t.push_back(ln(x)); return add(t); }
+        if (a->form == Form::Power && positive(a->args[0]) && !a->args[0]->isCall("abs")) return mul({a->args[1], ln(a->args[0])});
+        if (a->form == Form::Product && std::all_of(a->args.begin(), a->args.end(), positive) && std::none_of(a->args.begin(), a->args.end(), [](Ex x) { return (x->form == Form::Power ? x->args[0] : x)->isCall("abs"); })) { std::vector<Ex> t; for (Ex x : a->args) t.push_back(ln(x)); return add(t); }
     }
     if (f == "atan" || f == "asin" || f == "acos") {
         const Ex pi = constantPi(), r3 = root(num(3)), r2 = root(num(2));
@@ -701,7 +725,7 @@ static Ex derivativeOf(Ex e, const std::string& x) {
     if (f == "Ei") return inner(over(exponential(u), u));
     if (f == "abs" && !u->unit) return inner(call("sign", {u}));
     if (f == "abs") return over(call("re", {times(call("conj", {u}), d(u))}), e);
-    if (f == "sign" || f == "floor" || f == "ceil" || f == "round") return zero;
+    if (f == "sign" || f == "floor" || f == "ceil" || f == "round" || f == "step" || f == "rect") return zero;
     if (f == "re" || f == "im" || f == "conj") return call(f, {d(u)});
     if (f == "arg") return u->unit ? call("im", {over(d(u), u)}) : zero;
     if (f == "mod") return minus(d(u), times(call("floor", {over(u, v)}), d(v)));
@@ -712,6 +736,19 @@ static Ex derivativeOf(Ex e, const std::string& x) {
     }
     if ((f == "ellipF" || f == "ellipE") && !has(v, x))
         return inner(power(minus(one, times(power(v, num(2)), power(call("sin", {u}), num(2)))), num(f == "ellipE" ? HALF : -HALF)));
+    if (v && !has(u, x)) {                             // of functions with an order
+        const Ex n = u, s = d(v), less = minus(n, num(1)), more = plus(n, num(1));
+        const auto g = [&](Ex order) { return call(f, {order, v}); };
+        if (f.compare(0, 6, "bessel") == 0) {
+            if (n->is(0)) return times(s, f[6] == 'I' ? g(more) : negative(g(more)));
+            if (f[6] == 'J' || f[6] == 'Y') return times(s, over(minus(g(less), g(more)), num(2)));
+            return times(s, over(plus(g(less), g(more)), num(f[6] == 'I' ? 2 : -2)));
+        }
+        if (f == "legendre") return times(s, over(times(n, minus(times(v, e), g(less))), minus(power(v, num(2)), one)));
+        if (f == "chebyshev") return times(s, over(times(n, minus(times(v, e), g(less))), minus(power(v, num(2)), one)));
+        if (f == "hermite") return mul({s, num(2), n, g(less)});
+        if (f == "laguerre") return times(s, over(times(n, minus(e, g(less))), v));
+    }
     throw ExpressionError("The derivative of " + std::string(f == "fact" ? "a factorial" : f) + " is not available");
 }
 
@@ -761,7 +798,7 @@ NodePtr toNode(Ex e) {
     auto binary = [&](char op, NodePtr a, NodePtr b) { return node(Node::Type::Binary, op, {a, b}); };
     switch (e->form) {
     case Form::Number: return number(e->number.value());
-    case Form::Constant: return number(e->name == "e" ? 2.71828182845904523536 : 3.14159265358979323846);
+    case Form::Constant: return number(e->name == "infty" ? INFINITY : e->name == "e" ? 2.71828182845904523536 : 3.14159265358979323846);
     case Form::Unit: return node(Node::Type::Imaginary, 0, {});
     case Form::Undefined: return number(std::numeric_limits<double>::quiet_NaN());
     case Form::Symbol: return node(Node::Type::Variable, 0, {}, e->name);
@@ -800,6 +837,7 @@ NodePtr toNode(Ex e) {
 // The fraction that was written, such as 0.25. Other numbers have no exact value
 static Ex exactNumber(double v) {
     if (std::isnan(v)) return undefined();
+    if (std::isinf(v)) return v > 0 ? infinity() : negative(infinity());
     if (v == 3.14159265358979323846) return constantPi();
     if (v == 2.71828182845904523536) return constantE();
     if (v == 3.14159265358979323846 / 180) return over(constantPi(), num(180));
@@ -892,7 +930,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
             std::string index = n->name;
             for (const auto& [name, value] : names) while (value != symbol(name) && has(value, index)) index += "'";
             inner[n->name] = symbol(index);
-            const Ex body = go(n->args.back(), inner);
+            const Ex body = go(n->args[indefinite ? n->args.size() - 1 : 2], inner);
             if (indefinite || n->op == 'S') {
                 Ex r = solve ? solve(body, index, first, last) : nullptr;
                 if (r && indefinite) if (const auto it = names.find(n->name); it != names.end() && it->second != symbol(index)) r = substitute(r, symbol(index), it->second);
@@ -900,7 +938,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
                 if (indefinite) throw AlgebraError("no antiderivative");
             }
             // An answer that has a division by 0 for some index is not valid there
-            if (n->op != 'S' && first->isNumber() && first->number.integer() && solve && hasIntegral(n->args.back())) for (int64_t k = 0; k < 8; k++) substitute(body, symbol(index), num(first->number + Rational(k)));
+            if (n->op != 'S' && first->isNumber() && first->number.integer() && solve && hasIntegral(n->args[2])) for (int64_t k = 0; k < 8; k++) substitute(body, symbol(index), num(first->number + Rational(k)));
             if (n->op != 'S' && first->isNumber() && last->isNumber() && first->number.integer() && last->number.integer() && last->number.n - first->number.n < 12) {
                 std::vector<Ex> parts;
                 for (int64_t k = first->number.n; k <= last->number.n; k++) parts.push_back(substitute(body, symbol(index), num(k)));
@@ -985,7 +1023,7 @@ std::string write(Ex e) {
     case Form::Number:
         if (e->number.integer()) return std::to_string(e->number.n);
         return (e->number.n < 0 ? "-" : "") + ("\\frac{" + std::to_string(std::abs(e->number.n))) + "}{" + std::to_string(e->number.d) + "}";
-    case Form::Constant: return e->name == "pi" ? "\\pi" : "e";
+    case Form::Constant: return e->name == "pi" ? "\\pi" : e->name == "infty" ? "\\infty" : "e";
     case Form::Unit: return "j";
     case Form::Undefined: return "undefined";
     case Form::Symbol: return name(e->name);

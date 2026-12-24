@@ -82,6 +82,7 @@ Ex num(Rational v);
 Ex symbol(const std::string& name);
 Ex constantPi();
 Ex constantE();
+Ex infinity();                                         // only a limit of an integral
 Ex unitJ();
 Ex undefined();
 Ex add(std::vector<Ex> terms);

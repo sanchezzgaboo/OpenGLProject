@@ -62,6 +62,8 @@ target_include_directories(tests PRIVATE include)
 add_executable(tests_mathfield EXCLUDE_FROM_ALL tests/test_mathfield.cpp src/mathfield.cpp)
 target_link_libraries(tests_mathfield PRIVATE calculator)
 target_include_directories(tests_mathfield PRIVATE include)
+add_executable(benchmarks EXCLUDE_FROM_ALL benchmarks/integrals.cpp)
+target_link_libraries(benchmarks PRIVATE calculator)
 
 if(MSVC)
     add_compile_options(/utf-8)

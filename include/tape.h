@@ -33,11 +33,15 @@ public:
     static const int BLOCK = 256;                // most points in each call
 
     bool complex() const { return im_ >= 0; }
+    bool usesFormulas() const { return formulas_; }  // of integrals: they can be 0/0 where the integral has a value
+    double cost() const;                         // about the additions that take the same time
     size_t size() const { return code_.size(); }
     bool jumps() const { return jumps_; }        // it can have jumps or poles
     // inputs[i] has n values. im can be null in a real tape. False when a real function
     // left its domain, such as sqrt(-1): then the result can be complex and Evaluator must do it
     bool run(const double* const* inputs, int n, double* re, double* im) const;
+    // The same with the precision of a graphics card
+    bool runSingle(const double* const* inputs, int n, double* re, double* im) const;
     // Contains all the values of a real tape, with a margin for the rounding of the graphics card.
     // inputs[i] has n intervals, one for each region, and n can be up to BLOCK
     void run(const Interval* const* inputs, int n, Interval* results) const;
@@ -55,13 +59,14 @@ private:
         int input = 0;                           // Input
         double value = 0;                        // Constant
         double (*function)(double) = nullptr;    // Call
+        double (*two)(double, double) = nullptr; // Call with two values
     };
     std::vector<Instruction> code_;
     size_t split_ = 0;
     int registers_ = 0, constants_ = 0;          // the first registers are the constants, which are kept
     int re_ = 0, im_ = -1;
-    bool jumps_ = false;
-    bool execute(size_t from, size_t to, const double* const* inputs, int n) const;
+    bool jumps_ = false, formulas_ = false;
+    bool execute(size_t from, size_t to, const double* const* inputs, int n, bool single = false) const;
     friend class TapeBuilder;
 };
 
@@ -96,6 +101,8 @@ private:
     int complexAs_ = -1;
     bool complex_ = false;
     double terms_ = 0;
+    bool formulas_ = false;                      // see Tape::usesFormulas
+    void slow(const double* const* inputs, size_t count, double* results, double from, double share) const;   // with Evaluator
     friend class TapeBuilder;
     bool add(const Sum& sum, const double* const* inputs, size_t count, double* re, double* im, const std::function<void(double)>& progress) const;
 };

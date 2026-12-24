@@ -1,6 +1,7 @@
 #ifndef EXPRESSION_H
 #define EXPRESSION_H
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -22,7 +23,8 @@ struct Node {
     int builtin = -1;              // Call: position in the table of functions
     std::string name;              // Variable, Call, UserCall, and the index of a Loop
                                    // of a Derivative and an Antiderivative: its variable
-    std::vector<NodePtr> args;     // of a Loop: first value, last value, body. Of Choose: condition, value, value if not
+    std::vector<NodePtr> args;     // of a Loop: first value, last value, body, and of an integral also its formula if it is known.
+                                   // Of Choose: condition, value, value if not
 };
 
 // The message of this error is shown to the user under the expression.
@@ -40,6 +42,7 @@ struct Value {
 
 struct MathOptions {
     bool exact = true;             // the formula of the integrals and derivatives
+    bool formulas = true;          // the integrals are calculated with their formulas, when they are known
     bool alsoI = false;            // j is always the imaginary unit, and with this also i
     bool degrees = false;
     int complexAs = 0;             // what a curve shows of a complex value: 0 re, 1 im, 2 abs, 3 arg
@@ -58,6 +61,7 @@ struct Statement {
     std::string relation;          // "", "=", "<", ">", "<=", ">="
     std::string defines;           // name of the function or constant that it defines
     std::vector<std::string> params; // not empty when it defines a function
+    std::vector<NodePtr> point;    // of (a, b) or (a, b, c). Then lhs is the first one
 };
 
 // If the text defines a function, returns true with its name and parameters.
@@ -89,6 +93,8 @@ void collectVariables(const NodePtr& node, std::set<std::string>& variables, con
 Value compute(const NodePtr& node, const Values& values, const Functions& functions);
 // The same for many values of one name
 void computeMany(const NodePtr& node, const std::string& name, const double* values, int count, const Values& constants, const Functions& functions, Value* results);
+// And for many points: inputs[i] has the values of names[i]
+void computeMany(const NodePtr& node, const std::vector<std::string>& names, const double* const* inputs, int count, const Values& constants, const Functions& functions, Value* results);
 // The same for real results, without exceptions: any problem gives NaN
 double evaluate(const NodePtr& node, const Values& values, const Functions& functions);
 
@@ -103,6 +109,11 @@ struct TooManyTerms : ExpressionError {
     using ExpressionError::ExpressionError;
 };
 
+// Or it does not have the precision or the functions
+struct NeedsProcessor : TooManyTerms {
+    using TooManyTerms::TooManyTerms;
+};
+
 // Code for the graphics card
 struct ShaderCode {
     std::string source;                        // uniforms and functions, with float F(float v_x, float v_y, float v_z)
@@ -115,9 +126,10 @@ struct ShaderCode {
 // A curve such as sqrt(x) exists only where the result is real. The ones written with complex
 // numbers show one of their parts.
 // projection: function applied to a complex result, or empty to reject it
+// onlyGraphics: the processor cannot do it, so an integral with little precision is accepted
 // reach: largest coordinate that is visible. Integrals up to x are calculated once until there
 ShaderCode toGLSL(const NodePtr& node, const Values& constants, const Functions& functions,
-                  const MathOptions& options, const std::string& projection, double reach = 0);
+                  const MathOptions& options, const std::string& projection, double reach = 0, bool onlyGraphics = false);
 
 // Greek letters that can be used as names, written omega or \omega
 extern const std::vector<std::string> GREEK_LETTERS;
@@ -125,6 +137,11 @@ extern const std::vector<std::string> GREEK_LETTERS;
 std::string symbolsToLatex(std::string text);
 // Known word at position i of the text, such as sin or omega, or an empty string
 std::string knownWord(const std::string& text, size_t i);
+
+// Copy of the tree where change gives the new nodes, or null to look inside
+NodePtr rewrite(const NodePtr& node, const std::function<NodePtr(const NodePtr&)>& change);
+// The same with other names for its variables, and without mixing them with the ones of its sums and integrals
+NodePtr renamed(const NodePtr& node, const std::map<std::string, NodePtr>& names);
 
 // GLSL functions that the generated code needs
 std::string glslLibrary(const std::string& code);

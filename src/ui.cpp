@@ -235,7 +235,7 @@ void UI::frame(double seconds) {
     if (first) resetView();
 
     const MathOptions &a = settings.math, &b = graph.options;
-    if (a.alsoI != b.alsoI || a.degrees != b.degrees || a.complexAs != b.complexAs || a.maxTerms != b.maxTerms || a.exact != b.exact) changed_ = true;
+    if (a.alsoI != b.alsoI || a.degrees != b.degrees || a.complexAs != b.complexAs || a.maxTerms != b.maxTerms || a.exact != b.exact || a.formulas != b.formulas) changed_ = true;
     graph.options = settings.math;
     graph.defaultMin = settings.sliderMin; graph.defaultMax = settings.sliderMax; graph.sweepTime = settings.sweepTime;
 

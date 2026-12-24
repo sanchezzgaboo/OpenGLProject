@@ -19,6 +19,7 @@ bool kernelAvx2(int op, const double* a, const double* b, double* r, int n);
 #endif
 
 double (*builtinFunction(const std::string& name))(double);   // in expression.cpp
+double (*builtinOfTwo(const std::string& name))(double, double);
 
 namespace {
 
@@ -61,6 +62,7 @@ public:
     std::vector<Tape::Instruction> code;
     std::map<std::tuple<int, int, int, unsigned long long, void*>, int> known;
     int depth = 0;
+    bool formulas = false;
 
     TapeBuilder(const Values& c, const Functions& f) : constants(c), functions(f) {}
 
@@ -276,6 +278,7 @@ public:
             return r;
         }
         case Node::Type::Loop: {
+            if (n->op == 'S' && n->args.size() > 3) { formulas = true; return compile(n->args[3], names); }
             if (n->op != '+' && n->op != '*') throw Unsupported{};
             const Pair first = compile(n->args[0], names), last = compile(n->args[1], names);
             if (first.im >= 0 || last.im >= 0 || !constant(first.re) || !constant(last.re)) throw Unsupported{};
@@ -304,7 +307,18 @@ public:
             if (a.im >= 0 || b.im >= 0) throw Unsupported{};
             if (f == "log") return {div(one(Op::Ln, a.re), one(Op::Ln, b.re))};
             const Op op = f == "min" ? Op::Min : f == "max" ? Op::Max : f == "mod" ? Op::Mod : f == "atan" || f == "arctan" ? Op::Atan2 : Op::Call;
-            if (op == Op::Call) throw Unsupported{};
+            if (op == Op::Call) {
+                const auto two = builtinOfTwo(f);
+                if (!two) throw Unsupported{};
+                if (constant(a.re) && constant(b.re)) {
+                    const double r = two(code[a.re].value, code[b.re].value);
+                    if (std::isnan(r)) throw Unsupported{};
+                    return {number(r)};
+                }
+                const int i = push(op, a.re, b.re, 0, (double (*)(double))two);
+                code[i].function = nullptr; code[i].two = two;
+                return {i};
+            }
             return {operation(op, a.re, b.re)};
         }
         const bool real = a.im < 0;
@@ -398,6 +412,7 @@ public:
             case Op::Call: case Op::When: tape.jumps_ = true; break;
             default: break;
             }
+        tape.formulas_ = formulas;
         tape.re_ = place[result.re];
         tape.im_ = result.im < 0 ? -1 : place[result.im];
     }
@@ -425,7 +440,21 @@ std::shared_ptr<const Tape> Tape::build(const NodePtr& node, const Values& const
 
 static thread_local std::vector<double> memory;
 
-bool Tape::execute(size_t from, size_t to, const double* const* inputs, int n) const {
+double Tape::cost() const {
+    double total = 0;
+    for (const Instruction& x : code_) switch (x.op) {
+    case Op::Constant: case Op::Input: break;
+    case Op::Call: total += 70; break;
+    case Op::Pow: total += 12; break;
+    case Op::Sin: case Op::Cos: case Op::Tan: case Op::Sinh: case Op::Cosh: case Op::Tanh: case Op::Exp: case Op::Ln: case Op::Atan2: case Op::Cbrt:
+    case Op::Asin: case Op::Acos: case Op::Atan: total += 6; break;
+    case Op::Div: case Op::Sqrt: case Op::Hypot: total += 3; break;
+    default: total++;
+    }
+    return total;
+}
+
+bool Tape::execute(size_t from, size_t to, const double* const* inputs, int n, bool single) const {
     if (memory.size() < (size_t)registers_ * BLOCK) memory.resize((size_t)registers_ * BLOCK);
     double* const base = memory.data();
     auto at = [&](int r) { return base + (size_t)r * BLOCK; };
@@ -435,11 +464,15 @@ bool Tape::execute(size_t from, size_t to, const double* const* inputs, int n) c
         switch (x.op) {
         case Op::Constant: std::fill(out, out + n, x.value); break;
         case Op::Input: std::copy(inputs[x.input], inputs[x.input] + n, out); break;
-        case Op::Call: for (int i = 0; i < n; i++) out[i] = x.function(at(x.a)[i]); break;
+        case Op::Call:
+            if (x.two) for (int i = 0; i < n; i++) out[i] = x.two(at(x.a)[i], at(x.b)[i]);
+            else for (int i = 0; i < n; i++) out[i] = x.function(at(x.a)[i]);
+            break;
         default: kernel((int)x.op, at(x.a), x.b < 0 ? nullptr : at(x.b), out, n);
         }
         if (x.op == Op::Pow || x.op == Op::Ln || x.op == Op::Sqrt || x.op == Op::Asin || x.op == Op::Acos)
             for (int i = 0; i < n; i++) if (std::isnan(out[i])) return false;
+        if (single) for (int i = 0; i < n; i++) out[i] = (float)out[i];
     }
     return true;
 }
@@ -454,6 +487,14 @@ bool Tape::finish(const double* const* inputs, int n, double* re, double* im) co
 
 bool Tape::run(const double* const* inputs, int n, double* re, double* im) const {
     return execute(0, split_, inputs, n) && finish(inputs, n, re, im);
+}
+
+bool Tape::runSingle(const double* const* inputs, int n, double* re, double* im) const {
+    if (!execute(0, code_.size(), inputs, n, true)) return false;
+    auto copy = [&](int r, double* out) { const double* p = memory.data() + (size_t)r * BLOCK; std::copy(p, p + n, out); };
+    copy(re_, re);
+    if (im && im_ >= 0) copy(im_, im);
+    return true;
 }
 
 Interval Tape::run(const Interval* inputs) const {
@@ -691,7 +732,7 @@ NodePtr writeOut(const NodePtr& n, const std::map<std::string, NodePtr>& names, 
     index->name = copy->name = "#" + std::to_string(count);
     std::map<std::string, NodePtr> inner = names;
     inner[n->name] = index;
-    for (int i = 0; i < 3; i++) copy->args[i] = writeOut(n->args[i], i == 2 ? inner : names, functions, count, depth);
+    for (size_t i = 0; i < n->args.size(); i++) copy->args[i] = writeOut(n->args[i], i == 2 ? inner : names, functions, count, depth);
     return copy;
 }
 
@@ -717,6 +758,7 @@ std::shared_ptr<const LongFunction> LongFunction::build(const NodePtr& node, con
         auto tape = std::make_shared<Tape>();
         b.finish(*tape, result);
         f->tape_ = tape;
+        f->formulas_ = tape->usesFormulas();
         f->complex_ = tape->complex();
         for (const Sum& s : f->sums_) f->terms_ += s.count;
     } catch (const Unsupported&) {
@@ -831,26 +873,35 @@ void LongFunction::run(const double* const* inputs, size_t count, double* result
         const int blocks = (int)((n + BLOCK - 1) / BLOCK);
         if (n * tape_->size() < 20000) for (int g = 0; g < blocks; g++) block(g); else parallelFor(blocks, block);
     }
-    if (fast) return;
+    if (!fast) { slow(inputs, count, results, from, share); return; }
+    if (!formulas_) return;
+    // The places where a formula is 0/0
+    std::vector<size_t> bad;
+    for (size_t i = 0; i < count; i++) if (!std::isfinite(results[i])) bad.push_back(i);
+    if (bad.empty()) return;
+    std::vector<std::vector<double>> places(fixed, std::vector<double>(bad.size()));
+    std::vector<const double*> pointers;
+    for (size_t k = 0; k < fixed; k++) { for (size_t i = 0; i < bad.size(); i++) places[k][i] = inputs[k][bad[i]]; pointers.push_back(places[k].data()); }
+    std::vector<double> values(bad.size());
+    slow(pointers.data(), bad.size(), values.data(), from + share, 0);
+    for (size_t i = 0; i < bad.size(); i++) results[bad[i]] = values[i];
+}
 
-    // One point after another with Evaluator, for what has other operations or complex numbers in the middle
+// One point after another with Evaluator, for what has other operations or complex numbers in the middle
+void LongFunction::slow(const double* const* inputs, size_t count, double* results, double from, double share) const {
+    const double NONE = std::numeric_limits<double>::quiet_NaN();
     const size_t GROUP = 16;
     std::atomic<size_t> finished{0};
     parallelFor((int)((count + GROUP - 1) / GROUP), [&](int g) {
         const size_t start = g * GROUP, end = std::min(count, start + GROUP);
-        Values known = constants_;
-        auto calculate = [&](size_t i, int n) {
-            std::vector<Value> values(n);
-            try { computeMany(node_, names_[0], inputs[0] + i, n, known, functions_, values.data()); }
-            catch (const ExpressionError&) { values.assign(n, NONE); }
-            for (int k = 0; k < n; k++) results[i + k] = !values[k].complex || std::fabs(values[k].im) <= 1e-12 * std::fabs(values[k].re) || values[k].im == 0
+        const int n = (int)(end - start);
+        std::vector<const double*> places(inputs, inputs + names_.size());
+        for (const double*& p : places) p += start;
+        std::vector<Value> values(n);
+        try { computeMany(node_, names_, places.data(), n, constants_, functions_, values.data()); }
+        catch (const ExpressionError&) { values.assign(n, NONE); }
+        for (int k = 0; k < n; k++) results[start + k] = !values[k].complex || std::fabs(values[k].im) <= 1e-12 * std::fabs(values[k].re) || values[k].im == 0
                 ? values[k].re : !complex_ || complexAs_ < 0 ? NONE : part(values[k].re, values[k].im, complexAs_);
-        };
-        if (fixed == 1) calculate(start, (int)(end - start));
-        else for (size_t i = start; i < end; i++) {
-            for (size_t k = 1; k < fixed; k++) known[names_[k]] = inputs[k][i];
-            calculate(i, 1);
-        }
         Background::progress(from + share * (finished += end - start) / count);
     });
 }
