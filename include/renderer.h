@@ -13,8 +13,9 @@ struct Viewport { int x = 0, y = 0, width = 1, height = 1; };
 
 struct View2D {
     glm::dvec2 center{0, 0};
-    double unitsPerPixel = 0.02;
+    glm::dvec2 unitsPerPixel{0.02, 0.02};          // different when one axis was scaled
 
+    double precision = 1e-12;                      // smallest pixel, for each unit of distance to the origin
     void zoom(double factor, glm::dvec2 around);   // the point "around" does not move
     glm::dvec2 toGraph(glm::dvec2 pixel, const Viewport& v) const;
     glm::dvec2 toPixel(glm::dvec2 point, const Viewport& v) const;
@@ -63,7 +64,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[3] = {}; int width = 0, height = 0; float scale = 0; Settings settings; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id

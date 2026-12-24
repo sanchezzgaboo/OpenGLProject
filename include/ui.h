@@ -46,6 +46,12 @@ private:
     double caretTime_ = 0;                // of the last movement of the cursor, for the blinking
     float scale_ = 1, dpi_ = 0;
     bool restyle_ = true, saveSettings_ = false;
+    enum class Scaling { None, X, Y, Both } scaling_ = Scaling::None;   // Shift and drag
+    glm::dvec2 grabbed_{0}, pivot_{0}, pivotPixel_{0}, startUnits_{1};   // of the point under the mouse, and the one that does not move
+    int limitsId_ = 0;                    // slider whose limits are being written
+    int limitsFocus_ = -1;                // box that will receive the keyboard
+    bool limitsWrong_ = false;
+    char limits_[3][64] = {};             // smallest value, largest value, step
     std::optional<Settings> previousSettings_;  // for Undo
     float popupX_ = 0, popupY_ = 0;       // where the next menu opens
     int focusId_ = 0;                     // expression that will receive the keyboard
@@ -58,6 +64,7 @@ private:
     void panel(float width, float height);
     bool row(int index, float width);     // false when it must be deleted
     void sliderRow(Expression& e, float width);
+    void limitsRow(Expression& e, float width);
     void functionsPopup();
     void examplesPopup();
     void helpPopup();
@@ -72,6 +79,8 @@ private:
     void settingChanged();
     std::string number(const Value& v) const;
     void mouse();
+    Scaling scalingAt(glm::dvec2 mouse) const;
+    void scaleAxes(glm::dvec2 mouse);
     void labels2D();
     void labels3D();
     void insert(const std::string& keys);

@@ -83,6 +83,10 @@ public:
     bool is(int i, double v) const { return constant(i) && code[i].value == v; }
 
     int operation(Op op, int a, int b = -1, double (*function)(double) = nullptr) {
+        if (op == Op::When) {
+            if (constant(a)) return code[a].value != 0 ? b : number(0);
+        } else for (const int i : {a, b})
+            if (i >= 0 && constant(i) && std::isnan(code[i].value)) return i;      // undefined, see Choose
         if (constant(a) && (b < 0 || constant(b))) {
             double r = 0;
             if (op == Op::Call) r = function(code[a].value);
@@ -171,6 +175,24 @@ public:
             }
         }
         case Node::Type::Call: return call(*n, names);
+        case Node::Type::Compare: {
+            const Pair a = compile(n->args[0], names), b = compile(n->args[1], names);
+            if (a.im >= 0 || b.im >= 0) throw Unsupported{};
+            switch (n->op) {
+            case '&': return {mul(a.re, b.re)};
+            case '<': return {operation(Op::Less, a.re, b.re)};
+            case '>': return {operation(Op::Less, b.re, a.re)};
+            case 'L': return {operation(Op::LessEqual, a.re, b.re)};
+            case 'G': return {operation(Op::LessEqual, b.re, a.re)};
+            default: return {operation(Op::Equal, a.re, b.re)};
+            }
+        }
+        case Node::Type::Choose: {
+            const Pair c = compile(n->args[0], names), a = compile(n->args[1], names), b = compile(n->args[2], names);
+            const int other = sub(number(1), c.re);
+            auto choose = [&](int x, int y) { return add(operation(Op::When, c.re, x), operation(Op::When, other, y)); };
+            return {choose(a.re, b.re), a.im < 0 && b.im < 0 ? -1 : choose(imaginary(a), imaginary(b))};
+        }
         case Node::Type::UserCall: {
             const auto f = functions.find(n->name);
             if (f == functions.end() || !f->second.body || f->second.params.size() != n->args.size() || depth > 50) throw Unsupported{};
@@ -270,6 +292,13 @@ public:
             if (b >= 0 && b != a && last[b] == i && !constant(b)) available.push_back(place[b]);
         }
         tape.registers_ = count;
+        for (const Tape::Instruction& x : tape.code_)
+            switch (x.op) {
+            case Op::Div: { bool fixed = false; for (const Tape::Instruction& y : tape.code_) if (y.op == Op::Constant && y.out == x.b) fixed = true; if (!fixed) tape.jumps_ = true; break; }
+            case Op::Pow: case Op::Mod: case Op::Atan2: case Op::Tan: case Op::Ln: case Op::Floor: case Op::Ceil: case Op::Round: case Op::Sign:
+            case Op::Call: case Op::When: tape.jumps_ = true; break;
+            default: break;
+            }
         tape.re_ = place[result.re];
         tape.im_ = result.im < 0 ? -1 : place[result.im];
     }
@@ -489,6 +518,17 @@ void Tape::run(const Interval* const* inputs, int count, Interval* results) cons
         case Op::Floor: case Op::Ceil: case Op::Round: case Op::Sign: growing(); exact = true; break;
         case Op::Mod: for (int i = 0; i < n; i++) if (bl[i] > 0) { low[i] = 0; high[i] = bh[i]; } else if (bh[i] < 0) { low[i] = bl[i]; high[i] = 0; } else unknown(i); break;
         case Op::Call: for (int i = 0; i < n; i++) unknown(i); break;
+        case Op::Less: for (int i = 0; i < n; i++) { low[i] = ah[i] < bl[i]; high[i] = !(al[i] >= bh[i]); } exact = true; break;
+        case Op::LessEqual: for (int i = 0; i < n; i++) { low[i] = ah[i] <= bl[i]; high[i] = !(al[i] > bh[i]); } exact = true; break;
+        case Op::Equal: for (int i = 0; i < n; i++) { low[i] = al[i] == bh[i] && ah[i] == bl[i]; high[i] = !(al[i] > bh[i] || ah[i] < bl[i]); } exact = true; break;
+        case Op::When:
+            for (int i = 0; i < n; i++) {
+                const bool never = al[i] == 0 && ah[i] == 0, always = al[i] > 0 || ah[i] < 0;
+                if (never) low[i] = high[i] = 0;
+                else if (std::isnan(bl[i])) unknown(i);
+                else { const double l = bl[i], h = bh[i]; low[i] = always ? l : std::min(l, 0.0); high[i] = always ? h : std::max(h, 0.0); }
+            }
+            break;
         }
         if (!exact)
             for (int i = 0; i < n; i += STEP) {

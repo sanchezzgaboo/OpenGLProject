@@ -23,6 +23,9 @@ Windows can show the message "Windows protected your PC", because the installer 
 | `y = a sin(b x)` | A curve with sliders for `a` and `b` |
 | `x^2 + y^2 = 9` | Any equation with x and y |
 | `y < x + 1` | A region |
+| `y = x^2 {0 < x < 5}` | Only the part where the condition is true |
+| `y = {x < 0: -x, x < 2: 5, 3}` | A function with pieces |
+| `a = 2 {0 <= a <= 5}` | A slider with its limits |
 | `z = sin(x) + cos(y)` | A surface, in 3D |
 | `x^2 + y^2 + z^2 = 9` | Any equation with x, y and z, in 3D |
 | `y = sum_(n=1)^N sin(n x)/n` | A sum. `prod_(n=1)^N` is a product |
@@ -48,6 +51,16 @@ Formulas are drawn while you type, like in Desmos:
 | Up and Down | Move between the parts, or to another line |
 
 For example, `sum`, `1`, Right, `9`, Right, `1/n` is the sum of 1/n from n = 1 to 9. Copying gives LaTeX, and LaTeX or plain text such as the examples of this page can be pasted.
+
+## Limits and pieces
+
+Braces work like in Desmos:
+
+- `{condition}` after an expression hides it where the condition is not true. The condition can use `x`, `y` and other lines, with `<`, `>`, `<=`, `>=` and `=`: `y = x^2 {1 < y < 5}`, `x^2 + y^2 = 9 {y > x}`, `y < x {0 < x < 4}`.
+- `{condition: value, condition: value, value}` takes the first value whose condition is true. The last value, without a condition, is for the rest.
+- Two conditions that must be true at the same time are written one after the other: `x {x > 0} {x < 5}`.
+
+To change the limits of a slider, click one of the numbers at its ends. The limits and the step can be formulas, such as `2pi`. They can also be written in the line, as in `a = 2 {0 <= a <= b}`; Desmos does not accept this last form.
 
 ## Complex numbers
 
@@ -88,6 +101,10 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 |---|---|
 | Drag the graph | Move it in 2D, turn it in 3D |
 | Mouse wheel | Zoom |
+| Shift and drag an axis | Change the scale of only that axis |
+| Shift and drag another place | Change both scales |
+| Button 1:1 | The same scale in both axes again |
+| Click a number at the end of a slider | Change its limits and its step |
 | Point at a curve `y = ...` | See its coordinates |
 | Click the color of a line | Show or hide it |
 | Right click the color | Change it |
@@ -137,6 +154,7 @@ The program avoids work before trying to do it faster:
 
 - **Nothing changes, nothing is calculated.** The finished image is kept, and a frame without changes only copies it.
 - **Expressions become a list of operations** (`tape.cpp`). Repeated parts are calculated once, and the list runs on blocks of 256 points with AVX2 instructions, if the processor has them, and on all its cores.
+- **Periodic functions are calculated near the origin** (`period.cpp`). The program finds the period of functions such as a Fourier series. All the periods are equal, so the one near 0 is drawn, where the numbers of the graphics card have more digits. Other curves are calculated by the processor, with 16 digits, when the view is far from the origin or very close.
 - **Interval arithmetic finds the empty regions** (`regions.cpp`). For an equation such as `x^2 + y^2 = 16`, the screen is divided in tiles, and a tile where the equation cannot be true is not drawn. In 3D the same is done with cubes, and the rays jump over the empty ones.
 - **Tables for integrals.** `int_0^x f(t) dt` is one table with 4096 cells and cubic interpolation, instead of a new integral for each pixel. The table is not used if the function changes too fast for it.
 - **Elliptic integrals** use the arithmetic-geometric mean and the methods of Carlson, which need a few steps instead of an integral.
@@ -169,7 +187,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/graph.cpp` | Meaning of each line, sliders and saved list |
 | `src/expression.cpp` | Parser, evaluation and translation to GLSL |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
-| `src/regions.cpp` | Tiles and cubes where an equation can be true |
+| `src/regions.cpp` | Tiles and cubes where an equation can be true, and curves far from the origin |
+| `src/period.cpp` | Period of a function |
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
 | `tests/` | Tests of the parser, the list and the formula editor |
@@ -190,7 +209,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 ## Known issues
 
 - A curve that repeats several times inside one pixel, such as `y = tan(x)` zoomed far out, is drawn with broken lines.
-- The graphics card uses numbers with about 7 digits, so curves lose precision when zooming in very far from the origin.
+- The graphics card uses numbers with about 7 digits. Curves `y = f(x)` and `x = f(y)` avoid this problem, but equations such as `x^2 + y^2 = 9` lose precision very far from the origin, so with them the zoom has a limit.
 - Inequalities and stems are only drawn in 2D.
 - `\sqrt[3]{-8}` is -2, the real root. Desmos gives the complex one in its complex mode, which here is `(-8)^(1/3)`.
 - An integral where the function also depends on x, such as `int_0^1 sin(x t) dt`, uses 200 fixed points in the graph, so it is less exact than the others.
@@ -209,6 +228,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Sums, integrals and complex numbers
 - [x] Settings and themes
 - [x] Formulas drawn while typing
+- [x] Limits, pieces and a different scale for each axis
 - [ ] Test the build on Linux
 - [ ] Parametric and polar curves
 - [ ] Points and tables of data

@@ -21,7 +21,8 @@ class Tape {
 public:
     enum class Op : unsigned char {
         Constant, Input, Neg, Add, Sub, Mul, Div, Pow, Min, Max, Mod, Atan2, Hypot,
-        Sin, Cos, Tan, Sinh, Cosh, Tanh, Exp, Ln, Sqrt, Cbrt, Asin, Acos, Atan, Abs, Floor, Ceil, Round, Sign, Call
+        Sin, Cos, Tan, Sinh, Cosh, Tanh, Exp, Ln, Sqrt, Cbrt, Asin, Acos, Atan, Abs, Floor, Ceil, Round, Sign, Call,
+        Less, LessEqual, Equal, When          // 1 or 0. When(a, b) is b if a is not 0, and if not 0
     };
 
     // Null when it has something that is not supported, such as another integral
@@ -32,6 +33,7 @@ public:
 
     bool complex() const { return im_ >= 0; }
     size_t size() const { return code_.size(); }
+    bool jumps() const { return jumps_; }        // it can have jumps or poles
     // inputs[i] has n values. im can be null in a real tape. False when a real function
     // left its domain, such as sqrt(-1): then the result can be complex and Evaluator must do it
     bool run(const double* const* inputs, int n, double* re, double* im) const;
@@ -52,6 +54,7 @@ private:
     std::vector<Instruction> code_;
     int registers_ = 0, constants_ = 0;          // the first registers are the constants, which are kept
     int re_ = 0, im_ = -1;
+    bool jumps_ = false;
     friend class TapeBuilder;
 };
 

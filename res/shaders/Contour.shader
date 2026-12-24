@@ -23,7 +23,7 @@ flat in float vFilled;
 out vec4 FragColor;
 
 uniform vec2 u_center;
-uniform float u_pixel;
+uniform vec2 u_pixel;
 uniform float u_width;     // of the line, in pixels
 uniform vec3 u_color;
 uniform float u_opacity;   // of the filled region
@@ -43,9 +43,9 @@ float implicitF(vec2 p) {
 // Distance in pixels to F = 0, estimated with the slope of F
 float distanceToImplicit(vec2 p, float value) {
     if (m_bad(value)) return 1e6;
-    float h = 0.5 * u_pixel;
-    vec2 g = vec2(implicitF(p + vec2(h, 0.0)) - implicitF(p - vec2(h, 0.0)),
-                  implicitF(p + vec2(0.0, h)) - implicitF(p - vec2(0.0, h)));  // change in one pixel
+    vec2 h = 0.5 * u_pixel;
+    vec2 g = vec2(implicitF(p + vec2(h.x, 0.0)) - implicitF(p - vec2(h.x, 0.0)),
+                  implicitF(p + vec2(0.0, h.y)) - implicitF(p - vec2(0.0, h.y)));  // change in one pixel
     float slope = dot(g, g);
     if (value == 0.0) return 0.0;
     if (m_bad(slope) || slope == 0.0) return 1e6;

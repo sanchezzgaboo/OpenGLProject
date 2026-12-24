@@ -19,7 +19,7 @@ It installs only for your user, so it does not ask for an administrator password
 1. Click **Clear all**, at the bottom of the list.
 2. Click the first line and write `y = a sin(x)`.
 3. The program does not know `a`, so it offers a slider. Click the button **a**.
-4. Move the slider, or press the triangle to move it automatically.
+4. Move the slider, or press the triangle to move it automatically. Click the number at one of its ends to change its limits.
 5. Click **3D** at the top. Click **Examples** and choose **Ripples**. Drag the graph to turn it.
 
 Formulas are drawn while you type: `/` makes a fraction, and `sqrt`, `sum`, `int` and `pi` change into their symbols. Press the right arrow to leave a fraction, an exponent or a limit. **Functions** has a button for each one.

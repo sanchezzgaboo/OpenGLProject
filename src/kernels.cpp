@@ -45,6 +45,10 @@ bool KERNEL(int op, const double* first, const double* second, double* result, i
     case 28: EACH(ceil(a[i]));
     case 29: EACH(floor(a[i] + 0.5));
     case 30: EACH((double)((a[i] > 0) - (a[i] < 0)));
+    case 32: EACH((double)(a[i] < b[i]));
+    case 33: EACH((double)(a[i] <= b[i]));
+    case 34: EACH((double)(a[i] == b[i]));
+    case 35: EACH(a[i] != 0 ? b[i] : 0);
     default: return false;
     }
 #undef EACH

@@ -21,17 +21,19 @@ double niceStep(double minimum, int* minorDivisions) {
 }
 
 void View2D::zoom(double factor, glm::dvec2 around) {
-    // The GPU uses numbers with 7 digits, so the smallest pixel depends on the distance to the origin
-    const double smallest = 1e-6 * std::max({1.0, std::fabs(center.x), std::fabs(center.y)});
-    const double next = std::clamp(unitsPerPixel * factor, smallest, 1e12);
-    center = around + (center - around) * (next / unitsPerPixel);
-    unitsPerPixel = next;
+    // The same factor in both axes, so their proportion does not change
+    const double smallest = precision * std::max({1.0, std::fabs(center.x), std::fabs(center.y)});
+    const double low = std::min(unitsPerPixel.x, unitsPerPixel.y), high = std::max(unitsPerPixel.x, unitsPerPixel.y);
+    if (factor < 1) factor = std::min(1.0, std::max(factor, smallest / low));
+    else factor = std::max(1.0, std::min(factor, 1e12 / high));
+    center = around + (center - around) * factor;
+    unitsPerPixel *= factor;
 }
 glm::dvec2 View2D::toGraph(glm::dvec2 p, const Viewport& v) const {
-    return {center.x + (p.x - v.x - v.width * 0.5) * unitsPerPixel, center.y - (p.y - v.y - v.height * 0.5) * unitsPerPixel};
+    return {center.x + (p.x - v.x - v.width * 0.5) * unitsPerPixel.x, center.y - (p.y - v.y - v.height * 0.5) * unitsPerPixel.y};
 }
 glm::dvec2 View2D::toPixel(glm::dvec2 g, const Viewport& v) const {
-    return {(g.x - center.x) / unitsPerPixel + v.x + v.width * 0.5, (center.y - g.y) / unitsPerPixel + v.y + v.height * 0.5};
+    return {(g.x - center.x) / unitsPerPixel.x + v.x + v.width * 0.5, (center.y - g.y) / unitsPerPixel.y + v.y + v.height * 0.5};
 }
 
 glm::vec3 View3D::eye() const {
@@ -247,7 +249,7 @@ unsigned long long contentKey(const Graph& graph, const Expression& e, double ra
 bool Renderer::same(const Shown& now) {
     static_assert(std::is_trivially_copyable_v<Settings>, "Settings are compared by their bytes");
     const bool equal = ready_ && now.version == last_.version && now.is3D == last_.is3D && now.width == last_.width && now.height == last_.height &&
-                       now.scale == last_.scale && std::equal(now.view, now.view + 3, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
+                       now.scale == last_.scale && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
     if (!equal) { last_ = now; std::memcpy(&last_.settings, &now.settings, sizeof(Settings)); }
     return equal;
 }
@@ -295,7 +297,7 @@ void Renderer::setValues(unsigned int program, const Graph& graph, const Express
 }
 
 std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
-    if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel}, v.width, v.height, scale, settings})) {
+    if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y}, v.width, v.height, scale, settings})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(image_, v.width, v.height, 0);
@@ -332,16 +334,21 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
     glBindVertexArray(quadVao_);
 
     const glm::vec2 halfSize = glm::dvec2(v.width, v.height) * 0.5 * view.unitsPerPixel;
-    const float pixel = (float)view.unitsPerPixel;
-    int divisions = 5;
-    const double step = niceStep(settings.gridSpacing * scale * view.unitsPerPixel, &divisions);
+    const glm::vec2 pixel = view.unitsPerPixel;
+    glm::dvec2 step, minorStep;
+    for (int k = 0; k < 2; k++) {
+        int divisions = 5;
+        step[k] = niceStep(settings.gridSpacing * scale * view.unitsPerPixel[k], &divisions);
+        minorStep[k] = step[k] / divisions;
+    }
 
     glUseProgram(grid_);
     set(grid_, "u_halfSize", halfSize);
     set(grid_, "u_center", glm::vec2(view.center));
     set(grid_, "u_pixel", pixel);
-    set(grid_, "u_step", (float)step);
-    set(grid_, "u_minorStep", (float)(step / divisions));
+    set(grid_, "u_phase", glm::vec2(view.center - glm::round(view.center / step) * step));
+    set(grid_, "u_step", glm::vec2(step));
+    set(grid_, "u_minorStep", glm::vec2(minorStep));
     set(grid_, "u_scale", scale);
     set(grid_, "u_show", glm::vec3(settings.minorGrid, settings.majorGrid, settings.axes));
     set(grid_, "u_background", t.background());
@@ -360,12 +367,24 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
         const Expression& e = *ready;
         unsigned int painter = p.id;
         int instances = 1;
+        double shift = 0;                              // already subtracted from the values of the curve
         if (e.kind != Kind::Implicit) {
             // First the values of the curve, four for each pixel along its axis, and then the drawing
             const int length = e.kind == Kind::CurveY ? v.width : v.height;
             const double perPixel = std::min(4.0, 16000.0 / (length + 32.0));
             const int count = (int)((length + 32) * perPixel);
-            const float sampleStep = (float)(view.unitsPerPixel / perPixel);
+            const int along = e.kind == Kind::CurveY ? 0 : 1, across = 1 - along;
+            const double sampleStep = view.unitsPerPixel[along] / perPixel;
+            // All the periods are equal, so the one near 0 is calculated
+            double center = view.center[along];
+            const double farthest = std::fabs(center) + 0.5 * count * sampleStep;
+            if (farthest > count * sampleStep || std::fabs(view.center[across]) > 1000 * view.unitsPerPixel[across]) graph.prepareExact(e);
+            if (e.period > 0) center -= std::round(center / e.period) * e.period;
+            // Far from 0 two samples can be the same number for the graphics card. Then the processor does it
+            const double most = e.exact && e.exact->size() > 300 ? 60000 : 16000;
+            const bool exact = e.exact && (std::fabs(center) + 0.5 * count * sampleStep > most * sampleStep ||
+                                           std::fabs(view.center[across]) > most * view.unitsPerPixel[across]);
+            shift = exact ? view.center[across] : 0;
             glBindTexture(GL_TEXTURE_2D, samples_);
             glBindFramebuffer(GL_FRAMEBUFFER, samplesTarget_);
             if (count > samplesSize_) {
@@ -373,32 +392,37 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
                 GLCall(glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, count, 1, 0, GL_RG, GL_FLOAT, nullptr));
                 GLCall(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, samples_, 0));
             }
+            if (exact) {
+                const std::vector<float> values = sampleCurve(*e.exact, center, sampleStep, count, shift, view.unitsPerPixel[across]);
+                GLCall(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, count, 1, GL_RG, GL_FLOAT, values.data()));
+            } else {
             glDisable(GL_BLEND);
             glViewport(0, 0, count, 1);
             glUseProgram(p.id);
-            set(p.id, "u_center", (float)(e.kind == Kind::CurveY ? view.center.x : view.center.y));
-            set(p.id, "u_step", sampleStep);
-            set(p.id, "u_pixel", pixel);
+            set(p.id, "u_center", (float)center);
+            set(p.id, "u_step", (float)sampleStep);
+            set(p.id, "u_pixel", pixel[across]);
             set(p.id, "u_count", count);
             set(p.id, "u_kind", e.kind == Kind::CurveY ? 0 : 1);
             setValues(p.id, graph, e);
             glBindVertexArray(quadVao_);
             GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
-            glBindFramebuffer(GL_FRAMEBUFFER, image_.target);
             glEnable(GL_BLEND);
             glViewport(0, 0, v.width, v.height);
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, image_.target);
             instances = (length + 7) / 8;          // see Curve.shader
 
             painter = curve_;
             glUseProgram(painter);
             set(painter, "u_samples", 0);
-            set(painter, "u_step", sampleStep);
+            set(painter, "u_step", (float)sampleStep);
             set(painter, "u_count", count);
             set(painter, "u_kind", e.kind == Kind::CurveY ? 0 : 1);
         } else {
             std::vector<Tile> tiles;
             const float side = (float)std::max(v.width, v.height);
-            if (e.tape) tiles = findTiles(*e.tape, view.center.x - halfSize.x, view.center.y - halfSize.y, view.unitsPerPixel, v.width, v.height,
+            if (e.tape) tiles = findTiles(*e.tape, view.center.x - halfSize.x, view.center.y - halfSize.y, view.unitsPerPixel.x, view.unitsPerPixel.y, v.width, v.height,
                                           settings.lineWidth * scale * 0.5 + 2, e.inequality);
             else tiles.push_back({0, 0, side, 0});
             if (tiles.empty()) continue;
@@ -434,7 +458,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             if (!stored) setValues(painter, graph, e);
         }
         set(painter, "u_halfSize", halfSize);
-        set(painter, "u_center", glm::vec2(view.center));
+        set(painter, "u_center", e.kind == Kind::Implicit || shift == 0 ? glm::vec2(view.center) : glm::vec2(0));
         set(painter, "u_pixel", pixel);
         set(painter, "u_width", settings.lineWidth * scale);
         set(painter, "u_opacity", settings.regionOpacity);

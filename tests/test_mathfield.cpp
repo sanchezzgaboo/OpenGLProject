@@ -72,6 +72,19 @@ int main(int argc, char** argv) {
     keys("re(x)", "\\operatorname{re}\\left(x\\right)"); keys("stem1}5}n", "\\operatorname{stem}_{n=1}^{5}n");
     keys("x + 1", "x+1");                               keys("sin x", "\\sin x");               keys("f(x^2,3)", "f\\left(x^{2},3\\right)");
     keys("x12#", "x_{1}");                              keys("x12##", "x");                     keys("mu", "\\mu");
+    // Conditions. Here { and } are the characters
+    auto plain = [](const std::string& k, const std::string& expected) {
+        MathField f;
+        for (const char c : k) { if (c == '#') f.backspace(); else f.type(std::string(1, c)); }
+        check(k, f.latex(), expected);
+        check("read " + k, MathField(f.latex()).latex(), expected);
+    };
+    plain("x{0<x<5}+1", "x\\left\\{0<x<5\\right\\}+1");  plain("x{0<x<5", "x\\left\\{0<x<5\\right\\}");
+    plain("x^2{1<=y}", "x^{2}\\left\\{1\\le y\\right\\}"); plain("{x<0:-x,3}", "\\left\\{x<0:-x,3\\right\\}");
+    plain("{x<0:1/2,3}", "\\left\\{x<0:\\frac{1}{2,3}\\right\\}"); plain("x{y<1}#", "x\\left\\{y<1\\right\\}");
+    plain("a=2{0<=a<=5}", "a=2\\left\\{0\\le a\\le5\\right\\}"); plain("2}", "2");
+    check("text", MathField("y = x^2 {0 < x < 5}").latex(), "y=x^{2}\\left\\{0<x<5\\right\\}");
+    check("text with pieces", MathField("{x < -2: 1/2, (x+1)/3}").latex(), "\\left\\{x<-2:\\frac{1}{2},\\frac{x+1}{3}\\right\\}");
     keys("(sum_(n=1)^3 n)/2", "\\frac{\\left(\\sum_{n=1}^{3}n\\right)}{2}"); keys("a_max", "a_{max}");
 
     // Selection, undo and clipboard
@@ -114,6 +127,7 @@ int main(int argc, char** argv) {
              "2sum_(n=1)^3 2n", "prod_(n=1)^5 n", "sum_(n=1)^3 sum_(k=1)^n k", "sum_(n=0)^3 j^n", "sum_(n=1)^5 sin(n x)/n", "4/pi*(sin(x) + sin(3x)/3)",
              "int_0^1 t^2 dt", "int_0^pi sin(t) dt", "int(t=0, 1, t^2)", "int_-1^1 |t| dt", "1/(2pi) int_-pi^pi t e^(-2 pi j t) dt", "int_0^1 int_0^2 x y dx dy",
              "f(3)", "f(x)^2", "1/f(x)", "x^f(1)", "5!", "n!/2", "1/n!", "x^2!", "4sin(2 sqrt(x^2 + y^2))/sqrt(x^2 + y^2 + 1)", "x\xC2\xB2 + \xCF\x80", "\xE2\x88\x9A(9)",
+             "x{0<x<5}", "2{x>1}", "{x<0: -x, x<1: x^2/2, 3}", "x^2 {y>=1}/3", "{x=y: 1, 2}", "3{0<x}{y<3}", "1/x{x>0}", "sin(x){x<1}^2",
              "2^x^2/3", "x^-2/y", "log_2(8)", "sin 2 * 3", "\\frac{1}{2}x", "\\sqrt[3]{x}"}) same(t);
     std::cout << checks - failures << " of " << checks << " checks passed\n";
     return failures != 0;

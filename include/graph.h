@@ -25,6 +25,7 @@ struct Expression {
     int color = 0;                       // position in the palette
     bool visible = true;
     double sliderMin = -10, sliderMax = 10;
+    double step = 0;                     // of the slider. 0: as small as needed
     bool playing = false;
     int direction = 1;                   // of the animation
     double exactValue = 0;               // of the animation, because the text is rounded
@@ -45,6 +46,11 @@ struct Expression {
     std::shared_ptr<const Tape> tape;    // of an equation, to find the regions without solutions
     double terms = 0;                    // of the sums, for each point
     bool integer = false;                // Slider that is the limit of a sum
+    bool limited = false;                // Slider with its limits in the text: a = 2 {0 <= a <= 5}
+    // Of a curve, for the places where the graphics card has few digits. See Graph::prepareExact
+    mutable bool prepared = false;
+    mutable double period = 0;           // or 0
+    mutable std::shared_ptr<const Tape> exact;
 
     int id = 0;                          // does not change while the program runs
 };
@@ -64,6 +70,8 @@ public:
     bool lookAt(double largest);         // largest visible coordinate. True when analyze is needed
     int add(const std::string& text, int position = -1);
     void setSlider(Expression& e, double value);  // also rewrites the text
+    void prepareExact(const Expression& e) const;  // only when it is needed, because it takes time in long sums
+    bool setLimits(Expression& e, const std::string& low, const std::string& high, const std::string& step);   // false when they are not numbers
     bool animate(double seconds);        // moves the sliders that are playing
 
     bool save(const std::string& path) const;

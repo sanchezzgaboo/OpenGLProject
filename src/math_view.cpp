@@ -41,7 +41,7 @@ bool isRelation(const MathItem& i) { return i.type == Type::Symbol && (i.text ==
 // Space at both sides of a sign. A minus at the start, or after another sign, has none
 float signSpace(const MathBlock& b, int i) {
     const MathItem& item = *b.items[i];
-    if (!isOperator(item) || item.text == ",") return 0;
+    if (!isOperator(item) || item.text == "," || item.text == ":") return 0;
     if (isRelation(item)) return 0.24f;
     if ((item.text == "+" || item.text == "-") && (i == 0 || isOperator(*b.items[i - 1]) || b.items[i - 1]->type == Type::Big)) return 0;
     return item.text == "\\cdot" ? 0.1f : 0.17f;
@@ -67,7 +67,7 @@ void MathView::measure(MathBlock& b, float size) const {
         case Type::Symbol:
             item.width = textWidth(isLetter(item.text) ? italic : regular, size, glyph(item)) + 2 * signSpace(b, i) * size;
             if (isLetter(item.text)) item.width += 0.03f * size;
-            if (item.text == ",") item.width += 0.18f * size;
+            if (item.text == "," || item.text == ":") item.width += 0.18f * size;
             break;
         case Type::Word: {
             const bool space = next && next->type != Type::Bracket && next->type != Type::Script && !isOperator(*next);
@@ -121,7 +121,7 @@ void MathView::measure(MathBlock& b, float size) const {
         }
         case Type::Bracket:
             measure(*first, size);
-            item.width = first->width + (item.text == "(" ? 0.66f : 0.5f) * size;
+            item.width = first->width + (item.text == "|" ? 0.5f : item.text == "{" ? 0.86f : 0.66f) * size;
             item.ascent = first->ascent + 0.05f * size;
             item.descent = first->descent + 0.05f * size;
             break;
@@ -200,7 +200,7 @@ void MathView::paint(ImDrawList* list, const MathBlock& b, ImVec2 o, float alpha
             if ((t[0] >= '0' && t[0] <= '9') || t == ".") piece = Piece::Number;
             else if (t == "\\pi" || t == "e" || t == "j") piece = Piece::Constant;
             else if (t == "x" || t == "y" || t == "z") piece = Piece::Variable;
-            else if (isOperator(item) && t != ",") piece = Piece::Operator;
+            else if (isOperator(item) && t != "," && t != ":") piece = Piece::Operator;
             const bool subscript = b.parent && b.parent->type == Type::Script && b.parent->parts[0].get() == &b;
             text(list, letter ? italic : regular, size, x + signSpace(b, i) * size, y, color(subscript && letter ? Piece::Text : piece), glyph(item));
             break;
@@ -238,11 +238,25 @@ void MathView::paint(ImDrawList* list, const MathBlock& b, ImVec2 o, float alpha
         case Type::Bracket: {
             const MathBlock& inside = *item.parts[0];
             const float top = y - inside.ascent - 0.03f * size, bottom = y + inside.descent + 0.03f * size;
-            const float edge = (item.text == "(" ? 0.1f : 0.17f) * size, bend = 0.17f * size, right = x + item.width;
+            const float edge = (item.text == "|" ? 0.17f : 0.1f) * size, bend = 0.17f * size, right = x + item.width;
             const ImU32 c = color(Piece::Text), closing = item.open ? ImGui::GetColorU32(ImVec4(theme->text.r, theme->text.g, theme->text.b, 0.35f * alpha)) : c;
             if (item.text == "|") {
                 list->AddLine({x + edge, top}, {x + edge, bottom}, c, line);
                 list->AddLine({right - edge, top}, {right - edge, bottom}, closing, line);
+            } else if (item.text == "{") {
+                auto brace = [&](float outside, float inner, ImU32 k) {
+                    const float spine = outside + 0.45f * (inner - outside), middle = (top + bottom) / 2, r = std::min(0.2f * size, (bottom - top) / 4);
+                    list->PathLineTo({inner, top});
+                    list->PathBezierQuadraticCurveTo({spine, top}, {spine, top + r});
+                    list->PathLineTo({spine, middle - r});
+                    list->PathBezierQuadraticCurveTo({spine, middle}, {outside, middle});
+                    list->PathBezierQuadraticCurveTo({spine, middle}, {spine, middle + r});
+                    list->PathLineTo({spine, bottom - r});
+                    list->PathBezierQuadraticCurveTo({spine, bottom}, {inner, bottom});
+                    list->PathStroke(k, 0, line * 1.15f);
+                };
+                brace(x + 0.17f * size, x + 0.37f * size, c);
+                brace(right - 0.17f * size, right - 0.37f * size, closing);
             } else {
                 auto curve = [&](float outside, float inner, ImU32 k) {
                     const float third = (bottom - top) * 0.3f;

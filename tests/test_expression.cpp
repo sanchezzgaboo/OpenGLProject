@@ -1,5 +1,6 @@
 // Tests of the parser and of the analysis of the list. They do not open a window.
 #include "graph.h"
+#include "regions.h"
 
 #include <cmath>
 #include <iostream>
@@ -56,15 +57,16 @@ static void testTape() {
     const char* const texts[] = {"x^2 + y^2 - 9", "sin(x y) + cos(x) - sin(y)", "sum_(n=1)^20 sin(n x)/n - y", "tan(x) - y", "1/x - y", "|x| - floor(y)",
         "x^3 - 3x y + y^3", "e^(-x^2) cosh(y) - 1", "mod(x, 2) - y", "sqrt(x^2 + 1) - y", "sqrt(x) - y", "ln(x) + y", "x^y - 2", "max(x, y) - min(x, 1)",
         "|x + j y| - 2", "re((x + j y)^3)", "arctan(x) + round(y)", "sec(x) - y", "|e^(j x) + y| - 1", "cbrt(x) - sinh(y)", "prod_(n=1)^4 (x - n) - y",
-        "sign(x) y - 1", "arcsin(x) - y", "|sqrt(x)| - y", "(x - y)^2", "erf(x) - y", "tanh(x y) - x/(y^2 + 1)", "arctan(y, x)", "arg(x + j y) - 1"};
+        "sign(x) y - 1", "arcsin(x) - y", "|sqrt(x)| - y", "(x - y)^2", "erf(x) - y", "tanh(x y) - x/(y^2 + 1)", "arctan(y, x)", "arg(x + j y) - 1",
+        "x{0<x<3} - y", "{x < 0: -x, x < 2: y, 3}", "x^2 + y^2 - 9{y > x}", "{y > 1: x + j y, 2}", "sin(x){x^2 <= y} + {x = 1}", "1/x{x<y<2} + 1"};
     unsigned int seed = 1;
     auto random = [&](double a, double b) { seed = seed * 1664525u + 1013904223u; return a + (b - a) * (seed / 4294967296.0); };
     int empty = 0;
     for (const char* text : texts) {
         const NodePtr node = parseStatement(text, {}).lhs;
         const auto tape = Tape::build(node, {}, {}, {"x", "y"});
-        expect(tape != nullptr && !tape->complex(), std::string("tape of ") + text);
-        if (!tape) continue;
+        expect(tape != nullptr && (tape->complex() == (std::string(text) == "{y > 1: x + j y, 2}")), std::string("tape of ") + text);
+        if (!tape || tape->complex()) continue;
         bool same = true, inside = true;
         for (int t = 0; t < 300; t++) {
             const double size = std::pow(10.0, random(-3, 0.7)), x = random(-6, 6), y = random(-6, 6);
@@ -77,6 +79,7 @@ static void testTape() {
             const bool ran = tape->run(inputs, 16, out, nullptr);
             for (int i = 0; i < 16; i++) {
                 const double v = evaluate(node, {{"x", xs[i]}, {"y", ys[i]}}, {});
+                if (ran && std::isnan(v) && !std::isnan(out[i])) same = false;
                 if (ran && std::isfinite(v) && std::fabs(out[i] - v) > 1e-10 * (1 + std::fabs(v))) same = false;
                 if (!std::isnan(v) && !(v >= all.low && v <= all.high)) inside = false;
             }
@@ -85,6 +88,86 @@ static void testTape() {
         expect(inside, std::string("a value is outside its interval: ") + text);
     }
     expect(empty > 1500, "the intervals find empty regions: " + std::to_string(empty));
+}
+
+// The expected values were read from the Desmos calculator
+static void testConditions() {
+    const double none = std::nan("");
+    const std::pair<const char*, double> table[] = {
+        {"3{1<2<3}", 3}, {"1{2<1}", none}, {"{2>1}", 1}, {"{2<1}", none}, {"{2>1:5,7}", 5}, {"{2<1:5,7}", 7}, {"{2<1:5,3>2:9,7}", 9}, {"{2<1:5}", none},
+        {"{3<2:5,2<1:6}", none}, {"3{1<2,3<2}", 3}, {"3{3<2,1<2}", 3}, {"{3<2,5}", 5}, {"{1<2,5}", 1}, {"3{1<2}{3<2}", none}, {"{2=2:4,1}", 4}, {"{2=2}", 1},
+        {"2+3{2<1}", none}, {"\\{\\}", 1}, {"{2>1:5,3}+1", 6}, {"4{3>1:5,3}", 20}, {"2^{ {1<2:3} }", 8}, {"2^2{1<2}", 4}, {"sin(1){1<2}", std::sin(1)},
+        {"sum_(n=1)^9 {n>5:n,0}", 30}, {"sum_(n=1)^9 n{n>5}", none}, {"{1<2<=2}", 1}, {"{j^2=-1:5}", 5}, {"{j<2:5,3}", 3}, {"-2{1<2}", -2}, {"|-3{1<2}|", 3},
+        {"3\\left\\{1\\le2\\right\\}", 3}, {"\\frac{\\left\\{1<2:6\\right\\}}{2}", 3}, {"\\sum_{n=1}^{3}n", 6}, {"{ {1<2:3} > 2: {2<1: 4, 8}, 9}", 8}, {"1/2{1<2}", 0.5},
+        {"{(1+1)*2 = 4: 7}", 7}, {"max({1<2:3}, 2)", 3}};
+    for (const auto& [text, expected] : table) {
+        const double v = value(text);
+        expect(std::isnan(expected) ? std::isnan(v) : std::fabs(v - expected) < 1e-9, std::string(text) + " = " + std::to_string(v));
+    }
+    for (const char* t : {"2\\{x\\}", "{1<2:5,}", "{1<2", "{1<2:}", "{1<2:3:4}", "{3,1<2}", "2}", "{1<}"}) rejected(t);
+    kind({"y = x{0<x<5}"}, Kind::CurveY);        kind({"y = x^2{1<y<5}"}, Kind::CurveY);      kind({"f(x) = x{x>1}"}, Kind::CurveY);
+    kind({"x^2+y^2 = 9{x>0}"}, Kind::Implicit);  kind({"y < x{0<x<4}"}, Kind::CurveY);      kind({"y = {x<0:-x,0<x<2:3}"}, Kind::CurveY);
+    kind({"x = 2{1<y<3}"}, Kind::CurveX);        kind({"{x>1}"}, Kind::CurveY);               kind({"m = 7{2<1}"}, Kind::Constant);
+    kind({"z = x y{x^2+y^2<9}"}, Kind::Surface, true); kind({"z = x^2{z<4}"}, Kind::Surface, true);
+    kind({"y = sqrt(x){x>1}"}, Kind::CurveY);    kind({"y = {x>1: j x, 2}"}, Kind::CurveY);
+    const Expression cut = line({"y = x^2{1<y<5}"});
+    expect(std::isnan(evaluate(cut.function, {{"x", 0.5}}, {})) && evaluate(cut.function, {{"x", 2}}, {}) == 4 && std::isnan(evaluate(cut.function, {{"x", 3}}, {})), "limits of y");
+
+    // Sliders
+    const Expression s = line({"a = 2{0<=a<=b}", "b = 5"});
+    expect(s.kind == Kind::Slider && s.limited && s.sliderMin == 0 && s.sliderMax == 5 && s.value.re == 2, "limits of a slider " + s.error);
+    expect(line({"a = -2{-pi<a<2pi}"}).kind == Kind::Slider && std::fabs(line({"a = -2{-pi<a<2pi}"}).sliderMax - 2 * std::acos(-1.0)) < 1e-12, "negative slider");
+    expect(line({"k = 3{k>5}"}).value.re == 5 && !line({"k = 3{k>5}"}).note.empty(), "outside of its limits");
+    kind({"a = 2{5<a<1}"}, Kind::Error);         kind({"a = 2{0<a<q}"}, Kind::Error);
+    Graph g;
+    g.add("a_{max} = 2 \\left\\{0\\le a_{max}\\le10^{1}\\right\\}"); g.analyze();
+    g.setSlider(g.expressions[0], 25); g.analyze();
+    expect(g.expressions[0].value.re == 10 && g.expressions[0].text.find("\\left\\{0\\le a_{max}") != std::string::npos, g.expressions[0].text + g.expressions[0].error);
+    expect(g.setLimits(g.expressions[0], "-1", "2pi", "0.25"), "new limits");
+    g.analyze();
+    g.setSlider(g.expressions[0], 3.1); g.analyze();
+    expect(g.expressions[0].value.re == 3 && std::fabs(g.expressions[0].sliderMax - 6.283185307) < 1e-8, "step " + g.expressions[0].text + g.expressions[0].error);
+    expect(!g.setLimits(g.expressions[0], "3", "1", "") && !g.setLimits(g.expressions[0], "0", "q", "") && !g.setLimits(g.expressions[0], "0", "1", "-1"), "wrong limits");
+    expect(g.save("test_step.txt"), "save");
+    Graph h;
+    expect(h.load("test_step.txt") && h.expressions[0].step == 0.25 && h.expressions[0].text == g.expressions[0].text, "load the step");
+    std::remove("test_step.txt");
+}
+
+static void testPeriods() {
+    auto prepared = [](const std::vector<std::string>& lines) {
+        Graph g;
+        for (const std::string& t : lines) g.add(t);
+        g.analyze();
+        g.prepareExact(g.expressions[0]);
+        return g.expressions[0];
+    };
+    auto period = [&](const std::vector<std::string>& lines) { return prepared(lines).period; };
+    const double pi = std::acos(-1.0);
+    const std::pair<std::vector<std::string>, double> table[] = {
+        {{"y = sin(x)"}, 2 * pi}, {{"y = sin(2 pi x) + cos(3 pi x)"}, 2}, {{"y = tan(x)"}, 2 * pi}, {{"y = x"}, 0}, {{"y = x + sin(x)"}, 0}, {{"y = sin(x^2)"}, 0},
+        {{"y = sin(x) + sin(sqrt(2) x)"}, 0}, {{"y = mod(x, 3)"}, 3}, {{"y = 5"}, 0}, {{"y = e^(sin(4x))"}, pi / 2}, {{"y = f(3x + 1)", "f(t) = sin(t)^2"}, 2 * pi / 3},
+        {{"y = 1/2 + sum_(n=1)^500 2|a(n)| cos(2 pi n x + arg(a(n)))", "a(n) = sin(n pi/2)/(n pi)"}, 1},
+        {{"y = sum_(n=-20)^20 c(n) e^(j 2 pi n x/T)", "c(n) = 1/(n^2 + 1)", "T = 0.7"}, 0.7}, {{"y = sin(x){x>0}"}, 0}, {{"y = {sin(x) > 0: 1, -1}"}, 2 * pi},
+        {{"y = int_0^x sin(t) dt"}, 0}, {{"y = sin(x) int_0^1 t dt"}, 2 * pi}, {{"y = sin(0.1x) + sin(0.3x) + cos(0.7x)"}, 20 * pi}, {{"y = sin(x) x"}, 0}, {{"y = e^x"}, 0},
+        {{"y = sin(j x)"}, 0}, {{"y = floor(x)"}, 0}, {{"y = sin(x + 2)/cos(2x)"}, 2 * pi}};
+    for (const auto& [lines, expected] : table) {
+        const double p = period(lines);
+        // A whole number of periods is also correct
+        const double turns = expected > 0 ? p / expected : 0;
+        expect(expected == 0 ? p == 0 : std::fabs(turns - 1) < 1e-9 || (lines[0] == "y = tan(x)" && std::fabs(turns - 0.5) < 1e-9), "period of " + lines[0] + " is " + std::to_string(p));
+    }
+
+    // Samples of the processor
+    const Expression e = prepared({"y = floor(x) + x/3"});
+    const std::vector<float> v = sampleCurve(*e.exact, 1e6 + 0.5, 0.01, 200, 1e6, 0.01);
+    int jumps = 0; bool right = true;
+    for (int i = 0; i < 200; i++) {
+        const double x = 1e6 + 0.5 + (i - 100) * 0.01;
+        if (v[2 * i + 1] > 0) jumps++;
+        else if (std::fabs(v[2 * i] - (std::floor(x) + x / 3 - 1e6)) > 0.02 * 1.01) right = false;
+    }
+    expect(right && jumps >= 2 && jumps <= 3, "samples far from the origin " + std::to_string(jumps));
 }
 
 static void testElliptic() {
@@ -233,6 +316,8 @@ int main() {
     const double pi = std::acos(-1.0);
     testComplexAndSums();
     testTape();
+    testConditions();
+    testPeriods();
     testElliptic();
     testAntiderivative();
     // Precedence and products without a sign

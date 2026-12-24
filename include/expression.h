@@ -14,13 +14,14 @@ struct Node;
 using NodePtr = std::shared_ptr<const Node>;
 
 struct Node {
-    enum class Type { Number, Imaginary, Variable, Negate, Binary, Call, UserCall, Loop };
+    enum class Type { Number, Imaginary, Variable, Negate, Binary, Call, UserCall, Loop, Compare, Choose };
     Type type = Type::Number;
     double value = 0;              // Number
     char op = 0;                   // Binary: + - * / ^   Loop: + sum, * product, S integral, L stems
+                                   // Compare: < > =, L less or equal, G greater or equal, & both conditions
     int builtin = -1;              // Call: position in the table of functions
     std::string name;              // Variable, Call, UserCall, and the index of a Loop
-    std::vector<NodePtr> args;     // of a Loop: first value, last value, body
+    std::vector<NodePtr> args;     // of a Loop: first value, last value, body. Of Choose: condition, value, value if not
 };
 
 // The message of this error is shown to the user under the expression.
@@ -67,6 +68,13 @@ Statement parseStatement(const std::string& text, const std::set<std::string>& f
 NodePtr callBuiltin(const std::string& name, const NodePtr& argument);
 void collectFunctions(const NodePtr& node, std::set<std::string>& functions);
 
+// In y = x^2 {1 < y < 5}, y is the value of the curve: returns the right side with y replaced in the
+// conditions. Returns the same node when it cannot be done
+NodePtr replaceInConditions(const NodePtr& node, const std::string& name);
+// For a slider such as a = 2 {0 <= a <= 5}: leaves only the number in value, and gives the limits,
+// which can be null. False when it is not written like that
+bool sliderLimits(NodePtr& value, const std::string& name, NodePtr& low, NodePtr& high);
+
 using Values = std::map<std::string, Value>;
 using Functions = std::map<std::string, UserFunction>;
 
@@ -78,6 +86,9 @@ void collectVariables(const NodePtr& node, std::set<std::string>& variables, con
 Value compute(const NodePtr& node, const Values& values, const Functions& functions);
 // The same for real results, without exceptions: any problem gives NaN
 double evaluate(const NodePtr& node, const Values& values, const Functions& functions);
+
+// Period of a function of x, such as a Fourier series. 0 when it has no period, or it was not found
+double findPeriod(const NodePtr& node, const std::string& variable, const Values& values, const Functions& functions);
 
 // Code for the graphics card
 struct ShaderCode {

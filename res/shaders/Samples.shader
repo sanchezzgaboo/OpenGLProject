@@ -11,7 +11,7 @@ out vec2 FragColor;        // value, and 1 when the curve jumps before the next 
 
 uniform float u_center;
 uniform float u_step;      // between samples, in units of the graph
-uniform float u_pixel;
+uniform float u_pixel;     // across the axis
 uniform int u_count;       // samples
 uniform int u_kind;        // 0: y = f(x), 1: x = f(y)
 

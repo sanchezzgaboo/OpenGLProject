@@ -6,7 +6,7 @@ uniform sampler2D u_samples;   // see Samples.shader
 uniform vec2 u_halfSize;
 uniform vec2 u_center;
 uniform float u_step;
-uniform float u_pixel;
+uniform vec2 u_pixel;
 uniform int u_count;
 uniform float u_width;
 uniform int u_kind;
@@ -17,11 +17,12 @@ const float STRIP = 8.0;
 
 void main() {
     vec2 size = u_kind == 0 ? u_halfSize : u_halfSize.yx;          // along the axis, and across
-    float half_ = size.x / u_pixel, tall = size.y / u_pixel;
+    vec2 pixel = u_kind == 0 ? u_pixel : u_pixel.yx;
+    float half_ = size.x / pixel.x, tall = size.y / pixel.y;
     float start = float(gl_InstanceID) * STRIP - half_, end = min(start + STRIP, half_);
     float low = -tall, high = tall;
     if (u_inequality == 0) {
-        float reach = u_width * 0.5 + 1.0, spacing = u_step / u_pixel, across = u_kind == 0 ? u_center.y : u_center.x;
+        float reach = u_width * 0.5 + 1.0, spacing = u_step / pixel.x, across = u_kind == 0 ? u_center.y : u_center.x;
         int first = max(int(floor((start - reach) / spacing + 0.5 * float(u_count))), 0);
         int last = min(int(ceil((end + reach) / spacing + 0.5 * float(u_count))), u_count - 1);
         low = 1e6; high = -1e6;
@@ -29,7 +30,7 @@ void main() {
         for (int i = first; i < last; i++) {
             vec2 b = texelFetch(u_samples, ivec2(i + 1, 0), 0).xy;
             if (a.y < 0.5) {
-                vec2 v = clamp((vec2(a.x, b.x) - across) / u_pixel, -1e5, 1e5);
+                vec2 v = clamp((vec2(a.x, b.x) - across) / pixel.y, -1e5, 1e5);
                 low = min(low, min(v.x, v.y)); high = max(high, max(v.x, v.y));
             }
             a = b;
@@ -51,7 +52,7 @@ out vec4 FragColor;
 uniform sampler2D u_samples;   // see Samples.shader
 uniform vec2 u_center;
 uniform float u_step;          // between samples, in units of the graph
-uniform float u_pixel;
+uniform vec2 u_pixel;
 uniform int u_count;
 uniform float u_width;         // of the line, in pixels
 uniform float u_opacity;       // of the filled region
@@ -65,8 +66,9 @@ bool isNaN(float a) { return (floatBitsToUint(a) & 0x7fffffffu) > 0x7f800000u; }
 void main() {
     float along = u_kind == 0 ? vOffset.x : vOffset.y;
     float across = u_kind == 0 ? u_center.y + vOffset.y : u_center.x + vOffset.x;
+    vec2 pixel = u_kind == 0 ? u_pixel : u_pixel.yx;   // along the axis, and across
     float s = along / u_step + 0.5 * float(u_count);
-    float spacing = u_step / u_pixel;                  // pixels between samples
+    float spacing = u_step / pixel.x;                  // pixels between samples
     float reach = u_width * 0.5 + 1.0;
 
     // Distance in pixels to the segments between samples. It does not depend on
@@ -77,8 +79,8 @@ void main() {
     for (int i = first; i < last; i++) {
         vec2 b = texelFetch(u_samples, ivec2(i + 1, 0), 0).xy;
         if (a.y < 0.5) {
-            vec2 A = clamp(vec2((float(i) - s) * spacing, (a.x - across) / u_pixel), -1e5, 1e5);
-            vec2 B = clamp(vec2((float(i + 1) - s) * spacing, (b.x - across) / u_pixel), -1e5, 1e5);
+            vec2 A = clamp(vec2((float(i) - s) * spacing, (a.x - across) / pixel.y), -1e5, 1e5);
+            vec2 B = clamp(vec2((float(i + 1) - s) * spacing, (b.x - across) / pixel.y), -1e5, 1e5);
             vec2 D = B - A;
             d = min(d, length(A + clamp(-dot(A, D) / max(dot(D, D), 1e-12), 0.0, 1.0) * D));
         }

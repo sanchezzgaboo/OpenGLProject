@@ -203,6 +203,7 @@ void replaceAll(std::string& s, const std::string& from, const std::string& to) 
 // LaTeX to the names and signs that the parser reads
 std::string normalize(const std::string& text) {
     static const std::pair<const char*, const char*> table[] = {
+        {"\\{", "\x01"}, {"\\}", "\x02"},     // conditions, see Parser::conditions
         {"\\left|", " abs("}, {"\\right|", ")"}, {"\\left", ""}, {"\\right", ""}, {"\\cdot", "*"}, {"\\times", "*"},
         {"\\leq", "<="}, {"\\geq", ">="}, {"\\le", "<="}, {"\\ge", ">="}, {"\\dfrac", " frac"}, {"\\tfrac", " frac"},
         {"\\,", " "}, {"\\;", " "}, {"\\", " "},
@@ -214,6 +215,19 @@ std::string normalize(const std::string& text) {
             if (const size_t end = s.find('}', p); end != std::string::npos) s.erase(end, 1);
         }
     for (const auto& [from, to] : table) replaceAll(s, from, to);
+    // The other braces are groups, such as x^{2}. In plain text x^2{0<x<5}, what is inside tells the difference
+    std::vector<size_t> open;
+    std::vector<bool> condition;
+    char before = 0;
+    for (size_t i = 0; i < s.size(); i++) {
+        const char c = s[i];
+        if (c == '{' || c == '(' || c == '\x01') { open.push_back(i); condition.push_back(false); if (c == '{' && (before == '_' || before == '^')) open.back() = std::string::npos; }
+        else if ((c == '}' || c == ')' || c == '\x02') && !open.empty()) {
+            if (c == '}' && condition.back() && open.back() != std::string::npos && s[open.back()] == '{') { s[open.back()] = '\x01'; s[i] = '\x02'; }
+            open.pop_back(); condition.pop_back();
+        } else if ((c == '<' || c == '>' || c == ':' || c == '=') && !open.empty()) condition.back() = true;
+        if (c != ' ') before = c;
+    }
     return s;
 }
 
@@ -292,9 +306,9 @@ std::vector<Token> tokenize(const std::string& input) {
                 const bool digits = isDigit(s[i]);  // a_1x is a_1 times x
                 while (i < s.size() && (isDigit(s[i]) || (!digits && isLetter(s[i])))) t.text += s[i++];
             }
-        } else if (std::string("+-*/^(),|=<>_{}[]!").find(c) != std::string::npos) {
+        } else if (std::string("+-*/^(),|=<>_{}[]!:\x01\x02").find(c) != std::string::npos) {
             t.type = Token::Type::Symbol;
-            t.text = std::string(1, c == '{' ? '(' : c == '}' ? ')' : c);
+            t.text = std::string(1, c == '{' ? '(' : c == '}' ? ')' : c == '\x01' ? '{' : c == '\x02' ? '}' : c);
             i++;
             if ((c == '<' || c == '>') && i < s.size() && s[i] == '=') { t.text += '='; i++; }
         } else {
@@ -346,7 +360,7 @@ private:
     bool startsFactor() const {
         const Token& t = peek();
         if (t.type == Token::Type::Number || t.type == Token::Type::Name) return true;
-        return is("(") || (is("|") && absDepth_ == 0);
+        return is("(") || is("{") || (is("|") && absDepth_ == 0);
     }
 
     NodePtr product() {
@@ -387,6 +401,7 @@ private:
             if (!accept(")")) throw ExpressionError("A closing ) is missing");
             return n;
         }
+        if (accept("{")) return conditions();
         if (accept("|")) {
             absDepth_++;
             NodePtr n = sum();
@@ -418,8 +433,45 @@ private:
             return make(Node::Type::Variable, t.text, {});
         }
         if (t.type == Token::Type::End) throw ExpressionError("The expression is not finished");
-        if (t.text == ")" || t.text == "]") throw ExpressionError("Something is missing. Fill the empty space");
+        if (t.text == ")" || t.text == "]" || t.text == "}" || t.text == ",") throw ExpressionError("Something is missing. Fill the empty space");
         throw ExpressionError("Unexpected \"" + t.text + "\"");
+    }
+
+    // The comparison at this position, or 0
+    char comparison() {
+        for (const auto& [text, op] : {std::pair{"<", '<'}, {">", '>'}, {"<=", 'L'}, {">=", 'G'}, {"=", '='}}) if (accept(text)) return op;
+        return 0;
+    }
+
+    // {0 < x < 5} is 1 where it is true and undefined in the rest, so it hides part of a graph.
+    // {x < 0: -x, x < 2: 5, 3} takes the first value whose condition is true, or the last one
+    NodePtr conditions() {
+        if (accept("}")) return number(1);
+        const int saved = absDepth_;
+        absDepth_ = 0;
+        std::vector<std::pair<NodePtr, NodePtr>> cases;
+        NodePtr otherwise = number(NOT_A_NUMBER);
+        for (bool more = true; more;) {
+            NodePtr left = sum(), condition;
+            while (const char op = comparison()) {
+                const NodePtr right = sum();
+                const NodePtr one = make(Node::Type::Compare, "", {left, right}, op);
+                condition = condition ? make(Node::Type::Compare, "", {condition, one}, '&') : one;
+                left = right;
+            }
+            if (!condition) {
+                if (cases.empty() || is(":")) throw ExpressionError("Write a condition inside { }, such as 0 < x < 5");
+                if (is(",")) throw ExpressionError("Only the last value inside { } can have no condition");
+                otherwise = left;
+                break;
+            }
+            cases.push_back({condition, accept(":") ? sum() : number(1)});
+            more = accept(",");
+        }
+        absDepth_ = saved;
+        if (!accept("}")) throw ExpressionError("A closing } is missing");
+        for (size_t i = cases.size(); i-- > 0;) otherwise = make(Node::Type::Choose, "", {cases[i].first, cases[i].second, otherwise});
+        return otherwise;
     }
 
     // { a }
@@ -474,8 +526,8 @@ private:
         int depth = 0, integrals = 0;
         for (size_t i = position; tokens_[i].type != Token::Type::End; i++) {
             const Token& t = tokens_[i];
-            if (t.type == Token::Type::Symbol && t.text == "(") depth++;
-            if (t.type == Token::Type::Symbol && t.text == ")" && --depth < 0) return 0;
+            if (t.type == Token::Type::Symbol && (t.text == "(" || t.text == "{")) depth++;
+            if (t.type == Token::Type::Symbol && (t.text == ")" || t.text == "}") && --depth < 0) return 0;
             if (depth || t.type != Token::Type::Name) continue;
             const bool open = t.text == "int" && tokens_[i + 1].text == "_";
             const bool named = open && tokens_[i + 2].text == "(" && tokens_[i + 3].type == Token::Type::Name && tokens_[i + 4].text == "=";
@@ -681,6 +733,58 @@ void collectVariables(const NodePtr& node, std::set<std::string>& variables, con
 void collectFunctions(const NodePtr& node, std::set<std::string>& functions) {
     if (node->type == Node::Type::UserCall) functions.insert(node->name);
     for (const NodePtr& a : node->args) collectFunctions(a, functions);
+}
+
+namespace {
+
+bool hasVariable(const NodePtr& n, const std::string& name) {
+    std::set<std::string> v;
+    collectVariables(n, v);
+    return v.count(name) != 0;
+}
+
+// Copy of the tree where change gives the new nodes, or null to look inside
+NodePtr rewrite(const NodePtr& n, const std::function<NodePtr(const NodePtr&)>& change) {
+    if (NodePtr r = change(n)) return r;
+    if (n->args.empty()) return n;
+    auto copy = std::make_shared<Node>(*n);
+    for (NodePtr& a : copy->args) a = rewrite(a, change);
+    return copy;
+}
+
+bool isNumber(const NodePtr& n) {
+    return n->type == Node::Type::Number || (n->type == Node::Type::Negate && n->args[0]->type == Node::Type::Number);
+}
+
+} // namespace
+
+NodePtr replaceInConditions(const NodePtr& node, const std::string& name) {
+    const NodePtr value = rewrite(node, [&](const NodePtr& n) -> NodePtr {
+        const bool restriction = n->type == Node::Type::Choose && n->args[1]->type == Node::Type::Number && n->args[2]->type == Node::Type::Number;
+        return restriction && hasVariable(n->args[0], name) ? n->args[1] : nullptr;
+    });
+    if (hasVariable(value, name)) return node;
+    return rewrite(node, [&](const NodePtr& n) -> NodePtr { return n->type == Node::Type::Variable && n->name == name ? value : nullptr; });
+}
+
+bool sliderLimits(NodePtr& value, const std::string& name, NodePtr& low, NodePtr& high) {
+    if (value->type != Node::Type::Binary || value->op != '*' || !isNumber(value->args[0])) return false;
+    const NodePtr& limits = value->args[1];
+    if (limits->type != Node::Type::Choose || limits->args[2]->type != Node::Type::Number || !std::isnan(limits->args[2]->value)) return false;
+    std::function<bool(const NodePtr&)> read = [&](const NodePtr& c) {
+        if (c->type != Node::Type::Compare || c->op == '=') return false;
+        if (c->op == '&') return read(c->args[0]) && read(c->args[1]);
+        const auto itself = [&](int i) { return c->args[i]->type == Node::Type::Variable && c->args[i]->name == name; };
+        if (itself(0) == itself(1)) return false;
+        const bool less = c->op == '<' || c->op == 'L';
+        const NodePtr& other = c->args[itself(0) ? 1 : 0];
+        if (hasVariable(other, name)) return false;
+        (less == itself(0) ? high : low) = other;
+        return true;
+    };
+    if (!read(limits->args[0])) { low = high = nullptr; return false; }
+    value = value->args[0];
+    return true;
 }
 
 // ---------------------------------------------------------------- Processor
@@ -921,6 +1025,19 @@ private:
             return v;
         }
         case Node::Type::Loop: return s.op == 'S' ? integral(s, base) : sum(s, base);
+        case Node::Type::Compare: {
+            const Value a = run(*s.args[0], base), b = run(*s.args[1], base);
+            if (s.op == '&') return a.re != 0 && b.re != 0;
+            if ((a.complex && a.im != 0) || (b.complex && b.im != 0)) return 0;
+            switch (s.op) {
+            case '<': return a.re < b.re;
+            case '>': return a.re > b.re;
+            case 'L': return a.re <= b.re;
+            case 'G': return a.re >= b.re;
+            default: return a.re == b.re;
+            }
+        }
+        case Node::Type::Choose: return run(*s.args[run(*s.args[0], base).re != 0 ? 1 : 2], base);
         default: return s.value;
         }
     }
@@ -1159,6 +1276,20 @@ public:
         case Node::Type::Call: return call(*n, locals);
         case Node::Type::UserCall: return userCall(*n, locals);
         case Node::Type::Loop: return loop(*n, locals);
+        case Node::Type::Compare: {                      // it is a bool, only used in Choose
+            const Code a = emit(n->args[0], locals), b = emit(n->args[1], locals);
+            const double terms = a.terms + b.terms;
+            if (n->op == '&') return {"(" + a.text + " && " + b.text + ")", Real, terms};
+            const char* op = n->op == 'L' ? " <= " : n->op == 'G' ? " >= " : n->op == '=' ? " == " : n->op == '<' ? " < " : " > ";
+            const std::string error = "A condition inside { }";
+            return {"(" + onlyReal(a, error).text + op + onlyReal(b, error).text + ")", Real, terms};
+        }
+        case Node::Type::Choose: {
+            const Code c = emit(n->args[0], locals), a = emit(n->args[1], locals), b = emit(n->args[2], locals);
+            const Type type = std::max(a.type, b.type);
+            auto text = [&](const Code& v) { return type == Real ? v.text : asComplex(v); };
+            return {"(" + c.text + " ? " + text(a) + " : " + text(b) + ")", type, c.terms + a.terms + b.terms};
+        }
         }
         return {"0.0"};
     }
@@ -1174,6 +1305,7 @@ private:
     int loops_ = 0;
 
     static std::string literal(double value) {
+        if (std::isnan(value)) return "m_nan()";
         char text[64];
         // Numbers larger than a GPU float would not compile
         std::snprintf(text, sizeof text, "%.9g", std::min(value, 3e38));

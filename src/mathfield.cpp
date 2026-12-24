@@ -96,9 +96,9 @@ std::string write(const MathBlock& b, int first, int last) {
             add(out, (item.text == "stem" ? "\\operatorname{stem}" : "\\" + item.text) + "_" + braces(*item.parts[0]) + "^" + braces(*item.parts[1]));
             break;
         case Type::Bracket:
-            add(out, "\\left" + item.text);
+            add(out, item.text == "{" ? "\\left\\{" : "\\left" + item.text);
             add(out, write(*item.parts[0], 0, size(*item.parts[0])));
-            add(out, item.text == "(" ? "\\right)" : "\\right|");
+            add(out, item.text == "(" ? "\\right)" : item.text == "{" ? "\\right\\}" : "\\right|");
             break;
         }
     }
@@ -118,6 +118,7 @@ public:
             spaces();
             if (i >= s.size() || at("\\right")) return;
             const char c = s[i];
+            if (at("\\}") && std::strchr(stops, '}')) return;
             const bool ended = size(out) && !isOperator(*out.items.back());
             if (std::strchr(stops, c) && (c != '|' || ended)) return;
             if (c == '^' || c == '_') scripts(out);
@@ -178,7 +179,7 @@ private:
     void unit(MathBlock& out, bool power = true) {
         spaces();
         while (i < s.size() && (s[i] == '-' || s[i] == '+')) { append(out, make(Type::Symbol, std::string(1, s[i++]))); spaces(); }
-        if (i >= s.size() || std::strchr(")}],|=<>*/", s[i])) { if (!at("|")) return; }
+        if (i >= s.size() || std::strchr(")}],|=<>*/:", s[i])) { if (!at("|")) return; }
         const int first = size(out);
         atom(out);
         const bool word = size(out) > first && out.items.back()->type == Type::Word;
@@ -194,9 +195,19 @@ private:
     }
     void bracket(MathBlock& out, char c, bool latex) {
         MathItem* b = append(out, make(Type::Bracket, std::string(1, c)));
-        block(part(*b, 0), latex ? "" : c == '(' ? ")" : "|");
-        if (latex && accept("\\right")) i++;
-        else accept(c == '(' ? ")" : "|");
+        block(part(*b, 0), latex ? "" : c == '(' ? ")" : c == '{' ? "}" : "|");
+        if (latex && accept("\\right")) i += at("\\") ? 2 : 1;
+        else if (!accept(c == '(' ? ")" : c == '{' ? "}" : "|") && c == '{') accept("\\}");
+    }
+    // {0 < x < 5} is a condition, but {x + 1} only a group of LaTeX. i is after the brace
+    bool isCondition() const {
+        int depth = 0;
+        for (size_t k = i; k < s.size(); k++) {
+            if (s[k] == '{' || s[k] == '(') depth++;
+            else if ((s[k] == '}' || s[k] == ')') && depth-- == 0) return false;
+            else if (depth == 0 && (std::strchr("<>=:", s[k]) || s.compare(k, 3, "\\le") == 0 || s.compare(k, 3, "\\ge") == 0)) return true;
+        }
+        return false;
     }
     void big(MathBlock& out, const std::string& name) {
         MathItem* b = append(out, makeBig(name));
@@ -255,8 +266,8 @@ private:
             if (accept(" ")) { append(out, make(Type::Symbol, "\\ ")); return; }
             std::string name;
             while (i < s.size() && isLetter(s[i])) name += s[i++];
-            if (name.empty()) { i++; return; }
-            if (name == "left" && i < s.size()) { const char b = s[i++]; bracket(out, b == '|' ? '|' : '(', true); }
+            if (name.empty()) { if (accept("{")) bracket(out, '{', false); else i++; return; }
+            if (name == "left" && i < s.size()) { if (accept("\\{")) bracket(out, '{', true); else { const char b = s[i++]; bracket(out, b == '|' ? '|' : '(', true); } }
             else if (name == "operatorname" || name == "mathrm") {
                 name.clear();
                 if (accept("{")) while (i < s.size() && s[i] != '}') name += s[i++];
@@ -276,6 +287,7 @@ private:
         } else {
             i++;
             if (c == '(' || c == '|') bracket(out, c, false);
+            else if (c == '{' && isCondition()) bracket(out, c, false);
             else if (c == '{') { block(out, "}"); accept("}"); }
             else if (c == '*') append(out, make(Type::Symbol, "\\cdot"));
             else if ((c == '<' || c == '>') && accept("=")) append(out, make(Type::Symbol, c == '<' ? "\\le" : "\\ge"));
@@ -288,7 +300,7 @@ private:
 
 bool isOperator(const MathItem& i) {
     if (i.type != Type::Symbol) return false;
-    return i.text == "\\cdot" || i.text == "\\le" || i.text == "\\ge" || (i.text.size() == 1 && std::strchr("+-=<>,", i.text[0]));
+    return i.text == "\\cdot" || i.text == "\\le" || i.text == "\\ge" || (i.text.size() == 1 && std::strchr("+-=<>,:", i.text[0]));
 }
 
 void MathField::set(const std::string& text) {
@@ -493,18 +505,18 @@ void MathField::leaveScripts(bool superscript) {
 
 void MathField::key(char c) {
     if (c == '/') { fraction(); return; }
-    if (c == '(' || c == '|') { openBracket(c); return; }
+    if (c == '(' || c == '|' || c == '{') { openBracket(c); return; }
     removeSelection();
     if (isLetter(c)) letter(c);
     else if (isDigit(c)) digit(c);
-    else if (c == ')') closeBracket(c);
+    else if (c == ')' || c == '}') closeBracket(c);
     else if (c == '^' || c == '_') script(c == '^');
     else if (c == ' ') {
         // After the last value of a sum, a space goes to what is added
         if (isPart(*cursor_.block, Type::Big, 1) && size(*cursor_.block)) { right(); return; }
         const MathItem* i = before();
         if (i && !isOperator(*i) && i->type != Type::Word && i->type != Type::Big && i->text != "\\ ") symbol("\\ ");
-    } else if (std::strchr("+-*=<>,", c)) {
+    } else if (std::strchr("+-*=<>,:", c)) {
         leaveScripts(true);
         while (before() && before()->text == "\\ ") { cursor_.at--; cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at); }
         if (c == '=' && before() && (before()->text == "<" || before()->text == ">")) before()->text = before()->text == "<" ? "\\le" : "\\ge";
@@ -611,7 +623,7 @@ void MathField::openBracket(char c) {
         cursor_.block->parent->open = true;
         return;
     }
-    leaveScripts(false);
+    leaveScripts(c == '{');                                    // x^2{0<x<5} limits all of it
     // re and im are functions only before a bracket
     if (c == '(' && cursor_.at > 1 && (cursor_.at == 2 || !isLetterItem(*cursor_.block->items[cursor_.at - 3]))) {
         auto& items = cursor_.block->items;
@@ -630,7 +642,7 @@ void MathField::openBracket(char c) {
 }
 
 void MathField::closeBracket(char c) {
-    const std::string text = c == ')' ? "(" : "|";
+    const std::string text = c == ')' ? "(" : c == '}' ? "{" : "|";
     int at = cursor_.at;                                       // what stays inside, in each block
     for (MathBlock* b = cursor_.block; b->parent; at = position(*b->parent) + 1, b = b->parent->block) {
         MathItem& bracket = *b->parent;
@@ -647,6 +659,7 @@ void MathField::closeBracket(char c) {
         if (b->parent->type == Type::Bracket && b->parent->text == text) { cursor_ = {b->parent->block, position(*b->parent) + 1}; return; }
     }
     if (before() && before()->type == Type::Bracket && before()->text == text) return;
+    if (c == '}') return;
     auto bracket = make(Type::Bracket, text);                  // around everything at the left
     moveItems(*cursor_.block, 0, cursor_.at, part(*bracket, 0), 0);
     insertAt(*cursor_.block, 0, std::move(bracket));

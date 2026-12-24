@@ -23,6 +23,7 @@ const std::vector<Example>& examples(bool is3D) {
         {"Square wave (Fourier)", {"f(x) = 4/pi*(sin(x) + sin(3x)/3 + sin(5x)/5 + sin(7x)/7)", "y = sign(sin(x))"}},
         {"Circle and heart", {"x^2 + y^2 = 16", "(x^2 + y^2 - 4)^3 = x^2 y^3"}},
         {"Regions", {"y > x^2 - 3", "y <= x + 1", "x^2 + y^2 < 9"}},
+        {"Pieces and limits", {"y = {x < -2: -x - 4, x < 2: x^2 - 6, 2 - x}", "y = a {-5 < x < 5}", "x^2 + y^2 = 64 {y > 0}", "a = 2 {0 <= a <= 5}"}},
         {"Curves with jumps", {"y = tan(x)", "y = floor(x)", "y = 1/x"}},
         {"Fourier: square wave", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "N = 5",
                                   "g(x) = sum_(n=-N)^N c(n) e^(j n x)"}},
@@ -200,7 +201,7 @@ void UI::loadExample(bool is3D, int index) {
 
 void UI::resetView() {
     if (graph.is3D) view3D = View3D{};
-    else { view2D = View2D{}; view2D.unitsPerPixel = 20.0 / std::max(std::min(area_.width, area_.height), 200); }
+    else { view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(20.0 / std::max(std::min(area_.width, area_.height), 200)); }
 }
 
 void UI::set3D(bool is3D) {
@@ -237,8 +238,8 @@ void UI::frame(double seconds) {
 
     if (graph.expressions.empty()) graph.add("");
     if (graph.animate(std::min(seconds, 0.1))) changed_ = true;
-    if (graph.lookAt(graph.is3D ? view3D.range : std::max(std::fabs(view2D.center.x) + 0.5 * area_.width * view2D.unitsPerPixel,
-                                                          std::fabs(view2D.center.y) + 0.5 * area_.height * view2D.unitsPerPixel)) && !changed_) graph.analyze();
+    if (graph.lookAt(graph.is3D ? view3D.range : std::max(std::fabs(view2D.center.x) + 0.5 * area_.width * view2D.unitsPerPixel.x,
+                                                          std::fabs(view2D.center.y) + 0.5 * area_.height * view2D.unitsPerPixel.y)) && !changed_) graph.analyze();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }
 
     mouse();
@@ -585,7 +586,40 @@ bool UI::mathButton(const char* latex, float width) {
     return clicked;
 }
 
+// min <= a <= max, and the step. They can be written as 2pi, or with the names of other lines
+void UI::limitsRow(Expression& e, float width) {
+    const std::string name = " \xE2\x89\xA4 " + e.name + " \xE2\x89\xA4 ";
+    const float space = 4 * scale_, box = std::max((width - ImGui::CalcTextSize((name + "Step").c_str()).x - 5 * space) / 3, 30 * scale_);
+    bool enter = false, active = false;
+    auto input = [&](const char* id, int i, const char* hint) {
+        ImGui::SetNextItemWidth(box);
+        if (i == limitsFocus_) ImGui::SetKeyboardFocusHere();
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {5 * scale_, 6 * scale_});
+        if (limitsWrong_) { ImGui::PushStyleColor(ImGuiCol_Border, vec(theme_.palette[3])); ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f * scale_); }
+        enter |= ImGui::InputTextWithHint(id, hint, limits_[i], sizeof limits_[i], ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        if (limitsWrong_) { ImGui::PopStyleVar(); ImGui::PopStyleColor(); }
+        ImGui::PopStyleVar();
+        active |= ImGui::IsItemActive() || ImGui::IsItemActivated();
+    };
+    input("##min", 0, "");
+    ImGui::SameLine(0, space); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(name.c_str());
+    ImGui::SameLine(0, space); input("##max", 1, "");
+    ImGui::SameLine(0, 2 * space); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted("Step");
+    ImGui::SameLine(0, space); input("##step", 2, "auto");
+    tooltip("Distance between two values. Empty: as small as needed");
+    ImGui::Dummy({1, 4 * scale_});
+    if (limitsFocus_ >= 0) { limitsFocus_ = -1; return; }
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) { limitsId_ = 0; return; }
+    if (!enter && (active || !(ImGui::IsMouseClicked(ImGuiMouseButton_Left) || focused_))) return;
+    if (graph.setLimits(e, limits_[0], limits_[1], limits_[2])) {
+        limitsId_ = 0;
+        if (e.value.re < e.sliderMin || e.value.re > e.sliderMax) graph.setSlider(e, e.value.re);
+        changed_ = true;
+    } else limitsWrong_ = true;
+}
+
 void UI::sliderRow(Expression& e, float width) {
+    if (limitsId_ == e.id) { limitsRow(e, width); return; }
     const Theme& t = theme_;
     const float button = ImGui::GetFrameHeight(), limit = 50 * scale_, space = 4 * scale_;
     const ImVec2 start = ImGui::GetCursorScreenPos();
@@ -600,22 +634,23 @@ void UI::sliderRow(Expression& e, float width) {
     if (e.playing) list->AddRectFilled({c.x - r, c.y - r}, {c.x + r, c.y + r}, color(t.palette[0]));
     else list->AddTriangleFilled({c.x - r * 0.7f, c.y - r}, {c.x - r * 0.7f, c.y + r}, {c.x + r, c.y}, color(t.palette[0]));
 
-    auto limitInput = [&](const char* id, double& value, const char* help) {
-        ImGui::SetNextItemWidth(limit);
-        double v = value;
+    auto limitButton = [&](const char* id, int box, double value, const char* help) {
+        char text[40];
+        std::snprintf(text, sizeof text, "%.4g##%s", value, id);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {3 * scale_, 6 * scale_});
-        ImGui::InputDouble(id, &v, 0, 0, "%.4g");
-        ImGui::PopStyleVar();
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            const double old = value;
-            value = v;
-            if (!(e.sliderMin < e.sliderMax)) value = old;
-            saveRequest_ = true;
+        if (ImGui::Button(text, {limit, 0})) {
+            limitsId_ = e.id;
+            limitsFocus_ = box;
+            limitsWrong_ = false;
+            std::snprintf(limits_[0], sizeof limits_[0], "%.10g", e.sliderMin);
+            std::snprintf(limits_[1], sizeof limits_[1], "%.10g", e.sliderMax);
+            std::snprintf(limits_[2], sizeof limits_[2], e.step > 0 ? "%.10g" : "", e.step);
         }
+        ImGui::PopStyleVar();
         tooltip(help);
     };
     ImGui::SameLine(0, space);
-    limitInput("##min", e.sliderMin, "Smallest value");
+    limitButton("min", 0, e.sliderMin, "Smallest value. Click to change the limits");
     ImGui::SameLine(0, space);
     ImGui::SetNextItemWidth(width - button - 2 * limit - 3 * space);
     double value = e.value.re;
@@ -625,7 +660,7 @@ void UI::sliderRow(Expression& e, float width) {
         changed_ = true;
     }
     ImGui::SameLine(0, space);
-    limitInput("##max", e.sliderMax, "Largest value");
+    limitButton("max", 1, e.sliderMax, "Largest value. Click to change the limits");
     ImGui::Dummy({1, 4 * scale_});
 }
 
@@ -637,7 +672,7 @@ void UI::functionsPopup() {
     struct Item { const char* latex; const char* keys; };      // what the button shows, and what it types
     static const std::pair<const char*, std::vector<Item>> groups[] = {
         {"Formulas", {{"\\frac{ }{ }", "/"}, {"x^{ }", "^"}, {"x_{ }", "_"}, {"\\sqrt{ }", "sqrt"}, {"\\sqrt[ ]{ }", "nthroot"}, {"\\left| \\right|", "|"},
-                      {"\\sum_{ }^{ }", "sum"}, {"\\prod_{ }^{ }", "prod"}, {"\\int_{ }^{ }", "int"}, {"\\operatorname{stem}", "stem"}, {"\\log_{ }", "log_"}, {"n!", "!"}}},
+                      {"\\sum_{ }^{ }", "sum"}, {"\\prod_{ }^{ }", "prod"}, {"\\int_{ }^{ }", "int"}, {"\\operatorname{stem}", "stem"}, {"\\log_{ }", "log_"}, {"n!", "!"}, {"\\left\\{ \\right\\}", "{"}}},
         {"Variables and constants", {{"x", "x"}, {"y", "y"}, {"z", "z"}, {"\\pi", "pi"}, {"e", "e"}, {"j", "j"},
                       {"\\theta", "theta"}, {"\\omega", "omega"}, {"\\phi", "phi"}, {"\\tau", "tau"}, {"\\alpha", "alpha"}, {"\\beta", "beta"}}},
         {"Complex numbers", {{"\\operatorname{re}", "re("}, {"\\operatorname{im}", "im("}, {"\\operatorname{abs}", "abs("}, {"\\arg", "arg("}, {"\\operatorname{conj}", "conj("}}},
@@ -646,7 +681,7 @@ void UI::functionsPopup() {
                       {"\\operatorname{floor}", "floor("}, {"\\operatorname{ceil}", "ceil("}, {"\\operatorname{round}", "round("},
                       {"\\operatorname{sign}", "sign("}, {"\\operatorname{mod}", "mod("}, {"\\min", "min("}, {"\\max", "max("}, {"\\operatorname{erf}", "erf("}}},
         {"Elliptic integrals", {{"\\operatorname{ellipK}", "ellipK("}, {"\\operatorname{ellipE}", "ellipE("}, {"\\operatorname{ellipF}", "ellipF("}, {"\\operatorname{ellipPi}", "ellipPi("}}},
-        {"Signs", {{"=", "="}, {"<", "<"}, {">", ">"}, {"\\le", "<="}, {"\\ge", ">="}, {"\\cdot", "*"}}},
+        {"Signs", {{"=", "="}, {"<", "<"}, {">", ">"}, {"\\le", "<="}, {"\\ge", ">="}, {"\\cdot", "*"}, {":", ":"}, {",", ","}}},
     };
     for (const auto& [name, items] : groups) {
         ImGui::SeparatorText(name);
@@ -691,7 +726,8 @@ void UI::helpPopup() {
     table("What you can write", {
         {"y = x^2", "A curve"}, {"f(x) = 2x + 1", "A function to use in other lines"},
         {"a = 2", "A slider"}, {"x^2 + y^2 = 9", "Any equation with x and y"},
-        {"y < x", "A region"}, {"z = x*y", "A surface, in 3D"}, {"x^2 + y^2 + z^2 = 9", "Any equation, in 3D"}});
+        {"y < x", "A region"}, {"y = x^2 {0 < x < 5}", "Only a part of it"}, {"y = {x < 0: -x, x}", "A function with pieces"},
+        {"a = 2 {0 <= a <= 5}", "A slider with its limits"}, {"z = x*y", "A surface, in 3D"}, {"x^2 + y^2 + z^2 = 9", "Any equation, in 3D"}});
     table("Formulas are drawn while you type", {
         {"/  ^  _", "Fraction, exponent, subscript"}, {"sqrt  sum  prod  int  pi", "Change into their symbols"},
         {"Right or Tab", "Leave a fraction, exponent or root"}, {"Up and Down", "Move between the parts"},
@@ -699,7 +735,7 @@ void UI::helpPopup() {
         {"stem", "Like sum, but draws each value"}});
     table("Complex numbers", {
         {"j", "Imaginary unit: sqrt(-1) = j"}, {"w = 3 + 4j", "A complex number"}, {"|w|, arg(w), re(w), im(w)", "Its parts"}});
-    table("Mouse", {{"Drag", "Move in 2D, turn in 3D"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}});
+    table("Mouse", {{"Drag", "Move in 2D, turn in 3D"}, {"Shift + drag an axis", "Change the scale of that axis"}, {"Shift + drag", "Change both scales"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}});
     table("Keyboard", {{"Enter", "New expression"}, {"Ctrl + Z, C, X, V", "Undo and clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}});
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
@@ -749,6 +785,12 @@ void UI::toolbar() {
     tooltip("Zoom in");
     if (ImGui::Button("-", {size, size})) zoom(1.25);
     tooltip("Zoom out");
+    if (!graph.is3D && std::fabs(view2D.unitsPerPixel.x / view2D.unitsPerPixel.y - 1) > 1e-9) {
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0, 6 * scale_});
+        if (ImGui::Button("1:1", {size, size})) view2D.unitsPerPixel = glm::dvec2(std::sqrt(view2D.unitsPerPixel.x * view2D.unitsPerPixel.y));
+        ImGui::PopStyleVar();
+        tooltip("The same scale in both axes");
+    }
     const ImVec2 p = ImGui::GetCursorScreenPos();
     if (ImGui::Button("##home", {size, size})) resetView();
     tooltip("Back to the start");
@@ -779,18 +821,61 @@ void UI::toolbar() {
     ImGui::PopStyleVar();
 }
 
+// What Shift and drag changes at this place: near an axis only that one
+UI::Scaling UI::scalingAt(glm::dvec2 mouse) const {
+    const glm::dvec2 low(area_.x, 0), high(area_.x + area_.width, area_.height);
+    // An axis outside of the screen has its numbers at the border
+    const glm::dvec2 d = glm::abs(mouse - glm::clamp(view2D.toPixel({0, 0}, area_), low, high));
+    if (std::min(d.x, d.y) > 34 * scale_) return Scaling::Both;
+    return d.y <= d.x ? Scaling::X : Scaling::Y;
+}
+
+// The point that was taken follows the mouse, and the origin does not move
+void UI::scaleAxes(glm::dvec2 mouse) {
+    const double least = 8 * scale_, smallest = view2D.precision * std::max({1.0, std::fabs(view2D.center.x), std::fabs(view2D.center.y)});
+    const glm::dvec2 middle(area_.x + area_.width * 0.5, area_.height * 0.5), start = grabbed_, now = mouse - pivotPixel_;
+    glm::dvec2 factor(1);
+    for (int k = 0; k < 2; k++) {
+        const double side = start[k] < 0 ? -1 : 1;
+        if (scaling_ == (k ? Scaling::Y : Scaling::X)) factor[k] = std::max(start[k] * side, least) / std::max(now[k] * side, least);
+    }
+    if (scaling_ == Scaling::Both) factor = glm::dvec2(std::max(glm::length(start), least) / std::max(glm::length(now), least));
+    view2D.unitsPerPixel = glm::clamp(startUnits_ * factor, smallest, 1e12);
+    view2D.center = pivot_ + (middle - pivotPixel_) * view2D.unitsPerPixel * glm::dvec2(1, -1);
+}
+
 void UI::mouse() {
     const ImGuiIO& io = ImGui::GetIO();
     const bool inside = !io.WantCaptureMouse && io.MousePos.x >= area_.x;
-    if (inside && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) dragging_ = true;
+    if (inside && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        dragging_ = true;
+        if (!graph.is3D && io.KeyShift) {
+            const glm::dvec2 mouse(io.MousePos.x, io.MousePos.y), origin = view2D.toPixel({0, 0}, area_);
+            scaling_ = scalingAt(mouse);
+            startUnits_ = view2D.unitsPerPixel;
+            for (int k = 0; k < 2; k++) {               // without the origin on the screen, its center
+                const double low = k ? 0 : area_.x, size = k ? area_.height : area_.width;
+                pivotPixel_[k] = origin[k] >= low && origin[k] <= low + size ? origin[k] : low + size * 0.5;
+            }
+            pivot_ = view2D.toGraph(pivotPixel_, area_);
+            grabbed_ = mouse - pivotPixel_;
+        }
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || graph.is3D) scaling_ = Scaling::None;
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragging_ = false;
-    if (dragging_) {
+    // The numbers of the graphics card have 7 digits. Curves far from the origin are calculated by the processor
+    view2D.precision = 1e-12;
+    for (const Expression& e : graph.expressions) if (e.kind == Kind::Implicit && e.visible) view2D.precision = 1e-6;
+    if (const Scaling s = dragging_ ? scaling_ : !graph.is3D && inside && io.KeyShift ? scalingAt({io.MousePos.x, io.MousePos.y}) : Scaling::None; s != Scaling::None)
+        ImGui::SetMouseCursor(s == Scaling::X ? ImGuiMouseCursor_ResizeEW : s == Scaling::Y ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeNESW);
+    if (dragging_ && scaling_ != Scaling::None) scaleAxes({io.MousePos.x, io.MousePos.y});
+    else if (dragging_) {
         if (graph.is3D) {
             view3D.yaw = std::remainder(view3D.yaw - io.MouseDelta.x * 0.35 * settings.turnSpeed / scale_, 360.0);
             view3D.pitch = std::clamp(view3D.pitch + io.MouseDelta.y * 0.35 * settings.turnSpeed / scale_, -89.0, 89.0);
         } else {
-            view2D.center.x -= io.MouseDelta.x * view2D.unitsPerPixel;
-            view2D.center.y += io.MouseDelta.y * view2D.unitsPerPixel;
+            view2D.center.x -= io.MouseDelta.x * view2D.unitsPerPixel.x;
+            view2D.center.y += io.MouseDelta.y * view2D.unitsPerPixel.y;
         }
     }
     if (inside && io.MouseWheel != 0) {
@@ -804,11 +889,11 @@ void UI::labels2D() {
     const Theme& t = theme_;
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const float right = (float)(area_.x + area_.width), bottom = (float)area_.height, gap = 5 * scale_;
-    const double step = niceStep(settings.gridSpacing * dpi_ * view2D.unitsPerPixel);
+    const double stepX = niceStep(settings.gridSpacing * dpi_ * view2D.unitsPerPixel.x), stepY = niceStep(settings.gridSpacing * dpi_ * view2D.unitsPerPixel.y);
     const glm::dvec2 low = view2D.toGraph({area_.x, bottom}, area_), high = view2D.toGraph({right, 0}, area_);
     const glm::dvec2 origin = view2D.toPixel({0, 0}, area_);
 
-    auto text = [&](double v) {
+    auto text = [&](double v, double step) {
         // Enough digits to tell apart two consecutive numbers
         const double size = std::max(std::fabs(v), step);
         char s[64];
@@ -818,16 +903,16 @@ void UI::labels2D() {
     };
     const float height = ImGui::GetFontSize();
     const float y = std::clamp((float)origin.y + gap, gap, bottom - height - gap);
-    if (settings.numbers) for (double i = std::ceil(low.x / step); i * step <= high.x; i++) {
+    if (settings.numbers) for (double i = std::ceil(low.x / stepX); i * stepX <= high.x; i++) {
         if (i == 0) continue;
-        const std::string s = text(i * step);
-        const float w = ImGui::CalcTextSize(s.c_str()).x, px = (float)view2D.toPixel({i * step, 0}, area_).x;
+        const std::string s = text(i * stepX, stepX);
+        const float w = ImGui::CalcTextSize(s.c_str()).x, px = (float)view2D.toPixel({i * stepX, 0}, area_).x;
         if (px - w / 2 > area_.x + gap && px + w / 2 < right - gap) label(list, {px - w / 2, y}, s, t);
     }
-    if (settings.numbers) for (double i = std::ceil(low.y / step); i * step <= high.y; i++) {
+    if (settings.numbers) for (double i = std::ceil(low.y / stepY); i * stepY <= high.y; i++) {
         if (i == 0) continue;
-        const std::string s = text(i * step);
-        const float w = ImGui::CalcTextSize(s.c_str()).x, py = (float)view2D.toPixel({0, i * step}, area_).y;
+        const std::string s = text(i * stepY, stepY);
+        const float w = ImGui::CalcTextSize(s.c_str()).x, py = (float)view2D.toPixel({0, i * stepY}, area_).y;
         const float x = std::clamp((float)origin.x - w - gap, area_.x + gap, right - w - gap);
         if (py > height && py < bottom - height) label(list, {x, py - height / 2}, s, t);
     }
@@ -863,7 +948,7 @@ void UI::labels2D() {
     for (const Expression& e : graph.expressions) {
         if (e.kind != Kind::CurveY || !e.visible) continue;
         const double v = evaluate(e.function, values, graph.functions);
-        const double d = std::fabs(v - m.y) / view2D.unitsPerPixel;
+        const double d = std::fabs(v - m.y) / view2D.unitsPerPixel.y;
         if (std::isfinite(v) && d < bestDistance) { best = &e; bestDistance = d; bestX = m.x; bestY = v; }
     }
     if (!best) return;
@@ -872,8 +957,8 @@ void UI::labels2D() {
     list->AddCircleFilled(c, 6 * scale_, color(t.background()));
     list->AddCircleFilled(c, 4.5f * scale_, color(t.palette[best->color]));
     char s[96];
-    const int decimals = std::clamp((int)std::ceil(-std::log10(view2D.unitsPerPixel)), 0, 9);
-    std::snprintf(s, sizeof s, "(%.*f, %.*f)", decimals, bestX, decimals, bestY);
+    auto decimals = [](double pixel) { return std::clamp((int)std::ceil(-std::log10(pixel)), 0, 14); };
+    std::snprintf(s, sizeof s, "(%.*f, %.*f)", decimals(view2D.unitsPerPixel.x), bestX, decimals(view2D.unitsPerPixel.y), bestY);
     const ImVec2 size = ImGui::CalcTextSize(s);
     const ImVec2 a = {std::min(c.x + 12 * scale_, right - size.x - 14 * scale_), std::max(c.y - size.y - 16 * scale_, 4.0f)};
     list->AddRectFilled(a, {a.x + size.x + 12 * scale_, a.y + size.y + 6 * scale_}, color(t.palette[best->color]), 5 * scale_);

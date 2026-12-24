@@ -156,7 +156,7 @@ static void benchmark(App& app) {
         gpu.push_back(ns / 1e6); whole.push_back(since(start));
     };
     auto start = Clock::now();
-    graph.lookAt(graph.is3D ? app.ui.view3D.range : app.ui.view2D.unitsPerPixel * width / 2);
+    graph.lookAt(graph.is3D ? app.ui.view3D.range : app.ui.view2D.unitsPerPixel.x * width / 2);
     graph.analyze();
     const double analysis = since(start);
     start = Clock::now();
@@ -173,7 +173,7 @@ static void benchmark(App& app) {
     };
     test("still", [](int) {});
     test("moving", [&](int i) {
-        app.ui.view2D.center.x += (i % 50 < 25 ? 3 : -3) * app.ui.view2D.unitsPerPixel;
+        app.ui.view2D.center.x += (i % 50 < 25 ? 3 : -3) * app.ui.view2D.unitsPerPixel.x;
         app.ui.view3D.yaw += 1;
     });
     for (Expression& e : graph.expressions) {
@@ -203,12 +203,14 @@ int main(int argc, char** argv) {
     bool bench = false;
     std::vector<std::string> texts;
     int width = 1280, height = 800;
-    double unitsPerPixel = 0;
+    double unitsPerPixel = 0, unitsPerPixelY = 0;
+    glm::dvec2 center(0);
     App app;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--capture") && i + 1 < argc) capturePath = argv[++i];
         else if (!std::strcmp(argv[i], "--size") && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &width, &height);
-        else if (!std::strcmp(argv[i], "--zoom") && i + 1 < argc) unitsPerPixel = std::atof(argv[++i]);
+        else if (!std::strcmp(argv[i], "--zoom") && i + 1 < argc) { if (std::sscanf(argv[++i], "%lf,%lf", &unitsPerPixel, &unitsPerPixelY) < 2) unitsPerPixelY = unitsPerPixel; }
+        else if (!std::strcmp(argv[i], "--center") && i + 1 < argc) std::sscanf(argv[++i], "%lf,%lf", &center.x, &center.y);
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--3d")) app.ui.graph.is3D = true;
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
@@ -282,10 +284,13 @@ int main(int argc, char** argv) {
     else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.graph.is3D, 0);
 
     if (bench) {
-        if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = unitsPerPixel; app.ui.view3D.range = unitsPerPixel; }
+        app.ui.view2D.center = center;
+        if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = {unitsPerPixel, unitsPerPixelY}; app.ui.view3D.range = unitsPerPixel; }
         benchmark(app);
     } else if (!capturePath.empty()) {
-        if (unitsPerPixel > 0) { app.draw(); app.ui.view2D.unitsPerPixel = unitsPerPixel; app.ui.view3D.range = unitsPerPixel; }
+        app.draw();
+        app.ui.view2D.center = center;
+        if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = {unitsPerPixel, unitsPerPixelY}; app.ui.view3D.range = unitsPerPixel; }
         const double start = glfwGetTime();
         do app.draw(); while (app.renderer.pending());
         glFinish();
