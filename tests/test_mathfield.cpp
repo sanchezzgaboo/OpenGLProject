@@ -128,7 +128,11 @@ int main(int argc, char** argv) {
              "int_0^1 t^2 dt", "int_0^pi sin(t) dt", "int(t=0, 1, t^2)", "int_-1^1 |t| dt", "1/(2pi) int_-pi^pi t e^(-2 pi j t) dt", "int_0^1 int_0^2 x y dx dy",
              "f(3)", "f(x)^2", "1/f(x)", "x^f(1)", "5!", "n!/2", "1/n!", "x^2!", "4sin(2 sqrt(x^2 + y^2))/sqrt(x^2 + y^2 + 1)", "x\xC2\xB2 + \xCF\x80", "\xE2\x88\x9A(9)",
              "x{0<x<5}", "2{x>1}", "{x<0: -x, x<1: x^2/2, 3}", "x^2 {y>=1}/3", "{x=y: 1, 2}", "3{0<x}{y<3}", "1/x{x>0}", "sin(x){x<1}^2",
-             "2^x^2/3", "x^-2/y", "log_2(8)", "sin 2 * 3", "\\frac{1}{2}x", "\\sqrt[3]{x}"}) same(t);
+             "2^x^2/3", "x^-2/y", "log_2(8)", "sin 2 * 3", "\\frac{1}{2}x", "\\sqrt[3]{x}", "Si(x)"}) same(t);
+    // These have a value only in a list, so the formula is compared
+    for (const auto& [plain, latex] : std::vector<std::pair<const char*, const char*>>{{"d/dx x^2", "\\frac{d}{dx}x^{2}"}, {"d/dt sin(t)", "\\frac{d}{dt}\\sin\\left(t\\right)"}, {"d^2/dx^2 sin(x)", "\\frac{d^{2}}{dx^{2}}\\sin\\left(x\\right)"},
+             {"int x dx", "\\int_{ }^{ }xdx"}, {"f'(x)", "f'\\left(x\\right)"}, {"f''(2)", "f''\\left(2\\right)"}, {"d/2", "\\frac{d}{2}"}}) check(plain, MathField(plain).latex(), latex);
+    { MathField g; g.type("d/dx"); g.right(); g.type("x^3"); check("typing d/dx", g.latex(), "\\frac{d}{dx}x^{3}"); }
     std::cout << checks - failures << " of " << checks << " checks passed\n";
     return failures != 0;
 }

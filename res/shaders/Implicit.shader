@@ -18,11 +18,13 @@ uniform mat4 u_inverse;
 uniform float u_range;
 uniform float u_step;
 uniform vec3 u_color;
+uniform float u_opacity;
 uniform vec3 u_eye;
 uniform sampler3D u_cells;             // see Regions
 uniform float u_pixelAngle;           // angle covered by a pixel, in radians
 
 //FUNCTIONS
+//PAINT
 //LIGHTING
 
 float value(vec3 p) { return F(p.x, p.y, p.z); }
@@ -83,7 +85,7 @@ void main() {
                     vec4 clip = u_MVP * vec4(p / u_range, 1.0);
                     gl_FragDepth = clip.z / clip.w * 0.5 + 0.5;
                     float facing = abs(dot(normalize(n + vec3(1e-20)), direction)) / u_range;
-                    FragColor = vec4(shade(p, n, vec2(m * u_range * u_pixelAngle / max(facing, 0.15))), 1.0);
+                    FragColor = vec4(shade(p, n, vec2(m * u_range * u_pixelAngle / max(facing, 0.15))), u_opacity);
                     return;
                 }
             }

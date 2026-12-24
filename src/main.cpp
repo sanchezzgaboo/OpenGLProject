@@ -1,4 +1,5 @@
 #define GLAD_GL_IMPLEMENTATION
+#include <sstream>
 #include <glad/gl.h>
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -6,6 +7,7 @@
 #include "ui.h"
 
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_opengl3.h"
 
@@ -210,12 +212,42 @@ static void benchmark(App& app) {
     glDeleteFramebuffers(1, &shown[0]); glDeleteRenderbuffers(1, &shown[1]);
 }
 
+// Moves the mouse and the keyboard by itself, to test the interface: "move 20 90, down, move 20 300, up, wait 0.5, text y=x"
+static void play(App& app, const std::string& input) {
+    ImGuiIO& io = ImGui::GetIO();
+    std::istringstream steps(input);
+    for (std::string step; std::getline(steps, step, ',');) {
+        std::istringstream in(step);
+        std::string name;
+        float a = 0, b = 0;
+        in >> name;
+        if (name == "move") {                  // little by little, as with the hand
+            in >> a >> b;
+            const ImVec2 from = io.MousePos.x < 0 ? ImVec2(a, b) : io.MousePos;
+            for (int i = 1; i <= 8; i++) { io.AddMousePosEvent(from.x + (a - from.x) * i / 8, from.y + (b - from.y) * i / 8); app.draw(); }
+        } else if (name == "down" || name == "up") io.AddMouseButtonEvent(0, name == "down");
+        else if (name == "right") { io.AddMouseButtonEvent(1, true); app.draw(); io.AddMouseButtonEvent(1, false); }
+        else if (name == "click") { io.AddMouseButtonEvent(0, true); app.draw(); io.AddMouseButtonEvent(0, false); }
+        else if (name == "enter") { io.AddKeyEvent(ImGuiKey_Enter, true); app.draw(); io.AddKeyEvent(ImGuiKey_Enter, false); }
+        else if (name == "tab") { io.AddKeyEvent(ImGuiKey_Tab, true); app.draw(); io.AddKeyEvent(ImGuiKey_Tab, false); }
+        else if (name == "text") { std::string text; in >> text; io.AddInputCharactersUTF8(text.c_str()); }
+        else if (name == "wait") { in >> a; for (const double end = glfwGetTime() + a; glfwGetTime() < end;) app.draw(); }
+        for (int i = 0; i < 3; i++) app.draw();
+    }
+    app.drawAll();
+    // The messages of Dear ImGui about a wrong use of it, which only happen with some sizes
+    if (ImGui::GetCurrentContext()->ErrorCountCurrentFrame) std::cout << "Error of the interface" << std::endl;
+    for (const Expression& e : app.ui.graph.expressions) std::cout << "  " << (e.visible ? "" : "(hidden) ") << e.text << "  [" << e.sliderMin << ", " << e.sliderMax << "] dash " << e.style.dash << " custom " << e.style.custom << " " << e.style.colorName << std::endl;
+}
+
 int main(int argc, char** argv) {
     // For the images of the documentation:
     // grapher --capture image.ppm [--size 1280x800] [--3d] [--set name value] [--settings page] [--no-panel] [--zoom units per pixel] "y = x^2" ...
     std::string capturePath;
     bool bench = false;
+    std::string input;
     std::vector<std::string> texts;
+    std::vector<std::pair<int, std::string>> styles;
     int width = 1280, height = 800;
     double unitsPerPixel = 0, unitsPerPixelY = 0;
     glm::dvec2 center(0);
@@ -230,6 +262,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
         else if (!std::strcmp(argv[i], "--no-panel")) app.ui.panelOpen = false;
+        else if (!std::strcmp(argv[i], "--style") && i + 1 < argc) styles.push_back({(int)texts.size() - 1, argv[++i]});    // of the expression before it: name=value
+        else if (!std::strcmp(argv[i], "--input") && i + 1 < argc) input = argv[++i];      // see play
         else texts.push_back(argv[i]);
     }
 
@@ -298,6 +332,7 @@ int main(int argc, char** argv) {
     const std::string session = !app.capturing ? dataPath("session.txt") : "";
     if (!texts.empty()) for (const std::string& t : texts) app.ui.graph.add(t);
     else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.graph.is3D, 0);
+    for (const auto& [i, text] : styles) if (const size_t equal = text.find('='); i >= 0 && equal != std::string::npos) Graph::setProperty(app.ui.graph.expressions[i], text.substr(0, equal), text.substr(equal + 1));
 
     if (bench) {
         app.ui.view2D.center = center;
@@ -309,6 +344,7 @@ int main(int argc, char** argv) {
         if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = {unitsPerPixel, unitsPerPixelY}; app.ui.view3D.range = unitsPerPixel; }
         const double start = glfwGetTime();
         app.drawAll();
+        if (!input.empty()) play(app, input);
         glFinish();
         const double first = glfwGetTime();
         for (int i = 0; i < 20; i++) { app.draw(); glFinish(); }

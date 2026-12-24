@@ -26,10 +26,13 @@ uniform vec2 u_center;
 uniform vec2 u_pixel;
 uniform float u_width;     // of the line, in pixels
 uniform vec3 u_color;
+uniform float u_line;      // opacity of the line
+uniform int u_raw;         // 1: only the values of F, see dashes.h
 uniform float u_opacity;   // of the filled region
 uniform int u_inequality;  // -1: fill where F < 0, 1: where F > 0
 
 //FUNCTIONS
+//PAINT
 
 // With many terms, u_stored is 1 and Values.shader calculated F once for each pixel
 uniform int u_stored;
@@ -65,12 +68,13 @@ float distanceToImplicit(vec2 p, float value) {
 }
 
 void main() {
-    if (vFilled > 0.5) { FragColor = vec4(u_color, u_opacity); return; }
     vec2 p = u_center + vOffset;
+    if (u_raw == 1) { FragColor = vec4(implicitF(p)); return; }
+    if (vFilled > 0.5) { FragColor = vec4(paint(vec3(p, 0.0)), u_opacity); return; }
     float value = implicitF(p), d = distanceToImplicit(p, value);
     float half_ = u_width * 0.5;
-    float alpha = 1.0 - smoothstep(half_ - 0.6, half_ + 0.6, d);
+    float alpha = (1.0 - smoothstep(half_ - 0.6, half_ + 0.6, d)) * u_line;
     if (u_inequality != 0 && !m_isnan(value) && value * float(u_inequality) > 0.0) alpha = max(alpha, u_opacity);
     if (alpha <= 0.0) discard;
-    FragColor = vec4(u_color, alpha);
+    FragColor = vec4(paint(vec3(p, 0.0)), alpha);
 }

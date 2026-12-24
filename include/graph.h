@@ -2,9 +2,12 @@
 #define GRAPH_H
 
 #include "settings.h"
+#include "symbolic.h"
 #include "tape.h"
+#include "theme.h"
 
 #include <map>
+#include <optional>
 
 // What an expression draws, after looking at the whole list
 enum class Kind {
@@ -13,6 +16,7 @@ enum class Kind {
     Definition,   // function that is not drawn
     Slider,       // a = 2
     Constant,     // b = 2a, or only a number
+    Color,        // C = rgb(86, 101, 179)
     CurveY,       // y = f(x)
     CurveX,       // x = f(y)
     Implicit,     // F(x, y) = 0
@@ -22,6 +26,19 @@ enum class Kind {
     Loading       // it needs a long calculation, and Expression::job is doing it
 };
 
+// How an expression looks. The numbers are texts because they can use the names of other lines, and empty ones
+// are the values of the settings
+struct Style {
+    enum Dash { Automatic, Solid, Dashed, Dotted };      // automatic: dashed for < and >
+    bool lines = true, fill = true;
+    int dash = Automatic;
+    std::string opacity, width, fillOpacity;
+    int custom = -1;                     // 0xRRGGBB, or -1 for the palette
+    std::string colorName;               // of a line such as C = rgb(86, 101, 179). It goes before the others
+};
+
+enum class Animation { Bounce, Repeat, Once, Forever };
+
 struct Expression {
     // Edited by the user
     std::string text;
@@ -29,6 +46,9 @@ struct Expression {
     bool visible = true;
     double sliderMin = -10, sliderMax = 10;
     double step = 0;                     // of the slider. 0: as small as needed
+    Style style;
+    Animation animation = Animation::Bounce;
+    double speed = 1;
     bool playing = false;
     int direction = 1;                   // of the animation
     double exactValue = 0;               // of the animation, because the text is rounded
@@ -39,8 +59,16 @@ struct Expression {
     std::vector<std::string> missing;    // letters without a value
     std::string name;                    // constant or function that it defines
     Value value;                         // Slider and Constant
+    std::string solution;                // LaTeX of the solution of its integrals and derivatives
+    bool unsolved = false;               // it has an integral without a known formula
     std::string note;                    // something that the user should know, not an error
     std::vector<std::pair<double, double>> points;  // Stem
+    // Its style, with the values of the other lines
+    float opacity = 1, lineWidth = -1, fillOpacity = -1;   // -1: the ones of the settings
+    std::optional<glm::vec3> tint;       // color that is not in the palette. Of a Color: its value
+    std::vector<glm::vec3> shades;       // of a color that changes with x, y or z: some of them, to show it
+    std::string paint;                   // the same: code for the shaders, with paint(p)
+    bool strict = false;                 // < or >: its border is not part of it
     int inequality = 0;                  // -1: fill where F < 0, 1: where F > 0
     NodePtr function;                    // f or F, see Kind
     std::string glsl;                    // functions and uniforms for the shaders, with F(x, y, z)
@@ -61,6 +89,9 @@ struct Expression {
     int id = 0;                          // does not change while the program runs
 };
 
+inline glm::vec3 colorOf(const Expression& e, const Theme& t) { return e.tint ? *e.tint : t.palette[e.color]; }
+inline int dashOf(const Expression& e) { return e.style.dash ? e.style.dash : e.strict ? Style::Dashed : Style::Solid; }
+
 class Graph {
 public:
     std::vector<Expression> expressions;
@@ -78,6 +109,8 @@ public:
     bool loading() const;                // some Job is still running
     void wait();                         // for all of them
     int add(const std::string& text, int position = -1);
+    void move(int from, int to);         // changes the order of the list
+    void play(Expression& e, bool on);
     void setSlider(Expression& e, double value);  // also rewrites the text
     void prepareExact(const Expression& e) const;  // only when it is needed, because it takes time in long sums
     bool setLimits(Expression& e, const std::string& low, const std::string& high, const std::string& step);   // false when they are not numbers
@@ -85,6 +118,7 @@ public:
 
     bool save(const std::string& path) const;
     bool load(const std::string& path);
+    static void setProperty(Expression& e, const std::string& name, const std::string& value);   // the ones of the file
 
 private:
     int nextId_ = 1;
@@ -93,6 +127,8 @@ private:
     bool usesReach_ = false;
     void interpret(Expression& e, const Statement& s);
     void generate(Expression& e);
+    void paintColor(Expression& e, const NodePtr& color);
+    void applyStyles();
     void calculateStems(Expression& e, const NodePtr& loop);
 
     // What takes time in an expression. It is calculated here when it is quick, and if not in a Job
@@ -103,16 +139,21 @@ private:
         ShaderCode code;
         std::shared_ptr<const Tape> tape;
         std::shared_ptr<const LongFunction> slow;
+        NodePtr node;                    // of solve
+        Exact exact;
+        Assumptions assumptions;
         bool valid = false;
     };
     struct Task { JobPtr job; std::shared_ptr<Result> result; bool used = false, waiting = false; };
     struct Loading { JobPtr job; };      // thrown while a Job is calculating it
     class Tasks : public std::map<std::string, Task> {   // by what they calculate
     public:
-        ~Tasks() { for (auto& [key, t] : *this) t.job->cancel(); }
-    } tasks_;
+        ~Tasks() { for (auto& [key, t] : *this) if (t.job) t.job->cancel(); }
+    } tasks_, solved_;
     // kind and the content of the nodes identify the result. work must not use this Graph, nor anything that can change
     std::shared_ptr<const Result> calculate(const std::string& kind, const std::vector<NodePtr>& nodes, std::function<void(Result&, const Values&, const Functions&)> work);
+    // The same for symbolic mathematics. All the results stay, because they are valid while the signs of the sliders do not change
+    std::shared_ptr<const Result> solve(const std::string& kind, const NodePtr& node, const Values& values, const Functions& functions, std::function<void(Result&)> work);
 };
 
 #endif // GRAPH_H

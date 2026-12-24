@@ -14,13 +14,14 @@ struct Node;
 using NodePtr = std::shared_ptr<const Node>;
 
 struct Node {
-    enum class Type { Number, Imaginary, Variable, Negate, Binary, Call, UserCall, Loop, Compare, Choose };
+    enum class Type { Number, Imaginary, Variable, Negate, Binary, Call, UserCall, Loop, Compare, Choose, Derivative, Antiderivative };
     Type type = Type::Number;
-    double value = 0;              // Number
+    double value = 0;              // Number, and the order of a Derivative
     char op = 0;                   // Binary: + - * / ^   Loop: + sum, * product, S integral, L stems
                                    // Compare: < > =, L less or equal, G greater or equal, & both conditions
     int builtin = -1;              // Call: position in the table of functions
     std::string name;              // Variable, Call, UserCall, and the index of a Loop
+                                   // of a Derivative and an Antiderivative: its variable
     std::vector<NodePtr> args;     // of a Loop: first value, last value, body. Of Choose: condition, value, value if not
 };
 
@@ -38,6 +39,7 @@ struct Value {
 };
 
 struct MathOptions {
+    bool exact = true;             // the formula of the integrals and derivatives
     bool alsoI = false;            // j is always the imaginary unit, and with this also i
     bool degrees = false;
     int complexAs = 0;             // what a curve shows of a complex value: 0 re, 1 im, 2 abs, 3 arg
@@ -66,6 +68,7 @@ bool functionHeader(const std::string& text, std::string& name, std::vector<std:
 Statement parseStatement(const std::string& text, const std::set<std::string>& functions, const MathOptions& options = {});
 
 NodePtr callBuiltin(const std::string& name, const NodePtr& argument);
+NodePtr callBuiltin(const std::string& name, const std::vector<NodePtr>& arguments);
 void collectFunctions(const NodePtr& node, std::set<std::string>& functions);
 
 // In y = x^2 {1 < y < 5}, y is the value of the curve: returns the right side with y replaced in the

@@ -15,7 +15,7 @@ bool isDigit(char c) { return c >= '0' && c <= '9'; }
 // Names that LaTeX has. The others need \operatorname
 const std::vector<std::string> LATEX_WORDS = {"sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
                                               "exp", "ln", "log", "min", "max", "arg"};
-const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj", "erf", "ellipK", "ellipE", "ellipF", "ellipPi"};
+const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj", "erf", "erfi", "Si", "Ci", "Ei", "rgb", "hsv", "okhsv", "oklab", "oklch", "ellipK", "ellipE", "ellipF", "ellipPi"};
 const std::vector<std::string> BIG = {"sum", "prod", "int", "stem"};
 
 bool contains(const std::vector<std::string>& list, const std::string& s) { return std::find(list.begin(), list.end(), s) != list.end(); }
@@ -130,7 +130,16 @@ public:
                 moveItems(out, start, size(out), *f->parts[0], 0);
                 strip(*f->parts[0]);
                 MathItem* fraction = append(out, std::move(f));
-                unit(*fraction->parts[1]);
+                // d/dx x^2: only "dx" is below
+                const MathBlock& top = *fraction->parts[0];
+                const bool derivative = size(top) && top.items[0]->type == Type::Symbol && top.items[0]->text == "d" && (size(top) == 1 || (size(top) == 2 && top.items[1]->type == Type::Script));
+                spaces();
+                if (derivative && at("d") && i + 1 < s.size() && (isLetter(s[i + 1]) || s[i + 1] == '\\')) {
+                    MathBlock& below = *fraction->parts[1];
+                    append(below, make(Type::Symbol, std::string(1, s[i++])));
+                    if (s[i] == '\\') atom(below); else append(below, make(Type::Symbol, std::string(1, s[i++])));
+                    if (at("^")) scripts(below);
+                } else unit(*fraction->parts[1]);
             } else atom(out);
         }
     }

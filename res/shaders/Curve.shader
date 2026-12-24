@@ -58,9 +58,12 @@ uniform int u_count;
 uniform float u_first;
 uniform float u_width;         // of the line, in pixels
 uniform float u_opacity;       // of the filled region
+uniform float u_line;          // opacity of the line
 uniform vec3 u_color;
 uniform int u_kind;            // 0: y = f(x), 1: x = f(y)
 uniform int u_inequality;      // -1: fill where F < 0, 1: where F > 0
+
+//PAINT
 
 bool bad(float a) { return (floatBitsToUint(a) & 0x7f800000u) == 0x7f800000u; }
 bool isNaN(float a) { return (floatBitsToUint(a) & 0x7fffffffu) > 0x7f800000u; }
@@ -89,7 +92,7 @@ void main() {
         }
         a = b;
     }
-    float alpha = 1.0 - smoothstep(reach - 1.6, reach - 0.4, d);
+    float alpha = (1.0 - smoothstep(reach - 1.6, reach - 0.4, d)) * u_line;
 
     if (u_inequality != 0) {
         int i = clamp(int(floor(s)), 0, u_count - 2);
@@ -100,5 +103,5 @@ void main() {
         if (!isNaN(value) && value * float(u_inequality) > 0.0) alpha = max(alpha, u_opacity);
     }
     if (alpha <= 0.0) discard;
-    FragColor = vec4(u_color, alpha);
+    FragColor = vec4(paint(vec3(u_kind == 0 ? vec2(u_center.x + vOffset.x, across) : vec2(across, u_center.y + vOffset.y), 0.0)), alpha);
 }

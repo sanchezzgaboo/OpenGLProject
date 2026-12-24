@@ -107,6 +107,51 @@ double incomplete(double phi, double k, bool second) {
     if (second && q == 0 && c == 0) r = s;
     return turns == 0 ? r : r + 2 * turns * (second ? completeE(k) : completeK(k));
 }
+
+// Integrals of sin(t)/t, cos(t)/t and e^t/t: a series near 0 and a continued fraction or an asymptotic series
+// far from it. See W. Press et al., "Numerical Recipes", chapter 6
+const double EULER = 0.57721566490153286061;
+void sineCosineIntegral(double x, double& S, double& C) {
+    const double t = std::fabs(x);
+    if (t == 0) { S = 0; C = -std::numeric_limits<double>::infinity(); return; }
+    if (std::isinf(t)) { S = PI / 2; C = 0; }
+    else if (t > 2) {                                // E1(j t)
+        Complex b(1, t), c = 1e300, d = 1.0 / b, h = d;
+        for (int i = 1; i < 400; i++) {
+            const double a = -(double)i * i;
+            b += 2.0; d = 1.0 / (a * d + b); c = b + a / c;
+            const Complex step = c * d;
+            h *= step;
+            if (std::fabs(step.real() - 1) + std::fabs(step.imag()) < 1e-16) break;
+        }
+        h *= Complex(std::cos(t), -std::sin(t));
+        C = -h.real(); S = PI / 2 + h.imag();
+    } else {
+        double term = t; S = t; C = std::log(t) + EULER;
+        for (int k = 2; k < 60; k++) { term *= t / k; (k % 2 ? S : C) += (k % 4 >= 2 ? -1 : 1) * term / k; if (term < 1e-18) break; }
+    }
+    if (x < 0) S = -S;
+}
+double exponentialIntegral(double x) {
+    if (x == 0) return -std::numeric_limits<double>::infinity();
+    if (x < -1) {
+        const double t = -x;
+        double b = t + 1, c = 1e300, d = 1 / b, h = d;
+        for (int i = 1; i < 400; i++) { const double a = -(double)i * i; b += 2; d = 1 / (a * d + b); c = b + a / c; h *= c * d; if (std::fabs(c * d - 1) < 1e-16) break; }
+        return -h * std::exp(-t);
+    }
+    if (x < 38) { double sum = 0, term = 1; for (int k = 1; k < 500; k++) { term *= x / k; sum += term / k; if (std::fabs(term) < 1e-17 * std::fabs(sum)) break; } return EULER + std::log(std::fabs(x)) + sum; }
+    double sum = 1, term = 1;
+    for (int k = 1; k < 100; k++) { const double next = term * k / x; if (next > term || next < 1e-17) break; term = next; sum += term; }
+    return std::exp(x) / x * sum;
+}
+double imaginaryErf(double x) {                      // erfi(x) = erf(j x)/j
+    if (std::fabs(x) > 27) return x > 0 ? std::numeric_limits<double>::infinity() : -std::numeric_limits<double>::infinity();
+    double term = x, sum = x;
+    for (int k = 1; k < 3000; k++) { term *= x * x / k; sum += term / (2 * k + 1); if (std::fabs(term) < 1e-17 * std::fabs(sum)) break; }
+    return sum * 2 / std::sqrt(PI);
+}
+
 double completePi(double n, double k) {
     const double q = (1 - k) * (1 + k);
     return n >= 1 || q <= 0 ? NOT_A_NUMBER : completeK(k) + n / 3 * carlsonJ(0, q, 1, 1 - n);
@@ -145,6 +190,12 @@ const Builtin BUILTINS[] = {
     {"ellipK", "m_ellipK", 1, 1, completeK}, {"ellipE", "m_ellipE", 1, 2, REAL { return completeE(a); }},
     {"ellipF", "m_ellipF", 2, 2, nullptr}, {"ellipPi", "m_ellipPi", 2, 2, nullptr},
     {"erf", "m_erf", 1, 1, REAL { return std::erf(a); }},
+    {"erfi", "m_erfi", 1, 1, imaginaryErf},
+    {"Si", "m_Si", 1, 1, REAL { double s, c; sineCosineIntegral(a, s, c); return s; }},     // int_0^x sin(t)/t dt
+    {"Ci", "m_Ci", 1, 1, REAL { if (a < 0) return NOT_A_NUMBER; double s, c; sineCosineIntegral(a, s, c); return c; }},
+    {"Ei", "m_Ei", 1, 1, exponentialIntegral},
+    // Colors: they are not numbers, and Graph reads them
+    {"rgb", "", 3, 3, nullptr}, {"hsv", "", 3, 3, nullptr}, {"okhsv", "", 3, 3, nullptr}, {"oklab", "", 3, 3, nullptr}, {"oklch", "", 3, 3, nullptr},
     {"min", "min", 2, 2, nullptr}, {"max", "max", 2, 2, nullptr}, {"mod", "mod", 2, 2, nullptr},
     // Complex numbers
     {"re", "m_re", 1, 1, REAL { return a; }, "c_re", COMPLEX { return a.real(); }, true},
@@ -261,9 +312,9 @@ std::string knownWord(const std::string& s, size_t i) {
         }
         best = word;
     };
-    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact", "erf"};
+    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact", "erf", "erfi", "Si", "Ci", "Ei"};
     for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : nullptr);
-    for (const char* loop : LOOPS) test(loop, "(_");
+    for (const char* loop : LOOPS) test(loop, std::strcmp(loop, "int") ? "(_" : nullptr);     // an integral can have no limits
     test("frac", "{(");
     for (const std::string& letter : GREEK_LETTERS) test(letter, nullptr);
     return best;
@@ -307,7 +358,7 @@ std::vector<Token> tokenize(const std::string& input) {
                 const bool digits = isDigit(s[i]);  // a_1x is a_1 times x
                 while (i < s.size() && (isDigit(s[i]) || (!digits && isLetter(s[i])))) t.text += s[i++];
             }
-        } else if (std::string("+-*/^(),|=<>_{}[]!:\x01\x02").find(c) != std::string::npos) {
+        } else if (std::string("+-*/^(),|=<>_{}[]!:'\x01\x02").find(c) != std::string::npos) {
             t.type = Token::Type::Symbol;
             t.text = std::string(1, c == '{' ? '(' : c == '}' ? ')' : c == '\x01' ? '{' : c == '\x02' ? '}' : c);
             i++;
@@ -414,6 +465,7 @@ private:
             position++;
             const bool isBound = std::find(bound.begin(), bound.end(), t.text) != bound.end();
             if (isLoop(t.text)) return loop(t.text);
+            if (!isBound) if (const NodePtr n = derivative()) return n;
             if (t.text == "frac") {
                 NodePtr top = group();
                 return binary('/', top, group());
@@ -427,6 +479,15 @@ private:
             if (isBound) return make(Node::Type::Variable, t.text, {});
             if (functions_.count(t.text) && is("("))
                 return make(Node::Type::UserCall, t.text, arguments());
+            if (functions_.count(t.text) && is("'")) {  // f'(x)
+                int order = 0;
+                while (accept("'")) order++;
+                if (!is("(")) throw ExpressionError("Write " + t.text + "'(x)");
+                auto n = std::make_shared<Node>();
+                n->type = Node::Type::Derivative; n->name = "'"; n->value = order;
+                n->args = {make(Node::Type::UserCall, t.text, arguments())};
+                return n;
+            }
             if (functions_.count(t.text)) throw ExpressionError(t.text + " is a function, write " + t.text + "(x)");
             if (t.text == "pi") return number(PI);
             if (t.text == "e") return number(E);
@@ -436,6 +497,34 @@ private:
         if (t.type == Token::Type::End) throw ExpressionError("The expression is not finished");
         if (t.text == ")" || t.text == "]" || t.text == "}" || t.text == ",") throw ExpressionError("Something is missing. Fill the empty space");
         throw ExpressionError("Unexpected \"" + t.text + "\"");
+    }
+
+    // d/dx of what follows, also d^2/dx^2. It is written as \frac{d}{dx} or as d/dx, and the first word was read.
+    // Null when it is another thing
+    NodePtr derivative() {
+        const size_t start = position;
+        const auto giveUp = [&]() -> NodePtr { position = start; return nullptr; };
+        const auto name = [&](const char* text) { if (peek().type != Token::Type::Name || (text && peek().text != text)) return false; position++; return true; };
+        const auto order = [&](double& n) {
+            if (!accept("^")) return true;
+            const bool braces = accept("(");
+            if (peek().type != Token::Type::Number) return false;
+            n = tokens_[position++].value;
+            return !braces || accept(")");
+        };
+        const bool fraction = tokens_[position - 1].text == "frac";
+        double n = 1, again = 1;
+        if (fraction) { if (!accept("(") || !name("d")) return giveUp(); }
+        else if (tokens_[position - 1].text != "d") return nullptr;
+        if (!order(n) || (fraction && !accept(")")) || !(fraction ? accept("(") : accept("/")) || !name("d")) return giveUp();
+        const std::string variable = peek().text;
+        if (!name(nullptr) || findBuiltin(variable) || isLoop(variable) || variable == "e" || variable == "pi") return giveUp();
+        if (!order(again) || again != n || (fraction && !accept(")"))) return giveUp();
+        if (n < 1 || n > 10 || n != std::floor(n)) throw ExpressionError("The order of a derivative is a number from 1 to 10");
+        if (atEnd()) throw ExpressionError("Write a function after the derivative");
+        auto r = std::make_shared<Node>();
+        r->type = Node::Type::Derivative; r->name = variable; r->value = n; r->args = {product()};
+        return r;
     }
 
     // The comparison at this position, or 0
@@ -522,6 +611,11 @@ private:
         return primary();
     }
 
+    // int(t=0, 1, body)
+    bool listed(size_t i) const {
+        return tokens_[i].text == "(" && tokens_[i + 1].type == Token::Type::Name && tokens_[i + 2].type == Token::Type::Symbol && (tokens_[i + 2].text == "=" || tokens_[i + 2].text == ",");
+    }
+
     // Position of the d of "dt" that closes this integral, or 0
     size_t differential() const {
         int depth = 0, integrals = 0;
@@ -530,7 +624,7 @@ private:
             if (t.type == Token::Type::Symbol && (t.text == "(" || t.text == "{")) depth++;
             if (t.type == Token::Type::Symbol && (t.text == ")" || t.text == "}") && --depth < 0) return 0;
             if (depth || t.type != Token::Type::Name) continue;
-            const bool open = t.text == "int" && tokens_[i + 1].text == "_";
+            const bool open = t.text == "int" && !listed(i + 1);
             const bool named = open && tokens_[i + 2].text == "(" && tokens_[i + 3].type == Token::Type::Name && tokens_[i + 4].text == "=";
             if (open && !named) integrals++;
             if (t.text == "d" && tokens_[i + 1].type == Token::Type::Name && integrals-- == 0) return i;
@@ -552,7 +646,16 @@ private:
             bound.pop_back();
             return n;
         };
-        if (accept("(")) {
+        // Without limits, or with both of them empty
+        const auto empty = [&] { if (!is("(") || tokens_[position + 1].text != ")") return false; position += 2; return true; };
+        bool indefinite = false;
+        if (op == 'S' && !is("_") && !is("^") && !listed(position)) indefinite = true;
+        else if (op == 'S' && is("_") && tokens_[position + 1].text == "(" && tokens_[position + 2].text == ")") {
+            position++; empty();
+            if (accept("^") && !empty()) throw ExpressionError("Write both limits, or leave both empty");
+            indefinite = true;
+        }
+        if (!indefinite && accept("(")) {
             variable = index();
             if (!accept("=") && !accept(",")) throw ExpressionError(help);
             first = sum();
@@ -562,8 +665,8 @@ private:
             body = inside([&] { return sum(); });
             if (!accept(")")) throw ExpressionError("A closing ) is missing");
         } else {
-            if (!accept("_")) throw ExpressionError(help);
-            const bool named = is("(") && tokens_[position + 1].type == Token::Type::Name &&
+            if (!indefinite && !accept("_")) throw ExpressionError(help);
+            const bool named = !indefinite && is("(") && tokens_[position + 1].type == Token::Type::Name &&
                                tokens_[position + 2].type == Token::Type::Symbol && tokens_[position + 2].text == "=";
             if (named) {
                 position++;
@@ -572,12 +675,15 @@ private:
                 first = sum();
                 if (!accept(")")) throw ExpressionError("A closing ) is missing");
             } else if (op == 'S') {
-                first = limit();
+                if (!indefinite) first = limit();
             } else {
                 throw ExpressionError(help);
             }
-            if (!accept("^")) throw ExpressionError(help);
-            last = limit();
+            if (!indefinite) {
+                if (!accept("^")) throw ExpressionError(help);
+                if (op == 'S' && is("(") && tokens_[position + 1].text == ")") throw ExpressionError("Write both limits, or leave both empty");
+                last = limit();
+            }
             if (!named) {
                 const size_t start = position, end = differential();
                 if (!end) throw ExpressionError("Write dt at the end, or the letter of your variable");
@@ -594,6 +700,7 @@ private:
         }
         absDepth_ = saved;
         auto n = std::make_shared<Node>();
+        if (indefinite) { n->type = Node::Type::Antiderivative; n->name = variable; n->args = {body}; return n; }
         n->type = Node::Type::Loop; n->op = op; n->name = variable; n->args = {first, last, body};
         return n;
     }
@@ -669,7 +776,8 @@ size_t readHeader(const std::vector<Token>& t, const MathOptions& options, std::
 
 } // namespace
 
-NodePtr callBuiltin(const std::string& name, const NodePtr& argument) { return makeCall(findBuiltin(name), {argument}); }
+NodePtr callBuiltin(const std::string& name, const NodePtr& argument) { return callBuiltin(name, std::vector<NodePtr>{argument}); }
+NodePtr callBuiltin(const std::string& name, const std::vector<NodePtr>& arguments) { return makeCall(findBuiltin(name), arguments); }
 
 bool functionHeader(const std::string& text, std::string& name, std::vector<std::string>& params,
                     const MathOptions& options) {
@@ -718,6 +826,7 @@ void collectVariables(const NodePtr& node, std::set<std::string>& variables, con
         variables.insert(inner.begin(), inner.end());
     };
     if (node->type == Node::Type::Variable) variables.insert(node->name);
+    if (node->type == Node::Type::Antiderivative) variables.insert(node->name);
     if (node->type == Node::Type::Loop) {
         collectVariables(node->args[0], variables, functions);
         collectVariables(node->args[1], variables, functions);
@@ -971,6 +1080,7 @@ private:
             s->value = it == constants_.end() ? Value(NOT_A_NUMBER) : it->second;
             return s;
         }
+        case Node::Type::Derivative: case Node::Type::Antiderivative: throw ExpressionError("A derivative or an integral of another line has an error");
         case Node::Type::Loop:
             if (n->op == 'L') throw ExpressionError(STEM_ERROR);
             s->args.push_back(compile(n->args[0], scope));
@@ -1889,6 +1999,52 @@ float m_erf(float a) {                      // Numerical Recipes, error below 1.
     float r = 1.0 - t * exp(-a * a - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
               t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
     return a >= 0.0 ? r : -r;
+}
+
+float m_erfi(float a) {
+    if (abs(a) > 9.0) return m_nan();
+    float term = a, sum = a;
+    for (int k = 1; k < 260; k++) { term *= a * a / float(k); sum += term / float(2 * k + 1); if (abs(term) < 1e-7 * abs(sum)) break; }
+    return sum * 1.128379167;
+}
+vec2 m_SiCi(float a) {                      // the same methods as in the processor
+    float t = abs(a);
+    vec2 r;
+    if (t > 2.0) {
+        vec2 b = vec2(1.0, t), c = vec2(1e15, 0.0), d = vec2(b.x, -b.y) / dot(b, b), h = d;
+        for (int i = 1; i < 60; i++) {
+            float k = -float(i * i);
+            b.x += 2.0;
+            vec2 q = k * d + b; d = vec2(q.x, -q.y) / dot(q, q);
+            c = b + k * vec2(c.x, -c.y) / dot(c, c);
+            vec2 s = vec2(c.x * d.x - c.y * d.y, c.x * d.y + c.y * d.x);
+            h = vec2(h.x * s.x - h.y * s.y, h.x * s.y + h.y * s.x);
+            if (abs(s.x - 1.0) + abs(s.y) < 3e-7) break;
+        }
+        vec2 e = vec2(cos(t), -sin(t));
+        r = vec2(1.570796327 + h.x * e.y + h.y * e.x, -(h.x * e.x - h.y * e.y));
+    } else {
+        float term = t;
+        r = vec2(t, t > 0.0 ? log(t) + 0.577215665 : m_nan());
+        for (int k = 2; k < 14; k++) { term *= t / float(k); float s = (k / 2) % 2 == 1 ? -term / float(k) : term / float(k); if (k % 2 == 1) r.x += s; else r.y += s; }
+    }
+    return vec2(a < 0.0 ? -r.x : r.x, r.y);
+}
+float m_Si(float a) { return m_SiCi(a).x; }
+float m_Ci(float a) { return a < 0.0 ? m_nan() : m_SiCi(a).y; }
+float m_Ei(float x) {
+    if (x == 0.0) return m_nan();
+    if (x < -1.0) {
+        float b = 1.0 - x, c = 1e15, d = 1.0 / b, h = d;
+        for (int i = 1; i < 60; i++) { float a = -float(i * i); b += 2.0; d = 1.0 / (a * d + b); c = b + a / c; h *= c * d; if (abs(c * d - 1.0) < 3e-7) break; }
+        return -h * exp(x);
+    }
+    if (x > 85.0) return m_nan();
+    float sum = 0.0, term = 1.0;
+    if (x < 18.0) { for (int k = 1; k < 80; k++) { term *= x / float(k); sum += term / float(k); if (abs(term) < 1e-7 * abs(sum)) break; } return 0.577215665 + log(abs(x)) + sum; }
+    sum = 1.0;
+    for (int k = 1; k < 18; k++) { term *= float(k) / x; sum += term; }
+    return exp(x) / x * sum;
 }
 
 // Points and weights of Gauss-Legendre for the integrals

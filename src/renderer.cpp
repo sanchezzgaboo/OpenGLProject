@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <sstream>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <type_traits>
@@ -47,18 +48,38 @@ glm::mat4 View3D::matrix(const Viewport& v, float fieldOfView) const {
     return glm::perspective(fov, aspect, 0.5f, 40.0f) * glm::lookAt(eye(), glm::vec3(0), glm::vec3(0, 0, 1));
 }
 
+// The shader with its functions, and with the color of the expression: one, or a map
+static std::string complete(const char* base, const std::string& functions, const std::string& paint) {
+    std::string color = "vec3 paint(vec3 p) { return u_color; }\n";
+    if (!paint.empty()) {
+        color = SHADER_Colors;
+        std::istringstream lines(paint);
+        for (std::string line; std::getline(lines, line);) if (line.rfind("uniform", 0) != 0 || functions.find(line) == std::string::npos) color += line + "\n";
+    }
+    std::string text = InsertCode(base, "//LIGHTING", SHADER_Lighting);
+    const std::string library = glslLibrary(text + functions + paint);
+    if (text.find("//FUNCTIONS") != std::string::npos) text = InsertCode(text, "//FUNCTIONS", library + functions);
+    else color = library + color;
+    return InsertCode(text, "//PAINT", color);
+}
+
+static const char* const NOTHING = "float F(float x, float y, float z) { return 0.0; }\n";
+
 bool Renderer::create(std::string& error) {
     grid_ = CreateShader(ParseShader(SHADER_Grid), error);
     if (!grid_) return false;
     basic_ = CreateShader(ParseShader(SHADER_Basic), error);
     if (!basic_) return false;
-    curve_ = CreateShader(ParseShader(SHADER_Curve), error);
+    curve_ = CreateShader(ParseShader(complete(SHADER_Curve, "", "")), error);
     if (!curve_) return false;
-    surface_ = CreateShader(ParseShader(InsertCode(SHADER_Surface, "//LIGHTING", SHADER_Lighting)), error);
+    surface_ = CreateShader(ParseShader(complete(SHADER_Surface, "", "")), error);
     if (!surface_) return false;
-    contour_ = CreateShader(ParseShader(InsertCode(SHADER_Contour, "//FUNCTIONS",
-                            glslLibrary("") + "float F(float x, float y, float z) { return 0.0; }")), error);
+    contour_ = CreateShader(ParseShader(complete(SHADER_Contour, NOTHING, "")), error);
     if (!contour_) return false;
+    dash_ = CreateShader(ParseShader(SHADER_Dash), error);
+    if (!dash_) return false;
+    mask_ = CreateShader(ParseShader(complete(SHADER_Mask, "", "")), error);
+    if (!mask_) return false;
     // With this extension the driver compiles in other threads, and the program can ask if it finished
     int extensions = 0;
     glGetIntegerv(GL_NUM_EXTENSIONS, &extensions);
@@ -66,7 +87,7 @@ bool Renderer::create(std::string& error) {
         const char* name = (const char*)glGetStringi(GL_EXTENSIONS, i);
         if (!std::strcmp(name, "GL_KHR_parallel_shader_compile") || !std::strcmp(name, "GL_ARB_parallel_shader_compile")) parallel_ = true;
     }
-    for (unsigned int* t : {&samples_, &tables_}) {
+    for (unsigned int* t : {&samples_, &tables_, &maskTexture_, &grid2D_}) {
         glGenTextures(1, t);
         glBindTexture(GL_TEXTURE_2D, *t);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -95,6 +116,17 @@ bool Renderer::create(std::string& error) {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
     glEnableVertexAttribArray(1);
     glVertexAttribDivisor(1, 1);
+
+    glGenVertexArrays(1, &dashVao_); glGenBuffers(1, &dashVbo_);
+    glBindVertexArray(dashVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, quadVbo_);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glEnableVertexAttribArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, dashVbo_);
+    static_assert(sizeof(DashPiece) == 6 * sizeof(float), "it is copied to the graphics card");
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(DashPiece), nullptr);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(DashPiece), (void*)(4 * sizeof(float)));
+    for (const int i : {1, 2}) { glEnableVertexAttribArray(i); glVertexAttribDivisor(i, 1); }
 
     glGenVertexArrays(1, &meshVao_); glGenBuffers(1, &meshVbo_); glGenBuffers(1, &meshEbo_);
     glGenVertexArrays(1, &lineVao_); glGenBuffers(1, &lineVbo_);
@@ -138,12 +170,12 @@ void Renderer::destroy() {
     programs_.clear();
     for (auto& [id, s] : slow_) { if (s.job) s.job->cancel(); glDeleteTextures(1, &s.texture); }
     slow_.clear();
-    glDeleteProgram(grid_); glDeleteProgram(basic_); glDeleteProgram(curve_); glDeleteProgram(surface_); glDeleteProgram(contour_);
-    glDeleteTextures(1, &samples_); glDeleteTextures(1, &values_); glDeleteTextures(1, &tables_); glDeleteFramebuffers(1, &samplesTarget_); glDeleteFramebuffers(1, &heightsTarget_);
+    glDeleteProgram(grid_); glDeleteProgram(basic_); glDeleteProgram(curve_); glDeleteProgram(surface_); glDeleteProgram(contour_); glDeleteProgram(dash_); glDeleteProgram(mask_);
+    glDeleteTextures(1, &samples_); glDeleteTextures(1, &values_); glDeleteTextures(1, &tables_); glDeleteTextures(1, &maskTexture_); glDeleteTextures(1, &grid2D_); glDeleteFramebuffers(1, &samplesTarget_); glDeleteFramebuffers(1, &heightsTarget_);
     for (auto* stored : {&heights_, &cells_}) { for (auto& [id, x] : *stored) glDeleteTextures(1, &x.texture); stored->clear(); }
     for (Image* i : {&image_, &smooth_}) { glDeleteFramebuffers(1, &i->target); glDeleteRenderbuffers(1, &i->color); glDeleteRenderbuffers(1, &i->depth); }
-    for (unsigned int* b : {&quadVbo_, &tilesVbo_, &meshVbo_, &meshEbo_, &lineVbo_}) glDeleteBuffers(1, b);
-    for (unsigned int* a : {&quadVao_, &tilesVao_, &meshVao_, &lineVao_}) glDeleteVertexArrays(1, a);
+    for (unsigned int* b : {&quadVbo_, &tilesVbo_, &dashVbo_, &meshVbo_, &meshEbo_, &lineVbo_}) glDeleteBuffers(1, b);
+    for (unsigned int* a : {&quadVao_, &tilesVao_, &dashVao_, &meshVao_, &lineVao_}) glDeleteVertexArrays(1, a);
 }
 
 // Equations where calculating F once for each pixel, and not six times, is worth another step
@@ -160,33 +192,44 @@ const Expression* Renderer::last(const Expression& e) const {
     return it == shown_.end() ? nullptr : &it->second;
 }
 
-const Renderer::Program* Renderer::program(const Expression*& e, std::string& error) {
-    auto source = [](const Expression& x) {
-        const char* base = x.kind == Kind::Surface ? (storedHeights(x) ? SHADER_Heights : SHADER_Direct) : x.kind == Kind::Implicit3D ? SHADER_Implicit
-                         : x.kind == Kind::Implicit ? (manyTerms(x) ? SHADER_Values : SHADER_Contour) : SHADER_Samples;
-        return base + ("//" + x.glsl);
-    };
-    const std::string key = source(*e);
+Renderer::Program* Renderer::compile(const std::string& key, const std::function<std::string()>& text) {
     auto found = programs_.find(key);
-    if (found == programs_.end() && !typing && (parallel_ || !compiled_)) {
+    if (found == programs_.end()) {
+        if (typing || (!parallel_ && compiled_)) return nullptr;
         Program p;
-        const std::string base = key.substr(0, key.size() - e->glsl.size() - 2);
-        const std::string text = InsertCode(base, "//FUNCTIONS", glslLibrary(base + e->glsl) + e->glsl);
-        p.id = StartShader(ParseShader(InsertCode(text, "//LIGHTING", SHADER_Lighting)));
+        p.id = StartShader(ParseShader(text()));
         p.compiling = compiled_ = true;
         found = programs_.emplace(key, p).first;
     }
-    if (found != programs_.end() && found->second.compiling) {
-        Program& p = found->second;
-        p.used = true;
+    Program& p = found->second;
+    p.used = true;
+    if (p.compiling) {
         int finished = GL_TRUE;
         if (parallel_) glGetProgramiv(p.id, 0x91B1 /* GL_COMPLETION_STATUS_KHR */, &finished);
-        if (finished) {
-            p.compiling = false;
-            if (!FinishShader(p.id, p.error)) std::cerr << e->text << ": " << p.error << std::endl;
-        }
+        if (!finished) return nullptr;
+        p.compiling = false;
+        if (!FinishShader(p.id, p.error)) std::cerr << p.error << std::endl;
     }
-    if (found == programs_.end() || found->second.compiling) {
+    return &p;
+}
+
+unsigned int Renderer::painted(unsigned int general, const char* shader, const Expression& e) {
+    if (e.paint.empty()) return general;
+    const Program* p = compile(shader + ("//" + e.paint), [&] { return complete(shader, shader == SHADER_Contour ? NOTHING : "", e.paint); });
+    if (!p) pending_ = true;
+    return p && p->id ? p->id : general;
+}
+
+const Renderer::Program* Renderer::program(const Expression*& e, std::string& error) {
+    auto shader = [](const Expression& x) {
+        return x.kind == Kind::Surface ? (storedHeights(x) ? SHADER_Heights : SHADER_Direct) : x.kind == Kind::Implicit3D ? SHADER_Implicit
+             : x.kind == Kind::Implicit ? (manyTerms(x) ? SHADER_Values : SHADER_Contour) : SHADER_Samples;
+    };
+    // The shaders that only calculate values do not need the color
+    auto paint = [&](const Expression& x) { return std::strstr(shader(x), "//PAINT") ? x.paint : std::string(); };
+    auto source = [&](const Expression& x) { return shader(x) + ("//" + x.glsl) + "//" + paint(x); };
+    const Program* ready = compile(source(*e), [&] { return complete(shader(*e), e->glsl, paint(*e)); });
+    if (!ready) {
         pending_ = true;
         const auto last = shown_.find(e->id);
         if (last == shown_.end()) return nullptr;
@@ -197,10 +240,9 @@ const Renderer::Program* Renderer::program(const Expression*& e, std::string& er
         e = &last->second;
         return &old->second;
     }
-    found->second.used = true;
     shown_[e->id] = *e;
-    if (found->second.id) return &found->second;
-    if (error.empty()) error = e->text + ": " + found->second.error;
+    if (ready->id) return ready;
+    if (error.empty()) error = e->text + ": " + ready->error;
     return nullptr;
 }
 
@@ -504,6 +546,10 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
         const Expression* ready = last(item);
         const bool curve = ready && (ready->kind == Kind::CurveY || ready->kind == Kind::CurveX || ready->kind == Kind::Implicit);
         if (!curve || !item.visible) continue;
+        const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
+        const float fill = !item.style.fill ? 0 : item.fillOpacity < 0 ? settings.regionOpacity : item.fillOpacity;
+        const bool line = item.style.lines && item.opacity > 0 && width > 0, dashed = line && dashOf(item) != Style::Solid;
+        if (!line && !(ready->inequality && fill > 0)) continue;
         const Slow* slow = nullptr;
         Program none;
         const Program* found = &none;
@@ -517,6 +563,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
         const Expression& e = *ready;
         unsigned int painter = p.id;
         int instances = 1;
+        std::vector<Line> lines;                       // when it has dashes
         double shift = 0;                              // already subtracted from the values of the curve
         glm::dvec2 center = view.center;
         if (slow && e.kind != Kind::Implicit) {
@@ -526,7 +573,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             if (spacing < 1.0 / 16) continue;          // from another zoom, and there are too many in each pixel
             shift = s.origin;
             glBindTexture(GL_TEXTURE_2D, slow->texture);
-            painter = curve_;
+            painter = painted(curve_, SHADER_Curve, item);
             instances = (length + 7) / 8;
             glUseProgram(painter);
             set(painter, "u_samples", 0);
@@ -535,6 +582,12 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             set(painter, "u_first", (float)std::clamp(0.5 * s.width + (view.center[along] - s.center[along]) / s.step[along], -1e6, 1e6));
             set(painter, "u_kind", along);
             center[across] = view.center[across] - s.origin;
+            if (dashed) {
+                std::vector<float> values(2 * (size_t)s.width);
+                GLCall(glGetTexImage(GL_TEXTURE_2D, 0, GL_RG, GL_FLOAT, values.data()));
+                lines = followCurve(values, 0.5 * length + (s.center[along] - view.center[along]) / view.unitsPerPixel[along] - 0.5 * s.width * spacing, spacing,
+                                    0.5 * (along ? v.width : v.height) - center[across] / view.unitsPerPixel[across], 1 / view.unitsPerPixel[across], along == 1, {v.width, v.height});
+            }
         } else if (e.kind != Kind::Implicit) {
             // First the values of the curve, four for each pixel along its axis, and then the drawing
             const int length = e.kind == Kind::CurveY ? v.width : v.height;
@@ -559,9 +612,10 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
                 GLCall(glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, count, 1, 0, GL_RG, GL_FLOAT, nullptr));
                 GLCall(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, samples_, 0));
             }
+            std::vector<float> samples;
             if (exact) {
-                const std::vector<float> values = sampleCurve(*e.exact, middle, sampleStep, count, shift, view.unitsPerPixel[across]);
-                GLCall(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, count, 1, GL_RG, GL_FLOAT, values.data()));
+                samples = sampleCurve(*e.exact, middle, sampleStep, count, shift, view.unitsPerPixel[across]);
+                GLCall(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, count, 1, GL_RG, GL_FLOAT, samples.data()));
             } else {
             glDisable(GL_BLEND);
             glViewport(0, 0, count, 1);
@@ -574,13 +628,16 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             setValues(p.id, graph, e);
             glBindVertexArray(quadVao_);
             GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+            if (dashed) { samples.resize(2 * (size_t)count); GLCall(glReadPixels(0, 0, count, 1, GL_RG, GL_FLOAT, samples.data())); }
             glEnable(GL_BLEND);
             glViewport(0, 0, v.width, v.height);
             }
+            if (dashed) lines = followCurve(samples, 0.5 * length - 0.5 * count / perPixel, 1 / perPixel, 0.5 * (along ? v.width : v.height) - (view.center[across] - shift) / view.unitsPerPixel[across],
+                                            1 / view.unitsPerPixel[across], along == 1, {v.width, v.height});
             glBindFramebuffer(GL_FRAMEBUFFER, image_.target);
             instances = (length + 7) / 8;          // see Curve.shader
 
-            painter = curve_;
+            painter = painted(curve_, SHADER_Curve, item);
             glUseProgram(painter);
             set(painter, "u_samples", 0);
             set(painter, "u_step", (float)sampleStep);
@@ -591,14 +648,14 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             std::vector<Tile> tiles;
             const float side = (float)std::max(v.width, v.height);
             if (e.tape) tiles = findTiles(*e.tape, view.center.x - halfSize.x, view.center.y - halfSize.y, view.unitsPerPixel.x, view.unitsPerPixel.y, v.width, v.height,
-                                          settings.lineWidth * scale * 0.5 + 2, e.inequality);
+                                          width * 0.5 + 2, e.inequality);
             else tiles.push_back({0, 0, side, 0});
             if (tiles.empty()) continue;
             instances = (int)tiles.size();
             const bool stored = slow || manyTerms(e);
             if (slow) {
                 glBindTexture(GL_TEXTURE_2D, slow->texture);
-                painter = contour_;
+                painter = painted(contour_, SHADER_Contour, item);
             } else if (stored) {
                 glBindTexture(GL_TEXTURE_2D, values_);
                 glBindFramebuffer(GL_FRAMEBUFFER, heightsTarget_);
@@ -617,7 +674,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
                 GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
                 glBindFramebuffer(GL_FRAMEBUFFER, image_.target);
                 glEnable(GL_BLEND);
-                painter = contour_;
+                painter = painted(contour_, SHADER_Contour, item);
             }
             glBindVertexArray(tilesVao_);
             glBindBuffer(GL_ARRAY_BUFFER, tilesVbo_);
@@ -630,17 +687,103 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             set(painter, "u_storedCenter", s ? glm::vec2(s->center - view.center) : glm::vec2(0));
             set(painter, "u_storedHalf", s ? glm::vec2(glm::dvec2(s->width, s->height) * 0.5 * s->step) : halfSize);
             if (!stored) setValues(painter, graph, e);
+            if (dashed) {                              // the values of F in a grid, to follow the line
+                const float cell = std::max(std::round(2.5f * scale), 2.0f);
+                const int columns = (int)std::ceil(v.width / cell) + 3, rows = (int)std::ceil(v.height / cell) + 3;
+                const glm::dvec2 middle = view.center + ((glm::dvec2(columns, rows) * 0.5 - 1.5) * (double)cell - glm::dvec2(v.width, v.height) * 0.5) * view.unitsPerPixel;
+                glActiveTexture(GL_TEXTURE2);
+                glBindTexture(GL_TEXTURE_2D, grid2D_);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, columns, rows, 0, GL_RED, GL_FLOAT, nullptr);
+                glActiveTexture(GL_TEXTURE0);
+                glBindFramebuffer(GL_FRAMEBUFFER, heightsTarget_);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, grid2D_, 0);
+                glViewport(0, 0, columns, rows);
+                glDisable(GL_BLEND);
+                const glm::dvec2 storedCenter = view.center + (s ? s->center - view.center : glm::dvec2(0));
+                set(painter, "u_raw", 1);
+                set(painter, "u_pixels", glm::vec2(columns, rows));
+                set(painter, "u_halfSize", glm::vec2(glm::dvec2(columns, rows) * 0.5 * (double)cell * view.unitsPerPixel));
+                set(painter, "u_center", glm::vec2(middle));
+                set(painter, "u_storedCenter", glm::vec2(storedCenter - middle));
+                const Tile all = {0, 0, (float)std::max(columns, rows), 0};
+                glBufferData(GL_ARRAY_BUFFER, sizeof all, &all, GL_STREAM_DRAW);
+                GLCall(glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, 1));
+                std::vector<float> values((size_t)columns * rows);
+                glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                GLCall(glReadPixels(0, 0, columns, rows, GL_RED, GL_FLOAT, values.data()));
+                lines = followEquation(values, columns, rows, cell);
+                for (Line& l : lines) for (glm::vec2& p : l) p -= glm::vec2(cell);      // the first ones are outside of the screen
+                glBufferData(GL_ARRAY_BUFFER, tiles.size() * sizeof(Tile), tiles.data(), GL_STREAM_DRAW);
+                glBindFramebuffer(GL_FRAMEBUFFER, image_.target);
+                glViewport(0, 0, v.width, v.height);
+                glEnable(GL_BLEND);
+                set(painter, "u_pixels", glm::vec2(v.width, v.height));
+                set(painter, "u_storedCenter", s ? glm::vec2(s->center - view.center) : glm::vec2(0));
+            }
+            set(painter, "u_raw", 0);
         }
         set(painter, "u_halfSize", halfSize);
         if (shift != 0 && !slow) center = glm::dvec2(0);
         set(painter, "u_center", glm::vec2(center));
         set(painter, "u_pixel", pixel);
-        set(painter, "u_width", settings.lineWidth * scale);
-        set(painter, "u_opacity", settings.regionOpacity);
-        set(painter, "u_color", t.palette[item.color]);
-        set(painter, "u_inequality", e.inequality);
-        GLCall(glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, instances));
+        set(painter, "u_width", width);
+        set(painter, "u_line", line && !dashed ? item.opacity : 0.0f);
+        set(painter, "u_opacity", fill);
+        set(painter, "u_color", colorOf(item, t));
+        set(painter, "u_inequality", fill > 0 ? e.inequality : 0);
+        if (!item.paint.empty()) setValues(painter, graph, item);
+        if ((line && !dashed) || (e.inequality && fill > 0)) { GLCall(glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, instances)); }
+        if (dashed) drawDashes(graph, item, lines, view, v, width, colorOf(item, t));
     }
+    anchors_.swap(newAnchors_);
+    newAnchors_.clear();
+}
+
+// First where there is a dash, and then the color. So the opacity is the same where two pieces meet
+void Renderer::drawDashes(const Graph& graph, const Expression& e, const std::vector<Line>& lines, const View2D& view, const Viewport& v, float width, glm::vec3 color) {
+    const bool dots = dashOf(e) == Style::Dotted;
+    const float size = std::max(width, 1.5f), dash = dots ? 0 : 3 * size, period = dots ? 2.2f * size : 6.2f * size;
+    std::vector<DashAnchor>& anchors = newAnchors_[e.id] = anchors_[e.id];
+    const std::vector<DashPiece> pieces = dashes(lines, period, anchors, view.center - glm::dvec2(v.width, v.height) * 0.5 * view.unitsPerPixel, view.unitsPerPixel, {v.width, v.height});
+    if (pieces.empty()) return;
+    // Only the part of the screen that has the line
+    glm::vec2 low(v.width, v.height), high(0);
+    for (const DashPiece& p : pieces) { low = glm::min(low, glm::min(p.a, p.b)); high = glm::max(high, glm::max(p.a, p.b)); }
+    const glm::ivec2 first = glm::max(glm::ivec2(glm::floor(low - width - 2.0f)), glm::ivec2(0)), last = glm::min(glm::ivec2(glm::ceil(glm::min(high, 1e6f) + width + 2.0f)), glm::ivec2(v.width, v.height));
+    if (last.x <= first.x || last.y <= first.y) return;
+    glBindTexture(GL_TEXTURE_2D, maskTexture_);
+    glBindFramebuffer(GL_FRAMEBUFFER, heightsTarget_);
+    if (maskWidth_ != v.width || maskHeight_ != v.height) {
+        maskWidth_ = v.width; maskHeight_ = v.height;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, v.width, v.height, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    }
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, maskTexture_, 0);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(first.x, first.y, last.x - first.x, last.y - first.y);
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBlendEquation(GL_MAX);
+    glUseProgram(dash_);
+    set(dash_, "u_pixels", glm::vec2(v.width, v.height));
+    set(dash_, "u_radius", width * 0.5f);
+    set(dash_, "u_dash", dash);
+    glBindVertexArray(dashVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, dashVbo_);
+    glBufferData(GL_ARRAY_BUFFER, pieces.size() * sizeof(DashPiece), pieces.data(), GL_STREAM_DRAW);
+    GLCall(glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (int)pieces.size()));
+    glBlendEquation(GL_FUNC_ADD);
+    glBindFramebuffer(GL_FRAMEBUFFER, image_.target);
+    const unsigned int painter = painted(mask_, SHADER_Mask, e);
+    glUseProgram(painter);
+    set(painter, "u_mask", 0);
+    set(painter, "u_center", glm::vec2(view.center));
+    set(painter, "u_halfSize", glm::vec2(glm::dvec2(v.width, v.height) * 0.5 * view.unitsPerPixel));
+    set(painter, "u_line", e.opacity);
+    set(painter, "u_color", color);
+    if (!e.paint.empty()) setValues(painter, graph, e);
+    glBindVertexArray(quadVao_);
+    GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+    glDisable(GL_SCISSOR_TEST);
 }
 
 // Heights of a surface. They are calculated again only when the function or the range change
@@ -713,9 +856,10 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     const float range = (float)view.range;
     const float step = (float)niceStep(view.range / 5);
 
-    for (const Expression& item : graph.expressions) {
+    // The transparent ones at the end, to see the others behind them
+    for (const bool transparent : {false, true}) for (const Expression& item : graph.expressions) {
         const Expression* ready = last(item);
-        if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible) continue;
+        if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible || item.opacity <= 0 || (item.opacity < 1) != transparent) continue;
         const Slow* slow = nullptr;
         Program none;
         const Program* found = &none;
@@ -730,14 +874,26 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
         const Expression& e = *ready;
         const bool surface = e.kind == Kind::Surface, direct = surface && !slow && !storedHeights(e);
         const Stored* stored = direct || slow ? nullptr : surface ? &heights(p, graph, e, view.range) : &cells(graph, e, view.range);
-        const unsigned int painter = surface && !direct ? surface_ : p.id;
+        const unsigned int painter = surface && !direct ? painted(surface_, SHADER_Surface, item) : p.id;
         glUseProgram(painter);
         set(painter, "u_MVP", mvp);
         set(painter, "u_range", range);
         set(painter, "u_step", step);
-        set(painter, "u_color", t.palette[item.color]);
+        set(painter, "u_color", colorOf(item, t));
+        set(painter, "u_opacity", item.opacity);
+        if (!item.paint.empty()) setValues(painter, graph, item);
         set(painter, "u_eye", view.eye());
-        set(painter, "u_lines", settings.surfaceLines ? 1.0f : 0.0f);
+        set(painter, "u_lines", settings.surfaceLines && item.style.lines ? 1.0f : 0.0f);
+        // Of a transparent surface only the nearest layer is drawn, so its color does not depend on the order of the triangles
+        const auto layers = [&](const auto& draw) {
+            if (!transparent) { draw(); return; }
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            draw();
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDepthFunc(GL_LEQUAL);
+            draw();
+            glDepthFunc(GL_LESS);
+        };
         if (surface) {
             if (direct) setValues(painter, graph, e);
             else {
@@ -746,7 +902,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
                 set(painter, "u_size", (float)(slow ? slow->shown.width : stored->size));
             }
             glBindVertexArray(meshVao_);
-            GLCall(glDrawElements(GL_TRIANGLES, meshIndices_, GL_UNSIGNED_INT, nullptr));
+            layers([&] { GLCall(glDrawElements(GL_TRIANGLES, meshIndices_, GL_UNSIGNED_INT, nullptr)); });
         } else {
             setValues(painter, graph, e);
             glBindTexture(GL_TEXTURE_3D, stored->texture);
@@ -754,7 +910,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             set(painter, "u_inverse", glm::inverse(mvp));
             set(painter, "u_pixelAngle", 2.0f * std::tan(glm::radians(settings.fieldOfView * 0.5f)) / (float)std::max(std::min(v.width, v.height), 1));
             glBindVertexArray(quadVao_);
-            GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+            layers([&] { GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)); });
         }
     }
 

@@ -72,12 +72,7 @@ void UI::settingsWindow() {
     bool changed = false;
     // Controls
     auto toggle = [&](const char* id, bool& value) {
-        const float height = 20 * scale_, width = 38 * scale_;
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        if (ImGui::InvisibleButton(id, {width, height})) { value = !value; changed = true; }
-        ImDrawList* list = ImGui::GetWindowDrawList();
-        list->AddRectFilled(p, {p.x + width, p.y + height}, value ? pack(accent) : pack(t.dimText, ImGui::IsItemHovered() ? 0.6f : 0.4f), height / 2);
-        list->AddCircleFilled({p.x + (value ? width - height / 2 : height / 2), p.y + height / 2}, height / 2 - 3 * scale_, IM_COL32_WHITE);
+        changed |= UI::toggle(id, value);
         ImGui::SameLine();
         ImGui::TextDisabled(value ? "On" : "Off");
     };
@@ -255,6 +250,7 @@ void UI::settingsWindow() {
         tiles.tile("Curves with complex values", "Part of the value that is drawn. Use abs( ) or arg( ) to choose it in one line.", [&] {
             choose("complex", settings.math.complexAs, {"Real", "Imag.", "Magn.", "Arg."});
         });
+        tiles.tile("Exact results", "The formula of each integral and derivative, under its line.", [&] { toggle("##exact", settings.math.exact); });
         tiles.tile("Magnitude and argument", "Show them under each complex result.", [&] { toggle("##polar", settings.polar); });
         tiles.tile("Digits", "Of the results in the list.", [&] { whole("##digits", settings.digits, 2, 15); });
         tiles.tile("Maximum terms", "Of each sum in the graphics card. The processor does the longer ones.", [&] {

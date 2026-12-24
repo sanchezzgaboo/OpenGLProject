@@ -1,5 +1,7 @@
 // Tests of the parser and of the analysis of the list. They do not open a window.
+#include "dashes.h"
 #include "graph.h"
+#include <fstream>
 #include "regions.h"
 
 #include "points.h"
@@ -440,7 +442,185 @@ static void testPoints() {
     expect(finder.points().size() == 3, "the search starts again");
 }
 
+// The answers of the symbolic part, as they are shown, without \\left and \\right
+static std::string solution(std::vector<std::string> texts) {
+    std::string s = line(texts, false, texts.size() - 1).solution;
+    for (const std::string r : {"\\left", "\\right"}) for (size_t p; (p = s.find(r)) != std::string::npos;) s.erase(p, r.size());
+    return s;
+}
+static void solved(std::vector<std::string> texts, const std::string& expected) {
+    const std::string s = solution(texts);
+    expect(s == expected, texts.back() + " gives " + s + " and not " + expected);
+}
+
+static void testSymbolic() {
+    solved({"d/dx x^3"}, "3x^{2}");
+    solved({"\\frac{d}{dx}x^{3}"}, "3x^{2}");
+    solved({"\\frac{d^{2}}{dx^{2}}\\sin(2x)"}, "-4\\sin(2x)");
+    solved({"f(x) = x^2 sin(x)", "f'(x)"}, "x^{2}\\cos(x)+2x\\sin(x)");
+    solved({"f(x) = x^4", "f''(3)"}, "108");
+    solved({"y = d/dx ln|x|"}, "\\frac{1}{x}");
+    solved({"int x dx"}, "\\frac{x^{2}}{2}+C");
+    solved({"\\int_{ }^{ }x dx"}, "\\frac{x^{2}}{2}+C");
+    solved({"int_0^t x dx"}, "\\frac{t^{2}}{2}");          // t does not need a value
+    solved({"int_0^1 x^2 dx"}, "\\frac{1}{3}");
+    solved({"int_0^(2pi) 1/(2+cos(x)) dx"}, "\\frac{2\\sqrt{3}\\pi}{3}");
+    solved({"d/dx int_0^(x^2) e^(-t^2) dt"}, "2xe^{-x^{4}}");
+    solved({"sum_(n=1)^N 1/pi int_-pi^pi t sin(n t) dt sin(n x)"}, "-2\\sum_{n=1}^{N}\\frac{(-1)^{n}\\sin(nx)}{n}");
+    // The formula depends on the sign of a, and the slider can change it
+    solved({"a = 4", "int 1/(x^2+a) dx"}, "\\frac{\\arctan(\\frac{x}{\\sqrt{a}})}{\\sqrt{a}}+C");
+    solved({"a = -4", "int 1/(x^2+a) dx"}, "\\frac{\\ln|\\frac{x-\\sqrt{-a}}{x+\\sqrt{-a}}|}{2\\sqrt{-a}}+C");
+    Graph g;
+    for (const char* t : {"a = 4", "int 1/(x^2+a) dx"}) g.add(t);
+    g.analyze();
+    const std::string first = g.expressions[1].solution;
+    g.setSlider(g.expressions[0], 5); g.analyze();
+    expect(g.expressions[1].solution == first, "the formula is the same for a = 5");
+    g.setSlider(g.expressions[0], -5); g.analyze();
+    expect(g.expressions[1].solution != first && !g.expressions[1].solution.empty(), "the formula changes for a = -5");
+    const std::vector<std::string> series = {"c(n) = 1/(2pi) int_-pi^pi sign(sin(t)) e^(-j n t) dt", "N = 5", "g(x) = sum_(n=-N)^N c(n) e^(j n x)"};
+    expect(!line(series).solution.empty() && line(series, false, 2).solution.empty(), "a sum with the term 1/0 has no formula");
+    expect(!solution({"sum_(n=1)^9 int_0^pi sin(n t) dt"}).empty(), "a sum without that term does");
+    // Without a formula. The value of the ones with limits is still there
+    for (const char* t : {"int_0^1 x^x dx", "int_0^1 sin(t^2) dt"}) expect(line({t}).unsolved && line({t}).kind == Kind::Constant && solution({t}).empty(), std::string(t) + " has no formula");
+    for (const char* t : {"int x^x dx", "int e^(e^(e^x)) dx", "int |sin(x)| dx"}) expect(line({t}).kind == Kind::Error, std::string(t) + " has no antiderivative");
+    for (const char* t : {"int e^(e^x) dx", "int e^(x + e^x) dx", "int e^(e^(2x)) dx", "int_0^1 e^(e^x) dx"}) expect(!solution({t}).empty(), std::string(t) + " has a formula");
+    expect(solution({"int_0^1 1/x dx"}).empty() && solution({"int_-1^1 1/x^2 dx"}).empty(), "integrals that do not converge");
+    for (const char* t : {"d/dx x^2", "int x dx", "y = int sin(x) dx", "x = d/dy y^2"}) expect(line({t}).kind == Kind::CurveY || line({t}).kind == Kind::CurveX, std::string(t) + " is drawn");
+    kind({"f(x) = int cos(x) dx", "f(2) + 1"}, Kind::Constant, false, 1);
+    expect(std::fabs(line({"f(x) = int cos(x) dx", "f(2) + 1"}, false, 1).value.re - std::sin(2) - 1) < 1e-12, "a function that is an integral");
+    rejected("int_0 x dx"); rejected("int_0^{ } x dx"); rejected("f'"); rejected("d/dx");
+
+    // The derivative of each answer must be the function, in places that the program did not use
+    const std::vector<std::string> list = {"x^3-2x", "1/(x^3+1)", "1/(x^4+1)", "(x+1)/(x^2-5x+6)", "x^4/(x^2-1)^2", "sin(x)^4", "tan(x)^3", "sec(x)^3", "x^2 e^x", "e^x sin(2x)", "e^(-x^2)",
+        "ln(x)^2", "x arctan(x)", "arcsin(x)", "sqrt(1-x^2)", "sqrt(x^2+2x+5)", "1/(x sqrt(x^2+1))", "x sqrt(x+1)", "1/(2+cos(x))", "1/(1+e^x)", "sin(ln(x))", "sqrt(tan(x))", "x^5 e^(2x)", "x cos(x)^2",
+        "ln(x+sqrt(x^2+1))", "e^x (1/x+ln(x))", "sin(x)/x", "x^2 sqrt(4-x^2)", "1/(5+4sin(x))", "|x-1|", "x 2^x", "1/(x^6-1)", "e^(sqrt(x))", "sinh(x)^2", "(2x+3)/(x^2+2x+5)^2"};
+    for (const std::string& t : list) {
+        const Expression e = line({"int " + t + " dx"});
+        expect(!e.solution.empty() && e.function, "an antiderivative for " + t);
+        if (!e.function) continue;
+        int good = 0;
+        for (const double x : {-2.31, -0.77, 0.219, 0.63, 0.911, 1.37, 2.77, 5.1}) {
+            const double h = 1e-4, f = value(t, x), F = (8 * (evaluate(e.function, {{"x", x + h}}, {}) - evaluate(e.function, {{"x", x - h}}, {})) - evaluate(e.function, {{"x", x + 2 * h}}, {}) + evaluate(e.function, {{"x", x - 2 * h}}, {})) / (12 * h);
+            if (!std::isfinite(f) || !std::isfinite(F)) continue;
+            good++;
+            expect(std::fabs(F - f) < 1e-5 * (1 + std::fabs(f)), "the integral of " + t + " at " + std::to_string(x));
+        }
+        expect(good >= 2, "places to check the integral of " + t);
+    }
+    // The formula that is shown can be written again, and it has the same value
+    for (const std::string& t : list) {
+        std::string s = line({"int " + t + " dx"}).solution;
+        s = s.substr(0, s.size() - 2);
+        const Expression e = line({"int " + t + " dx"}), again = line({s});
+        if (!again.function || !e.function) { expect(false, "the formula of " + t + " can be read: " + s); continue; }
+        for (const double x : {0.31, 0.77, 1.9, 3.3}) {
+            const double a = evaluate(again.function, {{"x", x}}, {}), b = evaluate(e.function, {{"x", x}}, {});
+            if (std::isfinite(b)) expect(std::fabs(a - b) < 1e-9 * (1 + std::fabs(b)), "the formula of " + t + " is " + s);
+        }
+    }
+    for (const auto& [t, v] : std::vector<std::pair<const char*, double>>{{"Si(1)", 0.946083070367183}, {"Si(-10)", -1.65834759421887}, {"Ci(1)", 0.337403922900968}, {"Ci(10)", -0.0454564330044554}, {"Ei(1)", 1.89511781635594}, {"Ei(-2)", -0.0489005107080611}, {"Ei(50)", 1.05856368971317e20}, {"erfi(1)", 1.65042575879754}})
+        near(t, v, 1e-12 * std::fabs(v) + 1e-14);
+}
+
+static void near3(const std::string& text, glm::vec3 expected) {
+    const Expression e = line({text});
+    const glm::vec3 c = e.tint.value_or(glm::vec3(-1)) * 255.0f;
+    char got[120];
+    std::snprintf(got, sizeof got, " is %.0f %.0f %.0f %s", c.r, c.g, c.b, e.error.c_str());
+    expect(e.kind == Kind::Color && glm::length(c - expected) < 1.8f, text + got);
+}
+
+static void testDashes() {
+    // x^2 + y^2 = 30^2 in a grid: one closed line, with a whole number of dashes
+    const int n = 41;
+    auto grid = [&](auto f) { std::vector<float> v; for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) v.push_back((float)f(2.0 * x - 40, 2.0 * y - 40)); return v; };
+    const std::vector<Line> circle = followEquation(grid([](double x, double y) { return x * x + y * y - 900; }), n, n, 2);
+    expect(circle.size() == 1 && circle[0].front() == circle[0].back(), "a circle is one closed line");
+    std::vector<DashAnchor> anchors;
+    const auto pieces = dashes(circle, 10, anchors, {0, 0}, {1, 1}, {80, 80});
+    float length = 0;
+    for (const DashPiece& p : pieces) length += glm::length(p.b - p.a);
+    expect(std::fabs(length - 188.5f) < 1, "length of the circle");
+    const float turns = length / pieces[0].period;
+    expect(std::fabs(turns - std::round(turns)) < 1e-3f, "whole number of dashes");
+    expect(followEquation(grid([](double x, double y) { return 1 / (x - y / 3 - 0.3); }), n, n, 2).empty(), "a pole is not a line");
+    expect(followEquation(grid([](double x, double y) { return x * y + 1e-3; }), n, n, 2).size() == 2, "the two parts of a hyperbola");
+    expect(followEquation(grid([](double x, double) { return std::sqrt(x) - 3; }), n, n, 2).size() == 1, "undefined values");
+
+    // A curve with a jump, and the same dashes after moving the graph
+    std::vector<float> samples;
+    for (int i = 0; i < 200; i++) { samples.push_back(i < 100 ? 0.0f : 1.0f); samples.push_back(i == 99 ? 1.0f : 0.0f); }
+    expect(followCurve(samples, 0, 1, 50, 20, false, {200, 100}).size() == 2, "a jump cuts the line");
+    Line a;
+    for (int x = 0; x <= 200; x++) a.push_back({x, 50});
+    std::vector<DashAnchor> kept;
+    const auto phaseAt = [](const std::vector<DashPiece>& p, float x) { return std::fmod(p[0].phase + x - p[0].a.x, p[0].period); };
+    const float first = phaseAt(dashes({a}, 12, kept, {0, 0}, {0.1, 0.1}, {200, 100}), 80);
+    float moved = 0;
+    for (int i = 1; i <= 30; i++) moved = phaseAt(dashes({a}, 12, kept, {0.7 * i, 0}, {0.1, 0.1}, {200, 100}), 80 - 7.0f * i + 12 * 100);   // the same point of the graph
+    expect(std::min(std::fabs(first - moved), 12 - std::fabs(first - moved)) < 0.05f, "the dashes move with the graph");
+}
+
+static void testColors() {
+    {   // a color and a derivative in the same list
+        Graph g;
+        g.add("D = rgb(255, 128, 0)"); g.add("y = d/dx sin(x^2)");
+        g.analyze();
+        expect(g.expressions[0].kind == Kind::Color && g.expressions[1].kind == Kind::CurveY && !g.expressions[1].solution.empty(), "a color next to a derivative");
+    }
+    near3("C = rgb(86, 101, 179)", {86, 101, 179});
+    near3("C_1 = hsv(0, 1, 1)", {255, 0, 0}); near3("C = hsv(120, 1, 1)", {0, 255, 0}); near3("C = hsv(210, 0.5, 0.8)", {102, 153, 204});
+    near3("C = oklab(1, 0, 0)", {255, 255, 255}); near3("C = oklab(0.627955, 0.224863, 0.125846)", {255, 0, 0});
+    near3("C = oklch(0.627955, 0.257683, 29.2339)", {255, 0, 0}); near3("C = okhsv(29.2339, 1, 1)", {255, 0, 0}); near3("C = okhsv(142.4953, 1, 1)", {0, 255, 0}); near3("C = okhsv(0, 0, 1)", {255, 255, 255});
+    kind({"rgb(1,2,3)"}, Kind::Error); kind({"C = rgb(1,2)"}, Kind::Error); kind({"C = rgb(1,2,3)", "y = C x"}, Kind::Error, false, 1); kind({"C = rgb(1,2,3) + 1"}, Kind::Error);
+    const Expression map = line({"a = 2", "C = hsv(40 a x, 1, 1)"}, false, 1);
+    expect(map.kind == Kind::Color && map.shades.size() == 16 && !map.paint.empty() && map.uniforms.count("a"), "a color that changes with x");
+
+    // Styles, and the file with all of them
+    Graph g;
+    for (const char* t : {"C = hsv(40 x, 1, 1)", "w = 3", "y = x", "y < x", "y <= x", "a = 2"}) g.add(t);
+    Style& s = g.expressions[2].style;
+    s.colorName = "C"; s.width = "w + 1"; s.opacity = "0.5"; s.dash = Style::Dotted; s.lines = false;
+    g.expressions[3].style.custom = 0x102030; g.expressions[3].visible = false;
+    Expression& a = g.expressions[5];
+    a.animation = Animation::Repeat; a.speed = 2.5; a.sliderMin = -1.0 / 3; a.step = 0.1;
+    for (int i = 0; i < 2; i++) {
+        g.analyze();
+        const Expression& e = g.expressions[2];
+        expect(e.lineWidth == 4 && e.opacity == 0.5f && !e.paint.empty() && e.uniforms.empty() && dashOf(e) == Style::Dotted && !e.style.lines, "a style with names");
+        expect(dashOf(g.expressions[3]) == Style::Dashed && dashOf(g.expressions[4]) == Style::Solid, "the border of < and <=");
+        expect(toHex(*g.expressions[3].tint) == 0x102030 && !g.expressions[3].visible, "a color without a name");
+        const Expression& b = g.expressions[5];
+        expect(b.animation == Animation::Repeat && b.speed == 2.5 && b.sliderMin == -1.0 / 3 && b.sliderMax == 10 && b.step == 0.1 && b.text == "a = 2", "the properties of a slider");
+        expect(g.save("test_styles.txt") && g.load("test_styles.txt") && g.expressions.size() == 6, "the file is read again");
+    }
+    { std::ofstream file("test_styles.txt"); file << "OpenGLGrapher 2\n2D\n3 0 -5 5 0.5 a = 1\n"; }
+    expect(g.load("test_styles.txt") && g.expressions[0].color == 3 && !g.expressions[0].visible && g.expressions[0].step == 0.5 && g.expressions[0].text == "a = 1", "the files of the previous version");
+    std::remove("test_styles.txt");
+
+    // Animations
+    const auto animated = [&](Animation mode, double seconds) {
+        Graph h; h.add("a = 9"); h.analyze(); h.sweepTime = 10;
+        h.expressions[0].animation = mode; h.play(h.expressions[0], true);
+        for (double t = 0; t < seconds - 1e-9; t += 0.05) { h.animate(0.05); h.analyze(); }
+        return h.expressions[0].value.re;
+    };
+    expect(std::fabs(animated(Animation::Bounce, 1) - 9) < 0.21, "back and forth");
+    expect(std::fabs(animated(Animation::Repeat, 1) + 9) < 0.21, "repeat");
+    expect(animated(Animation::Once, 1) == 10, "once");
+    expect(std::fabs(animated(Animation::Forever, 2) - 13) < 0.21, "without end");
+    g.expressions.clear();
+    for (const char* t : {"1", "2", "3", "4"}) g.add(t);
+    const auto order = [&] { std::string r; for (const Expression& e : g.expressions) r += e.text; return r; };
+    g.move(0, 2); expect(order() == "2314", "move down"); g.move(3, 0); expect(order() == "4231", "move up");
+}
+
 int main() {
+    testColors();
+
+    testDashes();
+    testSymbolic();
     const double pi = std::acos(-1.0);
     testComplexAndSums();
     testTape();

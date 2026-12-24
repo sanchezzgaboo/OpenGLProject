@@ -182,7 +182,7 @@ void MathView::paint(ImDrawList* list, const MathBlock& b, ImVec2 o, float alpha
         return ImGui::GetColorU32(ImVec4(c.r, c.g, c.b, alpha));
     };
     const float y = o.y + b.y, axis = y - AXIS * size;
-    if (b.items.empty() && b.parent) {         // a place to fill
+    if (b.items.empty() && b.parent && (limits || b.parent->text != "int")) {         // a place to fill
         const glm::vec3 c = theme->dimText;
         list->AddRect({o.x + b.x + 1, y - b.ascent * 0.95f}, {o.x + b.x + b.width - 1, y + b.descent * 0.4f},
                       ImGui::GetColorU32(ImVec4(c.r, c.g, c.b, 0.6f * alpha)), 2);

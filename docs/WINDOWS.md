@@ -19,8 +19,9 @@ It installs only for your user, so it does not ask for an administrator password
 1. Click **Clear all**, at the bottom of the list.
 2. Click the first line and write `y = a sin(x)`.
 3. The program does not know `a`, so it offers a slider. Click the button **a**.
-4. Move the slider, or press the triangle to move it automatically. Click the number at one of its ends to change its limits.
-5. Click **3D** at the top. Click **Examples** and choose **Ripples**. Drag the graph to turn it.
+4. Move the slider, or press the round button to move it automatically. Click the number at one of its ends to change its limits.
+5. Hold the icon of a line to change its color and style, or drag it to move the line.
+6. Click **3D** at the top. Click **Examples** and choose **Ripples**. Drag the graph to turn it.
 
 Formulas are drawn while you type: `/` makes a fraction, and `sqrt`, `sum`, `int` and `pi` change into their symbols. Press the right arrow to leave a fraction, an exponent or a limit. **Functions** has a button for each one.
 
@@ -33,7 +34,7 @@ For a Fourier series, click **Examples** and choose **Fourier: square wave**. Mo
 | Problem | Solution |
 |---|---|
 | "This computer could not open an OpenGL 3.3 window" | Update the graphics driver from the page of its maker: Intel, AMD or NVIDIA. It can also happen inside a remote desktop or a virtual machine. |
-| It is slow | Make the window smaller, or hide some lines by clicking their color. Equations in 3D are the heaviest. |
+| It is slow | Make the window smaller, or hide some lines by clicking their icon. Equations in 3D are the heaviest. |
 | A line shows a wheel that turns | It is a long calculation, such as a sum with many terms. The rest of the program works meanwhile. To stop it, delete the line or use fewer terms. |
 | A line has a red message | The message says what is missing. **Help** shows examples of what you can write. |
 | You want the original settings | Open the settings and click **Restore all**. |

@@ -45,7 +45,8 @@ private:
     Viewport area_;
     Theme theme_ = baseTheme(0);
     ImFont *mathFont_ = nullptr, *mathItalic_ = nullptr, *textItalic_ = nullptr;
-    struct Field { MathField math; std::string text; float scroll = 0; };   // text: the one that math contains
+    struct Field { MathField math; std::string text; float scroll = 0, height = 0;    // text: the one that math contains
+                   MathField solution; std::string solutionText; };
     std::map<int, Field> fields_;         // formula of each expression, by its id
     int focused_ = 0;                     // expression that has the keyboard
     double caretTime_ = 0;                // of the last movement of the cursor, for the blinking
@@ -68,14 +69,25 @@ private:
     bool overPoint_ = false;
     glm::dvec2 pressed_{0};               // where the button of the mouse went down
     int activeId_ = 0;                    // last expression that was edited
+    int dragId_ = 0;                      // line that is moving to another place of the list
+    float grab_ = 0;                      // from its upper side to the mouse. Also of a slider, from its circle
+    bool held_ = false, pressing_ = false, picking_ = false;   // the left side of a line, and the picker of colors is visible
     bool changed_ = true, saveRequest_ = false, dragging_ = false;
     double lastEdit_ = -1;                // when the text changed, in seconds
     std::optional<std::vector<Expression>> previous_;  // for Undo
 
     void panel(float width, float height);
+    void rows();
     bool row(int index, float width);     // false when it must be deleted
-    void sliderRow(Expression& e, float width);
+    bool handle(const Expression& e, float width, float height, float top, bool styled);
+    void icon(ImDrawList* list, const Expression& e, float x, float y);
+    void styleMenu(Expression& e, float y);
+    void solutionRow(const Expression& e, float width);
+    void sliderRow(Expression& e, float side, float width);
     void limitsRow(Expression& e, float width);
+    void animationMenu(Expression& e);
+    bool track(const char* id, double& value, double low, double high, float width);
+    bool toggle(const char* id, bool& value);
     void functionsPopup();
     void examplesPopup();
     void helpPopup();
@@ -96,7 +108,7 @@ private:
     void interestingPoints();
     int curveAt(glm::dvec2 mouse) const;  // id of the nearest one, or 0
     JobPtr jobOf(const Expression& e) const;
-    void pointLabel(ImDrawList* list, glm::dvec2 point, int color, bool exact);
+    void pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 color, bool exact);
     void labels3D();
     void insert(const std::string& keys);
     void replaceAll(const std::vector<std::string>& texts);

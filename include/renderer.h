@@ -1,6 +1,7 @@
 #ifndef RENDERER_H
 #define RENDERER_H
 
+#include "dashes.h"
 #include "graph.h"
 #include "theme.h"
 
@@ -78,6 +79,9 @@ private:
     struct Image { unsigned int target = 0, color = 0, depth = 0; int width = 0, height = 0; };
     std::map<std::string, Program> programs_;      // by source, to compile each function once
     std::map<int, Slow> slow_;                     // by id of the expression
+    std::map<int, std::vector<DashAnchor>> anchors_, newAnchors_;   // by id of the expression
+    unsigned int dash_ = 0, mask_ = 0, maskTexture_ = 0, dashVao_ = 0, dashVbo_ = 0, grid2D_ = 0;   // see Dash.shader
+    int maskWidth_ = 0, maskHeight_ = 0;
     std::map<int, Stored> heights_, cells_;        // by id of the expression, see Heights.shader and Regions
     unsigned int grid_ = 0, basic_ = 0, curve_ = 0, surface_ = 0, contour_ = 0;
     unsigned int samples_ = 0, samplesTarget_ = 0, tables_ = 0;   // textures and framebuffer
@@ -97,6 +101,10 @@ private:
 
     // Returns null when there is nothing to draw yet. e can change to the last version
     const Program* program(const Expression*& e, std::string& error);
+    Program* compile(const std::string& key, const std::function<std::string()>& text);     // null until it is ready
+    // One of the general programs, or its version with the color map of the expression
+    unsigned int painted(unsigned int general, const char* shader, const Expression& e);
+    void drawDashes(const Graph& graph, const Expression& e, const std::vector<Line>& lines, const View2D& view, const Viewport& v, float width, glm::vec3 color);
     const Expression* last(const Expression& e) const;
     bool same(const Shown& now);
     void prepare(Image& image, int width, int height, int samples);

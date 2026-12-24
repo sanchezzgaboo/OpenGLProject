@@ -27,9 +27,11 @@ out vec4 FragColor;
 uniform float u_range;
 uniform float u_step;
 uniform vec3 u_color;
+uniform float u_opacity;
 uniform vec3 u_eye;                   // camera, in the coordinates of the cube
 
 //FUNCTIONS
+//PAINT
 //LIGHTING
 
 void main() {
@@ -42,5 +44,5 @@ void main() {
     if (m_bad(slope.x) || m_bad(slope.y)) slope = vec2(0.0);
     // The mesh joins the two sides of a jump, such as 1/x: that part is not in the function
     if (abs(h - vPoint.z) > u_range * (0.04 + 0.02 * length(slope))) discard;
-    FragColor = vec4(shade(vPoint, vec3(-slope, 1.0), width), 1.0);
+    FragColor = vec4(shade(vPoint, vec3(-slope, 1.0), width), u_opacity);
 }
