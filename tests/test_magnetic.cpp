@@ -70,6 +70,33 @@ int main() {
     check("center", glm::length(thick.at({0, 0, 0})) == 0);
     const double middle = glm::length(fieldOf("(cos(t), sin(t), 0)", 1, 1, 0.05).at({1, 0, 0}));
     check("center of the wire of a loop", std::isfinite(middle) && middle < 2 * MU / (2 * PI * 0.05));
+    // In a curved wire, against the integral over its section with uniform current, and with any size of the segments
+    for (const double a : {0.05, 0.3}) for (const dvec3 q : {dvec3(1 + 0.5 * a, 0, 0.2 * a), dvec3(1 - 0.7 * a, 0, 0), dvec3(1, 0, 0.95 * a), dvec3(1 + 1.2 * a, 0, 0)}) {
+        const MagneticField tube = fieldOf("(cos(t), sin(t), 0)", 1, 1, a);
+        // Rings with elliptic integrals. The polar coordinates around the place remove the point where a ring has no value
+        dvec3 b(0);
+        const int n = 160;
+        const double u = q.x - 1, v = q.z;
+        for (int i = 0; i < n; i++) {
+            const double angle = 2 * PI * (i + 0.5) / n, c = std::cos(angle), s = std::sin(angle), m = u * c + v * s, d = m * m - (u * u + v * v - a * a);
+            if (d <= 0) continue;
+            const double low = std::max(0.0, -m - std::sqrt(d)), high = -m + std::sqrt(d);
+            for (int k = 0; k < n && high > low; k++) {
+                const double h = (high - low) / n, l = low + h * (k + 0.5), R = q.x + l * c, z = -l * s, r = q.x, area = l * h * 2 * PI / n / (PI * a * a);
+                const double a2 = (R + r) * (R + r) + z * z, b2 = (R - r) * (R - r) + z * z, K = std::comp_ellint_1(std::sqrt(4 * R * r / a2)), E = std::comp_ellint_2(std::sqrt(4 * R * r / a2));
+                b.z += area * MU / (2 * PI * std::sqrt(a2)) * (K + (R * R - r * r - z * z) / b2 * E);
+                b.x += area * MU * z / (2 * PI * r * std::sqrt(a2)) * (-K + (R * R + r * r + z * z) / b2 * E);
+            }
+        }
+        const dvec3 one = tube.at(q);
+        const double error = glm::length(one - b) / (MU / (2 * PI * a));      // compared with the field at the surface
+        std::printf("wire of radius %.2f at (%.3f, 0, %.3f): %.4g, with its section %.4g, difference %.1e\n", a, q.x, q.z, glm::length(one), glm::length(b), error);
+        check("inside of a curved wire", error < 0.35 * a);
+        // Segments of 0.12 rad move the wire up to 0.12^2/12, and the field changes in that part of the radius. Not more
+        const double other = glm::length(fieldOf("(cos(t), sin(t), 0)", 1, 1, a, 0.12).at(q) - one) / (MU / (2 * PI * a));
+        std::printf("   with segments 4 times longer it changes %.1e\n", other);
+        check("any segments", other < 0.12 * 0.12 / 12 / a);
+    }
     // Coils
     const auto helix = [](double t) { return dvec3(std::cos(t), std::sin(t), t / 20); };
     const MagneticField coil = fieldOf("(cos(t), sin(t), t/20) {-60 <= t <= 60}");

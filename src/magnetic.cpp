@@ -354,7 +354,26 @@ static double nice(double v, bool up) {
     return ten;
 }
 
-double FieldPicture::part(double strength) const { return high > low && strength > 0 ? std::clamp(std::log(strength / low) / std::log(high / low), 0.0, 1.0) : 0; }
+double FieldScale::part(double strength) const { return high > low && strength > 0 ? std::clamp(std::log(strength / low) / std::log(high / low), 0.0, 1.0) : 0; }
+
+bool FieldScale::follow(const FieldPicture& p, bool moving, bool fresh, double seconds) {
+    if (p.high > 0) {
+        if (goalHigh_ <= 0 || (fresh && !moving)) {
+            goalHigh_ = moving ? p.high : nice(p.high, true);
+            goalLow_ = moving ? p.low : nice(std::clamp(p.low, goalHigh_ * 1e-4, goalHigh_ * 0.1), false);
+        } else if (moving && p.high > goalHigh_) { goalLow_ *= p.high / goalHigh_; goalHigh_ = p.high; }
+    } else if (!moving && fresh) goalLow_ = goalHigh_ = 0;           // without currents. While they change it is only a moment
+    if (high <= 0 || goalHigh_ <= 0) { low = goalLow_; high = goalHigh_; return false; }
+    const double part = 1 - std::exp(-7 * std::clamp(seconds, 0.0, 0.1));
+    const auto near = [&](double& now, double goal) {
+        const double away = std::log(goal / now);
+        if (std::fabs(away) < 0.003) { now = goal; return true; }
+        now *= std::exp(away * part);
+        return false;
+    };
+    const bool first = near(low, goalLow_), second = near(high, goalHigh_);
+    return !(first && second);
+}
 
 std::string FieldRequest::key() const {
     std::string text = options.text();
@@ -417,6 +436,7 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
     }
     if (!exact->segments()) {
         picture.lines = std::make_shared<std::vector<FieldLine>>();
+        if (!request.wires.empty()) { picture.size = 2; picture.slice = std::make_shared<std::vector<float>>(4, -30.0f); }
         send(picture);
         return;
     }
@@ -428,19 +448,23 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
         for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) places.push_back(o.place(range * (2.0 * i / (size - 1) - 1), range * (2.0 * j / (size - 1) - 1)));
         const std::vector<dvec3> b = quick.at(places);
         auto out = std::make_shared<std::vector<float>>(b.size());
+        const size_t some = b.size() > 16000 ? 13 : 1;
         for (size_t i = 0; i < b.size(); i++) {
             const double l = glm::length(b[i]);
             (*out)[i] = (float)std::log10(std::isfinite(l) ? std::max(l, 1e-30) : 1e30);
-            if (measure && l > 0 && std::isfinite(l)) sizes.push_back(l);
+            // Some 8000 of them are enough, and they are not in columns
+            if (measure && i % some == 0 && l > 0 && std::isfinite(l)) sizes.push_back(l);
         }
         picture.slice = out;
         picture.size = size;
     };
-    plane(65, true);
+    // With few segments it has more points from the start, so it changes less while a slider moves
+    const int complete = quick.segments() > 4000 ? 193 : 321, start = std::clamp((int)std::sqrt(6e6 / quick.segments()), 65, complete);
+    plane(start, true);
     if (sizes.empty()) sizes.push_back(1e-30);
     std::sort(sizes.begin(), sizes.end());
-    picture.high = nice(sizes[(size_t)(0.985 * (sizes.size() - 1))], true);
-    picture.low = nice(std::clamp(sizes[(size_t)(0.03 * (sizes.size() - 1))], picture.high * 1e-4, picture.high * 0.1), false);
+    picture.high = sizes[(size_t)(0.985 * (sizes.size() - 1))];
+    picture.low = std::clamp(sizes[(size_t)(0.03 * (sizes.size() - 1))], picture.high * 1e-4, picture.high * 0.1);
     if (o.arrows) {
         const double apart = 2 * range / (o.space ? std::min(o.density, 12) : o.density * 1.5);
         const int half = (int)std::floor(range * 0.99 / apart);
@@ -462,8 +486,8 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
         picture.lines = lines;
     } else picture.lines = std::make_shared<std::vector<FieldLine>>();
     send(picture);
-    if (!o.slice) return;
-    plane(quick.segments() > 4000 ? 193 : 321, false);
+    if (!o.slice || start == complete) return;
+    plane(complete, false);
     send(picture);
 }
 
@@ -534,6 +558,60 @@ void FieldOptions::set(const std::string& name, const std::string& value) {
     else if (name == "radius") radius = text;
 }
 
+PatchMesh tubeOf(const std::vector<Path>& paths, double radius) {
+    PatchMesh mesh;
+    const int sides = 20;
+    for (const Path& path : paths) {
+        // One ring each time that it turns a little
+        Path p;
+        double turned = 0;
+        for (size_t i = 0; i < path.size(); i++) {
+            if (!p.empty() && glm::length(path[i] - p.back()) <= 1e-9 * radius) continue;
+            if (p.empty() || i + 1 == path.size()) { p.push_back(path[i]); continue; }
+            turned += angleBetween(path[i] - path[i - 1], path[i + 1] - path[i]);
+            if (turned > 0.07) { p.push_back(path[i]); turned = 0; }
+        }
+        const int n = (int)p.size();
+        if (n < 2) continue;
+        const bool closed = n > 3 && glm::length(p[0] - p[n - 1]) < 1e-6 * (radius + glm::length(p[n / 2] - p[0]));
+        const auto direction = [&](int i) {
+            const dvec3 a = i > 0 ? p[i] - p[i - 1] : closed ? p[n - 1] - p[n - 2] : p[1] - p[0], b = i + 1 < n ? p[i + 1] - p[i] : closed ? p[1] - p[0] : a;
+            const dvec3 sum = glm::normalize(a) + glm::normalize(b);
+            return glm::length(sum) > 1e-6 ? glm::normalize(sum) : glm::normalize(b);
+        };
+        dvec3 t = direction(0), side = glm::normalize(glm::cross(t, std::fabs(t.z) < 0.9 ? dvec3(0, 0, 1) : dvec3(1, 0, 0)));
+        const auto ring = [&](const dvec3& center, const dvec3& normal, bool flat) {
+            const dvec3 up = glm::cross(normal, side);
+            const unsigned int first = (unsigned int)mesh.vertices.size();
+            for (int k = 0; k < sides; k++) {
+                const double a = 6.283185307179586 * k / sides;
+                const dvec3 out = std::cos(a) * side + std::sin(a) * up;
+                mesh.vertices.push_back({glm::vec3(center + radius * out), glm::vec3(flat ? normal : out), glm::vec2(0.5f)});
+            }
+            return first;
+        };
+        const auto cap = [&](const dvec3& center, const dvec3& normal) {
+            const unsigned int first = ring(center, normal, true);
+            for (unsigned int k = 2; k < (unsigned int)sides; k++) for (const unsigned int q : {0u, k - 1, k}) mesh.indices.push_back(first + q);
+        };
+        if (!closed) cap(p[0], t);
+        unsigned int before = 0;
+        for (int i = 0; i < n; i++) {
+            const dvec3 now = direction(i);
+            side = glm::normalize(side - glm::dot(side, now) * now);    // it turns as little as possible
+            const unsigned int first = ring(p[i], now, false);
+            if (i) for (unsigned int k = 0; k < (unsigned int)sides; k++) {
+                const unsigned int next = (k + 1) % sides;
+                for (const unsigned int q : {before + k, first + k, first + next, before + k, first + next, before + next}) mesh.indices.push_back(q);
+            }
+            before = first;
+            t = now;
+        }
+        if (!closed) cap(p[n - 1], t);
+    }
+    return mesh;
+}
+
 // Purple, blue, green and yellow: the lightness always grows, so the order is also clear without the colors
 glm::vec3 strengthColor(double part) {
     static const glm::vec3 colors[] = {{0.28f, 0.16f, 0.47f}, {0.25f, 0.29f, 0.54f}, {0.19f, 0.41f, 0.56f}, {0.14f, 0.52f, 0.56f}, {0.12f, 0.63f, 0.53f},
@@ -543,10 +621,10 @@ glm::vec3 strengthColor(double part) {
     return glm::mix(colors[i], colors[i + 1], (float)(x - i));
 }
 
-std::string teslas(double b) {
+std::string teslas(double b, int digits) {
     const double size = std::fabs(b);
     static const std::pair<double, const char*> units[] = {{1, "T"}, {1e-3, "mT"}, {1e-6, "\xC2\xB5T"}, {1e-9, "nT"}, {1e-12, "pT"}};
     char text[40];
-    for (const auto& [value, name] : units) if (size >= 0.9995 * value) { std::snprintf(text, sizeof text, "%.4g %s", b / value, name); return text; }
+    for (const auto& [value, name] : units) if (size >= 0.9995 * value) { std::snprintf(text, sizeof text, "%.*g %s", digits, b / value, name); return text; }
     return size < 1e-18 ? "0 T" : (std::snprintf(text, sizeof text, "%.3g T", b), text);
 }

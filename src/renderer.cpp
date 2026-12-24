@@ -520,7 +520,7 @@ unsigned long long contentKey(const Graph& graph, const Expression& e, double ra
 bool Renderer::same(const Shown& now) {
     static_assert(std::is_trivially_copyable_v<Settings>, "Settings are compared by their bytes");
     const bool equal = ready_ && now.version == last_.version && now.is3D == last_.is3D && now.width == last_.width && now.height == last_.height &&
-                       now.scale == last_.scale && now.field == last_.field && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
+                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
     if (!equal) { last_ = now; std::memcpy(&last_.settings, &now.settings, sizeof(Settings)); }
     return equal;
 }
@@ -583,7 +583,7 @@ std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewpor
 
 std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
     if (receive()) ready_ = false;
-    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings, graph.magnetic ? field : nullptr})) {
+    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings, graph.magnetic ? field : nullptr, graph.magnetic ? fieldScale.low : 0, graph.magnetic ? fieldScale.high : 0})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(smooth_, v.width, v.height, 4);
@@ -1134,28 +1134,52 @@ void Renderer::drawCrossings(const Graph& graph, const glm::mat4& mvp, double ra
     }
 }
 
+void Renderer::copyMesh(Traced& t, const PatchMesh& mesh) {
+    using Vertex = PatchMesh::Vertex;
+    if (!t.vao) { glGenVertexArrays(1, &t.vao); glGenBuffers(2, t.buffers); }
+    glBindVertexArray(t.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, t.buffers[0]);
+    glBufferData(GL_ARRAY_BUFFER, mesh.vertices.size() * sizeof(Vertex), mesh.vertices.data(), GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, t.buffers[1]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size() * sizeof(unsigned int), mesh.indices.data(), GL_DYNAMIC_DRAW);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, point));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, normal));
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, lines));
+    for (const int i : {0, 1, 2}) glEnableVertexAttribArray(i);
+    t.indices = (int)mesh.indices.size();
+    t.copied = true;
+}
+
 // Triangles along the wire that show where the current goes
-void Renderer::drawCurrent(const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color) {
+void Renderer::drawCurrent(const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color, const View3D& view, double radius) {
     double all = 0;
     for (const Path& p : paths) for (size_t i = 1; i < p.size(); i++) all += glm::length(p[i] - p[i - 1]);
     if (!(all > 0)) return;
     const double apart = std::max(all / std::ceil(all / (0.9 * range)), all / 60);
     const glm::vec2 half = glm::vec2(v.width, v.height) * 0.5f;
     std::vector<PathVertex> vertices;
+    // Pixels of a length of 1 at a distance of 1
+    const float mvpScale = glm::length(glm::vec3(mvp[0][1], mvp[1][1], mvp[2][1])) * half.y;
+    // On a thick wire they are inside of it, with another color. The camera is at a distance near 5
+    const bool on = radius / range * mvpScale / 5 > 4 * width;
     double next = apart / 2, travelled = 0;
     for (const Path& path : paths) for (size_t i = 1; i < path.size(); i++) {
         const glm::dvec3 a = path[i - 1], d = path[i] - a;
         const double length = glm::length(d);
         for (; length > 0 && next <= travelled + length; next += apart) {
-            const glm::dvec3 p = a + d * ((next - travelled) / length), along = d / length * (0.02 * range * (e.amperes < 0 ? -1 : 1));
+            glm::dvec3 p = a + d * ((next - travelled) / length);
+            p += glm::normalize(glm::dvec3(view.eye()) * (double)range - p) * (1.02 * radius);          // in front of the wire
+            const glm::dvec3 along = d / length * (0.02 * range * (e.amperes < 0 ? -1 : 1));
             const glm::vec4 c = mvp * glm::vec4(glm::vec3(p / (double)range), 1), q = mvp * glm::vec4(glm::vec3((p + along) / (double)range), 1);
             const glm::vec2 u = (glm::vec2(q) / q.w - glm::vec2(c) / c.w) * half;
-            const float l = glm::length(u), size = 3 + 2.6f * width;
+            const float l = glm::length(u), thick = (float)(radius / range) * mvpScale / c.w;
+            const float size = on ? 0.62f * thick : std::max(3 + 1.6f * width, 2.1f * thick);
+            const glm::vec3 ink = !on ? color : glm::dot(color, glm::vec3(0.3f, 0.6f, 0.1f)) > 0.5f ? color * 0.25f : glm::mix(color, glm::vec3(1), 0.8f);
             if (c.w <= 0 || l < 1e-3f) continue;
             // Seen from the front it is shorter
             const float seen = std::min(l / (glm::length(half) * 0.02f / c.w), 1.0f);
             const glm::vec2 t = u / l * std::max(seen, 0.35f), n(-u.y / l, u.x / l);
-            const auto put = [&](glm::vec2 pixels) { vertices.push_back({glm::vec4(glm::vec2(c) + pixels / half * c.w, c.z - 0.004f * c.w, c.w), color, {0, 0, -1}}); };
+            const auto put = [&](glm::vec2 pixels) { vertices.push_back({glm::vec4(glm::vec2(c) + pixels / half * c.w, c.z - 0.004f * c.w, c.w), ink, {0, 0, -1}}); };
             put(t * size * 1.1f); put(-t * size * 0.9f + n * size); put(-t * size * 0.9f - n * size);
         }
         travelled += length;
@@ -1167,7 +1191,7 @@ void Renderer::drawCurrent(const Expression& e, const std::vector<Path>& paths, 
 void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewport& v, float scale, const Settings& settings, bool plane) {
     const FieldPicture& f = *field;
     const Theme t = currentTheme(settings);
-    if (f.high <= 0 || f.range != view.range) return;
+    if (fieldScale.high <= 0 || f.range != view.range) return;
     const float range = (float)view.range;
     if (plane) {
         if (!f.options.slice || !f.slice || std::fabs(f.options.offset) > view.range) return;
@@ -1186,7 +1210,7 @@ void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewpor
         set(slice_, "u_up", glm::vec3(b));
         set(slice_, "u_values", 0);
         set(slice_, "u_size", (float)f.size);
-        set(slice_, "u_limits", glm::vec2(std::log10(f.low), std::log10(f.high)));
+        set(slice_, "u_limits", glm::vec2(std::log10(fieldScale.low), std::log10(fieldScale.high)));
         set(slice_, "u_opacity", 0.8f);
         glm::vec3 colors[9];
         for (int i = 0; i < 9; i++) colors[i] = strengthColor(i / 8.0);
@@ -1198,7 +1222,7 @@ void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewpor
     const glm::vec2 half = glm::vec2(v.width, v.height) * 0.5f;
     const auto place = [&](const glm::dvec3& p) { glm::vec4 c = mvp * glm::vec4(glm::vec3(p / (double)range), 1); c.z -= 0.0015f * c.w; return c; };
     std::vector<PathVertex> vertices;
-    const auto colorAt = [&](double strength) { return f.options.slice ? glm::mix(t.text, t.background(), 0.1f) : strengthColor(f.part(strength)); };
+    const auto colorAt = [&](double strength) { return f.options.slice ? glm::mix(t.text, t.background(), 0.1f) : strengthColor(fieldScale.part(strength)); };
     const auto triangle = [&](const glm::vec4& c, glm::vec2 u, float size, glm::vec3 color, float alpha) {
         const glm::vec2 n(-u.y, u.x);
         for (const glm::vec2 q : {u * size * 1.2f, -u * size * 0.8f + n * size * 0.75f, -u * size * 0.8f - n * size * 0.75f})
@@ -1245,7 +1269,7 @@ void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewpor
         const glm::vec2 u = (q - p) / length, n(-u.y, u.x);
         const glm::vec3 color = colorAt(arrow.strength);
         // On the plane they have only one color, so the weak ones are more transparent
-        const float alpha = f.options.slice ? 0.35f + 0.65f * (float)f.part(arrow.strength) : 1, head = std::min(4.6f * scale, 0.4f * length), wide = 0.5f * std::min(1.6f * scale, head);
+        const float alpha = f.options.slice ? 0.35f + 0.65f * (float)fieldScale.part(arrow.strength) : 1, head = std::min(4.6f * scale, 0.4f * length), wide = 0.5f * std::min(1.6f * scale, head);
         const glm::vec4 neck = a + (b - a) * (1 - 1.6f * head / length);
         const auto put = [&](const glm::vec4& c, glm::vec2 s) { vertices.push_back({glm::vec4(glm::vec2(c) + s / half * c.w, c.z, c.w), color, {0, 0, -alpha}}); };
         put(a, n * wide); put(a, -n * wide); put(neck, n * wide); put(a, -n * wide); put(neck, -n * wide); put(neck, n * wide);
@@ -1265,6 +1289,20 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     const float range = (float)view.range;
     const float step = (float)niceStep(view.range / 5);
 
+    const auto drawMesh = [&](const Traced& mesh, const Expression& item, glm::vec3 color) {
+        const unsigned int painter = painted(patch_, SHADER_Patch, item);
+        glUseProgram(painter);
+        set(painter, "u_MVP", mvp);
+        set(painter, "u_range", range);
+        set(painter, "u_step", step);
+        set(painter, "u_color", color);
+        set(painter, "u_opacity", item.opacity);
+        if (!item.paint.empty()) setValues(painter, graph, item);
+        set(painter, "u_eye", view.eye());
+        set(painter, "u_lines", settings.surfaceLines && item.style.lines && item.kind == Kind::Patch ? 1.0f : 0.0f);
+        glBindVertexArray(mesh.vao);
+        GLCall(glDrawElements(GL_TRIANGLES, mesh.indices, GL_UNSIGNED_INT, nullptr));
+    };
     drawCrossings(graph, mvp, view.range, v, scale, settings, true);
     // The transparent ones at the end, to see the others behind them
     for (const bool transparent : {false, true}) for (const Expression& item : graph.expressions) {
@@ -1318,8 +1356,20 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
                 if (!found) continue;
                 const std::vector<Path> paths = clipPaths(found->now->paths, sight.low, sight.high);
                 const bool wire = graph.magnetic && !item.probe;
-                layers([&] { drawPaths3D(graph, item, paths, mvp, range, v, wire ? 1.8f * width : width, color); });
-                if (wire && std::isfinite(item.amperes) && item.amperes != 0) drawCurrent(item, paths, mvp, range, v, width, color);
+                if (!wire) { layers([&] { drawPaths3D(graph, item, paths, mvp, range, v, width, color); }); continue; }
+                // A tube with the radius that the field uses. The line is only seen when the tube is thinner than it
+                const double radius = graph.field.thickness;
+                Traced& tube = traced_[item.id];
+                if (!tube.copied || tube.radius != radius) {
+                    // A little more than the box, whose border the shader cuts
+                    copyMesh(tube, tubeOf(clipPaths(tube.now->paths, sight.low * 1.001 - radius, sight.high * 1.001 + radius), radius));
+                    tube.radius = radius;
+                }
+                layers([&] {
+                    drawPaths3D(graph, item, paths, mvp, range, v, 1.5f * scale, color);
+                    if (tube.indices) drawMesh(tube, item, color);
+                });
+                if (std::isfinite(item.amperes) && item.amperes != 0) drawCurrent(item, paths, mvp, range, v, std::min(width, 2.6f * scale), color, view, radius);
                 continue;
             }
             Traced* found = trace(*ready, ready->shape->content + placeText({view.range}), [shape = ready->shape, sight](const std::function<void(Drawing)>& send) {
@@ -1333,34 +1383,9 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
                 }
             });
             if (!found) continue;
-            if (!found->vao) { glGenVertexArrays(1, &found->vao); glGenBuffers(2, found->buffers); found->copied = false; }
-            glBindVertexArray(found->vao);
-            if (!found->copied) {
-                const PatchMesh& mesh = found->now->mesh;
-                using Vertex = PatchMesh::Vertex;
-                glBindBuffer(GL_ARRAY_BUFFER, found->buffers[0]);
-                glBufferData(GL_ARRAY_BUFFER, mesh.vertices.size() * sizeof(Vertex), mesh.vertices.data(), GL_DYNAMIC_DRAW);
-                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, found->buffers[1]);
-                glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size() * sizeof(unsigned int), mesh.indices.data(), GL_DYNAMIC_DRAW);
-                glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, point));
-                glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, normal));
-                glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, lines));
-                for (const int i : {0, 1, 2}) glEnableVertexAttribArray(i);
-                found->indices = (int)mesh.indices.size();
-                found->copied = true;
-            }
+            if (!found->vao || !found->copied) copyMesh(*found, found->now->mesh);
             if (!found->indices) continue;
-            const unsigned int painter = painted(patch_, SHADER_Patch, item);
-            glUseProgram(painter);
-            set(painter, "u_MVP", mvp);
-            set(painter, "u_range", range);
-            set(painter, "u_step", step);
-            set(painter, "u_color", color);
-            set(painter, "u_opacity", item.opacity);
-            if (!item.paint.empty()) setValues(painter, graph, item);
-            set(painter, "u_eye", view.eye());
-            set(painter, "u_lines", settings.surfaceLines && item.style.lines ? 1.0f : 0.0f);
-            layers([&] { GLCall(glDrawElements(GL_TRIANGLES, found->indices, GL_UNSIGNED_INT, nullptr)); });
+            layers([&] { drawMesh(*found, item, color); });
             continue;
         }
         if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible || item.opacity <= 0 || (item.opacity < 1) != transparent) continue;

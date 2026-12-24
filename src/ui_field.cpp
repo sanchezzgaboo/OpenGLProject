@@ -19,6 +19,11 @@ void UI::askField() {
     }
     solver_.receive();
     solver_.ask(r);
+    // After an animation the colors stay until something else changes
+    const bool playing = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    if (std::string key = r.key(); key != asked_) { asked_ = std::move(key); fresh_ = !playing; }
+    if (playing) fresh_ = false;
+    if (solver_.now()) easing_ = scale3D_.follow(*solver_.now(), playing || ImGui::IsMouseDown(ImGuiMouseButton_Left), fresh_, ImGui::GetIO().DeltaTime);
 }
 
 // A box with one line of text, which can be a formula
@@ -93,7 +98,7 @@ void UI::fieldPanel(float width) {
     ImGui::SameLine(0, 2 * gap);
     ImGui::TextDisabled("Radius");
     ImGui::SameLine(0, gap);
-    textBox(0, "radius", o.radius, "0.02", std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, 70 * scale_), "Radius of the wires, in units of the graph. Inside of a wire the field is weaker");
+    textBox(0, "radius", o.radius, "0.05", std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, 70 * scale_), "Radius of the wires, in units of the graph. They are drawn with it, and inside of them the field is weaker");
     ImGui::PopStyleVar();
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_);
     ImGui::Separator();
@@ -206,15 +211,16 @@ void UI::fieldLabels() {
     const float width = std::min(220 * scale_, area_.width * 0.5f), height = 12 * scale_;
     const ImVec2 a = {area_.x + area_.width - margin - width, area_.height - margin - line - height - 4 * scale_};
     const JobPtr job = solver_.job();
-    if (picture->high > 0) {
+    if (scale3D_.high > 0) {
         const float pad = 8 * scale_;
         list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + width + pad, a.y + height + line + 4 * scale_ + pad}, color(t.panel, 0.85f), 6 * scale_);
         list->AddText({a.x, a.y - line - 4 * scale_}, color(t.text), job && job->seconds() > 0.4 ? "Calculating..." : "Magnetic field |B|");
+        const auto text = [](double b) { return teslas(b, 3); };
         for (int i = 0; i < 32; i++) {
             const ImU32 c = color(strengthColor(i / 32.0)), d = color(strengthColor((i + 1) / 32.0));
             list->AddRectFilledMultiColor({a.x + width * i / 32, a.y}, {a.x + width * (i + 1) / 32, a.y + height}, c, d, d, c);
         }
-        const std::string low = teslas(picture->low), high = teslas(picture->high), middle = teslas(std::sqrt(picture->low * picture->high));
+        const std::string low = text(scale3D_.low), high = text(scale3D_.high), middle = text(std::sqrt(scale3D_.low * scale3D_.high));
         const float y = a.y + height + 3 * scale_;
         const auto wide = [](const std::string& s) { return ImGui::CalcTextSize(s.c_str()).x; };
         list->AddText({a.x, y}, color(t.text, 0.8f), low.c_str());
@@ -224,7 +230,7 @@ void UI::fieldLabels() {
     // The point of the plane under the mouse
     const ImGuiIO& io = ImGui::GetIO();
     const FieldOptions& o = picture->options;
-    if (!picture->field || picture->high <= 0 || !o.slice || io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x || picture->range != view3D.range) return;
+    if (!picture->field || !o.slice || io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x || picture->range != view3D.range) return;
     const glm::dmat4 inverse = glm::inverse(glm::dmat4(view3D.matrix(area_, settings.fieldOfView)));
     const auto point = [&](double depth) {
         const glm::dvec4 p = inverse * glm::dvec4((io.MousePos.x - area_.x) / area_.width * 2 - 1, 1 - io.MousePos.y / area_.height * 2, depth, 1);

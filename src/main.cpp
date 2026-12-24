@@ -91,6 +91,7 @@ struct App {
         ImGui::NewFrame();
         ui.frame(seconds);
         renderer.field = ui.fieldPicture();
+        renderer.fieldScale = ui.fieldScale();
         ImGui::Render();
 
         // Window units to pixels: they are different on some screens
@@ -237,7 +238,10 @@ static void play(App& app, const std::string& input) {
             const ImGuiKey key = name == "undo" ? ImGuiKey_Z : ImGuiKey_Y;
             io.AddKeyEvent(ImGuiMod_Ctrl, true); io.AddKeyEvent(key, true); app.draw(); io.AddKeyEvent(key, false); io.AddKeyEvent(ImGuiMod_Ctrl, false);
         } else if (name == "show") { for (const Expression& e : app.ui.graph.expressions) std::cout << e.text << (e.current.empty() ? "" : " I=" + e.current) << (e.probe ? " probe" : "") << " | "; std::cout << "mode " << app.ui.mode() << std::endl; }
-        else if (name == "text") { std::string text; in >> text; io.AddInputCharactersUTF8(text.c_str()); }
+        else if (name == "scale") {           // the colors of the magnetic field, each frame
+            in >> a;
+            for (const double end = glfwGetTime() + a; glfwGetTime() < end;) { app.draw(); std::cout << "scale " << glfwGetTime() << ' ' << app.ui.fieldScale().low << ' ' << app.ui.fieldScale().high << std::endl; }
+        } else if (name == "text") { std::string text; in >> text; io.AddInputCharactersUTF8(text.c_str()); }
         else if (name == "wait") { in >> a; for (const double end = glfwGetTime() + a; glfwGetTime() < end;) app.draw(); }
         for (int i = 0; i < 3; i++) app.draw();
     }

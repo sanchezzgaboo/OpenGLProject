@@ -49,6 +49,7 @@ public:
     // Expressions with too many terms for the graphics card are calculated by the processor, in a Job for each
     // one. Until it ends, the previous values stay on the screen.
     std::shared_ptr<const FieldPicture> field;     // of the wires, or null
+    FieldScale fieldScale;                         // its colors
 
     std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
 
@@ -89,6 +90,7 @@ private:
         std::shared_ptr<const Drawing> now;
         unsigned int vao = 0, buffers[2] = {};     // of the triangles
         int indices = 0;
+        double radius = 0;                         // of the tube of a wire
         bool used = false, copied = false;
     };
     struct Image { unsigned int target = 0, color = 0, depth = 0; int width = 0, height = 0; };
@@ -112,7 +114,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id
@@ -148,7 +150,8 @@ private:
     void drawArrows(const Graph& graph, const Expression& e, const std::vector<Arrow>& arrows, const glm::mat4& matrix, const Viewport& v, float width, glm::vec3 color);
     void drawVertices(const Graph& graph, const Expression& e, const void* vertices, size_t count, float width, glm::vec3 color, bool dashes);
     void drawField(const View3D& view, const glm::mat4& mvp, const Viewport& v, float scale, const Settings& settings, bool plane);
-    void drawCurrent(const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color);
+    void drawCurrent(const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color, const View3D& view, double radius);
+    void copyMesh(Traced& t, const PatchMesh& mesh);
     void createMesh(int size);
     void setValues(unsigned int program, const Graph& graph, const Expression& e);
 };

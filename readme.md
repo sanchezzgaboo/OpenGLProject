@@ -282,17 +282,42 @@ The button **Magnetic** at the top is the 3D view, where the curves are wires wi
 - **Current**: each wire has a box with its current in amperes. It can be a formula with sliders, such as `5cos(a)`. The triangles on the wire show the direction, which is the one of the parameter, and **Reverse** changes it.
 - **Wire or Probe**: a probe has no current. It shows the strength of the field along the curve, and if it is closed, the current that goes through it by the law of Ampere.
 - **Show**: lines that follow the field, arrows, and a plane with the strength in colors. Point at the plane to read the value. The place of the plane can be a slider.
-- **1 unit**: length of 1 in the graph, in m, cm or mm. **Radius** is the one of the wires: inside of them the field decreases to 0 at the center.
+- **Colors**: while a slider plays, the scale can only grow, and little by little. So one color is always the same strength, and a field that disappears is seen dark. After another change the scale fits the field again.
+- **1 unit**: length of 1 in the graph, in m, cm or mm. **Radius** is the one of the wires, in units of the graph. They are drawn with that radius, and the current is in all the section, so inside of them the field decreases towards the center.
 
 It uses the law of Biot and Savart, and not finite elements (FEM). For wires in air this is the more exact option: there is no mesh, and the space has no end. The limits are:
 
-- There are no magnetic materials. A coil with an iron core needs finite elements, and here it is calculated as if the core was air.
+- There are no magnetic materials. A coil with an iron core needs finite elements, and here it is calculated as if the core was air. The [road to materials, heat and transformers](docs/ROADMAP.md) is a proposal to add them.
+- The wires are thin compared with their curves. The section below has the error when they are not.
 - The currents are constant, or change slowly. A slider can move them, but there are no induced currents and no waves.
 - An open wire is not a real circuit. The program shows the field of that piece, and says so.
 
 How it works: each wire is divided in straight segments, with more of them where it turns. The field of each segment has an exact formula, and the points are moved a little outwards to compensate the curvature, so the error falls 16 times with twice as many segments. The lines use the method of Dormand and Prince of order 5. The tests compare it with the formulas of a loop (also outside of its axis, with elliptic integrals), a straight wire, the inside of a wire and a toroid.
 
-On the laptop of the section Performance, the first picture of a loop takes 4 ms, and all of it 25 ms. A coil of 19 turns, with 4112 segments, takes 26 ms for the first picture and 0.8 s with all its lines.
+### Compared with finite elements
+
+[compare.py](benchmarks/fem/compare.py) calculates the same wires with [FEMM 4.2](https://www.femm.info) (2D and around an axis) and [NGSolve](https://ngsolve.org) (3D). Where there is an exact result, with the current uniform in all the section, both are compared with it. The table has the largest error of some points, out of the wires and inside of them.
+
+| Case | This program, outside | FEM, outside | This program, inside | FEM, inside | Time of FEM |
+|---|---|---|---|---|---|
+| Loop, wire of 1/30 of its radius | 0.05% | 1.1% | 1.1% | 0.3% | 3 s |
+| Loop, wire of 1/6 of its radius | 2.7% | 1.3% | 8.6% | 1.9% | 3 s |
+| Helmholtz coils | 0.33% | 0.96% | | | 3 s |
+| Coil of 10 turns | 0.12% | 0.97% | | | 8 s |
+| Two parallel wires | 0.000% | 0.38% | 0.000% | 2.1% | 20 s |
+| Three phases | 0.000% | 1.5% | 0.000% | 2.0% | 32 s |
+| Two linked rings, wire of 3/20 of their radius (NGSolve) | 1.1% | 2.3% | 10% | 0.5% | 31 s |
+
+A coil with straight sides and round corners has no exact result here. This program and NGSolve differ in 2.4% or less.
+
+- With thin wires this program is nearer to the exact result, in 1 to 4 ms to divide the wires and up to 16 microseconds for each point.
+- With thick wires that turn a lot, finite elements are better, mostly inside of the wire. There the field is small near the center, so the same error is a larger part of it.
+- The errors of FEM are the ones of these meshes. A finer mesh has less error and needs more time.
+- The times of FEM include making the mesh, and in FEMM also opening its window.
+
+This comparison found an error that is now corrected: inside of a curved wire the field depended on how the wire was divided, and it could be twice the correct one.
+
+On the laptop of the section Performance, the first picture of a loop takes 21 ms, with all the points of the plane, and its lines are ready at 26 ms. A coil of 19 turns, with 4112 segments, takes 18 ms for the first picture and 0.8 s with all its lines.
 
 ## Colors and styles
 
@@ -557,7 +582,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Delta of Dirac, and the discrete one
 - [x] Undo and redo
 - [x] Magnetic field of wires
-- [ ] Magnetic materials, with finite elements
+- [ ] Resistance and inductance of the wires
+- [ ] Magnetic materials, heat and transformers, with finite elements ([road](docs/ROADMAP.md))
 - [ ] Tables of data
 - [ ] Save and open different files, and export an image
 

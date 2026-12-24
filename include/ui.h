@@ -27,6 +27,7 @@ public:
     std::map<int, JobPtr> jobs;           // of the renderer, by the id of the expression
     std::string shaderError;              // of the last frame
     std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
+    const FieldScale& fieldScale() const { return scale3D_; }
 
     void loadFonts();
     void prepare(float dpi);              // before ImGui::NewFrame
@@ -34,7 +35,7 @@ public:
     Viewport graphArea() const { return area_; }
     bool animating() const;
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching() || (graph.magnetic && solver_.job()); }
+    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
@@ -87,6 +88,9 @@ private:
     std::string changing_;                // the key of the last frame
     double changedAt_ = 0;
     FieldSolver solver_;
+    FieldScale scale3D_;                  // colors of the field
+    std::string asked_;                   // the last FieldRequest
+    bool easing_ = false, fresh_ = true;  // the colors are changing, and they can be fitted
     struct Edge { char text[64] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
     struct Moment { std::string key; std::vector<Expression> lines; int mode = 0; FieldOptions field; int active = 0; std::vector<int> place; };

@@ -74,6 +74,8 @@ target_link_libraries(tests_mathfield PRIVATE calculator)
 target_include_directories(tests_mathfield PRIVATE include)
 add_executable(benchmarks EXCLUDE_FROM_ALL benchmarks/integrals.cpp)
 target_link_libraries(benchmarks PRIVATE calculator)
+add_executable(benchmarks_magnetic EXCLUDE_FROM_ALL benchmarks/magnetic.cpp src/graph.cpp src/settings.cpp src/theme.cpp)
+target_link_libraries(benchmarks_magnetic PRIVATE calculator)
 add_executable(benchmarks_vectors EXCLUDE_FROM_ALL benchmarks/vectors.cpp)
 target_link_libraries(benchmarks_vectors PRIVATE calculator)
 

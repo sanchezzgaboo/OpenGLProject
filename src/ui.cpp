@@ -218,7 +218,7 @@ UI::Field& UI::field(const Expression& e) {
 }
 
 bool UI::animating() const {
-    return dragging_ || pressing_ || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    return dragging_ || pressing_ || (graph.magnetic && easing_) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
 }
 
 bool UI::typing() const { return lastEdit_ >= 0 && ImGui::GetTime() - lastEdit_ < 0.2; }
@@ -374,7 +374,7 @@ void UI::frame(double seconds) {
 
     mouse();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }     // a point moved
-    if (graph.magnetic) askField(); else solver_.clear();
+    if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; asked_.clear(); }
     graph.is3D ? labels3D() : labels2D();
     if (graph.magnetic) fieldLabels();
     if (panelOpen) panel(panelWidth, size.y);

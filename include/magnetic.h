@@ -49,7 +49,7 @@ struct FieldOptions {
     int unit = 1;                            // m, cm or mm
     std::string radius;                      // of the wires
     // Calculated from the texts
-    double offset = 0, thickness = 0.02;
+    double offset = 0, thickness = 0.05;
 
     static double metres(int unit) { return unit == 0 ? 1 : unit == 1 ? 0.01 : 0.001; }
     std::string text() const;                // for the file, only what is not normal
@@ -80,12 +80,22 @@ struct FieldPicture {
     std::map<int, glm::dvec3> points;
     std::shared_ptr<const MagneticField> field;  // with all the segments
     FieldOptions options;
-    double range = 5, low = 0, high = 0;         // low, high: of the colors, in teslas. Both 0: there is no field
+    double range = 5, low = 0, high = 0;         // low, high: of the colors that fit it, in teslas. Both 0: there is no field
     int size = 0;                                // points of each side of the plane
     std::shared_ptr<const std::vector<float>> slice;           // log10 of the strength
     std::shared_ptr<const std::vector<FieldLine>> lines;       // only their parts inside of the box
     std::vector<FieldArrow> arrows;
+};
+// The limits of the colors that are on the screen. While a slider moves they only grow, and little by little, so the same color
+// is always the same strength. At the end they fit the picture again
+struct FieldScale {
+    double low = 0, high = 0;                    // in teslas
     double part(double strength) const;          // its place in the colors, from 0 to 1
+    // moving: a slider is changing. fresh: the picture is of something else, and it can be fitted. True while it is still changing
+    bool follow(const FieldPicture& picture, bool moving, bool fresh, double seconds);
+
+private:
+    double goalLow_ = 0, goalHigh_ = 0;
 };
 // send is called several times, each one with more parts
 void solveField(const FieldRequest& request, const std::function<void(FieldPicture)>& send);
@@ -108,7 +118,10 @@ private:
     std::shared_ptr<const FieldPicture> now_;
 };
 
+// Surface of a wire, with its real radius
+PatchMesh tubeOf(const std::vector<Path>& paths, double radius);
+
 glm::vec3 strengthColor(double part);        // from 0, the weakest, to 1
-std::string teslas(double b);                // such as 12.6 uT
+std::string teslas(double b, int digits = 4);                // such as 12.6 uT
 
 #endif // MAGNETIC_H
