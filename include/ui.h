@@ -2,6 +2,7 @@
 #define UI_H
 
 #include "math_view.h"
+#include "points.h"
 #include "renderer.h"
 
 #include <map>
@@ -10,6 +11,7 @@
 #include <vector>
 
 struct ImFont;
+struct ImDrawList;
 
 // Interface: list of expressions, switch between 2D and 3D, and mouse on the graph.
 // All positions are in window units; main converts them to framebuffer pixels.
@@ -22,6 +24,7 @@ public:
     bool settingsOpen = false;
     int settingsPage = 0;
     bool panelOpen = true;
+    std::map<int, JobPtr> jobs;           // of the renderer, by the id of the expression
     std::string shaderError;              // of the last frame
 
     void loadFonts();
@@ -29,6 +32,8 @@ public:
     void frame(double seconds);           // between ImGui::NewFrame and ImGui::Render
     Viewport graphArea() const { return area_; }
     bool animating() const;
+    bool waiting() const;                 // some wheel is turning
+    bool searching() const { return points_.searching(); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
@@ -56,6 +61,12 @@ private:
     float popupX_ = 0, popupY_ = 0;       // where the next menu opens
     int focusId_ = 0;                     // expression that will receive the keyboard
     int caretId_ = 0;                     // expression whose cursor moves to the end
+    int selected_ = 0;                    // curve that shows its points of interest
+    PointsFinder points_;
+    std::vector<glm::dvec2> pinned_;      // points whose coordinates stay visible
+    bool chooseCurve_ = true;             // the first one of a new list
+    bool overPoint_ = false;
+    glm::dvec2 pressed_{0};               // where the button of the mouse went down
     int activeId_ = 0;                    // last expression that was edited
     bool changed_ = true, saveRequest_ = false, dragging_ = false;
     double lastEdit_ = -1;                // when the text changed, in seconds
@@ -82,6 +93,10 @@ private:
     Scaling scalingAt(glm::dvec2 mouse) const;
     void scaleAxes(glm::dvec2 mouse);
     void labels2D();
+    void interestingPoints();
+    int curveAt(glm::dvec2 mouse) const;  // id of the nearest one, or 0
+    JobPtr jobOf(const Expression& e) const;
+    void pointLabel(ImDrawList* list, glm::dvec2 point, int color, bool exact);
     void labels3D();
     void insert(const std::string& keys);
     void replaceAll(const std::vector<std::string>& texts);

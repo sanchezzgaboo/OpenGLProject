@@ -34,6 +34,7 @@ For a Fourier series, click **Examples** and choose **Fourier: square wave**. Mo
 |---|---|
 | "This computer could not open an OpenGL 3.3 window" | Update the graphics driver from the page of its maker: Intel, AMD or NVIDIA. It can also happen inside a remote desktop or a virtual machine. |
 | It is slow | Make the window smaller, or hide some lines by clicking their color. Equations in 3D are the heaviest. |
+| A line shows a wheel that turns | It is a long calculation, such as a sum with many terms. The rest of the program works meanwhile. To stop it, delete the line or use fewer terms. |
 | A line has a red message | The message says what is missing. **Help** shows examples of what you can write. |
 | You want the original settings | Open the settings and click **Restore all**. |
 | You want to start from zero | Close the program and delete the folder `%APPDATA%\OpenGL Grapher`. |

@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -82,6 +83,7 @@ struct App {
         float dpi = 1, dpiY = 1;
         if (!capturing) glfwGetWindowContentScale(window, &dpi, &dpiY);
         ui.prepare(dpi);
+        ui.jobs = renderer.jobs();
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
@@ -104,6 +106,17 @@ struct App {
         }
         glViewport(0, 0, width, height);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    }
+
+    // Long calculations continue in other threads
+    bool working() const { return ui.graph.loading() || ui.searching() || !renderer.jobs().empty(); }
+    void drawAll() {
+        // The end of a calculation can start another one in the next frame
+        for (int idle = 0; idle < 3; idle++) {
+            draw();
+            if (renderer.pending() || working()) idle = -1;
+            if (working()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
     }
 
     bool capture(const std::string& path) {
@@ -158,9 +171,10 @@ static void benchmark(App& app) {
     auto start = Clock::now();
     graph.lookAt(graph.is3D ? app.ui.view3D.range : app.ui.view2D.unitsPerPixel.x * width / 2);
     graph.analyze();
+    graph.wait();
     const double analysis = since(start);
     start = Clock::now();
-    do frame(); while (app.renderer.pending());
+    do frame(); while (app.renderer.pending() || app.working());
     const double first = since(start);
 
     std::printf("analysis %.2f, first frame %.1f", analysis, first);
@@ -278,6 +292,8 @@ int main(int argc, char** argv) {
         glfwSwapBuffers(w);
     });
 
+    // From other threads, when a part of a long calculation is ready
+    Background::wake = [] { glfwPostEmptyEvent(); };
     int result = 0;
     const std::string session = !app.capturing ? dataPath("session.txt") : "";
     if (!texts.empty()) for (const std::string& t : texts) app.ui.graph.add(t);
@@ -292,7 +308,7 @@ int main(int argc, char** argv) {
         app.ui.view2D.center = center;
         if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = {unitsPerPixel, unitsPerPixelY}; app.ui.view3D.range = unitsPerPixel; }
         const double start = glfwGetTime();
-        do app.draw(); while (app.renderer.pending());
+        app.drawAll();
         glFinish();
         const double first = glfwGetTime();
         for (int i = 0; i < 20; i++) { app.draw(); glFinish(); }
@@ -310,8 +326,9 @@ int main(int argc, char** argv) {
             if (app.ui.animating() || app.renderer.pending() || pending > 0) glfwPollEvents();
             else {
                 const double before = glfwGetTime();
-                glfwWaitEventsTimeout(0.25);
-                if (glfwGetTime() - before < 0.24) pending = 5;
+                const double limit = app.ui.waiting() ? 1.0 / 30 : 0.25;       // the wheels turn
+                glfwWaitEventsTimeout(limit);
+                if (glfwGetTime() - before < limit - 0.01) pending = 5;
             }
             pending--;
             app.draw();
@@ -332,6 +349,7 @@ int main(int argc, char** argv) {
         if (unsaved && !session.empty()) app.ui.graph.save(session);
     }
 
+    Background::finish();
     app.renderer.destroy();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();

@@ -89,6 +89,16 @@ g(x) = sum_(n=-N)^N c(n) e^(j n x)
 - A curve needs real numbers, so the program draws the real part of `g`. This can be changed in Settings, or with `im( )`, `abs( )` and `arg( )`.
 - The menu **Examples** has these graphs, and one for any period.
 
+## Points of interest
+
+The selected curve shows gray points where it crosses the axes and the other curves, and at its maximums and minimums. Put the mouse on one to see its coordinates, and click it to keep them. To select a curve, click it, or click its line in the list. This can be turned off in Settings, 2D graph.
+
+![Points of interest](docs/points.png)
+
+## Long calculations
+
+A sum can have millions of terms, such as `y = sum_(n=1)^500000 sin(n x)/n`. A line that needs a long calculation shows a small wheel instead of its color, and the rest of the program continues as always. Put the mouse on the wheel to see the progress.
+
 ## Settings
 
 The button with a gear, or Ctrl and the comma key, opens the settings: themes (One Dark, from the Atom editor, is the first one), all the colors, sizes, lines, grid, numbers, radians or degrees, sliders and mouse. Changes are seen at once and are saved.
@@ -106,6 +116,8 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 | Button 1:1 | The same scale in both axes again |
 | Click a number at the end of a slider | Change its limits and its step |
 | Point at a curve `y = ...` | See its coordinates |
+| Click a curve | Select it, to see its points of interest |
+| Click a point of interest | Keep its coordinates, or remove them |
 | Click the color of a line | Show or hide it |
 | Right click the color | Change it |
 | Enter | New line |
@@ -158,6 +170,8 @@ The program avoids work before trying to do it faster:
 - **Interval arithmetic finds the empty regions** (`regions.cpp`). For an equation such as `x^2 + y^2 = 16`, the screen is divided in tiles, and a tile where the equation cannot be true is not drawn. In 3D the same is done with cubes, and the rays jump over the empty ones.
 - **Tables for integrals.** `int_0^x f(t) dt` is one table with 4096 cells and cubic interpolation, instead of a new integral for each pixel. The table is not used if the function changes too fast for it.
 - **Elliptic integrals** use the arithmetic-geometric mean and the methods of Carlson, which need a few steps instead of an integral.
+- **Long sums run in the background** (`background.cpp`). Sums with more terms than the graphics card can do in one frame are calculated by the processor, with all its cores, in blocks of 256 terms, and a sketch is shown before the final curve. These threads only use the time that nothing else needs. A calculation that nobody needs now, for example because the graph moved, is cancelled.
+- **Every other calculation has a limit of work.** If a constant or a coefficient passes it, about 0.02 s, it also continues in the background.
 - **Expensive surfaces keep their heights** in a texture, so turning them does not calculate them again.
 
 These are milliseconds for each image of 1500x900, measured on a laptop with a Ryzen 7 3700U and its integrated graphics. A screen of 60 Hz gives 16.7 ms.
@@ -175,6 +189,8 @@ These are milliseconds for each image of 1500x900, measured on a laptop with a R
 
 "Before" is the version without these changes, while moving. A simple surface takes a little more while it moves, because its image is also stored.
 
+On the same laptop, `y = sum_(n=1)^500000 sin(n x)/n` takes about 3 s in a window of 1600x880, and its points of interest some seconds more. With 5000000 terms the window always answered in less than 7 ms while the curve was loading.
+
 To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900 "y = x^2"`, with `--3d` before the expressions for the 3D view.
 
 | Path | Content |
@@ -189,6 +205,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
 | `src/regions.cpp` | Tiles and cubes where an equation can be true, and curves far from the origin |
 | `src/period.cpp` | Period of a function |
+| `src/points.cpp` | Axis crossings, maximums, minimums and intersections |
+| `src/background.cpp` | Calculations in other threads |
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
 | `tests/` | Tests of the parser, the list and the formula editor |
@@ -214,7 +232,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - `\sqrt[3]{-8}` is -2, the real root. Desmos gives the complex one in its complex mode, which here is `(-8)^(1/3)`.
 - An integral where the function also depends on x, such as `int_0^1 sin(x t) dt`, uses 200 fixed points in the graph, so it is less exact than the others.
 - Elliptic integrals only accept real numbers.
-- Each sum has a maximum of 500 terms in a graph, which can be changed in Settings.
+- The graphics card calculates sums of up to 500 terms, which can be changed in Settings. The processor does the longer ones, which are slower, and an equation in 3D cannot use them.
+- Points of interest are searched once for each pixel, so two that are closer than that can be missed. A curve that changes many times inside a pixel, such as `y = sin(1000x)`, only shows where it crosses the y axis.
 
 ## Pending
 
@@ -229,10 +248,11 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Settings and themes
 - [x] Formulas drawn while typing
 - [x] Limits, pieces and a different scale for each axis
+- [x] Mark roots, maximums and intersections
+- [x] Long calculations that do not stop the program
 - [ ] Test the build on Linux
 - [ ] Parametric and polar curves
 - [ ] Points and tables of data
-- [ ] Mark roots, maximums and intersections
 - [ ] Save and open different files, and export an image
 
 The first version of the program is in this [video](docs/demo.mp4).

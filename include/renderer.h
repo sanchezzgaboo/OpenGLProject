@@ -5,7 +5,9 @@
 #include "theme.h"
 
 #include <glm/glm.hpp>
+#include <functional>
 #include <map>
+#include <mutex>
 #include <string>
 
 // Part of the window where the graph is drawn, in pixels from the top left corner
@@ -43,6 +45,10 @@ public:
     bool typing = false;
     bool pending() const { return pending_; }      // some function is waiting to be compiled
 
+    // Expressions with too many terms for the graphics card are calculated by the processor, in a Job for each
+    // one. Until it ends, the previous values stay on the screen.
+    std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
+
     // The finished image is kept, so a frame where nothing changed only copies it.
     // windowHeight and scale are in framebuffer pixels. Returns the first error of a shader, if any
     std::string draw(const Graph& graph, const View2D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings);
@@ -51,8 +57,27 @@ public:
 private:
     struct Program { unsigned int id = 0; std::string error; bool used = false, compiling = false; };
     struct Stored { unsigned int texture = 0; int size = 0; unsigned long long key = 0; bool used = false; };
+    // Values of a LongFunction. The Job fills "values", and the frame after it copies them to the texture
+    struct Values {
+        std::string content;                       // what was calculated
+        Kind kind = Kind::Empty;
+        glm::dvec2 center{0}, step{1};             // of the samples. origin: subtracted from the values
+        double origin = 0;
+        int width = 0, height = 0;
+        std::vector<float> data;
+    };
+    struct Channel { std::mutex mutex; std::shared_ptr<Values> next; };   // from the Job to the window
+    struct Slow {
+        JobPtr job;
+        std::string wanted;                        // what the Job calculates
+        std::shared_ptr<Channel> channel;
+        Values shown;                              // without the data
+        unsigned int texture = 0;
+        bool used = false;
+    };
     struct Image { unsigned int target = 0, color = 0, depth = 0; int width = 0, height = 0; };
     std::map<std::string, Program> programs_;      // by source, to compile each function once
+    std::map<int, Slow> slow_;                     // by id of the expression
     std::map<int, Stored> heights_, cells_;        // by id of the expression, see Heights.shader and Regions
     unsigned int grid_ = 0, basic_ = 0, curve_ = 0, surface_ = 0, contour_ = 0;
     unsigned int samples_ = 0, samplesTarget_ = 0, tables_ = 0;   // textures and framebuffer
@@ -72,6 +97,7 @@ private:
 
     // Returns null when there is nothing to draw yet. e can change to the last version
     const Program* program(const Expression*& e, std::string& error);
+    const Expression* last(const Expression& e) const;
     bool same(const Shown& now);
     void prepare(Image& image, int width, int height, int samples);
     void show(const Viewport& v, int windowHeight);
@@ -80,6 +106,12 @@ private:
     const Stored& heights(const Program& p, const Graph& graph, const Expression& e, double range);
     const Stored& cells(const Graph& graph, const Expression& e, double range);
     void removeUnused();
+    bool receive();                                // new values from the Jobs
+    // Asks for the values, and returns the last ones, or null
+    const Slow* slow(const Expression& e, const std::string& wanted, std::function<void(const std::function<void(Values)>&)> work);
+    const Slow* slowCurve(const Expression& e, const View2D& view, const Viewport& v);
+    const Slow* slowEquation(const Expression& e, const View2D& view, const Viewport& v);
+    const Slow* slowSurface(const Expression& e, double range);
     void createMesh(int size);
     void setValues(unsigned int program, const Graph& graph, const Expression& e);
 };

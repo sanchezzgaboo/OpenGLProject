@@ -8,6 +8,7 @@ uniform vec2 u_center;
 uniform float u_step;
 uniform vec2 u_pixel;
 uniform int u_count;
+uniform float u_first;         // sample at the center of the screen
 uniform float u_width;
 uniform int u_kind;
 uniform int u_inequality;
@@ -23,8 +24,8 @@ void main() {
     float low = -tall, high = tall;
     if (u_inequality == 0) {
         float reach = u_width * 0.5 + 1.0, spacing = u_step / pixel.x, across = u_kind == 0 ? u_center.y : u_center.x;
-        int first = max(int(floor((start - reach) / spacing + 0.5 * float(u_count))), 0);
-        int last = min(int(ceil((end + reach) / spacing + 0.5 * float(u_count))), u_count - 1);
+        int first = max(int(floor((start - reach) / spacing + u_first)), 0);
+        int last = min(int(ceil((end + reach) / spacing + u_first)), u_count - 1);
         low = 1e6; high = -1e6;
         vec2 a = texelFetch(u_samples, ivec2(first, 0), 0).xy;
         for (int i = first; i < last; i++) {
@@ -54,6 +55,7 @@ uniform vec2 u_center;
 uniform float u_step;          // between samples, in units of the graph
 uniform vec2 u_pixel;
 uniform int u_count;
+uniform float u_first;
 uniform float u_width;         // of the line, in pixels
 uniform float u_opacity;       // of the filled region
 uniform vec3 u_color;
@@ -67,7 +69,8 @@ void main() {
     float along = u_kind == 0 ? vOffset.x : vOffset.y;
     float across = u_kind == 0 ? u_center.y + vOffset.y : u_center.x + vOffset.x;
     vec2 pixel = u_kind == 0 ? u_pixel : u_pixel.yx;   // along the axis, and across
-    float s = along / u_step + 0.5 * float(u_count);
+    float s = along / u_step + u_first;
+    if (s < -1.0 || s > float(u_count)) discard;       // not calculated yet
     float spacing = u_step / pixel.x;                  // pixels between samples
     float reach = u_width * 0.5 + 1.0;
 

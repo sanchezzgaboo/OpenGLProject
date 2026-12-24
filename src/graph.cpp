@@ -7,6 +7,7 @@
 #include <fstream>
 #include <functional>
 #include <sstream>
+#include <thread>
 
 namespace {
 
@@ -38,6 +39,9 @@ NodePtr callOf(const std::string& name, const std::vector<std::string>& variable
 
 const std::set<std::string> COORDINATES = {"x", "y", "z"};
 
+const long QUICK = 1500000;              // steps that the window can wait for, about 0.02 s
+
+
 } // namespace
 
 int Graph::add(const std::string& text, int position) {
@@ -62,8 +66,65 @@ bool Graph::lookAt(double largest) {
     return usesReach_;
 }
 
+std::shared_ptr<const Graph::Result> Graph::calculate(const std::string& kind, const std::vector<NodePtr>& nodes,
+                                                     std::function<void(Result&, const Values&, const Functions&)> work) {
+    std::string key;
+    auto makeKey = [&] {
+        key = kind;
+        for (const NodePtr& n : nodes) key += "|" + contentOf(n, constants, functions);
+    };
+    if (!tasks_.empty()) {
+        makeKey();
+        const auto known = tasks_.find(key);
+        if (known != tasks_.end()) {
+            Task& t = known->second;
+            t.used = true;
+            if (!t.job->done()) throw Loading{t.job};
+            if (t.result->valid) {
+                if (!t.result->error.empty()) throw ExpressionError(t.result->error);
+                return t.result;
+            }
+            tasks_.erase(known);                       // it was cancelled
+        }
+    }
+    auto result = std::make_shared<Result>();
+    try {
+        Budget budget(QUICK);
+        work(*result, constants, functions);
+        return result;
+    } catch (const TooHeavy&) {}
+    if (key.empty()) makeKey();
+    result = std::make_shared<Result>();
+    const JobPtr job = Background::start([result, work, c = constants, f = functions] {
+        try { work(*result, c, f); }
+        catch (const ExpressionError& error) { result->error = error.what(); }
+        catch (const std::exception&) { result->error = "There is not enough memory for this calculation"; }
+        result->valid = true;
+    });
+    tasks_[key] = {job, result, true, true};
+    throw Loading{job};
+}
+
+bool Graph::finished() {
+    bool some = false;
+    for (auto& [key, t] : tasks_) if (t.waiting && t.job->done()) { t.waiting = false; some = true; }
+    return some;
+}
+
+bool Graph::loading() const {
+    return std::any_of(tasks_.begin(), tasks_.end(), [](const auto& t) { return t.second.waiting; });
+}
+
+void Graph::wait() {
+    while (loading()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (finished()) analyze();
+    }
+}
+
 void Graph::analyze() {
     version_++;
+    for (auto& [key, t] : tasks_) t.used = false;
     usesReach_ = false;
     constants.clear();
     functions.clear();
@@ -83,7 +144,7 @@ void Graph::analyze() {
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
         e.error.clear(); e.missing.clear(); e.name.clear(); e.function = nullptr;
-        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.note.clear(); e.tape = e.exact = nullptr; e.period = 0; e.prepared = false; e.limited = false; e.terms = 0; e.value = {}; e.integer = false; e.inequality = 0; e.kind = Kind::Error;
+        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.note.clear(); e.tape = e.exact = nullptr; e.period = 0; e.prepared = false; e.limited = false; e.terms = 0; e.slow = nullptr; e.content.clear(); e.job = nullptr; e.value = {}; e.integer = false; e.inequality = 0; e.kind = Kind::Error;
         if (e.text.find_first_not_of(" \t") == std::string::npos) { e.kind = Kind::Empty; continue; }
         try {
             Statement& s = statements[i];
@@ -160,20 +221,28 @@ void Graph::analyze() {
 
     // 4. Constants, in the order in which they depend on each other
     std::set<std::string> visiting;
+    std::map<std::string, JobPtr> waiting;                  // constants that a Job is calculating
     std::function<bool(const std::string&)> resolve = [&](const std::string& name) {
         if (constants.count(name)) return true;
+        if (waiting.count(name)) return false;
         const auto it = definedBy.find(name);
         if (it == definedBy.end()) return false;
         Expression& e = expressions[it->second];
         if (!e.error.empty() || !visiting.insert(name).second) return false;
         bool ok = true;
-        for (const std::string& v : needs[it->second]) ok = ok && resolve(v);
+        for (const std::string& v : needs[it->second]) {
+            ok = ok && resolve(v);
+            if (waiting.count(v)) { waiting[name] = waiting[v]; break; }
+        }
         visiting.erase(name);
         if (!ok) return false;
         try {
-            Value v = compute(statements[it->second].lhs, constants, functions);
+            const NodePtr node = statements[it->second].lhs;
+            Value v = node->type == Node::Type::Number ? Value(node->value)
+                    : calculate("value", {node}, [node](Result& r, const Values& c, const Functions& f) { r.value = compute(node, c, f); })->value;
             if (v.complex && v.im == 0) v = v.re;
             if (const auto l = limits.find(it->second); l != limits.end()) {
+                Budget budget(QUICK);
                 const auto limit = [&](const NodePtr& n, double other) {
                     if (!n) return other;
                     const Value r = compute(n, constants, functions);
@@ -196,21 +265,38 @@ void Graph::analyze() {
             constants[name] = v;
         }
         catch (const ExpressionError& error) { e.error = error.what(); return false; }
+        catch (const TooHeavy&) { e.error = "The limits take too long to calculate"; return false; }
+        catch (const Loading& l) { waiting[name] = l.job; return false; }
         return true;
     };
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
         if (e.kind == Kind::Empty || !e.error.empty()) continue;
-        for (const std::string& v : needs[i])
-            if (!COORDINATES.count(v) && !resolve(v)) { e.error = "The definition of " + v + " has an error"; break; }
+        for (const std::string& v : needs[i]) {
+            if (COORDINATES.count(v) || resolve(v)) continue;
+            if (const auto w = waiting.find(v); w != waiting.end()) e.job = w->second;
+            else { e.job = nullptr; e.error = "The definition of " + v + " has an error"; break; }
+        }
+        if (e.job) { e.kind = Kind::Loading; continue; }
         try {
-            if (e.error.empty() && !statements[i].defines.empty() && statements[i].params.empty()) resolve(statements[i].defines);
+            if (e.error.empty() && !statements[i].defines.empty() && statements[i].params.empty() && !resolve(statements[i].defines) && waiting.count(statements[i].defines)) throw Loading{waiting[statements[i].defines]};
             if (e.error.empty()) interpret(e, statements[i]);
             if (e.error.empty() && e.function) generate(e);
         } catch (const ExpressionError& error) {
             e.error = error.what();
+        } catch (const Loading& l) {
+            e.job = l.job;
+            e.kind = Kind::Loading;
+            e.function = nullptr;
+            e.note.clear();
         }
         if (!e.error.empty()) e.kind = Kind::Error;
+    }
+    // The results that no line needs now. The last ones stay, to go back to them
+    for (auto it = tasks_.begin(); it != tasks_.end();) {
+        Task& t = it->second;
+        if (!t.used && !t.job->done()) t.job->cancel();
+        if (!t.used && (t.waiting || tasks_.size() > 100)) it = tasks_.erase(it); else ++it;
     }
 
     // 5. The limits of the sums are integers, so their sliders move from one to the next
@@ -255,7 +341,7 @@ void Graph::interpret(Expression& e, const Statement& s) {
     if (s.relation.empty()) {                      // only an expression
         if (!x && !y && !z) {
             e.kind = Kind::Constant;
-            e.value = compute(s.lhs, constants, functions);
+            e.value = calculate("value", {s.lhs}, [node = s.lhs](Result& r, const Values& c, const Functions& f) { r.value = compute(node, c, f); })->value;
             if (e.value.complex && e.value.im == 0) e.value = e.value.re;
             return;
         }
@@ -299,22 +385,41 @@ static const char* const PROJECTION_NOTES[] = {"Complex values: showing the real
                                                "Complex values: showing the magnitude", "Complex values: showing the argument"};
 
 void Graph::generate(Expression& e) {
-    const bool implicit = e.kind == Kind::Implicit || e.kind == Kind::Implicit3D;
-    const ShaderCode code = toGLSL(e.function, constants, functions, options, implicit ? "" : PROJECTIONS[options.complexAs], reach_);
-    // Work for each frame that a modest graphics card can do. Curves need few points, the others all the pixels
-    const double most = e.kind == Kind::Implicit3D ? 30 : e.kind == Kind::Surface ? 600 : e.kind == Kind::Implicit ? 600 : 20000;
-    if (code.terms > most) {
-        char text[160];
-        std::snprintf(text, sizeof text, "This needs %.0f terms for each point, and the maximum here is %.0f. Use fewer terms", code.terms, most);
-        throw ExpressionError(text);
-    }
+    const Kind kind = e.kind;
+    const bool implicit = kind == Kind::Implicit || kind == Kind::Implicit3D;
+    char id[120];
+    std::snprintf(id, sizeof id, "graph %d %d %d %d %d", (int)kind, options.complexAs, options.maxTerms, options.degrees, options.alsoI);
+    const std::string name = id;
+    std::snprintf(id, sizeof id, " %.17g", reach_);
+    const auto result = calculate(name + id, {e.function}, [=, node = e.function, options = options, reach = reach_](Result& r, const Values& c, const Functions& f) {
+        // Work for each frame that a modest graphics card can do. Curves need few points, the others all the pixels
+        const double most = kind == Kind::Implicit3D ? 30 : kind == Kind::Surface || kind == Kind::Implicit ? 600 : 20000;
+        try {
+            r.code = toGLSL(node, c, f, options, implicit ? "" : PROJECTIONS[options.complexAs], reach);
+            if (r.code.terms > most) {
+                char text[160];
+                std::snprintf(text, sizeof text, "This needs %.0f terms for each point, and the maximum here is %.0f. Use fewer terms", r.code.terms, most);
+                throw TooManyTerms(text);
+            }
+            if (implicit) r.tape = Tape::build(node, c, f, {"x", "y", "z"});
+            if (r.tape && r.tape->complex()) r.tape = nullptr;
+        } catch (const TooManyTerms&) {
+            if (kind == Kind::Implicit3D) throw ExpressionError("An equation in 3D can have up to 30 terms. A surface such as z = f(x, y) can have more");
+            r.code = {};
+            const std::vector<std::string> inputs = kind == Kind::CurveY ? std::vector<std::string>{"x"} : kind == Kind::CurveX ? std::vector<std::string>{"y"} : std::vector<std::string>{"x", "y"};
+            r.slow = LongFunction::build(node, c, f, inputs, implicit ? -1 : options.complexAs);
+            r.code.complex = r.slow->complex() && !implicit;
+        }
+    });
+    const ShaderCode& code = result->code;
     e.glsl = code.source;
     e.uniforms = code.uniforms;
     e.tables = code.tables;
-    e.terms = code.terms;
+    e.terms = result->slow ? result->slow->terms() : code.terms;
+    e.tape = result->tape;
+    e.slow = result->slow;
+    if (e.slow) e.content = name + contentOf(e.function, constants, functions);
     usesReach_ = usesReach_ || code.usesReach;
-    if (implicit) e.tape = Tape::build(e.function, constants, functions, {"x", "y", "z"});
-    if (e.tape && e.tape->complex()) e.tape = nullptr;
     if (code.complex) {
         e.function = callBuiltin(PROJECTIONS[options.complexAs], e.function);
         e.note = PROJECTION_NOTES[options.complexAs];
@@ -322,7 +427,7 @@ void Graph::generate(Expression& e) {
 }
 
 void Graph::prepareExact(const Expression& e) const {
-    if (e.prepared) return;
+    if (e.prepared || e.slow) return;
     e.prepared = true;
     if (e.kind == Kind::CurveY || e.kind == Kind::CurveX) {
         e.period = findPeriod(e.function, e.kind == Kind::CurveY ? "x" : "y", constants, functions);
@@ -333,29 +438,35 @@ void Graph::prepareExact(const Expression& e) const {
 
 void Graph::calculateStems(Expression& e, const NodePtr& loop) {
     if (is3D) throw ExpressionError("Stems are only drawn in 2D");
-    const Value first = compute(loop->args[0], constants, functions), last = compute(loop->args[1], constants, functions);
-    if (first.im != 0 || last.im != 0) throw ExpressionError("The limits must be real numbers");
     std::set<std::string> names;
     collectVariables(loop, names);
     for (const std::string& name : names)
         if (COORDINATES.count(name)) throw ExpressionError("A stem cannot depend on " + name);
-    const double a = std::floor(first.re + 0.5), b = std::floor(last.re + 0.5);
-    if (b - a >= options.maxTerms) throw ExpressionError("There are too many stems. You can change the maximum in Settings");
-    // The body is calculated as a function of the index
-    Functions all = functions;
-    all["stem"] = {{loop->name}, loop->args[2]};
-    for (double k = a; k <= b; k++) {
-        auto index = std::make_shared<Node>();
-        index->value = k;
-        auto call = std::make_shared<Node>();
-        call->type = Node::Type::UserCall; call->name = "stem"; call->args = {index};
-        Value v = compute(call, constants, all);
-        if (v.complex && v.im != 0) {
-            v = compute(callBuiltin(PROJECTIONS[options.complexAs], call), constants, all);
-            e.note = PROJECTION_NOTES[options.complexAs];
+    const auto result = calculate("stem " + std::to_string(options.complexAs) + " " + std::to_string(options.maxTerms), {loop},
+                                  [loop, options = options](Result& r, const Values& c, const Functions& f) {
+        const Value first = compute(loop->args[0], c, f), last = compute(loop->args[1], c, f);
+        if (first.im != 0 || last.im != 0) throw ExpressionError("The limits must be real numbers");
+        const double a = std::floor(first.re + 0.5), b = std::floor(last.re + 0.5);
+        if (b - a >= options.maxTerms) throw ExpressionError("There are too many stems. You can change the maximum in Settings");
+        // The body is calculated as a function of the index
+        Functions all = f;
+        all["stem"] = {{loop->name}, loop->args[2]};
+        for (double k = a; k <= b; k++) {
+            auto index = std::make_shared<Node>();
+            index->value = k;
+            auto call = std::make_shared<Node>();
+            call->type = Node::Type::UserCall; call->name = "stem"; call->args = {index};
+            Value v = compute(call, c, all);
+            if (v.complex && v.im != 0) {
+                v = compute(callBuiltin(PROJECTIONS[options.complexAs], call), c, all);
+                r.note = PROJECTION_NOTES[options.complexAs];
+            }
+            r.points.push_back({k, v.re});
+            Background::progress((k - a + 1) / (b - a + 1));
         }
-        e.points.push_back({k, v.re});
-    }
+    });
+    e.points = result->points;
+    e.note = result->note;
     e.kind = Kind::Stem;
 }
 
@@ -388,11 +499,13 @@ void Graph::setSlider(Expression& e, double value) {
 bool Graph::setLimits(Expression& e, const std::string& low, const std::string& high, const std::string& step) {
     auto calculate = [&](const std::string& text, double& out) {
         try {
+            Budget budget(QUICK);
             const Value v = compute(parseStatement(text, {}, options).lhs, constants, functions);
             if (v.im != 0 || !std::isfinite(v.re)) return false;
             out = v.re;
             return true;
         } catch (const ExpressionError&) { return false; }
+        catch (const TooHeavy&) { return false; }
     };
     double a = 0, b = 0, c = 0;
     if (!calculate(low, a) || !calculate(high, b) || !(a < b)) return false;

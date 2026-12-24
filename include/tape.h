@@ -1,6 +1,7 @@
 #ifndef TAPE_H
 #define TAPE_H
 
+#include "background.h"
 #include "expression.h"
 
 #include <functional>
@@ -41,6 +42,10 @@ public:
     // inputs[i] has n intervals, one for each region, and n can be up to BLOCK
     void run(const Interval* const* inputs, int n, Interval* results) const;
     Interval run(const Interval* inputs) const;   // only one region
+    // The same in two parts. The first one has the operations that are equal for many calls of the second one
+    // in the same thread, see LongFunction
+    bool start(const double* const* inputs, int n) const { return execute(0, split_, inputs, n); }
+    bool finish(const double* const* inputs, int n, double* re, double* im) const;
 
 private:
     struct Instruction {
@@ -52,13 +57,47 @@ private:
         double (*function)(double) = nullptr;    // Call
     };
     std::vector<Instruction> code_;
+    size_t split_ = 0;
     int registers_ = 0, constants_ = 0;          // the first registers are the constants, which are kept
     int re_ = 0, im_ = -1;
     bool jumps_ = false;
+    bool execute(size_t from, size_t to, const double* const* inputs, int n) const;
     friend class TapeBuilder;
 };
 
-// Calls work(i) for every i < count, with all the cores of the processor
-void parallelFor(int count, const std::function<void(int)>& work);
+// A real function of x, y and z that can have very long sums, such as one of 500000 terms. The terms are
+// not written out: the sum is a tape with the index, and it runs over blocks of the index with all the
+// cores. What does not depend on x, such as the coefficients of a Fourier series, is calculated once.
+class LongFunction {
+public:
+    // Never null. inputs: names of the coordinates. complexAs: see MathOptions, or -1 when only real values are accepted
+    static std::shared_ptr<const LongFunction> build(const NodePtr& node, const Values& constants, const Functions& functions,
+                                                     const std::vector<std::string>& inputs, int complexAs);
+    bool complex() const { return complex_; }    // and one part of the values is shown
+    double terms() const { return terms_; }      // of all the sums, for each point
+    // inputs[i] has count values. Where there is no real value it gives NaN.
+    // part: how much of the progress of the Job this is
+    void run(const double* const* inputs, size_t count, double* results, double from = 0, double part = 1) const;
+
+private:
+    struct Sum {
+        std::shared_ptr<const Tape> body;        // of the inputs, the index and the tables
+        std::vector<NodePtr> tables;             // parts that only depend on the index and that a Tape cannot calculate
+        std::string index;
+        double first = 0, count = 0;
+        bool product = false;
+    };
+    NodePtr node_;
+    Values constants_;
+    Functions functions_;
+    std::vector<std::string> names_;
+    std::shared_ptr<const Tape> tape_;           // of the inputs and the results of the sums. Null when Evaluator does it all
+    std::vector<Sum> sums_;
+    int complexAs_ = -1;
+    bool complex_ = false;
+    double terms_ = 0;
+    friend class TapeBuilder;
+    bool add(const Sum& sum, const double* const* inputs, size_t count, double* re, double* im, const std::function<void(double)>& progress) const;
+};
 
 #endif // TAPE_H

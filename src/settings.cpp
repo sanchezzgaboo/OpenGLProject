@@ -15,7 +15,7 @@ static void eachSetting(S& s, F f) {
     f("mathFont", s.mathFont); f("highlight", s.highlight);
     for (int i = 0; i < THEME_COLORS + PALETTE_SIZE; i++) f(("color" + std::to_string(i)).c_str(), s.colors[i]);
     f("lineWidth", s.lineWidth); f("regionOpacity", s.regionOpacity); f("minorGrid", s.minorGrid); f("majorGrid", s.majorGrid);
-    f("axes", s.axes); f("numbers", s.numbers); f("trace", s.trace); f("gridSpacing", s.gridSpacing);
+    f("axes", s.axes); f("numbers", s.numbers); f("trace", s.trace); f("points", s.points); f("gridSpacing", s.gridSpacing);
     f("box", s.box); f("floorGrid", s.floorGrid); f("axes3D", s.axes3D); f("numbers3D", s.numbers3D);
     f("surfaceLines", s.surfaceLines); f("meshSize", s.meshSize); f("fieldOfView", s.fieldOfView);
     f("zoomSpeed", s.zoomSpeed); f("turnSpeed", s.turnSpeed); f("invertWheel", s.invertWheel);

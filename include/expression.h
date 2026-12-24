@@ -41,7 +41,7 @@ struct MathOptions {
     bool alsoI = false;            // j is always the imaginary unit, and with this also i
     bool degrees = false;
     int complexAs = 0;             // what a curve shows of a complex value: 0 re, 1 im, 2 abs, 3 arg
-    int maxTerms = 500;            // of each sum in the graphics card
+    int maxTerms = 500;            // of each sum in the graphics card. The processor does the longer ones
 };
 
 // Function written by the user, such as f(x) = x^2
@@ -84,11 +84,21 @@ void collectVariables(const NodePtr& node, std::set<std::string>& variables, con
 
 // Throws ExpressionError. Integrals are remembered, because the same ones are needed many times.
 Value compute(const NodePtr& node, const Values& values, const Functions& functions);
+// The same for many values of one name
+void computeMany(const NodePtr& node, const std::string& name, const double* values, int count, const Values& constants, const Functions& functions, Value* results);
 // The same for real results, without exceptions: any problem gives NaN
 double evaluate(const NodePtr& node, const Values& values, const Functions& functions);
 
+// Text that is equal only when the expression and everything that it depends on are equal
+std::string contentOf(const NodePtr& node, const Values& constants, const Functions& functions);
+
 // Period of a function of x, such as a Fourier series. 0 when it has no period, or it was not found
 double findPeriod(const NodePtr& node, const std::string& variable, const Values& values, const Functions& functions);
+
+// The graphics card would need too much time, and LongFunction must do it
+struct TooManyTerms : ExpressionError {
+    using ExpressionError::ExpressionError;
+};
 
 // Code for the graphics card
 struct ShaderCode {

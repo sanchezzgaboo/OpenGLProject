@@ -225,6 +225,7 @@ void UI::settingsWindow() {
         tiles.tile("Axes", "Lines x = 0 and y = 0.", [&] { toggle("##axes", settings.axes); });
         tiles.tile("Numbers", "Values along the axes.", [&] { toggle("##numbers", settings.numbers); });
         tiles.tile("Coordinates", "Show the point when the mouse is on a curve.", [&] { toggle("##trace", settings.trace); });
+        tiles.tile("Points of interest", "Axis crossings, maximums, minimums and intersections of the selected curve.", [&] { toggle("##points", settings.points); });
         break;
     case 4:
         tiles.tile("Detail of the surfaces", "More squares show smaller details, but need more work.", [&] {
@@ -256,7 +257,7 @@ void UI::settingsWindow() {
         });
         tiles.tile("Magnitude and argument", "Show them under each complex result.", [&] { toggle("##polar", settings.polar); });
         tiles.tile("Digits", "Of the results in the list.", [&] { whole("##digits", settings.digits, 2, 15); });
-        tiles.tile("Maximum terms", "Of each sum in a graph. A very large value can freeze a slow computer.", [&] {
+        tiles.tile("Maximum terms", "Of each sum in the graphics card. The processor does the longer ones.", [&] {
             whole("##terms", settings.math.maxTerms, 10, 5000, "%d", ImGuiSliderFlags_Logarithmic);
         });
         break;

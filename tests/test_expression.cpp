@@ -2,6 +2,9 @@
 #include "graph.h"
 #include "regions.h"
 
+#include "points.h"
+#include <chrono>
+#include <thread>
 #include <cmath>
 #include <iostream>
 
@@ -29,6 +32,7 @@ static Expression line(std::vector<std::string> texts, bool is3D = false, size_t
     g.is3D = is3D;
     for (const std::string& t : texts) g.add(t);
     g.analyze();
+    g.wait();
     return g.expressions[which];
 }
 static void kind(std::vector<std::string> texts, Kind k, bool is3D = false, size_t which = 0) {
@@ -304,12 +308,136 @@ static void testComplexAndSums() {
     kind({"y = int_0^x sin(t) dt"}, Kind::CurveY);       kind({"y = sum_(n=1)^5 sin(n x)/n"}, Kind::CurveY);
     kind({"|x + j y| = 2"}, Kind::Implicit);             kind({"x + j y = 2"}, Kind::Error);
     kind({"z = |sin(x + j y)|"}, Kind::Surface, true);   kind({"y = floor(j x)"}, Kind::Error);
-    kind({"y = sum_(n=1)^M x^n"}, Kind::Error);          kind({"y = sum_(n=1)^5000 x^n"}, Kind::Error);
+    kind({"y = sum_(n=1)^M x^n"}, Kind::Error);          kind({"y = sum_(n=1)^5000 x^n"}, Kind::CurveY);
     kind({"j = 2"}, Kind::Error);                        kind({"y = 2 + stem_(n=1)^3 n"}, Kind::Error);
-    kind({"sum_(n=1)^3 sum_(k=1)^400 sin(k x + y) = 0"}, Kind::Error);
+    kind({"sum_(n=1)^3 sum_(k=1)^400 sin(k x + y) = 0"}, Kind::Implicit);
+    kind({"z = sum_(n=1)^50000 sin(n x y)/n"}, Kind::Surface, true); kind({"sum_(n=1)^2000 sin(n x + y + z) = 0"}, Kind::Error, true);
     kind({"stem_(n=1)^3 x n"}, Kind::Error);             kind({"y = sum_(n=1)^3 h(n x)", "h(x) = x + j"}, Kind::CurveY);
-    kind({"y = sum_(n=1)^j n x"}, Kind::Error);          kind({"sum_(n=1)^100000000 1/n"}, Kind::Error);
-    kind({"sum_(n=1)^100000 sum_(k=1)^100000 1/(n k)"}, Kind::Error);
+    kind({"y = sum_(n=1)^j n x"}, Kind::Error);          kind({"sum_(n=1)^100000000000 1/n"}, Kind::Error);
+}
+
+// Calculations that are too long for one frame
+static std::vector<double> longValues(const std::vector<std::string>& texts, const std::vector<double>& x) {
+    const Expression e = line(texts);
+    std::vector<double> v(x.size(), 1e99);
+    const double* input = x.data();
+    expect(e.slow != nullptr, texts[0] + " is calculated by the processor " + e.error);
+    if (e.slow) e.slow->run(&input, x.size(), v.data());
+    return v;
+}
+static void testLong() {
+    const double pi = std::acos(-1.0);
+    auto close = [](double a, double b, double tolerance, const std::string& what) { expect(std::fabs(a - b) <= tolerance, what + " " + std::to_string(a) + " and " + std::to_string(b)); };
+    // sum sin(n x)/n = (pi - x)/2
+    const std::vector<double> x = {0.5, 1, 2, 3, 6, -1};
+    std::vector<double> v = longValues({"y = sum_(n=1)^500000 sin(n x)/n"}, x);
+    for (size_t i = 0; i < x.size(); i++) close(v[i], x[i] > 0 ? (pi - x[i]) / 2 : -(pi + x[i]) / 2, 1e-5, "500000 sines");
+    // Constants, functions, two sums, a sum inside another, complex terms, products
+    v = longValues({"y = a s(x) + sum_(k=1)^2 k", "s(t) = sum_(n=1)^M cos(n t)/n^2", "a = 2", "M = 100000"}, x);
+    for (size_t i = 0; i < x.size(); i++) { const double t = std::fabs(x[i]); close(v[i], 3 + 2 * (pi * pi / 6 - pi * t / 2 + t * t / 4), 1e-4, "function with a long sum"); }
+    v = longValues({"y = sum_(n=1)^300 sum_(k=1)^1000 x/(n k)"}, {1});
+    double a = 0, b = 0;
+    for (int n = 1; n <= 300; n++) a += 1.0 / n;
+    for (int k = 1; k <= 1000; k++) b += 1.0 / k;
+    close(v[0], a * b, 1e-9, "two sums");
+    v = longValues({"y = sum_(n=-6000)^6000 e^(j n x)/(n^2+1)"}, {1});
+    close(v[0], pi * std::cosh(pi - 1) / std::sinh(pi), 1e-3, "complex terms");
+    v = longValues({"y = prod_(n=1)^20000 (1 - x^2/(n pi)^2)"}, {1});
+    close(v[0], std::sin(1.0), 1e-4, "long product");
+    v = longValues({"y = sum_(n=1)^2000 sqrt(x - n + 2000)/n^2"}, {0, -5});
+    expect(std::isfinite(v[0]) && std::isnan(v[1]), "some term does not exist");
+    v = longValues({"y = sum_(n=1)^900 c(n) sin(n x)", "c(n) = 1/pi int_-pi^pi t/2 sin(n t) dt"}, {1});
+    close(v[0], 0.5, 2e-3, "coefficients that are integrals");
+    near("sum_(n=1)^200000 1/n^2", pi * pi / 6 - 1 / 200000.0, 1e-9);
+    near("sum_(n=1)^4000 e^(j n pi)/n", Value(-std::log(2.0), 0), 1e-3);
+
+    // It does not stop the program
+    Graph g;
+    g.add("sum_(n=1)^300000000 sin(n)/n"); g.add("y = x^2"); g.add("b = 3"); g.add("y = c x"); g.add("c = sum_(n=1)^300000000 1/n^2");
+    const auto start = std::chrono::steady_clock::now();
+    g.analyze();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    expect(seconds < 0.5, "analysis in " + std::to_string(seconds) + " s");
+    expect(g.expressions[0].kind == Kind::Loading && g.expressions[0].job && g.expressions[1].kind == Kind::CurveY && g.expressions[2].kind == Kind::Slider, "only one line waits");
+    expect(g.expressions[3].kind == Kind::Loading && g.expressions[4].kind == Kind::Loading && g.loading(), "a line that needs it also waits");
+    const JobPtr old = g.expressions[0].job;
+    g.expressions[0].text = "2"; g.analyze();
+    expect(old->cancelled() && g.expressions[0].value.re == 2, "a calculation that nobody needs is cancelled");
+    g.wait();
+    expect(g.expressions[3].kind == Kind::CurveY && std::fabs(g.expressions[4].value.re - pi * pi / 6) < 1e-7, "the value arrives " + g.expressions[4].error);
+    g.analyze();
+    expect(g.expressions[4].kind == Kind::Constant, "and it is kept");
+}
+
+// Every expected point must be there, and no other one
+static void points(const std::vector<std::string>& texts, std::vector<std::pair<double, double>> expected, double size = 10) {
+    Graph g;
+    for (const std::string& t : texts) g.add(t);
+    g.analyze();
+    g.wait();
+    PointsFinder finder;
+    const SearchArea area = {-size, -size, size, size, size / 400, size / 400};
+    do {
+        finder.update(g, g.expressions[0].id, area);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (finder.searching());
+    finder.update(g, g.expressions[0].id, area);
+    std::string found;
+    for (const InterestingPoint& p : finder.points()) {
+        char text[80];
+        std::snprintf(text, sizeof text, " (%.9g, %.9g)", p.x, p.y);
+        found += text;
+    }
+    bool ok = finder.points().size() == expected.size();
+    for (const auto& [x, y] : expected) {
+        bool some = false;
+        for (const InterestingPoint& p : finder.points()) some = some || (std::fabs(p.x - x) < 1e-6 * size && std::fabs(p.y - y) < 1e-6 * size);
+        ok = ok && some;
+    }
+    std::string all;
+    for (const std::string& t : texts) all += t + "; ";
+    expect(ok, "points of " + all + "found" + found);
+}
+static void testPoints() {
+    const double pi = std::acos(-1.0), r = std::sqrt(2.0);
+    points({"y = x^2 - 4"}, {{-2, 0}, {2, 0}, {0, -4}});
+    points({"y = x^3 - 3x"}, {{0, 0}, {-std::sqrt(3.0), 0}, {std::sqrt(3.0), 0}, {-1, 2}, {1, -2}});
+    points({"y = (x-3)^2"}, {{3, 0}, {0, 9}});
+    points({"y = x", "y = x^2/2"}, {{0, 0}, {2, 2}});
+    points({"y = x^2 + 1", "y = 2x"}, {{0, 1}, {1, 2}});                 // they touch
+    points({"y = |x+3|-2"}, {{-5, 0}, {-1, 0}, {0, 1}, {-3, -2}});
+    points({"y = 5"}, {{0, 5}});
+    points({"y = sin(x)^2 + cos(x)^2", "y = 1"}, {{0, 1}});              // the same line
+    points({"y = 1/x"}, {});              points({"y = 1/x^2"}, {});
+    points({"y = floor(x) + 1/2"}, {{0, 0.5}});
+    points({"y = mod(x, 2) + 1"}, {{0, 1}});
+    points({"y = sign(x)"}, {{0, 0}});
+    points({"y = tan(x)"}, {{0, 0}, {pi, 0}, {-pi, 0}, {2 * pi, 0}, {-2 * pi, 0}, {3 * pi, 0}, {-3 * pi, 0}});
+    points({"y = x {1 < x < 3}"}, {});    points({"y = sqrt(x) - 1"}, {{0, -1}, {1, 0}});
+    points({"y = cos(x)"}, {{0, 1}, {pi / 2, 0}, {-pi / 2, 0}, {pi, -1}, {-pi, -1}, {3 * pi / 2, 0}, {-3 * pi / 2, 0}}, 6);
+    points({"y = sin(1000x)"}, {{0, 0}});                                // too many
+    points({"x = (y-3)^2 - 4"}, {{5, 0}, {0, 1}, {0, 5}, {-4, 3}});
+    points({"x = y^2", "y = x"}, {{0, 0}, {1, 1}});
+    points({"y < 4 - x^2", "y = 3"}, {{-2, 0}, {2, 0}, {0, 4}, {-1, 3}, {1, 3}});
+    points({"x^2 + y^2 = 9"}, {{3, 0}, {-3, 0}, {0, 3}, {0, -3}});
+    points({"(x-3)^2 + (y-4)^2 = 4"}, {{3, 6}, {3, 2}});
+    points({"x^2 + y^2 = 4", "y = x", "x^2 - y^2 = 0"}, {{2, 0}, {-2, 0}, {0, 2}, {0, -2}, {r, r}, {-r, -r}, {r, -r}, {-r, r}});
+    points({"y = a x - 2", "a = 2", "(x-1)^2 + y^2 = 1"}, {{1, 0}, {0, -2}, {1 + 1 / std::sqrt(5.0), 2 / std::sqrt(5.0)}, {1 - 1 / std::sqrt(5.0), -2 / std::sqrt(5.0)}});
+    points({"y = sum_(n=1)^50000 sin(n x)/n"}, {{pi, 0}, {-pi, 0}, {0, 0}}, 4);
+    points({"y = 2 + j x"}, {{0, 2}});
+    // The search of a long curve waits while it is being drawn, and then it starts again
+    Graph g;
+    g.add("y = sum_(n=1)^50000 sin(n x)/n"); g.analyze(); g.wait();
+    PointsFinder finder;
+    const SearchArea area = {-4, -4, 4, 4, 0.02, 0.02};
+    finder.update(g, g.expressions[0].id, area);
+    finder.update(g, g.expressions[0].id, area, true);
+    do {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        finder.update(g, g.expressions[0].id, area);
+    } while (finder.searching());
+    finder.update(g, g.expressions[0].id, area);
+    expect(finder.points().size() == 3, "the search starts again");
 }
 
 int main() {
@@ -320,6 +448,8 @@ int main() {
     testPeriods();
     testElliptic();
     testAntiderivative();
+    testLong();
+    testPoints();
     // Precedence and products without a sign
     equal("2+3*4", 14);        equal("2^3^2", 512);       equal("-x^2", -9, 3);
     equal("2^-1", 0.5);        equal("8/4/2", 1);         equal("1-2-3", -4);
@@ -402,5 +532,6 @@ int main() {
     expect(!h.load("no such file"), "missing file");
 
     std::cout << checks - failures << " of " << checks << " checks passed\n";
+    Background::finish();
     return failures != 0;
 }

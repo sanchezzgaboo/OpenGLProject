@@ -4,6 +4,8 @@
 #include "settings.h"
 #include "tape.h"
 
+#include <map>
+
 // What an expression draws, after looking at the whole list
 enum class Kind {
     Empty,
@@ -16,7 +18,8 @@ enum class Kind {
     Implicit,     // F(x, y) = 0
     Stem,         // stem_(n=1)^10 f(n)
     Surface,      // z = f(x, y)
-    Implicit3D    // F(x, y, z) = 0
+    Implicit3D,   // F(x, y, z) = 0
+    Loading       // it needs a long calculation, and Expression::job is doing it
 };
 
 struct Expression {
@@ -45,6 +48,9 @@ struct Expression {
     std::vector<std::vector<float>> tables;  // values calculated by the processor, see GLSL_LIBRARY
     std::shared_ptr<const Tape> tape;    // of an equation, to find the regions without solutions
     double terms = 0;                    // of the sums, for each point
+    std::shared_ptr<const LongFunction> slow;   // when it has too many terms for the graphics card. Then there is no glsl
+    std::string content;                 // of slow: equal only when its values are equal
+    JobPtr job;                          // Loading
     bool integer = false;                // Slider that is the limit of a sum
     bool limited = false;                // Slider with its limits in the text: a = 2 {0 <= a <= 5}
     // Of a curve, for the places where the graphics card has few digits. See Graph::prepareExact
@@ -68,6 +74,9 @@ public:
     void analyze();                      // call it after any change
     long version() const { return version_; }   // changes with each analysis
     bool lookAt(double largest);         // largest visible coordinate. True when analyze is needed
+    bool finished();                     // some Job of analyze() finished. True when analyze is needed
+    bool loading() const;                // some Job is still running
+    void wait();                         // for all of them
     int add(const std::string& text, int position = -1);
     void setSlider(Expression& e, double value);  // also rewrites the text
     void prepareExact(const Expression& e) const;  // only when it is needed, because it takes time in long sums
@@ -85,6 +94,25 @@ private:
     void interpret(Expression& e, const Statement& s);
     void generate(Expression& e);
     void calculateStems(Expression& e, const NodePtr& loop);
+
+    // What takes time in an expression. It is calculated here when it is quick, and if not in a Job
+    struct Result {
+        std::string error, note;
+        Value value;
+        std::vector<std::pair<double, double>> points;
+        ShaderCode code;
+        std::shared_ptr<const Tape> tape;
+        std::shared_ptr<const LongFunction> slow;
+        bool valid = false;
+    };
+    struct Task { JobPtr job; std::shared_ptr<Result> result; bool used = false, waiting = false; };
+    struct Loading { JobPtr job; };      // thrown while a Job is calculating it
+    class Tasks : public std::map<std::string, Task> {   // by what they calculate
+    public:
+        ~Tasks() { for (auto& [key, t] : *this) t.job->cancel(); }
+    } tasks_;
+    // kind and the content of the nodes identify the result. work must not use this Graph, nor anything that can change
+    std::shared_ptr<const Result> calculate(const std::string& kind, const std::vector<NodePtr>& nodes, std::function<void(Result&, const Values&, const Functions&)> work);
 };
 
 #endif // GRAPH_H

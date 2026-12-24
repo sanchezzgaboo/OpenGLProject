@@ -136,6 +136,8 @@ void Renderer::createMesh(int N) {
 void Renderer::destroy() {
     for (auto& [source, p] : programs_) glDeleteProgram(p.id);
     programs_.clear();
+    for (auto& [id, s] : slow_) { if (s.job) s.job->cancel(); glDeleteTextures(1, &s.texture); }
+    slow_.clear();
     glDeleteProgram(grid_); glDeleteProgram(basic_); glDeleteProgram(curve_); glDeleteProgram(surface_); glDeleteProgram(contour_);
     glDeleteTextures(1, &samples_); glDeleteTextures(1, &values_); glDeleteTextures(1, &tables_); glDeleteFramebuffers(1, &samplesTarget_); glDeleteFramebuffers(1, &heightsTarget_);
     for (auto* stored : {&heights_, &cells_}) { for (auto& [id, x] : *stored) glDeleteTextures(1, &x.texture); stored->clear(); }
@@ -149,6 +151,13 @@ static bool manyTerms(const Expression& e) { return e.kind == Kind::Implicit && 
 // Surfaces that are worth a texture with the heights
 static bool storedHeights(const Expression& e) {
     return e.kind == Kind::Surface && (e.terms > 10 || e.glsl.find("m_ellip") != std::string::npos || (e.tape && e.tape->size() > 60));
+}
+
+// While an expression is Loading, its last version
+const Expression* Renderer::last(const Expression& e) const {
+    if (e.kind != Kind::Loading) return &e;
+    const auto it = shown_.find(e.id);
+    return it == shown_.end() ? nullptr : &it->second;
 }
 
 const Renderer::Program* Renderer::program(const Expression*& e, std::string& error) {
@@ -195,7 +204,139 @@ const Renderer::Program* Renderer::program(const Expression*& e, std::string& er
     return nullptr;
 }
 
+std::map<int, JobPtr> Renderer::jobs() const {
+    std::map<int, JobPtr> running;
+    for (const auto& [id, s] : slow_) if (s.job && !s.job->done()) running[id] = s.job;
+    return running;
+}
+
+bool Renderer::receive() {
+    bool some = false;
+    for (auto& [id, s] : slow_) {
+        if (!s.channel) continue;
+        std::shared_ptr<Values> next;
+        { std::lock_guard<std::mutex> lock(s.channel->mutex); next.swap(s.channel->next); }
+        if (s.job && s.job->done()) { some = true; s.job = nullptr; }      // another one can start
+        if (!next) continue;
+        some = true;
+        const bool curve = next->kind == Kind::CurveY || next->kind == Kind::CurveX;
+        if (!s.texture) glGenTextures(1, &s.texture);
+        glBindTexture(GL_TEXTURE_2D, s.texture);
+        for (const unsigned int side : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, side, GL_CLAMP_TO_EDGE);
+        for (const unsigned int filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, filter, curve ? GL_NEAREST : GL_LINEAR);
+        GLCall(glTexImage2D(GL_TEXTURE_2D, 0, curve ? GL_RG32F : GL_R32F, next->width, next->height, 0, curve ? GL_RG : GL_RED, GL_FLOAT, next->data.data()));
+        next->data.clear();
+        s.shown = *next;
+    }
+    return some;
+}
+
+const Renderer::Slow* Renderer::slow(const Expression& e, const std::string& wanted, std::function<void(const std::function<void(Values)>&)> work) {
+    Slow& s = slow_[e.id];
+    s.used = true;
+    if (s.wanted != wanted && s.job && !s.job->done()) {
+        // The old values are still useful when they are almost ready. So the graph also moves while a slider plays
+        const double p = s.job->progress(), left = p > 0 ? s.job->seconds() * (1 - p) / p : 1.5 - s.job->seconds();
+        if (left > 1.5 || (p <= 0 && left < 0)) { s.job->cancel(); s.job = nullptr; }
+    }
+    if (s.wanted != wanted && !s.job) {
+        s.wanted = wanted;
+        s.channel = std::make_shared<Channel>();
+        s.job = Background::start([work = std::move(work), channel = s.channel] {
+            work([&](Values v) {
+                { std::lock_guard<std::mutex> lock(channel->mutex); channel->next = std::make_shared<Values>(std::move(v)); }
+                Background::changed();
+            });
+        });
+    }
+    return s.texture && s.shown.kind == e.kind ? &s : nullptr;
+}
+
+static std::string placeText(std::initializer_list<double> numbers) {
+    std::string text;
+    char n[40];
+    for (const double x : numbers) { std::snprintf(n, sizeof n, " %.17g", x); text += n; }
+    return text;
+}
+
+const Renderer::Slow* Renderer::slowCurve(const Expression& e, const View2D& view, const Viewport& v) {
+    const int along = e.kind == Kind::CurveY ? 0 : 1, across = 1 - along, length = along ? v.height : v.width;
+    const double pixel = view.unitsPerPixel[along], center = view.center[along], origin = view.center[across], tall = view.unitsPerPixel[across];
+    return slow(e, e.content + placeText({center, pixel, origin, tall, (double)length}), [=, f = e.slow, kind = e.kind](const std::function<void(Values)>& send) {
+        // First a sketch with one sample for every 8 pixels, and then two for each pixel
+        const double perPixel = std::min(2.0, 16000.0 / (length + 32.0));
+        const int counts[] = {length / 8 + 4, (int)((length + 32) * perPixel)};
+        double from = 0;
+        for (const int count : counts) {
+            const bool last = count == counts[1];
+            Values r;
+            r.kind = kind; r.origin = origin; r.width = count; r.height = 1;
+            r.center[along] = center;
+            r.step[along] = last ? pixel / perPixel : 8 * pixel;
+            const double part = last ? 1 - from : 0.06;
+            r.data = sampleCurve(*f, center, r.step[along], count, origin, tall, from, part);
+            from += part;
+            send(std::move(r));
+        }
+    });
+}
+
+const Renderer::Slow* Renderer::slowEquation(const Expression& e, const View2D& view, const Viewport& v) {
+    return slow(e, e.content + placeText({view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y, (double)v.width, (double)v.height}),
+                [=, f = e.slow, kind = e.kind, width = v.width, height = v.height](const std::function<void(Values)>& send) {
+        double from = 0;
+        for (const int side : {16, 8, 4, 2}) {             // pixels between the points
+            Values r;
+            r.kind = kind; r.center = view.center; r.step = view.unitsPerPixel * (double)side;
+            r.width = width / side + 2; r.height = height / side + 2;
+            const size_t count = (size_t)r.width * r.height;
+            std::vector<double> x(count), y(count), values(count);
+            for (size_t i = 0; i < count; i++) {
+                x[i] = r.center.x + ((double)(i % r.width) - 0.5 * (r.width - 1)) * r.step.x;
+                y[i] = r.center.y + ((double)(i / r.width) - 0.5 * (r.height - 1)) * r.step.y;
+            }
+            const double* const inputs[] = {x.data(), y.data()};
+            const double part = 0.75 * 4 / (side * side);
+            f->run(inputs, count, values.data(), from, side == 2 ? 1 - from : part);
+            from += part;
+            r.data.resize(count);
+            for (size_t i = 0; i < count; i++) r.data[i] = (float)values[i];
+            send(std::move(r));
+        }
+    });
+}
+
+const Renderer::Slow* Renderer::slowSurface(const Expression& e, double range) {
+    return slow(e, e.content + placeText({range}), [=, f = e.slow](const std::function<void(Values)>& send) {
+        double from = 0;
+        for (const int size : {33, 65, 129, 257}) {
+            Values r;
+            r.kind = Kind::Surface; r.width = r.height = size;
+            r.step = glm::dvec2(range);
+            const size_t count = (size_t)size * size;
+            std::vector<double> x(count), y(count), values(count);
+            for (size_t i = 0; i < count; i++) {
+                x[i] = (2.0 * (i % size) / (size - 1) - 1) * range;
+                y[i] = (2.0 * (i / size) / (size - 1) - 1) * range;
+            }
+            const double* const inputs[] = {x.data(), y.data()};
+            const double part = 0.75 * count / (257.0 * 257.0);
+            f->run(inputs, count, values.data(), from, size == 257 ? 1 - from : part);
+            from += part;
+            r.data.resize(count);
+            for (size_t i = 0; i < count; i++) r.data[i] = (float)values[i];
+            send(std::move(r));
+        }
+    });
+}
+
 void Renderer::removeUnused() {
+    for (auto it = slow_.begin(); it != slow_.end();) {
+        if (it->second.used) { it->second.used = false; ++it; continue; }
+        if (it->second.job) it->second.job->cancel();
+        glDeleteTextures(1, &it->second.texture);
+        it = slow_.erase(it);
+    }
     for (auto it = programs_.begin(); it != programs_.end();) {
         if (it->second.used) { it->second.used = false; ++it; }
         else { glDeleteProgram(it->second.id); it = programs_.erase(it); }
@@ -297,6 +438,7 @@ void Renderer::setValues(unsigned int program, const Graph& graph, const Express
 }
 
 std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
+    if (receive()) ready_ = false;
     if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y}, v.width, v.height, scale, settings})) {
         pending_ = compiled_ = false;
         error_.clear();
@@ -310,6 +452,7 @@ std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewpor
 }
 
 std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
+    if (receive()) ready_ = false;
     if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings})) {
         pending_ = compiled_ = false;
         error_.clear();
@@ -358,17 +501,41 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
     GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
 
     for (const Expression& item : graph.expressions) {
-        const bool curve = item.kind == Kind::CurveY || item.kind == Kind::CurveX || item.kind == Kind::Implicit;
+        const Expression* ready = last(item);
+        const bool curve = ready && (ready->kind == Kind::CurveY || ready->kind == Kind::CurveX || ready->kind == Kind::Implicit);
         if (!curve || !item.visible) continue;
-        const Expression* ready = &item;
-        const Program* found = program(ready, error_);
+        const Slow* slow = nullptr;
+        Program none;
+        const Program* found = &none;
+        if (ready->slow) {
+            slow = ready->kind == Kind::Implicit ? slowEquation(*ready, view, v) : slowCurve(*ready, view, v);
+            shown_[item.id] = *ready;
+            if (!slow) continue;
+        } else found = program(ready, error_);
         if (!found) continue;
         const Program& p = *found;
         const Expression& e = *ready;
         unsigned int painter = p.id;
         int instances = 1;
         double shift = 0;                              // already subtracted from the values of the curve
-        if (e.kind != Kind::Implicit) {
+        glm::dvec2 center = view.center;
+        if (slow && e.kind != Kind::Implicit) {
+            const int along = e.kind == Kind::CurveY ? 0 : 1, across = 1 - along, length = along ? v.height : v.width;
+            const Values& s = slow->shown;
+            const double spacing = s.step[along] / view.unitsPerPixel[along];
+            if (spacing < 1.0 / 16) continue;          // from another zoom, and there are too many in each pixel
+            shift = s.origin;
+            glBindTexture(GL_TEXTURE_2D, slow->texture);
+            painter = curve_;
+            instances = (length + 7) / 8;
+            glUseProgram(painter);
+            set(painter, "u_samples", 0);
+            set(painter, "u_step", (float)s.step[along]);
+            set(painter, "u_count", s.width);
+            set(painter, "u_first", (float)std::clamp(0.5 * s.width + (view.center[along] - s.center[along]) / s.step[along], -1e6, 1e6));
+            set(painter, "u_kind", along);
+            center[across] = view.center[across] - s.origin;
+        } else if (e.kind != Kind::Implicit) {
             // First the values of the curve, four for each pixel along its axis, and then the drawing
             const int length = e.kind == Kind::CurveY ? v.width : v.height;
             const double perPixel = std::min(4.0, 16000.0 / (length + 32.0));
@@ -376,13 +543,13 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             const int along = e.kind == Kind::CurveY ? 0 : 1, across = 1 - along;
             const double sampleStep = view.unitsPerPixel[along] / perPixel;
             // All the periods are equal, so the one near 0 is calculated
-            double center = view.center[along];
-            const double farthest = std::fabs(center) + 0.5 * count * sampleStep;
+            double middle = view.center[along];
+            const double farthest = std::fabs(middle) + 0.5 * count * sampleStep;
             if (farthest > count * sampleStep || std::fabs(view.center[across]) > 1000 * view.unitsPerPixel[across]) graph.prepareExact(e);
-            if (e.period > 0) center -= std::round(center / e.period) * e.period;
+            if (e.period > 0) middle -= std::round(middle / e.period) * e.period;
             // Far from 0 two samples can be the same number for the graphics card. Then the processor does it
             const double most = e.exact && e.exact->size() > 300 ? 60000 : 16000;
-            const bool exact = e.exact && (std::fabs(center) + 0.5 * count * sampleStep > most * sampleStep ||
+            const bool exact = e.exact && (std::fabs(middle) + 0.5 * count * sampleStep > most * sampleStep ||
                                            std::fabs(view.center[across]) > most * view.unitsPerPixel[across]);
             shift = exact ? view.center[across] : 0;
             glBindTexture(GL_TEXTURE_2D, samples_);
@@ -393,13 +560,13 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
                 GLCall(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, samples_, 0));
             }
             if (exact) {
-                const std::vector<float> values = sampleCurve(*e.exact, center, sampleStep, count, shift, view.unitsPerPixel[across]);
+                const std::vector<float> values = sampleCurve(*e.exact, middle, sampleStep, count, shift, view.unitsPerPixel[across]);
                 GLCall(glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, count, 1, GL_RG, GL_FLOAT, values.data()));
             } else {
             glDisable(GL_BLEND);
             glViewport(0, 0, count, 1);
             glUseProgram(p.id);
-            set(p.id, "u_center", (float)center);
+            set(p.id, "u_center", (float)middle);
             set(p.id, "u_step", (float)sampleStep);
             set(p.id, "u_pixel", pixel[across]);
             set(p.id, "u_count", count);
@@ -418,6 +585,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             set(painter, "u_samples", 0);
             set(painter, "u_step", (float)sampleStep);
             set(painter, "u_count", count);
+            set(painter, "u_first", 0.5f * count);
             set(painter, "u_kind", e.kind == Kind::CurveY ? 0 : 1);
         } else {
             std::vector<Tile> tiles;
@@ -427,8 +595,11 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             else tiles.push_back({0, 0, side, 0});
             if (tiles.empty()) continue;
             instances = (int)tiles.size();
-            const bool stored = manyTerms(e);
-            if (stored) {
+            const bool stored = slow || manyTerms(e);
+            if (slow) {
+                glBindTexture(GL_TEXTURE_2D, slow->texture);
+                painter = contour_;
+            } else if (stored) {
                 glBindTexture(GL_TEXTURE_2D, values_);
                 glBindFramebuffer(GL_FRAMEBUFFER, heightsTarget_);
                 if (valuesWidth_ != v.width || valuesHeight_ != v.height) {
@@ -455,10 +626,14 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             set(painter, "u_pixels", glm::vec2(v.width, v.height));
             set(painter, "u_stored", stored ? 1 : 0);
             set(painter, "u_values", 0);
+            const Values* s = slow ? &slow->shown : nullptr;
+            set(painter, "u_storedCenter", s ? glm::vec2(s->center - view.center) : glm::vec2(0));
+            set(painter, "u_storedHalf", s ? glm::vec2(glm::dvec2(s->width, s->height) * 0.5 * s->step) : halfSize);
             if (!stored) setValues(painter, graph, e);
         }
         set(painter, "u_halfSize", halfSize);
-        set(painter, "u_center", e.kind == Kind::Implicit || shift == 0 ? glm::vec2(view.center) : glm::vec2(0));
+        if (shift != 0 && !slow) center = glm::dvec2(0);
+        set(painter, "u_center", glm::vec2(center));
         set(painter, "u_pixel", pixel);
         set(painter, "u_width", settings.lineWidth * scale);
         set(painter, "u_opacity", settings.regionOpacity);
@@ -539,14 +714,22 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     const float step = (float)niceStep(view.range / 5);
 
     for (const Expression& item : graph.expressions) {
-        if ((item.kind != Kind::Surface && item.kind != Kind::Implicit3D) || !item.visible) continue;
-        const Expression* ready = &item;
-        const Program* found = program(ready, error_);
+        const Expression* ready = last(item);
+        if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible) continue;
+        const Slow* slow = nullptr;
+        Program none;
+        const Program* found = &none;
+        if (ready->slow) {
+            slow = slowSurface(*ready, view.range);
+            shown_[item.id] = *ready;
+            // With another zoom the old heights do not have the same place
+            if (!slow || slow->shown.step.x != view.range) continue;
+        } else found = program(ready, error_);
         if (!found) continue;
         const Program& p = *found;
         const Expression& e = *ready;
-        const bool surface = e.kind == Kind::Surface, direct = surface && !storedHeights(e);
-        const Stored* stored = direct ? nullptr : surface ? &heights(p, graph, e, view.range) : &cells(graph, e, view.range);
+        const bool surface = e.kind == Kind::Surface, direct = surface && !slow && !storedHeights(e);
+        const Stored* stored = direct || slow ? nullptr : surface ? &heights(p, graph, e, view.range) : &cells(graph, e, view.range);
         const unsigned int painter = surface && !direct ? surface_ : p.id;
         glUseProgram(painter);
         set(painter, "u_MVP", mvp);
@@ -558,9 +741,9 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
         if (surface) {
             if (direct) setValues(painter, graph, e);
             else {
-                glBindTexture(GL_TEXTURE_2D, stored->texture);
+                glBindTexture(GL_TEXTURE_2D, slow ? slow->texture : stored->texture);
                 set(painter, "u_heights", 0);
-                set(painter, "u_size", (float)stored->size);
+                set(painter, "u_size", (float)(slow ? slow->shown.width : stored->size));
             }
             glBindVertexArray(meshVao_);
             GLCall(glDrawElements(GL_TRIANGLES, meshIndices_, GL_UNSIGNED_INT, nullptr));

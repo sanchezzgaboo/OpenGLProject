@@ -25,6 +25,7 @@ struct Settings {
     float regionOpacity = 0.22f;
     bool minorGrid = true, majorGrid = true, axes = true, numbers = true;
     bool trace = true;           // coordinates of the curve under the mouse
+    bool points = true;          // roots, maximums, minimums and intersections of the selected curve
     float gridSpacing = 90;      // smallest distance between numbers, in pixels
 
     // Graph in 3D

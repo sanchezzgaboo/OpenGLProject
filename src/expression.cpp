@@ -2,6 +2,7 @@
 #include "tape.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -858,6 +859,42 @@ void describe(const NodePtr& n, std::string& out) {
     out += ')';
 }
 
+// The description, and the ones of the functions and constants that it uses. locals: names with other values
+std::string content(const NodePtr& n, const Values& constants, const Functions& functions, const std::set<std::string>& locals) {
+    std::string text;
+    describe(n, text);
+    std::set<std::string> names, called;
+    std::vector<NodePtr> pending{n};
+    auto addConstants = [&](const NodePtr& body, const std::set<std::string>& without) {
+        std::set<std::string> v;
+        collectVariables(body, v);
+        for (const std::string& name : v) if (!without.count(name)) names.insert(name);
+    };
+    addConstants(n, locals);
+    while (!pending.empty()) {
+        std::set<std::string> used;
+        collectFunctions(pending.back(), used);
+        pending.pop_back();
+        for (const std::string& name : used) {
+            const auto f = functions.find(name);
+            if (f == functions.end() || !f->second.body || !called.insert(name).second) continue;
+            text += ";" + name;
+            for (const std::string& p : f->second.params) text += "," + p;
+            text += "=";
+            describe(f->second.body, text);
+            addConstants(f->second.body, {f->second.params.begin(), f->second.params.end()});
+            pending.push_back(f->second.body);
+        }
+    }
+    for (const std::string& name : names) {
+        const auto it = constants.find(name);
+        char value[80] = "";
+        if (it != constants.end()) std::snprintf(value, sizeof value, "%.17g %.17g %d", it->second.re, it->second.im, it->second.complex);
+        text += ";" + name + "=" + value;
+    }
+    return text;
+}
+
 // Integrals already calculated, and the fast version of what is inside
 struct Remembered {
     std::mutex mutex;                          // several threads calculate coefficients
@@ -901,6 +938,7 @@ private:
         Scope* function = nullptr;             // UserCall
         NodePtr node;                          // integral
         std::vector<size_t> locals;            // integral: names that change its value
+        std::vector<std::string> names;        // of a sum: the ones around, and its index
         std::shared_ptr<Remembered> known;     // integral
     };
     using StepPtr = std::unique_ptr<Step>;
@@ -914,7 +952,8 @@ private:
     const Functions& functions_;
     std::vector<Value> stack_;
     size_t size_ = 0;
-    long steps_ = 0;
+    unsigned steps_ = 0;
+    bool reported_ = false;                // the progress
     std::map<std::pair<const Node*, std::string>, Scope> roots_;
     std::map<std::string, Scope> compiled_;
 
@@ -938,6 +977,7 @@ private:
             s->args.push_back(compile(n->args[1], scope));
             if (n->op == 'S') remember(n, scope, *s);
             s->slot = scope.names.size();
+            if (n->op != 'S') { s->node = n; s->names = scope.names; }
             scope.names.push_back(n->name);
             scope.size = std::max(scope.size, scope.names.size());
             s->args.push_back(compile(n->args[2], scope));
@@ -979,7 +1019,7 @@ private:
     }
 
     Value run(const Step& s, Value* base) {
-        if (++steps_ > 60000000) throw ExpressionError("This takes too long to calculate. Use fewer terms");
+        if ((++steps_ & 1023) == 0) Background::spend(1024);
         switch (s.type) {
         case Node::Type::Variable: return base[s.slot];
         case Node::Type::Negate: {
@@ -1049,13 +1089,67 @@ private:
     Value sum(const Step& s, Value* base) {
         const double first = std::floor(limit(*s.args[0], base) + 0.5), last = std::floor(limit(*s.args[1], base) + 0.5);
         if (std::isnan(first) || std::isnan(last)) return NOT_A_NUMBER;
-        if (last - first > 1e6) throw ExpressionError("This sum has too many terms");
+        if (last - first >= 1e10) throw ExpressionError("This sum has too many terms");
+        if (last - first >= 3000) { Value total; if (longSum(s, base, first, last - first + 1, total)) return total; }
         Value total = s.op == '+' ? 0 : 1;
+        const bool reports = !reported_ && last - first >= 3000;      // the progress of the sum outside, not of the ones inside
+        reported_ = reported_ || reports;
         for (double k = first; k <= last; k++) {
             base[s.slot] = k;
             total = arithmetic(s.op, total, run(*s.args[2], base));
+            if (reports && std::fmod(k, 16) == 0) Background::progress((k - first) / (last - first));
         }
+        if (reports) reported_ = false;
         return total;
+    }
+
+    // Many terms together, in blocks and with all the cores. False when some of them needs the normal way
+    bool longSum(const Step& s, Value* base, double first, double count, Value& total) {
+        std::vector<std::string> inputs;
+        std::vector<double> around;
+        std::set<std::string> own;
+        collectVariables(s.node->args[2], own);
+        for (size_t i = 0; i < s.names.size(); i++) {
+            // A name can be repeated, and the last one is the valid one
+            if (!own.count(s.names[i]) || s.names[i] == s.node->name || std::find(s.names.begin() + i + 1, s.names.end(), s.names[i]) != s.names.end()) continue;
+            if (base[i].complex) return false;
+            inputs.push_back(s.names[i]); around.push_back(base[i].re);
+        }
+        inputs.push_back(s.node->name);
+        const std::shared_ptr<const Tape> tape = Tape::build(s.node->args[2], constants_, functions_, inputs);
+        if (!tape) return false;
+        const bool product = s.op == '*';
+        const double blocks = std::ceil(count / Tape::BLOCK);
+        const int parts = (int)std::clamp(blocks / 8, 1.0, 1024.0);
+        std::vector<Complex> results(parts, product ? 1.0 : 0.0);
+        std::atomic<bool> good{true};
+        std::atomic<int> finished{0};
+        parallelFor(parts, [&](int p) {
+            std::vector<double> places(inputs.size() * Tape::BLOCK);
+            std::vector<const double*> pointers;
+            for (size_t i = 0; i < inputs.size(); i++) {
+                pointers.push_back(&places[i * Tape::BLOCK]);
+                if (i < around.size()) std::fill_n(&places[i * Tape::BLOCK], Tape::BLOCK, around[i]);
+            }
+            double* const index = &places[around.size() * Tape::BLOCK];
+            double re[Tape::BLOCK], im[Tape::BLOCK] = {};
+            const double to = std::floor(blocks * (p + 1) / parts);
+            for (double b = std::floor(blocks * p / parts); b < to && good; b++) {
+                Background::spend((long)tape->size() * Tape::BLOCK / 16);
+                const int n = (int)std::min((double)Tape::BLOCK, count - b * Tape::BLOCK);
+                for (int k = 0; k < n; k++) index[k] = first + b * Tape::BLOCK + k;
+                if (!tape->run(pointers.data(), n, re, im)) { good = false; return; }
+                double a = 0, c = 0;
+                if (product) for (int k = 0; k < n; k++) results[p] *= Complex(re[k], im[k]);
+                else { for (int k = 0; k < n; k++) { a += re[k]; c += im[k]; } results[p] += Complex(a, c); }
+            }
+            if (!reported_) Background::progress((double)++finished / parts);
+        });
+        if (!good) return false;
+        Complex all = product ? 1.0 : 0.0;
+        for (const Complex& r : results) if (product) all *= r; else all += r;
+        total = tape->complex() ? Value(all.real(), all.imag()) : Value(all.real());
+        return true;
     }
 
     // The value of an integral depends on the local names that it uses, which are the key,
@@ -1064,41 +1158,12 @@ private:
     void remember(const NodePtr& n, const Scope& scope, Step& s) {
         static std::map<std::string, std::shared_ptr<Remembered>> all;
         static std::mutex mutex;
-        std::string text;
-        describe(n, text);
-        std::set<std::string> own, names, called, locals;
+        std::set<std::string> own, locals;
         collectVariables(n, own);
         for (const std::string& name : own)
             for (size_t i = scope.names.size(); i-- > 0;)
                 if (scope.names[i] == name) { s.locals.push_back(i); locals.insert(name); break; }
-        std::vector<NodePtr> pending{n};
-        auto addConstants = [&](const NodePtr& body, const std::set<std::string>& without) {
-            std::set<std::string> v;
-            collectVariables(body, v);
-            for (const std::string& name : v) if (!without.count(name)) names.insert(name);
-        };
-        addConstants(n, locals);
-        while (!pending.empty()) {
-            std::set<std::string> functions;
-            collectFunctions(pending.back(), functions);
-            pending.pop_back();
-            for (const std::string& name : functions) {
-                const auto f = functions_.find(name);
-                if (f == functions_.end() || !f->second.body || !called.insert(name).second) continue;
-                text += ";" + name;
-                for (const std::string& p : f->second.params) text += "," + p;
-                text += "=";
-                describe(f->second.body, text);
-                addConstants(f->second.body, {f->second.params.begin(), f->second.params.end()});
-                pending.push_back(f->second.body);
-            }
-        }
-        for (const std::string& name : names) {
-            const auto it = constants_.find(name);
-            char value[80] = "";
-            if (it != constants_.end()) std::snprintf(value, sizeof value, "%.17g %.17g %d", it->second.re, it->second.im, it->second.complex);
-            text += ";" + name + "=" + value;
-        }
+        std::string text = content(n, constants_, functions_, locals);
         for (const std::string& name : locals) text += ";local " + name;
         {
             std::lock_guard<std::mutex> lock(mutex);
@@ -1164,7 +1229,7 @@ private:
                     for (int k = 0; k < 15; k++) points[i++] = k < 8 ? c - h * X[k] : c + h * X[14 - k];
                 }
                 fast = tape->run(places.data(), 15 * count, real, imag);
-                if (fast) { complex = complex || tape->complex(); steps_ += 15 * count; }
+                if (fast) { complex = complex || tape->complex(); Background::spend(count * (long)tape->size() + 1); }
                 else tape = nullptr;               // it left its domain, and that needs complex numbers
             }
             for (int p = 0; p < count; p++) {
@@ -1225,11 +1290,20 @@ Value compute(const NodePtr& node, const Values& values, const Functions& functi
     return Evaluator(values, functions).eval(node);
 }
 
+void computeMany(const NodePtr& node, const std::string& name, const double* values, int count, const Values& constants, const Functions& functions, Value* results) {
+    Evaluator evaluator(constants, functions);
+    for (int i = 0; i < count; i++) results[i] = evaluator.eval(node, name, values[i]);
+}
+
+std::string contentOf(const NodePtr& node, const Values& constants, const Functions& functions) { return content(node, constants, functions, {}); }
+
 double evaluate(const NodePtr& node, const Values& values, const Functions& functions) {
     try {
         const Value v = compute(node, values, functions);
         return onlyReal(v, "");
     } catch (const ExpressionError&) {
+        return NOT_A_NUMBER;
+    } catch (const TooHeavy&) {
         return NOT_A_NUMBER;
     }
 }
@@ -1571,8 +1645,8 @@ private:
             count = std::max(0.0, std::floor(evaluator_.limit(n.args[1]) + 0.5) - index.first + 1);
             if (count > options_.maxTerms) {
                 char text[160];
-                std::snprintf(text, sizeof text, "This sum has %.0f terms and the maximum is %d. You can change it in Settings", count, options_.maxTerms);
-                throw ExpressionError(text);
+                std::snprintf(text, sizeof text, "This sum has %.0f terms and the maximum here is %d. You can change it in Settings", count, options_.maxTerms);
+                throw TooManyTerms(text);
             }
             if (std::isnan(count)) count = 0;
             index.count = (int)count;

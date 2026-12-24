@@ -87,24 +87,9 @@ std::vector<unsigned char> findCells(const Tape& tape, double range) {
     return cells;
 }
 
-std::vector<float> sampleCurve(const Tape& tape, double center, double step, int count, double origin, double pixel) {
-    const int BLOCK = Tape::BLOCK;
-    auto calculate = [&](const std::vector<double>& t, std::vector<double>& v) {
-        v.resize(t.size());
-        auto block = [&](int g) {
-            const size_t first = (size_t)g * BLOCK;
-            const int n = (int)std::min((size_t)BLOCK, t.size() - first);
-            const double* input = &t[first];
-            if (tape.run(&input, n, &v[first], nullptr)) return;
-            for (int i = 0; i < n; i++) {                          // some of them are outside the domain
-                input = &t[first + i];
-                if (!tape.run(&input, 1, &v[first + i], nullptr)) v[first + i] = std::numeric_limits<double>::quiet_NaN();
-            }
-        };
-        const int blocks = (int)((t.size() + BLOCK - 1) / BLOCK);
-        if (t.size() * tape.size() < 20000) for (int g = 0; g < blocks; g++) block(g);
-        else parallelFor(blocks, block);
-    };
+using Calculation = std::function<void(const std::vector<double>&, std::vector<double>&)>;
+// most: when more pairs than these can have a jump, the curve is only noise and they are not searched
+static std::vector<float> sampleCurve(const Calculation& calculate, bool jumps, size_t most, double center, double step, int count, double origin, double pixel) {
     std::vector<double> t(count + 1), v;
     for (int i = 0; i <= count; i++) t[i] = center + (i - 0.5 * count) * step;
     calculate(t, v);
@@ -116,8 +101,9 @@ std::vector<float> sampleCurve(const Tape& tape, double center, double step, int
         out[2 * i] = (float)(v[i] - origin);
         const double change = std::fabs(v[i + 1] - v[i]);
         if (!std::isfinite(change)) out[2 * i + 1] = 1;
-        else if (tape.jumps() && change >= 4 * pixel) pairs.push_back({i, t[i], t[i + 1], v[i], v[i + 1], change});
+        else if (jumps && change >= 4 * pixel) pairs.push_back({i, t[i], t[i + 1], v[i], v[i + 1], change});
     }
+    if (pairs.size() > most) pairs.clear();
     for (int k = 0; k < 10 && !pairs.empty(); k++) {
         t.resize(pairs.size());
         for (size_t i = 0; i < pairs.size(); i++) t[i] = 0.5 * (pairs[i].a + pairs[i].b);
@@ -136,4 +122,34 @@ std::vector<float> sampleCurve(const Tape& tape, double center, double step, int
         pairs.resize(kept);
     }
     return out;
+}
+
+std::vector<float> sampleCurve(const Tape& tape, double center, double step, int count, double origin, double pixel) {
+    const int BLOCK = Tape::BLOCK;
+    return sampleCurve([&](const std::vector<double>& t, std::vector<double>& v) {
+        v.resize(t.size());
+        auto block = [&](int g) {
+            const size_t first = (size_t)g * BLOCK;
+            const int n = (int)std::min((size_t)BLOCK, t.size() - first);
+            const double* input = &t[first];
+            if (tape.run(&input, n, &v[first], nullptr)) return;
+            for (int i = 0; i < n; i++) {                          // some of them are outside the domain
+                input = &t[first + i];
+                if (!tape.run(&input, 1, &v[first + i], nullptr)) v[first + i] = std::numeric_limits<double>::quiet_NaN();
+            }
+        };
+        const int blocks = (int)((t.size() + BLOCK - 1) / BLOCK);
+        if (t.size() * tape.size() < 20000) for (int g = 0; g < blocks; g++) block(g);
+        else parallelFor(blocks, block);
+    }, tape.jumps(), count, center, step, count, origin, pixel);
+}
+
+std::vector<float> sampleCurve(const LongFunction& f, double center, double step, int count, double origin, double pixel, double from, double part) {
+    bool first = true;                                             // the search of the jumps is much shorter
+    return sampleCurve([&](const std::vector<double>& t, std::vector<double>& v) {
+        v.resize(t.size());
+        const double* input = t.data();
+        f.run(&input, t.size(), v.data(), first ? from : from + part, first ? part : 0);
+        first = false;
+    }, true, count / 10, center, step, count, origin, pixel);
 }

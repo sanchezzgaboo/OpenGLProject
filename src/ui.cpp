@@ -190,7 +190,7 @@ void UI::replaceAll(const std::vector<std::string>& texts) {
     graph.expressions.clear();
     for (const std::string& t : texts) graph.add(t);
     fields_.clear();
-    changed_ = true;
+    chooseCurve_ = changed_ = true;
 }
 
 void UI::loadExample(bool is3D, int index) {
@@ -241,6 +241,7 @@ void UI::frame(double seconds) {
     if (graph.lookAt(graph.is3D ? view3D.range : std::max(std::fabs(view2D.center.x) + 0.5 * area_.width * view2D.unitsPerPixel.x,
                                                           std::fabs(view2D.center.y) + 0.5 * area_.height * view2D.unitsPerPixel.y)) && !changed_) graph.analyze();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }
+    if (graph.finished()) graph.analyze();
 
     mouse();
     graph.is3D ? labels3D() : labels2D();
@@ -359,7 +360,20 @@ bool UI::row(int index, float width) {
     const bool draws = (e.function && e.kind != Kind::Definition) || e.kind == Kind::Stem;
 
     // Color: click to show or hide, right click to change it
-    if (draws) {
+    const JobPtr job = jobOf(e);
+    if (job && job->seconds() > 0.1) {
+        if (ImGui::InvisibleButton("##color", {side, line}) && draws) { e.visible = !e.visible; changed_ = true; }
+        const float progress = job->progress();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+            if (progress > 0) ImGui::SetTooltip("Calculating: %d%%", std::min((int)(progress * 100), 99));
+            else ImGui::SetTooltip("Calculating");
+        }
+        const ImVec2 c = {start.x + side / 2, middle};
+        const float turn = (float)std::fmod(ImGui::GetTime() * 5.5, 6.283185), radius = 9 * scale_;
+        list->AddCircle(c, radius, color(t.text, 0.15f), 0, 2.5f * scale_);
+        list->PathArcTo(c, radius, turn, turn + 1.7f, 16);
+        list->PathStroke(color(t.palette[e.color]), 0, 2.5f * scale_);
+    } else if (draws) {
         if (ImGui::InvisibleButton("##color", {side, line})) { e.visible = !e.visible; changed_ = true; }
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("palette");
         tooltip("Click: show or hide\nRight click: change the color");
@@ -735,7 +749,7 @@ void UI::helpPopup() {
         {"stem", "Like sum, but draws each value"}});
     table("Complex numbers", {
         {"j", "Imaginary unit: sqrt(-1) = j"}, {"w = 3 + 4j", "A complex number"}, {"|w|, arg(w), re(w), im(w)", "Its parts"}});
-    table("Mouse", {{"Drag", "Move in 2D, turn in 3D"}, {"Shift + drag an axis", "Change the scale of that axis"}, {"Shift + drag", "Change both scales"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}});
+    table("Mouse", {{"Drag", "Move in 2D, turn in 3D"}, {"Shift + drag an axis", "Change the scale of that axis"}, {"Shift + drag", "Change both scales"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}, {"Click a curve", "Select it, to see its points of interest"}, {"Click a point", "Keep its coordinates"}});
     table("Keyboard", {{"Enter", "New expression"}, {"Ctrl + Z, C, X, V", "Undo and clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}});
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
@@ -940,29 +954,157 @@ void UI::labels2D() {
     list->PopClipRect();
 
     // Coordinates of the curve under the mouse
-    if (!settings.trace) return;
+    interestingPoints();
+    if (!settings.trace || overPoint_) return;
     if (io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x) return;
     const glm::dvec2 m = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_);
     Values values = graph.constants;
     values["x"] = m.x;
     for (const Expression& e : graph.expressions) {
         if (e.kind != Kind::CurveY || !e.visible) continue;
+        Budget budget(300000);                         // in each frame
         const double v = evaluate(e.function, values, graph.functions);
         const double d = std::fabs(v - m.y) / view2D.unitsPerPixel.y;
         if (std::isfinite(v) && d < bestDistance) { best = &e; bestDistance = d; bestX = m.x; bestY = v; }
     }
-    if (!best) return;
-    const glm::dvec2 p = view2D.toPixel({bestX, bestY}, area_);
+    if (best) pointLabel(list, {bestX, bestY}, best->color, false);
+}
+
+// Coordinates next to a point. The exact ones have more digits, without the zeros at the end
+void UI::pointLabel(ImDrawList* list, glm::dvec2 point, int colorIndex, bool exact) {
+    const Theme& t = theme_;
+    const float right = (float)(area_.x + area_.width);
+    const glm::dvec2 p = view2D.toPixel(point, area_);
     const ImVec2 c = {(float)p.x, (float)p.y};
     list->AddCircleFilled(c, 6 * scale_, color(t.background()));
-    list->AddCircleFilled(c, 4.5f * scale_, color(t.palette[best->color]));
-    char s[96];
-    auto decimals = [](double pixel) { return std::clamp((int)std::ceil(-std::log10(pixel)), 0, 14); };
-    std::snprintf(s, sizeof s, "(%.*f, %.*f)", decimals(view2D.unitsPerPixel.x), bestX, decimals(view2D.unitsPerPixel.y), bestY);
-    const ImVec2 size = ImGui::CalcTextSize(s);
+    list->AddCircleFilled(c, 4.5f * scale_, color(t.palette[colorIndex]));
+    auto text = [&](double value, double pixel) {
+        char s[64];
+        std::snprintf(s, sizeof s, "%.*f", std::clamp((int)std::ceil(-std::log10(pixel)) + (exact ? 2 : 0), 0, 14), value);
+        std::string number = s;
+        if (exact && number.find('.') != std::string::npos) {
+            number.erase(number.find_last_not_of('0') + 1);
+            if (number.back() == '.') number.pop_back();
+        }
+        return number == "-0" ? "0" : number;
+    };
+    const std::string s = "(" + text(point.x, view2D.unitsPerPixel.x) + ", " + text(point.y, view2D.unitsPerPixel.y) + ")";
+    const ImVec2 size = ImGui::CalcTextSize(s.c_str());
     const ImVec2 a = {std::min(c.x + 12 * scale_, right - size.x - 14 * scale_), std::max(c.y - size.y - 16 * scale_, 4.0f)};
-    list->AddRectFilled(a, {a.x + size.x + 12 * scale_, a.y + size.y + 6 * scale_}, color(t.palette[best->color]), 5 * scale_);
-    list->AddText({a.x + 6 * scale_, a.y + 3 * scale_}, t.dark ? IM_COL32(15, 17, 20, 255) : IM_COL32_WHITE, s);
+    list->AddRectFilled(a, {a.x + size.x + 12 * scale_, a.y + size.y + 6 * scale_}, color(t.palette[colorIndex]), 5 * scale_);
+    list->AddText({a.x + 6 * scale_, a.y + 3 * scale_}, t.dark ? IM_COL32(15, 17, 20, 255) : IM_COL32_WHITE, s.c_str());
+}
+
+int UI::curveAt(glm::dvec2 mouse) const {
+    const double reach = 9 * scale_;
+    const glm::dvec2 low = view2D.toGraph(mouse - reach, area_), high = view2D.toGraph(mouse + reach, area_);
+    int found = 0;
+    double best = reach;
+    for (const Expression& e : graph.expressions) {
+        if (!e.visible || !e.function || (e.kind != Kind::CurveY && e.kind != Kind::CurveX && e.kind != Kind::Implicit)) continue;
+        Budget budget(3000000);
+        Values values = graph.constants;
+        const int N = 6;
+        if (e.kind == Kind::Implicit) {                // the sign changes near the mouse
+            int up = 0, down = 0;
+            for (int i = 0; i <= N; i++)
+                for (int k = 0; k <= N; k++) {
+                    values["x"] = glm::mix(low.x, high.x, (double)i / N); values["y"] = glm::mix(low.y, high.y, (double)k / N);
+                    const double v = evaluate(e.function, values, graph.functions);
+                    up += v >= 0; down += v <= 0;
+                }
+            if (up && down && best > 0.5 * reach) { found = e.id; best = 0.5 * reach; }
+            continue;
+        }
+        const int along = e.kind == Kind::CurveY ? 0 : 1, across = 1 - along;
+        glm::dvec2 before(NAN);
+        for (int i = 0; i <= 2 * N; i++) {
+            glm::dvec2 p;
+            p[along] = glm::mix(low[along], high[along], (double)i / (2 * N));
+            values[along ? "y" : "x"] = p[along];
+            p[across] = evaluate(e.function, values, graph.functions);
+            const glm::dvec2 q = view2D.toPixel(p, area_) - mouse, step = q - before;
+            // Distance to the segment between two places, so the steep curves also work
+            double d = glm::length(q);
+            if (const double l = glm::dot(step, step); std::isfinite(l) && l > 0 && std::fabs(before.y) < 1e4 && std::fabs(q.y) < 1e4)
+                d = std::min(d, glm::length(before + std::clamp(-glm::dot(before, step) / l, 0.0, 1.0) * step));
+            if (d < best) { best = d; found = e.id; }
+            before = q;
+        }
+    }
+    return found;
+}
+
+void UI::interestingPoints() {
+    const ImGuiIO& io = ImGui::GetIO();
+    const glm::dvec2 mouse(io.MousePos.x, io.MousePos.y);
+    const bool inside = !io.WantCaptureMouse && io.MousePos.x >= area_.x;
+    // A line of the list that is not a curve, such as a slider, does not change the selection
+    auto curve = [&](int id) -> const Expression* {
+        for (const Expression& e : graph.expressions)
+            if (e.id == id && (e.kind == Kind::Loading || (e.function && (e.kind == Kind::CurveY || e.kind == Kind::CurveX || e.kind == Kind::Implicit)))) return &e;
+        return nullptr;
+    };
+    if (chooseCurve_) for (const Expression& e : graph.expressions) if (e.visible && curve(e.id)) { selected_ = e.id; chooseCurve_ = false; break; }
+    const int before = selected_;
+    overPoint_ = false;
+    if (focused_ && curve(focused_)) selected_ = focused_;
+    // Without a movement it is a click, and not the start of a drag
+    if (inside && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) pressed_ = mouse;
+    const bool clicked = inside && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && glm::distance(pressed_, mouse) < 4 * scale_ && !io.KeyShift;
+    const double reach = 10 * scale_;
+    const InterestingPoint* near = nullptr;
+    double distance = reach;
+    if (settings.points && inside && scaling_ == Scaling::None)
+        for (const InterestingPoint& p : points_.points()) {
+            const double d = glm::distance(view2D.toPixel({p.x, p.y}, area_), mouse);
+            if (d < distance) { distance = d; near = &p; }
+        }
+    if (clicked && !near) { selected_ = curveAt(mouse); pinned_.clear(); }
+    if (!curve(selected_)) selected_ = 0;
+    if (selected_ != before) pinned_.clear();
+    const glm::dvec2 low = view2D.toGraph({area_.x, area_.height}, area_), high = view2D.toGraph({area_.x + area_.width, 0}, area_);
+    if (clicked && near) {
+        const glm::dvec2 p(near->x, near->y);
+        const auto old = std::find_if(pinned_.begin(), pinned_.end(), [&](glm::dvec2 q) { return glm::distance(view2D.toPixel(q, area_), view2D.toPixel(p, area_)) < 3; });
+        if (old == pinned_.end()) pinned_.push_back(p); else pinned_.erase(old);
+    }
+    const glm::dvec2 hovered = near ? glm::dvec2(near->x, near->y) : glm::dvec2(NAN);
+    points_.update(graph, settings.points ? selected_ : 0, {low.x, low.y, high.x, high.y, view2D.unitsPerPixel.x, view2D.unitsPerPixel.y}, !jobs.empty());
+    const Expression* e = curve(selected_);
+    if (!e || !settings.points) return;
+
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    list->PushClipRect({(float)area_.x, 0}, {(float)(area_.x + area_.width), (float)area_.height});
+    for (const InterestingPoint& p : points_.points()) {
+        const glm::dvec2 c = view2D.toPixel({p.x, p.y}, area_);
+        const ImVec2 at = {(float)c.x, (float)c.y};
+        list->AddCircleFilled(at, 4.6f * scale_, color(theme_.background()));
+        list->AddCircleFilled(at, 3.6f * scale_, color(glm::mix(theme_.numbers(), theme_.background(), 0.15f)));
+    }
+    // While a slider moves, the coordinates follow their point
+    for (glm::dvec2& pin : pinned_) {
+        const InterestingPoint* best = nullptr;
+        double d = 25 * scale_;
+        for (const InterestingPoint& p : points_.points())
+            if (const double k = glm::distance(view2D.toPixel({p.x, p.y}, area_), view2D.toPixel(pin, area_)); k < d) { d = k; best = &p; }
+        if (!best) continue;
+        pin = {best->x, best->y};
+        pointLabel(list, pin, e->color, true);
+    }
+    if (near && !dragging_) pointLabel(list, hovered, e->color, true);
+    list->PopClipRect();
+    overPoint_ = near != nullptr;
+}
+
+JobPtr UI::jobOf(const Expression& e) const {
+    const auto it = jobs.find(e.id);
+    const JobPtr job = e.kind == Kind::Loading ? e.job : it != jobs.end() ? it->second : nullptr;
+    return job && !job->done() ? job : nullptr;
+}
+
+bool UI::waiting() const {
+    return std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
 }
 
 void UI::labels3D() {

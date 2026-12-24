@@ -34,9 +34,14 @@ uniform int u_inequality;  // -1: fill where F < 0, 1: where F > 0
 // With many terms, u_stored is 1 and Values.shader calculated F once for each pixel
 uniform int u_stored;
 uniform sampler2D u_values;
-uniform vec2 u_halfSize;
+uniform vec2 u_storedCenter;           // of the texture, from the center of the graph
+uniform vec2 u_storedHalf;
 float implicitF(vec2 p) {
-    if (u_stored == 1) return textureLod(u_values, (p - u_center) / u_halfSize * 0.5 + 0.5, 0.0).x;
+    if (u_stored == 1) {
+        vec2 place = (p - u_center - u_storedCenter) / u_storedHalf * 0.5;
+        if (max(abs(place.x), abs(place.y)) > 0.505) return m_nan();     // not calculated yet
+        return textureLod(u_values, place + 0.5, 0.0).x;
+    }
     return F(p.x, p.y, 0.0);
 }
 

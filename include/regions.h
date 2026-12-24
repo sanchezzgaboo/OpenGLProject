@@ -23,5 +23,7 @@ std::vector<unsigned char> findCells(const Tape& tape, double range);
 // The same as Samples.shader, calculated by the processor with 16 digits: for each sample, its value
 // minus origin, and 1 when the curve jumps before the next one. pixel is the size of one across the axis
 std::vector<float> sampleCurve(const Tape& tape, double center, double step, int count, double origin, double pixel);
+// from and part: see LongFunction::run
+std::vector<float> sampleCurve(const LongFunction& f, double center, double step, int count, double origin, double pixel, double from, double part);
 
 #endif // REGIONS_H
