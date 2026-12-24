@@ -266,7 +266,7 @@ The integrals with numbers use Gauss-Legendre points in all the directions at th
 
 ## Equations that evolve in time
 
-The button **Simulate** at the top has two parts: differential equations, and the magnetic field of wires. The equations are written as in a book:
+The button **Simulate** at the top has three parts: differential equations, the magnetic field of wires, and antennas. The equations are written as in a book:
 
 ![Equations that evolve in time](docs/simulate.png)
 
@@ -334,6 +334,7 @@ The part **Magnetic field** of **Simulate** is the 3D view, where the curves are
 
 It uses the law of Biot and Savart, and not finite elements (FEM). For wires in air this is the more exact option: there is no mesh, and the space has no end. The limits are:
 
+- Below each wire are its **resistance** and, when it is closed, its **inductance**. With other closed wires there are also their mutual inductance `M` and their coupling `k`. Point at them to see the heat, the flux and the time L/R. The panel has the metal, its temperature and the frequency, which uses only the skin of the wire when it is high.
 - There are no magnetic materials. A coil with an iron core needs finite elements, and here it is calculated as if the core was air. The [road to materials, waves and antennas](docs/ROADMAP.md) is a proposal to add them.
 - The wires are thin compared with their curves. The section below has the error when they are not.
 - The currents are constant, or change slowly. A slider can move them, but there are no induced currents and no waves. The equations of the other part have waves, but not these wires.
@@ -365,6 +366,37 @@ A coil with straight sides and round corners has no exact result here. This prog
 This comparison found an error that is now corrected: inside of a curved wire the field depended on how the wire was divided, and it could be twice the correct one.
 
 On the laptop of the section Performance, the first picture of a loop takes 23 ms, with all the points of the plane, and its lines are ready at 28 ms. A coil of 19 turns, with 4112 segments, takes 57 ms for the first picture and 0.9 s with all its lines.
+
+## Antennas made of wires
+
+In the part **Antennas** of **Simulate** the curves are wires that radiate. A line `(0, 0, t) {-2.4 <= t <= 2.4}` is a dipole: 4.8 m of wire with a source in its middle.
+
+![Antennas made of wires](docs/antennas.png)
+
+*A Yagi, two dipoles with a phase, a helix for 2.45 GHz, and a monopole over a ground.*
+
+- **Each wire** has a source or not. One without it still carries current, because of the others, as the reflector of a Yagi. The voltage can be complex, such as `e^(-j a)` with a slider `a`, and the source can be at any place, from 0 (the start of the wire) to 1. Wires that touch are joined.
+- **Results**: the impedance of each source, the current along each wire, the gain and its direction, the standing wave ratio (SWR) with a line of 50 ohm, and the efficiency when the wires are of copper. The curve of the panel has the SWR or the impedance against the frequency.
+- **Drawing**: the gain in all the directions, the strength of the electric field in a plane, or the wave while it moves away. A point such as `(10, 0, 0)` gives the field there.
+- **Ground**: a perfect one at z = 0.
+
+It uses the method of moments with triangular currents, and the integral over each pair of pieces is the same one that gives the inductance. The tests compare it with books and with itself:
+
+| | Here | Expected |
+|---|---|---|
+| Dipole of half a wave, with a radius that tends to 0 | 72.9 ohm | 73.1 ohm |
+| Mutual impedance of two of them at half a wave | -12.6 - j29.9 ohm | -12.5 - j29.9 ohm |
+| Gain of a short dipole and of a small loop | 1.50 | 1.5 |
+| Power that is radiated or lost, over the one that enters | 0.99 to 1.01 | 1 |
+
+A real dipole does not have 73 + j42.5 ohm. That is the limit without thickness: with a radius of 1/10000 of the wave the program gives 80 + j43 ohm. That is also why real dipoles are a little shorter than half a wave.
+
+Limits:
+
+- The wires must be much thinner than the wave and than their length. The program tells it when they are not.
+- There are no dielectrics, metal plates or real grounds, so a patch antenna is not possible.
+- The impedance has an error of about 1 to 3 % because of the number of pieces. An antenna can have up to 800, which are some 13 to 20 waves of wire.
+- It has not been compared with NEC, the usual program for this.
 
 ## Colors and styles
 
@@ -541,6 +573,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/transforms.cpp` | Laplace, Fourier, residues and contours |
 | `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
 | `src/magnetic.cpp`, `src/magnetic_kernel.cpp`, `src/ui_field.cpp` | Magnetic field of wires, its fast sum, and its part of the interface |
+| `src/antenna.cpp`, `src/ui_antenna.cpp` | Antennas: the method of moments, the integrals of the inductance, and their part of the interface |
 | `src/simulation.cpp`, `src/graph_simulation.cpp`, `src/ui_simulation.cpp` | Equations that evolve in time: the methods, how they are read, and their part of the interface |
 | `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
@@ -550,7 +583,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/background.cpp` | Calculations in other threads |
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
-| `tests/` | Tests of the parser, the list, the formula editor, vectors, the magnetic field and the equations in time |
+| `tests/` | Tests of the parser, the list, the formula editor, vectors, the magnetic field, the equations in time and the antennas |
 | `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms |
 | `packaging/` | Windows script, installer and icon |
 
@@ -636,7 +669,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Magnetic field of wires
 - [x] Ordinary and partial differential equations in time, in 1D, 2D and 3D
 - [ ] Resistance and inductance of the wires
-- [ ] Antennas made of wires, and electromagnetic waves in 2D and 3D ([road](docs/ROADMAP.md#waves-and-antennas))
+- [x] Resistance and inductance of wires, and antennas
+- [ ] Electromagnetic waves in 2D and 3D ([road](docs/ROADMAP.md#waves-and-antennas))
 - [ ] States of energy and the atom of hydrogen ([road](docs/ROADMAP.md#quantum-physics))
 - [ ] Magnetic materials, heat and transformers, with finite elements ([road](docs/ROADMAP.md))
 - [ ] Tables of data

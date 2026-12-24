@@ -1003,10 +1003,30 @@ void Graph::applyStyles() {
     };
     field.offset = number(field.at, 0, -1e9f, 1e9f);
     field.thickness = number(field.radius, (float)FieldOptions().thickness, 1e-9f, 1e9f);
+    field.degrees = number(field.temperature, 20, -200, 1500);
+    field.hertz = number(field.frequency, 0, 0, 1e12f);
+    if (antenna) {
+        const AntennaOptions normal;
+        ant.megahertz = number(ant.frequency, (float)normal.megahertz, 1e-6f, 1e7f);
+        ant.thickness = number(ant.radius, (float)normal.thickness, 1e-9f, 1e6f);
+        ant.from = number(ant.low, (float)(ant.megahertz * 0.5), 1e-6f, 1e7f);
+        ant.to = number(ant.high, (float)(ant.megahertz * 1.5), 1e-6f, 1e7f);
+        ant.offset = number(ant.at, 0, -1e9f, 1e9f);
+    }
     for (Expression& e : expressions) {
         if (e.kind == Kind::Color) continue;
         if (magnetic && e.kind == Kind::Curve)
             e.amperes = number(e.current, e.current.find_first_not_of(' ') == std::string::npos ? 1 : NAN, -1e12f, 1e12f);
+        if (antenna && e.kind == Kind::Curve) {
+            const auto at = e.start.find("feed");
+            e.feed = at == e.start.end() ? -1 : number(at->second, -1, 0, 1);
+            e.volts = 1;
+            if (e.current.find_first_not_of(' ') != std::string::npos) try {
+                Budget budget(QUICK / 20);
+                const Value v = compute(parseStatement(e.current, {}, options).lhs, constants, functions);
+                e.volts = std::isfinite(v.re) && std::isfinite(v.im) ? std::complex<double>(v.re, v.im) : NAN;
+            } catch (const std::exception&) { e.volts = NAN; } catch (const TooHeavy&) { e.volts = NAN; }
+        }
         e.opacity = number(e.style.opacity, 1, 0, 1);
         e.lineWidth = number(e.style.width, -1, 0, 50);
         e.fillOpacity = number(e.style.fillOpacity, -1, 0, 1);
@@ -1233,7 +1253,7 @@ bool Graph::save(const std::string& path) const {
 }
 
 void Graph::write(std::ostream& file, bool still) const {
-    file << "OpenGLGrapher 3\n" << (simulate ? "Equations " + sim.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D") << '\n';
+    file << "OpenGLGrapher 3\n" << (simulate ? "Equations " + sim.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D") << '\n';
     file.precision(17);
     const auto text = [&](const char* name, std::string value) {
         value.erase(std::remove(value.begin(), value.end(), ' '), value.end());
@@ -1294,14 +1314,17 @@ bool Graph::load(const std::string& path) {
     const int version = line[14] - '0';
     if (!std::getline(file, line)) return false;
     magnetic = line.rfind("Magnetic", 0) == 0;
-    is3D = magnetic || line.rfind("3D", 0) == 0;
+    antenna = line.rfind("Antenna", 0) == 0;
+    is3D = magnetic || antenna || line.rfind("3D", 0) == 0;
     simulate = line.rfind("Equations", 0) == 0;
     field = FieldOptions{};
+    ant = AntennaOptions{};
     sim = SimulationOptions{};
-    if (magnetic || simulate) {
+    if (magnetic || simulate || antenna) {
         std::istringstream in(line);
         for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) {
-            if (magnetic) field.set(word.substr(0, equal), word.substr(equal + 1));
+            if (antenna) ant.set(word.substr(0, equal), word.substr(equal + 1));
+            else if (magnetic) field.set(word.substr(0, equal), word.substr(equal + 1));
             else sim.set(word.substr(0, equal), word.substr(equal + 1));
         }
     }

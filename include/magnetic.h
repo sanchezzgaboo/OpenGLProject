@@ -48,8 +48,12 @@ struct FieldOptions {
     int density = 12;                        // lines that fit across the box
     int unit = 1;                            // m, cm or mm
     std::string radius;                      // of the wires
+    int metal = 0;                           // copper or aluminium
+    std::string temperature, frequency;      // of the wires, in degrees Celsius, and of the current, in hertz
     // Calculated from the texts
-    double offset = 0, thickness = 0.05;
+    double offset = 0, thickness = 0.05, degrees = 20, hertz = 0;
+
+    double conductivity() const;             // in S/m
 
     static double metres(int unit) { return unit == 0 ? 1 : unit == 1 ? 0.01 : 0.001; }
     std::string text() const;                // for the file, only what is not normal
@@ -60,6 +64,16 @@ struct FieldOptions {
 // Lines that start at the plane, or in all the box from -range to range. They are never nearer than 2 range/density where they start
 std::vector<FieldLine> fieldLines(const MagneticField& field, const FieldOptions& options, double range);
 FieldLine followField(const MagneticField& field, glm::dvec3 start, double range, double near);
+
+// Resistance and inductance of each wire, in ohms and henries. NAN when it does not have one
+struct WireValues {
+    double resistance = NAN;                 // of each metre when it has no end
+    double inductance = NAN;                 // only of a closed wire, with the part inside of it
+    std::map<int, double> mutual;            // with the other closed ones, by their id
+    double flux = NAN;                       // of all of them through it, in Wb
+};
+struct WireGroup { int id; std::vector<Wire> wires; bool endless = false; };           // of one line of the list
+std::map<int, WireValues> wireValues(const std::vector<WireGroup>& groups, const FieldOptions& options);
 
 // What the graph asks for, and what is calculated for it
 struct FieldRequest {
@@ -78,6 +92,7 @@ struct FieldPicture {
     struct FieldArrow { glm::dvec3 from, to; double strength; };
     std::map<int, WireInfo> wires;               // these three, by the id of the expression
     std::map<int, Probe> probes;
+    std::map<int, WireValues> values;            // empty while they are not ready
     std::map<int, glm::dvec3> points;
     std::shared_ptr<const MagneticField> field;  // with all the segments
     FieldOptions options;

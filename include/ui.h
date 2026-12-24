@@ -28,7 +28,7 @@ public:
     std::string shaderError;              // of the last frame
     std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
     const FieldScale& fieldScale() const { return scale3D_; }
-    std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : nullptr; }
+    std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : graph.antenna ? antennaSheet_ : nullptr; }
     void stopAt(double time) { simTime_ = time; simPlaying_ = false; simStill_ = true; }    // of the equations, for the images
 
     void loadFonts();
@@ -37,13 +37,13 @@ public:
     Viewport graphArea() const { return area_; }
     bool animating() const;
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()); }
+    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
 
-    enum Mode { Flat, Space, Magnetic, Equations };
-    int mode() const { return graph.simulate ? Equations : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
+    enum Mode { Flat, Space, Magnetic, Equations, Antennas };
+    int mode() const { return graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
     void setMode(int mode);
     static std::vector<std::string> exampleNames(int mode);
     void loadExample(int mode, int index);
@@ -105,7 +105,7 @@ private:
     } sweep_;
     struct Edge { char text[300] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
-    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0; FieldOptions field; SimulationOptions sim; int active = 0; std::vector<int> place; };
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; int active = 0; std::vector<int> place; };
     std::vector<Moment> undo_, redo_;
     Moment now_;
     Moment moment() const;
@@ -178,6 +178,18 @@ private:
     void simulationRow(const Expression& e);
     void drawSimulation();
     void colorBar(const Simulation& s);
+    // The antennas, in ui_antenna.cpp
+    AntennaSolver antennas_;
+    std::shared_ptr<const Sheet> antennaSheet_;
+    std::string antennaLook_;             // the options of the last drawing
+    double antennaPhase_ = 0;             // of the wave that moves
+    void askAntenna(double seconds);
+    void drawAntenna(const AntennaPicture& p);
+    void antennaPanel(float width);
+    void antennaPlot(const AntennaPicture& p, float width);
+    void antennaRow(Expression& e, float width);
+    void antennaResults(const Expression& e, float width);
+    void antennaLabels();
     void fieldLabels();                   // the colors, and the field under the mouse
     bool textBox(int id, const char* name, std::string& text, const char* hint, float width, const char* help, bool wrong = false);
     void insert(const std::string& keys);

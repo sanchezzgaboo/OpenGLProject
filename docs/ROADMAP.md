@@ -4,20 +4,21 @@ The order is chosen so that each stage is useful alone, and so that each one has
 
 ## What already exists
 
-The tab **Simulate** has two parts:
+The tab **Simulate** has three parts:
 
 - **Equations**: any ordinary or partial differential equation that evolves in time, written as in a book, in 1D, 2D or 3D. Pendulums, heat, waves, the equations of Maxwell in 1D and the one of Schrodinger are examples. The space is a grid with the same distance between all its points, inside of a line, a square or a cube.
-- **Magnetic field**: the field of thin wires in air (law of Biot and Savart). It is very precise for wires, but it cannot have iron, induced currents or heat.
+- **Antennas**: thin wires with sources (method of moments). Impedance, gain, field and waves, with a perfect ground.
+- **Magnetic field**: the field of thin wires in air (law of Biot and Savart), with their resistance and inductance. It is very precise for wires, but it cannot have iron, induced currents or heat.
 
-All that follows is a proposal, and nothing of it is programmed yet. There are three roads from here, and they do not need to be finished in order:
+Stage 1 and W1 are done. The rest is a proposal, and nothing of it is programmed yet. There are three roads from here, and they do not need to be finished in order:
 
 | Road | First step | Why first |
 |---|---|---|
-| [Materials, heat and transformers](#summary) | 1. Resistance and inductance of the wires | It uses the wires that exist |
-| [Waves and antennas](#waves-and-antennas) | W1. Antennas made of wires | The same wires, and the same double integral as stage 1 |
+| [Materials, heat and transformers](#summary) | 2. Mesh and linear materials, 2D | All the others need the mesh |
+| [Waves and antennas](#waves-and-antennas) | W2. Waves in 2D | It shows reflection, slits and waveguides |
 | [Quantum physics](#quantum-physics) | Q1. States of energy in 1D | It uses the equations that exist |
 
-I would do stage 1 and W1 together. The integral over pairs of segments that gives the inductance is the one of an antenna at low frequency, so one checks the other.
+I would continue with W2 or Q1, which are smaller than stage 2 and give something to look at soon. Stage 2 is the largest step of all.
 
 # Materials, heat and transformers
 
@@ -27,7 +28,7 @@ These need equations in all the space, and a mesh that follows the shapes.
 
 | Stage | What can be done with it | New mathematics | Size |
 |---|---|---|---|
-| 1. Wires as components | Resistance, inductance, losses and coupling of any wire | Integrals over pairs of segments | Small |
+| 1. Wires as components (done) | Resistance, inductance, losses and coupling of any wire | Integrals over pairs of segments | Small |
 | 2. Mesh and linear materials, 2D | Iron cores, gaps, magnets, force | Finite elements for the vector potential | Large |
 | 3. Iron that saturates | Real B-H curves | Method of Newton | Medium |
 | 4. Diffusion | Skin effect, induced currents, shields | Complex numbers, and steps in time | Medium |
@@ -35,9 +36,11 @@ These need equations in all the space, and a mesh that follows the shapes.
 | 6. Transformers | Voltages, load, inrush current, efficiency | Circuits coupled with the field | Medium |
 | 7. 3D | Any shape with materials | Edge elements | Very large |
 
-Stage 1 goes first. It uses what already exists, and it gives the numbers that stage 6 needs to be checked.
+Stage 1 gives the numbers that stage 6 needs to be checked.
 
-## 1. Wires as components
+## 1. Wires as components (done)
+
+It agrees with the three comparisons that follow, except FEMM, which was not used. There are only two metals.
 
 Each wire gets a material (copper, aluminium, or a conductivity), and the panel shows:
 
@@ -123,7 +126,7 @@ Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collecti
 
 | Stage | What can be done with it | New mathematics | Size |
 |---|---|---|---|
-| W1. Antennas made of wires | Current, impedance, pattern and gain of dipoles, loops, Yagis and helices | Method of moments | Medium |
+| W1. Antennas made of wires (done) | Current, impedance, pattern and gain of dipoles, loops, Yagis and helices | Method of moments | Medium |
 | W2. Waves in 2D | Pulses, reflection, diffraction, slits, waveguides, lenses | FDTD of Yee, and borders that absorb | Medium |
 | W3. Transmission lines | Reflections, standing waves, matching, chart of Smith | Equations of the telegrapher | Small |
 | W4. Waves in 3D | Patch antennas, horns, dielectrics | FDTD in 3D, and the far field from the near one | Large |
@@ -132,7 +135,9 @@ Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collecti
 
 `E_t = -H_x/n^2`, `H_t = -E_x` is a wave of light in 1D, also with a glass (example "Electromagnetic pulse and glass"), and `u_tt = \\nabla^2 u + source` is a scalar wave in 2D (example "Waves of two antennas"). It shows interference and an array of antennas, but it is not an antenna yet: it has no polarization, no conductor, and its edges only absorb because the equation has a term for it.
 
-## W1. Antennas made of wires
+## W1. Antennas made of wires (done)
+
+It agrees with all that follows, except NEC-2: that comparison is still pending. The dipole tends to 73 ohm only when its radius tends to 0. The [README](../README.md#antennas-made-of-wires) has the numbers. A real ground, transmission lines between antennas and loads in the wires are not included.
 
 The wires of the magnetic part get a source at one place (a voltage and a frequency) and the program calculates the current along them, which now is not constant.
 

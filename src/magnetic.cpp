@@ -1,4 +1,5 @@
 #include "magnetic.h"
+#include "antenna.h"
 
 #include "background.h"
 
@@ -13,6 +14,7 @@
 #endif
 
 using glm::dvec3;
+static const double PI = 3.14159265358979323846;
 
 void magneticBasic(const double* x, const double* y, const double* z, const double* w, int count, double thin, const double* place, double* out);
 #ifdef HAVE_AVX2_KERNELS
@@ -194,6 +196,76 @@ std::vector<dvec3> MagneticField::at(const std::vector<dvec3>& places) const {
         for (size_t i = (size_t)k * piece; i < end; i++) out[i] = at(places[i]);
         Background::spend(piece * (long)(count_ / 8 + 1));
     });
+    return out;
+}
+
+// ------------------------------------------------------------------ Resistance and inductance
+
+double FieldOptions::conductivity() const {
+    const bool copper = metal == 0;
+    return 1 / ((copper ? 1.72e-8 : 2.82e-8) * std::max(1 + (copper ? 0.00393 : 0.00403) * (degrees - 20), 0.01));
+}
+
+// The formula of Neumann, mu0/(4 pi) times the integral of dl dl'/r. Two round wires that are apart act as two lines. The radius is only
+// needed near the same place of the same wire, where the distance would be 0
+std::map<int, WireValues> wireValues(const std::vector<WireGroup>& groups, const FieldOptions& o) {
+    const double unit = FieldOptions::metres(o.unit), radius = o.thickness * unit;
+    const std::complex<double> each = o.hertz > 0 ? wireImpedance(o.hertz, radius, o.conductivity()) : 1 / (o.conductivity() * PI * radius * radius);
+    // Of each metre, because of the field inside of the wire
+    const double inside = o.hertz > 0 ? each.imag() / (2 * PI * o.hertz) : 1e-7 / 2;
+    std::map<int, WireValues> out;
+    std::vector<int> closed;
+    struct Piece { dvec3 first, second; int wire; double at; };              // at: the length of the wire until its middle
+    std::vector<std::vector<Piece>> pieces;
+    std::vector<std::vector<double>> lengths;
+    for (const double turn : {0.08, 0.16, 0.3}) {                       // fewer pieces when there are many
+        closed.clear(); pieces.clear(); lengths.clear();
+        size_t count = 0;
+        for (int g = 0; g < (int)groups.size(); g++) {
+            const WireGroup& group = groups[g];
+            if (group.endless || group.wires.empty() || std::any_of(group.wires.begin(), group.wires.end(), [](const Wire& w) { return !w.closed; })) continue;
+            closed.push_back(g);
+            pieces.push_back({}); lengths.push_back({});
+            for (const Wire& w : group.wires) { double at = 0; const Path p = nodesOf(fewer(w.points, turn), true); for (size_t i = 1; i < p.size(); i++) if (p[i] != p[i - 1]) { const double l = glm::length(p[i] - p[i - 1]) * unit; pieces.back().push_back({p[i - 1] * unit, p[i] * unit, (int)lengths.back().size(), at + l / 2}); at += l; } lengths.back().push_back(at); }
+            count += pieces.back().size();
+        }
+        if (count < 2500) break;
+    }
+    for (const WireGroup& g : groups) {
+        double length = 0;
+        for (const Wire& w : g.wires) length += w.length * unit;
+        if (length > 0) out[g.id].resistance = each.real() * (g.endless ? 1 : length);
+        if (length > 0) out[g.id].inductance = NAN;
+    }
+    for (size_t a = 0; a < closed.size(); a++) for (size_t b = a; b < closed.size(); b++) {
+        const auto &p = pieces[a], &q = pieces[b];
+        std::vector<double> sums(p.size());
+        parallelFor((int)p.size(), [&](int i) {
+            double sum = 0;
+            for (size_t j = a == b ? i : 0; j < q.size(); j++) {
+                double apart = INFINITY;
+                if (a == b && p[i].wire == q[j].wire) {
+                    apart = std::fabs(p[i].at - q[j].at);
+                    apart = std::min(apart, lengths[a][p[i].wire] - apart) - (glm::length(p[i].second - p[i].first) + glm::length(q[j].second - q[j].first)) / 2;
+                }
+                sum += (a == b && j > (size_t)i ? 2 : 1) * neumann(p[i].first, p[i].second, q[j].first, q[j].second, apart < 10 * radius ? radius : 1e-3 * radius);
+            }
+            sums[i] = sum;
+            Background::spend((long)q.size() * 8);
+        });
+        double m = 0;
+        for (const double s : sums) m += 1e-7 * s;
+        const int i = groups[closed[a]].id, j = groups[closed[b]].id;
+        if (a != b) { out[i].mutual[j] = out[j].mutual[i] = m; continue; }
+        double length = 0;
+        for (const Piece& s : p) length += glm::length(s.second - s.first);
+        out[i].inductance = m + inside * length;
+    }
+    for (const int g : closed) {
+        WireValues& v = out[groups[g].id];
+        v.flux = v.inductance * groups[g].wires[0].current;
+        for (const int h : closed) if (h != g) v.flux += v.mutual[groups[h].id] * groups[h].wires[0].current;
+    }
     return out;
 }
 
@@ -416,7 +488,7 @@ std::string FieldRequest::key() const {
     std::string text = options.text();
     char n[200];
     if (moving) text += " moving";
-    std::snprintf(n, sizeof n, " %.17g %.17g %.17g", range, options.offset, options.thickness);
+    std::snprintf(n, sizeof n, " %.17g %.17g %.17g %.17g %.17g", range, options.offset, options.thickness, options.degrees, options.hertz);
     text += n;
     for (const auto* list : {&wires, &probes}) for (const Line& l : *list) {
         std::snprintf(n, sizeof n, " %c%d %.17g ", list == &wires ? 'w' : 'p', l.id, l.current);
@@ -435,6 +507,7 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
     std::vector<Wire> wires;
     std::vector<std::vector<Wire>> found(request.wires.size());
     parallelFor((int)found.size(), [&](int i) { found[i] = makeWires(*request.wires[i].shape, request.wires[i].current, range); });
+    const auto copies = found;
     for (size_t i = 0; i < found.size(); i++) {
         FieldPicture::WireInfo& info = picture.wires[request.wires[i].id];
         info.closed = !found[i].empty();
@@ -444,6 +517,17 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
     const auto exact = std::make_shared<MagneticField>(wires, unit, o.thickness);
     const MagneticField quick(wires, unit, o.thickness, 0.12);
     picture.field = exact;
+
+    std::vector<WireGroup> groups;
+    size_t many = 0;
+    for (size_t i = 0; i < found.size(); i++) {
+        groups.push_back({request.wires[i].id, {}, endless(*request.wires[i].shape)});
+        for (const Wire& w : copies[i]) { groups.back().wires.push_back(w); if (w.closed) many += w.points.size(); }
+    }
+    // They take less than the lines when the wires are short, and if not they are the last ones
+    const bool soon = many < 900;
+    if (soon) picture.values = wireValues(groups, o);
+    const auto finish = [&] { if (!soon && !request.moving) { picture.values = wireValues(groups, o); send(picture); } };
 
     // The points and the curves that measure
     for (const auto& p : request.points) picture.points[p.id] = exact->at(p.place);
@@ -476,6 +560,7 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
         picture.lines = std::make_shared<std::vector<FieldLine>>();
         if (!request.wires.empty()) { picture.size = 2; picture.slice = std::make_shared<std::vector<float>>(4, -30.0f); }
         send(picture);
+        finish();
         return;
     }
 
@@ -524,9 +609,8 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
         picture.lines = lines;
     } else picture.lines = std::make_shared<std::vector<FieldLine>>();
     send(picture);
-    if (!o.slice || start == complete || request.moving) return;
-    plane(complete, false);
-    send(picture);
+    if (o.slice && start != complete && !request.moving) { plane(complete, false); send(picture); }
+    finish();
 }
 
 void FieldSolver::ask(const FieldRequest& request) {
@@ -555,6 +639,7 @@ bool FieldSolver::receive() {
     { std::lock_guard<std::mutex> lock(channel_->mutex); next.swap(channel_->next); }
     if (!next) return false;
     if (!next->lines && now_ && next->options.lines && now_->range == next->range) next->lines = now_->lines;
+    if (next->values.empty() && now_) next->values = now_->values;
     now_ = next;
     return true;
 }
@@ -578,6 +663,7 @@ std::string FieldOptions::text() const {
     put("slice", std::to_string(slice), slice != normal.slice); put("space", std::to_string(space), space != normal.space);
     put("plane", std::to_string(plane), plane != normal.plane); put("density", std::to_string(density), density != normal.density);
     put("unit", std::to_string(unit), unit != normal.unit); put("at", clean(at), true); put("radius", clean(radius), true);
+    put("metal", std::to_string(metal), metal != normal.metal); put("temperature", clean(temperature), true); put("frequency", clean(frequency), true);
     return out;
 }
 
@@ -594,6 +680,9 @@ void FieldOptions::set(const std::string& name, const std::string& value) {
     else if (name == "unit") unit = std::clamp(whole, 0, 2);
     else if (name == "at") at = text;
     else if (name == "radius") radius = text;
+    if (name == "metal") metal = std::clamp(whole, 0, 1);
+    else if (name == "temperature") temperature = text;
+    else if (name == "frequency") frequency = text;
 }
 
 PatchMesh tubeOf(const std::vector<Path>& paths, double radius) {

@@ -7,7 +7,7 @@
 #include "simulation.h"
 #include "symbolic.h"
 #include "impulses.h"
-#include "magnetic.h"
+#include "antenna.h"
 #include "tape.h"
 #include "theme.h"
 #include "vectors.h"
@@ -92,6 +92,8 @@ struct Expression {
     std::vector<std::pair<double, double>> impulses;   // of a curve: place and area of its deltas, drawn as arrows
     // Its style, with the values of the other lines
     int order = 0;                       // of an equation, in time
+    std::complex<double> volts = 1;      // of an antenna, or NAN. Its text is also current, and with probe it has no source
+    double feed = -1;                    // place of its source. See AntennaWire
     double amperes = 1;                  // of a wire, or NAN when its text is wrong
     float opacity = 1, lineWidth = -1, fillOpacity = -1;   // -1: the ones of the settings
     std::optional<glm::vec3> tint;       // color that is not in the palette. Of a Color: its value
@@ -130,6 +132,8 @@ public:
     bool is3D = false;
     bool magnetic = false;               // also is3D: the curves are wires
     FieldOptions field;
+    bool antenna = false;                // also is3D: the curves are the wires of an antenna
+    AntennaOptions ant;
     bool simulate = false;               // some lines are equations that evolve in time. Then analyze() decides is3D
     SimulationOptions sim;
     std::shared_ptr<const SimulationRequest> request;   // of the equations, or null when they are not complete

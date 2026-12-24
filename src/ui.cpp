@@ -114,7 +114,18 @@ const std::vector<Example>& examples(int mode) {
             {{0, "at_start0=0"}, {1, "hidden=1"}, {2, "hidden=1"}, {-1, "dimensions=2"}, {-1, "low=-3"}, {-1, "high=3"}, {-1, "points=121"}, {-1, "time=10"}}},
         {"Heat in a block", {"u_t = 0.05 \\nabla^2 u", "h = 0 {-1 <= h <= 1}"}, {{0, "at_start0={x^2+y^2+z^2<0.4:100,0}"}, {-1, "dimensions=3"}, {-1, "slice=1"}, {-1, "at=h"}, {-1, "time=4"}}},
     };
-    return mode == UI::Equations ? equations : mode == UI::Magnetic ? magnetic : mode == UI::Space ? space : flat;
+    static const std::vector<Example> antennas = {
+        {"Dipole of half a wave", {"(0, 0, t) {-L/2 <= t <= L/2}", "L = 4.8 {1 <= L <= 9.8}"}},
+        {"Monopole over a ground", {"(0, 0, t) {0 <= t <= h}", "h = 2.4 {0.5 <= h <= 4.9}"}, {{0, "at_feed=0"}, {-1, "ground=1"}, {-1, "field=2"}, {-1, "pattern=0"}, {-1, "range=15"}}},
+        {"Yagi of three elements", {"(0, 0, t) {-2.33 <= t <= 2.33}", "(-a, 0, t) {-2.5 <= t <= 2.5}", "(b, 0, t) {-2.2 <= t <= 2.2}", "a = 2 {0.5 <= a <= 4}", "b = 2 {0.5 <= b <= 4}"}, {{1, "probe=1"}, {2, "probe=1"}}},
+        {"Loop of one wave", {"(R cos(t), R sin(t), 0)", "R = 1.7 {0.2 <= R <= 3}"}},
+        {"Two dipoles with a phase", {"(d/2, 0, t) {-2.4 <= t <= 2.4}", "(-d/2, 0, t) {-2.4 <= t <= 2.4}", "d = 2.5 {0.5 <= d <= 9}", "a = 1.57 {-3.14 <= a <= 3.14}"}, {{0, "current=e^(-j*a)"}, {-1, "field=2"}, {-1, "plane=0"}, {-1, "pattern=0"}, {-1, "range=15"}}},
+        {"Folded dipole", {"(0, 0, t) {-2.35 <= t <= 2.35}", "(0.15, 0, t) {-2.35 <= t <= 2.35}", "(t, 0, 2.35) {0 <= t <= 0.15}", "(t, 0, -2.35) {0 <= t <= 0.15}"}, {{1, "probe=1"}, {2, "probe=1"}, {3, "probe=1"}, {-1, "impedance=1"}}},
+        {"Helix for 2.45 GHz", {"(R cos(t), R sin(t), 0.5 + p t/(2pi)) {0 <= t <= 2pi n}", "(R, 0, t) {0 <= t <= 0.5}", "R = 1.95 {1 <= R <= 3}", "p = 2.8 {1 <= p <= 4}", "n = 5 {1 <= n <= 7}"},
+            {{0, "probe=1"}, {1, "at_feed=0"}, {4, "step=1"}, {-1, "unit=1"}, {-1, "frequency=2450"}, {-1, "radius=0.05"}, {-1, "ground=1"}, {-1, "low=1800"}, {-1, "high=3200"}, {-1, "range=16"}}},
+        {"Small loop of copper", {"(R cos(t), R sin(t), 0)", "R = 0.3 {0.1 <= R <= 1}"}, {{-1, "copper=1"}, {-1, "impedance=1"}}},
+    };
+    return mode == UI::Antennas ? antennas : mode == UI::Equations ? equations : mode == UI::Magnetic ? magnetic : mode == UI::Space ? space : flat;
 }
 
 std::string shortNumber(double v) {
@@ -240,7 +251,7 @@ UI::Field& UI::field(const Expression& e) {
 }
 
 bool UI::animating() const {
-    return dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    return dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
 }
 
 bool UI::typing() const { return lastEdit_ >= 0 && ImGui::GetTime() - lastEdit_ < 0.2; }
@@ -262,13 +273,14 @@ void UI::loadExample(int mode, int index) {
     setMode(mode);
     graph.field = FieldOptions{};
     graph.sim = SimulationOptions{};
+    graph.ant = AntennaOptions{};
     simProblem_.clear();
     simPlaying_ = !simStill_;
     const Example& e = examples(mode).at(index);
     replaceAll(e.lines);
     for (const auto& [line, text] : e.styles) {
         const std::string s = text;
-        if (line < 0) { if (mode == Equations) graph.sim.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); else graph.field.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); continue; }
+        if (line < 0) { if (mode == Antennas) graph.ant.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); else if (mode == Equations) graph.sim.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); else graph.field.set(s.substr(0, s.find('=')), s.substr(s.find('=') + 1)); continue; }
         if (s == "playing=1") { graph.expressions.at(line).playing = true; continue; }
         Graph::setProperty(graph.expressions.at(line), s.substr(0, s.find('=')), s.substr(s.find('=') + 1));
     }
@@ -277,7 +289,7 @@ void UI::loadExample(int mode, int index) {
 
 void UI::resetView() {
     fitted_ = 0;                                                    // with equations, all of the solution is shown
-    if (graph.is3D) view3D = View3D{};
+    if (graph.is3D) { view3D = View3D{}; if (graph.antenna) view3D.range = graph.ant.range; }
     else { view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(20.0 / std::max(std::min(area_.width, area_.height), 200)); }
 }
 
@@ -286,6 +298,7 @@ void UI::setMode(int to) {
     graph.is3D = to != Flat;
     graph.magnetic = to == Magnetic;
     graph.simulate = to == Equations;
+    graph.antenna = to == Antennas;
     if (to >= Magnetic) lastSimulation_ = to;
     simProblem_.clear();
     changed_ = true;
@@ -301,6 +314,7 @@ UI::Moment UI::moment() const {
     m.mode = mode();
     m.field = graph.field;
     m.sim = graph.sim;
+    m.ant = graph.ant;
     m.active = activeId_;
     for (const Expression& e : graph.expressions) {                // only what the user edits
         Expression c;
@@ -333,6 +347,7 @@ void UI::restore(const Moment& m) {
     setMode(m.mode);
     graph.field = m.field;
     graph.sim = m.sim;
+    graph.ant = m.ant;
     graph.expressions = m.lines;
     now_ = m;
     changing_ = m.key;
@@ -407,7 +422,9 @@ void UI::frame(double seconds) {
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }     // a point moved
     if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; sweep_ = {}; }
     if (graph.simulate) askEquations(seconds); else { simulator_.clear(); simSheet_ = nullptr; }
+    if (graph.antenna) askAntenna(seconds); else { antennas_.clear(); antennaSheet_ = nullptr; }
     graph.is3D ? labels3D() : labels2D();
+    if (graph.antenna) antennaLabels();
     if (graph.magnetic) fieldLabels();
     if (graph.simulate) drawSimulation();
     if (panelOpen) panel(panelWidth, size.y);
@@ -458,9 +475,13 @@ void UI::panel(float width, float height) {
 
     const float footer = ImGui::GetFrameHeight() + 22 * scale_;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    if (graph.magnetic || graph.simulate) { ImGui::PopStyleVar(); simulationSwitch(width); if (graph.simulate) simulationPanel(width); else fieldPanel(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
+    // In a short window the options move with the list, so there is always space for it
+    const bool simulating = mode() >= Magnetic, together = height < (graph.antenna ? 640 : 440) * scale_;
+    const auto options = [&](float wide) { if (graph.antenna) antennaPanel(wide); else if (graph.simulate) simulationPanel(wide); else fieldPanel(wide); };
+    if (simulating) { ImGui::PopStyleVar(); simulationSwitch(width); if (!together) options(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
     ImGui::BeginChild("##list", {width - 5 * scale_, height - ImGui::GetCursorPosY() - footer});
     ImGui::PopStyleVar();
+    if (simulating && together) options(ImGui::GetContentRegionAvail().x);
     rows();
     // Like Desmos, a click on the empty part starts a new expression
     const ImVec2 rest = ImGui::GetContentRegionAvail();
@@ -617,9 +638,9 @@ void UI::examplesPopup() {
     ImGui::SetNextWindowPos({popupX_, popupY_}, ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("examples")) return;
     // The mode that is open goes first
-    for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < 5; k++) {
         const int m = k == 0 ? mode() : k <= mode() ? k - 1 : k;
-        ImGui::SeparatorText(m == Equations ? "Equations in time" : m == Magnetic ? "Magnetic field" : m == Space ? "3D" : "2D");
+        ImGui::SeparatorText(m == Antennas ? "Antennas" : m == Equations ? "Equations in time" : m == Magnetic ? "Magnetic field" : m == Space ? "3D" : "2D");
         ImGui::PushID(m);
         const auto names = exampleNames(m);
         for (int i = 0; i < (int)names.size(); i++)
@@ -662,6 +683,9 @@ void UI::helpPopup() {
     table("Magnetic field of wires", {
         {"(3cos(t), 3sin(t), 0)", "A wire. Below it are its current and its direction"}, {"5cos(a)", "The current can use sliders, such as a"}, {"(0, 0, t) {-infty < t < infty}", "A wire without end"},
         {"(0, 0, 1)", "The field at a point"}, {"Wire, then Probe", "The curve measures the field along it"}});
+    table("Antennas", {
+        {"(0, 0, t) {-2.5 < t < 2.5}", "A wire, with a source in its middle"}, {"Source, then No source", "A wire that only reflects, as in a Yagi"}, {"V = e^(-j pi/2)", "A source that is behind the others"},
+        {"Wires that touch", "They are joined there"}, {"(10, 0, 0)", "The field at a point"}});
     table("Transforms and residues", {
         {"F(s) = laplace(f)", "The transform of a line f(t). Also laplace(sin(3t))"}, {"y = invlaplace(1/(s^2+1))", "Its inverse, for t > 0"}, {"laplace(f(x), x, p)", "With other letters: from x to p"},
         {"fourier(f), invfourier(F)", "From t to w with e^(-jwt), and back"}, {"residue(e^z/z^3, z = 0)", "The residue at a pole"},
@@ -714,7 +738,7 @@ void UI::toolbar() {
             ImGui::PushStyleColor(ImGuiCol_Text, t.dark ? vec(t.border) : ImVec4(1, 1, 1, 1));
         }
         if (ImGui::Button(m == Magnetic ? "Simulate" : m == Space ? "3D" : "2D", {m == Magnetic ? wide : narrow, 0}) && !(m == Magnetic && selected)) setMode(m == Magnetic ? lastSimulation_ : m);
-        if (m == Magnetic) tooltip("Differential equations that evolve in time, and the magnetic field of wires");
+        if (m == Magnetic) tooltip("Differential equations that evolve in time, the magnetic field of wires, and antennas");
         if (selected) ImGui::PopStyleColor(3);
     }
     ImGui::PopStyleVar();
@@ -1144,7 +1168,7 @@ JobPtr UI::jobOf(const Expression& e) const {
 }
 
 bool UI::waiting() const {
-    return (graph.magnetic && solver_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
+    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
 }
 
 void UI::labels3D() {

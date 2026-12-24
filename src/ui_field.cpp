@@ -173,6 +173,17 @@ void UI::fieldPanel(float width) {
     ImGui::TextDisabled("Radius");
     ImGui::SameLine(0, gap);
     textBox(0, "radius", o.radius, "0.05", std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, 70 * scale_), "Radius of the wires, in units of the graph. They are drawn with it, and inside of them the field is weaker");
+
+    label("Made of");
+    if (choice(o.metal ? "Aluminium" : "Copper", false, "It decides the resistance of the wires")) o.metal = 1 - o.metal;
+    ImGui::SameLine(0, gap);
+    textBox(0, "temperature", o.temperature, "20", 36 * scale_, "Temperature of the wires, in degrees Celsius");
+    ImGui::SameLine(0, gap);
+    ImGui::TextDisabled("\xC2\xB0""C");
+    ImGui::SameLine(0, 2 * gap);
+    textBox(0, "hertz", o.frequency, "0", 60 * scale_, "Frequency of the currents, only for the resistance and the inductance. A high one uses only the skin of the wire.\nThe current of each wire is then its effective value (RMS)");
+    ImGui::SameLine(0, gap);
+    ImGui::TextDisabled("Hz");
     ImGui::PopStyleVar();
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_);
     ImGui::Separator();
@@ -235,7 +246,38 @@ void UI::measureRow(const Expression& e, float width) {
         ImGui::TextDisabled("(%s, %s, %s)", part(b.x).c_str(), part(b.y).c_str(), part(b.z).c_str());
     } else if (const auto w = picture->wires.find(e.id); !e.probe && w != picture->wires.end()) {
         if (!std::isfinite(e.amperes)) { ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted("The current must be a number, or a formula with sliders"); ImGui::PopStyleColor(); }
-        else if (!w->second.closed && !w->second.endless) ImGui::TextDisabled("Open wire: only the field of this piece is counted");
+        else {
+            const float left = ImGui::GetCursorPosX();
+            if (const auto v = picture->values.find(e.id); v != picture->values.end() && std::isfinite(v->second.resistance)) {
+                const WireValues& c = v->second;
+                const std::string per = w->second.endless ? "/m" : "";
+                std::string line = "R = " + withUnit(c.resistance, ("ohm" + per).c_str(), 4);
+                if (std::isfinite(c.inductance)) line += "   L = " + withUnit(c.inductance, "H", 4);
+                ImGui::TextUnformatted(line.c_str());
+                const double loss = c.resistance * e.amperes * e.amperes;
+                std::string help = "Heat: " + withUnit(loss, ("W" + per).c_str(), 4);
+                if (std::isfinite(c.inductance)) help += "\nFlux through it, of all the wires: " + withUnit(c.flux, "Wb", 4) + "\nTime L/R: " + withUnit(c.inductance / c.resistance, "s", 4);
+                else help += w->second.endless ? "\nA wire without end has no inductance alone" : "\nOnly a closed wire has an inductance";
+                tooltip(help.c_str());
+                int shown = 0;
+                for (const auto& [id, m] : c.mutual) for (const Expression& other : graph.expressions) {
+                    if (other.id != id || shown == 4) continue;
+                    shown++;
+                    const auto o = picture->values.find(id);
+                    ImGui::SetCursorPosX(left);
+                    const ImVec2 at = ImGui::GetCursorScreenPos();
+                    const float r = 5 * scale_;
+                    ImGui::GetWindowDrawList()->AddCircleFilled({at.x + r, at.y + ImGui::GetTextLineHeight() / 2}, r, color(colorOf(other, theme_)));
+                    ImGui::SetCursorPosX(left + 3 * r);
+                    char k[60] = "";
+                    if (o != picture->values.end()) std::snprintf(k, sizeof k, "   k = %.3g", m / std::sqrt(c.inductance * o->second.inductance));
+                    ImGui::TextDisabled("M = %s%s", withUnit(m, "H", 4).c_str(), k);
+                    tooltip("Mutual inductance with the wire of this color, and their coupling");
+                }
+                if (!w->second.closed && !w->second.endless) ImGui::SetCursorPosX(left);
+            }
+            if (!w->second.closed && !w->second.endless) ImGui::TextDisabled("Open wire: only the field of this piece is counted");
+        }
     } else if (!e.probe && !std::isfinite(e.amperes)) {
         ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted("The current must be a number, or a formula with sliders"); ImGui::PopStyleColor();
     } else if (const auto m = picture->probes.find(e.id); e.probe && m != picture->probes.end() && !m->second.strength.empty()) {

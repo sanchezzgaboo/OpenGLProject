@@ -506,7 +506,7 @@ bool UI::row(int index, float width) {
     view.drawSelection(list, f.math, position, active ? ImGui::GetColorU32(ImGuiCol_TextSelectedBg) : 0);
     view.draw(list, f.math, position);
     if (f.math.empty() && index == 0 && graph.expressions.size() == 1) {
-        MathField example(graph.simulate ? "u_t = 0.1u_{xx}" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
+        MathField example(graph.simulate ? "u_t = 0.1u_{xx}" : graph.antenna ? "(0, 0, t)" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
         view.layout(example, formulaSize());
         view.draw(list, example, {position.x + 4 * scale_, position.y}, 0.35f);
     }
@@ -623,6 +623,11 @@ bool UI::row(int index, float width) {
         if (e.kind == Kind::Curve) { ImGui::SetCursorPosX(side); wireRow(e, width - side - 12 * scale_); }
         ImGui::SetCursorPosX(side + 9 * scale_);
         measureRow(e, width - side - 24 * scale_);
+    }
+    if (graph.antenna && (e.kind == Kind::Curve || e.kind == Kind::Point) && e.shape && !e.shape->flat()) {
+        if (e.kind == Kind::Curve) { ImGui::SetCursorPosX(side); antennaRow(e, width - side - 12 * scale_); }
+        ImGui::SetCursorPosX(side + 9 * scale_);
+        antennaResults(e, width - side - 24 * scale_);
     }
     if (graph.simulate && (e.order || e.kind == Kind::Measure)) {
         ImGui::SetCursorPosX(side);

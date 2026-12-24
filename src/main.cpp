@@ -254,7 +254,7 @@ static void play(App& app, const std::string& input) {
 
 int main(int argc, char** argv) {
     // For the images of the documentation:
-    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--set name value] [--settings page] [--no-panel] [--example number] [--zoom units per pixel] "y = x^2" ...
+    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--antenna] [--ant name value] [--set name value] [--settings page] [--no-panel] [--example number] [--zoom units per pixel] "y = x^2" ...
     std::string capturePath;
     bool bench = false;
     int example = 0;
@@ -263,6 +263,7 @@ int main(int argc, char** argv) {
     std::vector<std::pair<int, std::string>> styles;
     std::vector<std::pair<std::string, std::string>> simulation;   // options of the equations in time
     std::vector<std::pair<std::string, std::string>> field;    // options of the magnetic field
+    std::vector<std::pair<std::string, std::string>> antenna;
     int width = 1280, height = 800;
     double unitsPerPixel = 0, unitsPerPixelY = 0;
     glm::dvec2 center(0);
@@ -277,6 +278,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--3d")) app.ui.graph.is3D = true;
         else if (!std::strcmp(argv[i], "--magnetic")) app.ui.graph.is3D = app.ui.graph.magnetic = true;
         else if (!std::strcmp(argv[i], "--simulate")) app.ui.graph.simulate = true;
+        else if (!std::strcmp(argv[i], "--antenna")) app.ui.graph.is3D = app.ui.graph.antenna = true;
+        else if (!std::strcmp(argv[i], "--ant") && i + 2 < argc) { antenna.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
         else if (!std::strcmp(argv[i], "--sim") && i + 2 < argc) { simulation.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
         else if (!std::strcmp(argv[i], "--time") && i + 1 < argc) app.ui.stopAt(std::atof(argv[++i]));
         else if (!std::strcmp(argv[i], "--field") && i + 2 < argc) { field.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
@@ -357,6 +360,7 @@ int main(int argc, char** argv) {
 
     for (const auto& [name, value] : field) app.ui.graph.field.set(name, value);
     for (const auto& [name, value] : simulation) app.ui.graph.sim.set(name, value);
+    for (const auto& [name, value] : antenna) app.ui.graph.ant.set(name, value);
 
     if (bench) {
         app.ui.view2D.center = center;

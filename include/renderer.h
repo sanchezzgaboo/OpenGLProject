@@ -40,6 +40,10 @@ struct Sheet {
     int size = 0;
     std::vector<glm::vec3> points, colors;
     bool light = false;                            // darker where it is steep
+    int rows = 0;                                  // of points, when they are not size
+    float opacity = 1;
+    bool floor = false;                            // the lines of the plane z = 0 stay
+    std::shared_ptr<const Sheet> next;             // it is drawn after this one
 };
 
 class Renderer {

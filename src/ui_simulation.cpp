@@ -22,8 +22,20 @@ static double roundUp(double v) {
     return 10 * p;
 }
 
+std::string withUnit(double v, const char* unit, int digits) {
+    static const std::pair<double, const char*> sizes[] = {{1e9, "G"}, {1e6, "M"}, {1e3, "k"}, {1, ""}, {1e-3, "m"}, {1e-6, "\xC2\xB5"}, {1e-9, "n"}, {1e-12, "p"}};
+    char text[60];
+    const std::string name = *unit ? std::string(" ") : "";
+    for (const auto& [size, prefix] : sizes) if (std::fabs(v) >= 0.99995 * size) {
+        const double w = v / size;
+        std::snprintf(text, sizeof text, "%.*g", std::max(digits, std::fabs(w) >= 99.95 ? 3 : 1), w);
+        return text + (*unit ? name + prefix + unit : *prefix ? std::string(" ") + prefix : "");
+    }
+    return "0" + name + unit;
+}
+
 // Blue for negative values, red for positive ones, and gray in the middle
-static glm::vec3 signedColor(double part) {
+glm::vec3 signedColor(double part) {
     static const glm::vec3 colors[] = {{0.09f, 0.27f, 0.62f}, {0.33f, 0.56f, 0.85f}, {0.74f, 0.75f, 0.76f}, {0.88f, 0.47f, 0.36f}, {0.66f, 0.13f, 0.17f}};
     const double x = std::clamp(std::isfinite(part) ? part : 0.5, 0.0, 1.0) * 4;
     const int i = std::min((int)x, 3);
@@ -164,18 +176,18 @@ void UI::makeSheet(const Simulation& s) {
 
 // ------------------------------------------------------------------ The options
 
-// Equations or magnetic field
+// Equations, magnetic field or antennas
 void UI::simulationSwitch(float width) {
-    const float pad = 10 * scale_, wide = (width - 2 * pad - 2 * scale_) / 2;
+    const float pad = 10 * scale_, wide = (width - 2 * pad - 4 * scale_) / 3;
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 4 * scale_});
-    for (const int m : {Equations, Magnetic}) {
-        if (m == Magnetic) ImGui::SameLine(0, 2 * scale_);
+    for (const int m : {Equations, Magnetic, Antennas}) {
+        if (m != Equations) ImGui::SameLine(0, 2 * scale_);
         const bool selected = mode() == m;
         const ImVec4 accent = vec(theme_.palette[settings.accent], 0.45f);
         if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
-        if (ImGui::Button(m == Magnetic ? "Magnetic field" : "Equations", {wide, 0})) setMode(m);
+        if (ImGui::Button(m == Antennas ? "Antennas" : m == Magnetic ? wide > 104 * scale_ ? "Magnetic field" : "Magnetic" : "Equations", {wide, 0})) setMode(m);
         if (selected) ImGui::PopStyleColor(2);
-        tooltip(m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
+        tooltip(m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
     }
 }
 

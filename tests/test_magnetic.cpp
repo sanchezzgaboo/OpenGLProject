@@ -244,6 +244,57 @@ int main() {
     g.expressions[0].current = "5 +* 2";
     g.analyze();
     check("wrong current", std::isnan(g.expressions[0].amperes));
+    // ---------------------------------------------------------- Resistance and inductance
+    {
+        FieldOptions o;                                                 // in centimetres
+        o.thickness = 0.05;
+        const double R = 0.03, a = 5e-4;
+        const auto values = [&](std::vector<std::string> texts, double reach = 5) { std::vector<WireGroup> g; for (const std::string& t : texts) { g.push_back({(int)g.size(), wires(t, 1, reach)}); g.back().endless = t.find("infty") != std::string::npos; } return wireValues(g, o); };
+        const auto one = values({"(3cos(t), 3sin(t), 0)"}).at(0);
+        check("resistance of a loop", one.resistance, 1.72e-8 * 2 * PI * R / (PI * a * a), 1e-4);
+        check("inductance of a loop", one.inductance, MU * R * (std::log(8 * R / a) - 1.75), 1e-3);
+        // Two coaxial loops, by Maxwell
+        for (const auto& [r, z] : {std::pair<double, double>{3, 2}, {3, 0.4}, {1, 1}, {2.5, 0}}) {
+            const double A = R, B = r / 100, d = z / 100, k = std::sqrt(4 * A * B / ((A + B) * (A + B) + d * d));
+            char t[100]; std::snprintf(t, sizeof t, "(%gcos(t), %gsin(t), %g)", r, r, z);
+            const auto two = values({"(3cos(t), 3sin(t), 0)", t});
+            check("mutual inductance of two loops", two.at(0).mutual.at(1), MU * std::sqrt(A * B) * ((2 / k - k) * std::comp_ellint_1(k) - 2 / k * std::comp_ellint_2(k)), 1e-3);
+            check("flux of both", two.at(0).flux, two.at(0).inductance + two.at(0).mutual.at(1), 1e-12);
+        }
+        // A rectangle of straight pieces. F. W. Grover, 1946
+        const double x = 0.08, y = 0.04, d = std::hypot(x, y);
+        const double grover = MU / PI * (-2 * (x + y) + 2 * d - x * std::log((x + d) / y) - y * std::log((y + d) / x) + x * std::log(2 * x / a) + y * std::log(2 * y / a)) + MU / (8 * PI) * 2 * (x + y);
+        Wire w; w.closed = true; for (const dvec3 p : {dvec3(0, 0, 0), dvec3(8, 0, 0), dvec3(8, 4, 0), dvec3(0, 4, 0), dvec3(0, 0, 0)}) w.points.push_back(p); w.length = 24;
+        check("inductance of a rectangle", wireValues({{0, {w}}}, o).at(0).inductance, grover, 3e-3);
+        o.degrees = 120;
+        check("hot copper", values({"(3cos(t), 3sin(t), 0)"}).at(0).resistance, one.resistance * 1.393, 1e-9);
+        o.degrees = 20; o.hertz = 1e6;
+        const auto fast = values({"(3cos(t), 3sin(t), 0)"}).at(0);
+        const double skin = 1 / std::sqrt(PI * 1e6 * MU / 1.72e-8);
+        check("skin effect", fast.resistance, 1.72e-8 * 2 * PI * R / (2 * PI * a * skin) * (1 + skin / (2 * a)), 0.01);
+        check("the inside is almost empty", fast.inductance < one.inductance && fast.inductance > MU * R * (std::log(8 * R / a) - 2));
+        o.hertz = 0; o.metal = 1;
+        check("aluminium, for each metre", values({"(0, 0, t) {-infty <= t <= infty}"}).at(0).resistance, 2.82e-8 / (PI * a * a), 1e-9);
+        check("an open wire has no inductance", std::isnan(values({"(0, 0, t) {-2 <= t <= 2}"}).at(0).inductance));
+    }
+    {   // The file of an antenna
+        Graph g, h;
+        g.is3D = g.antenna = true;
+        g.add("(0, 0, t) {-2 <= t <= 2}"); g.add("(1, 0, t) {-2 <= t <= 2}"); g.add("a = 0.5");
+        g.expressions[0].current = "2e^(-j*a)"; g.expressions[0].start["feed"] = "a/2"; g.expressions[1].probe = true;
+        g.ant.set("frequency", "60a"); g.ant.set("ground", "1"); g.ant.set("field", "2"); g.ant.set("range", "16");
+        g.analyze();
+        check("voltage with a phase", std::abs(g.expressions[0].volts - std::polar(2.0, -0.5)) < 1e-6);
+        check("its place", g.expressions[0].feed, 0.25, 1e-6);
+        check("frequency from a slider", g.ant.megahertz, 30, 1e-6);
+        check("usual limits", g.ant.from == 15 && g.ant.to == 45);
+        g.save("test_magnetic.txt");
+        check("load an antenna", h.load("test_magnetic.txt") && h.antenna && h.is3D && !h.magnetic && h.ant.text() == g.ant.text() && h.expressions[1].probe && h.expressions[0].start["feed"] == "a/2" && h.expressions[0].current == g.expressions[0].current);
+        std::remove("test_magnetic.txt");
+        g.expressions[0].current = "2 +* 3";
+        g.analyze();
+        check("wrong voltage", !std::isfinite(std::abs(g.expressions[0].volts)));
+    }
     std::printf("%d of %d checks passed\n", passed, total);
     return passed != total;
 }

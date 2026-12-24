@@ -1355,10 +1355,10 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
                 const Traced* found = tracePaths(*ready, sight);
                 if (!found) continue;
                 const std::vector<Path> paths = clipPaths(found->now->paths, sight.low, sight.high);
-                const bool wire = graph.magnetic && !item.probe;
+                const bool wire = graph.antenna || (graph.magnetic && !item.probe);
                 if (!wire) { layers([&] { drawPaths3D(graph, item, paths, mvp, range, v, width, color); }); continue; }
                 // A tube with the radius that the field uses. The line is only seen when the tube is thinner than it
-                const double radius = graph.field.thickness;
+                const double radius = graph.antenna ? graph.ant.thickness : graph.field.thickness;
                 Traced& tube = traced_[item.id];
                 if (!tube.copied || tube.radius != radius) {
                     // A little more than the box, whose border the shader cuts
@@ -1366,10 +1366,10 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
                     tube.radius = radius;
                 }
                 layers([&] {
-                    drawPaths3D(graph, item, paths, mvp, range, v, 1.5f * scale, color);
+                    drawPaths3D(graph, item, paths, mvp, range, v, graph.antenna ? width : 1.5f * scale, color);
                     if (tube.indices) drawMesh(tube, item, color);
                 });
-                if (std::isfinite(item.amperes) && item.amperes != 0) drawCurrent(item, paths, mvp, range, v, std::min(width, 2.6f * scale), color, view, radius);
+                if (graph.magnetic && std::isfinite(item.amperes) && item.amperes != 0) drawCurrent(item, paths, mvp, range, v, std::min(width, 2.6f * scale), color, view, radius);
                 continue;
             }
             Traced* found = trace(*ready, ready->shape->content + placeText({view.range}), [shape = ready->shape, sight](const std::function<void(Drawing)>& send) {
@@ -1436,27 +1436,35 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     drawCrossings(graph, mvp, view.range, v, scale, settings, false);
     if (graph.magnetic && field) for (const bool plane : {false, true}) drawField(view, mvp, v, scale, settings, plane);
 
-    if (sheet) {
-        const int n = sheet->size;
-        std::vector<glm::vec4> places(sheet->points.size());
-        std::vector<glm::vec3> colors(sheet->colors);
-        for (size_t i = 0; i < places.size(); i++) places[i] = mvp * glm::vec4(sheet->points[i], 1);
-        if (sheet->light) for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
-            const auto at = [&](int x, int y) { return sheet->points[(size_t)std::clamp(y, 0, n - 1) * n + std::clamp(x, 0, n - 1)]; };
+    for (const Sheet* part = sheet.get(); part; part = part->next.get()) {
+        const int n = part->size, rows = part->rows ? part->rows : n;
+        std::vector<glm::vec4> places(part->points.size());
+        std::vector<glm::vec3> colors(part->colors);
+        for (size_t i = 0; i < places.size(); i++) places[i] = mvp * glm::vec4(part->points[i], 1);
+        if (part->light) for (int j = 0; j < rows; j++) for (int i = 0; i < n; i++) {
+            const auto at = [&](int x, int y) { return part->points[(size_t)std::clamp(y, 0, rows - 1) * n + std::clamp(x, 0, n - 1)]; };
             const glm::vec3 up = glm::cross(at(i + 1, j) - at(i - 1, j), at(i, j + 1) - at(i, j - 1));
             const float size = glm::length(up);
             if (size > 0) colors[(size_t)j * n + i] *= 0.62f + 0.4f * std::fabs(glm::dot(up / size, glm::normalize(glm::vec3(0.35f, -0.45f, 0.82f))));
         }
         std::vector<PathVertex> vertices;
-        vertices.reserve((size_t)n * n * 6);
-        for (int j = 0; j + 1 < n; j++) for (int i = 0; i + 1 < n; i++) {
+        vertices.reserve((size_t)n * rows * 6);
+        for (int j = 0; j + 1 < rows; j++) for (int i = 0; i + 1 < n; i++) {
             const size_t a = (size_t)j * n + i;
             const size_t corners[] = {a, a + 1, a + n, a + 1, a + n + 1, a + n};
             bool finite = true;
             for (const size_t k : corners) finite = finite && std::isfinite(places[k].x + places[k].y + places[k].z);
-            if (finite) for (const size_t k : corners) vertices.push_back({places[k], colors[k], {0, 0, -1}});
+            if (finite) for (const size_t k : corners) vertices.push_back({places[k], colors[k], {0, 0, -part->opacity}});
         }
-        drawColored(colored_, pathVao_, pathVbo_, vertices, 1);
+        if (part->opacity < 1) {
+            // Only its nearest side is seen, whatever the order of the triangles is
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            drawColored(colored_, pathVao_, pathVbo_, vertices, 1);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDepthFunc(GL_LEQUAL);
+            drawColored(colored_, pathVao_, pathVbo_, vertices, 1);
+            glDepthFunc(GL_LESS);
+        } else drawColored(colored_, pathVao_, pathVbo_, vertices, 1);
     }
 
     // Grid on the plane z = 0, box and axes, after the surfaces because they are transparent
@@ -1466,7 +1474,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             lines.insert(lines.end(), {p.x, p.y, p.z, color.r, color.g, color.b, alpha});
     };
     // They would go through the colors
-    if (settings.floorGrid && !sheet) for (int i = -(int)(range / step * 1.0001f); i * step <= range * 1.0001f; i++) {
+    if (settings.floorGrid && (!sheet || sheet->floor)) for (int i = -(int)(range / step * 1.0001f); i * step <= range * 1.0001f; i++) {
         const float c = i * step / range;
         if (i == 0) continue;
         line({c, -1, 0}, {c, 1, 0}, t.majorGrid(), 0.8f);
@@ -1480,7 +1488,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
         }
     const size_t thin = lines.size() / 7;
     if (settings.axes3D) {
-        if (!sheet) { line({-1, 0, 0}, {1, 0, 0}, t.axis(), 1); line({0, -1, 0}, {0, 1, 0}, t.axis(), 1); }
+        if (!sheet || sheet->floor) { line({-1, 0, 0}, {1, 0, 0}, t.axis(), 1); line({0, -1, 0}, {0, 1, 0}, t.axis(), 1); }
         line({0, 0, -1}, {0, 0, 1}, t.axis(), 1);
     }
 
