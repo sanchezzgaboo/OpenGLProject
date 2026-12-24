@@ -144,6 +144,7 @@ void UI::icon(ImDrawList* list, const Expression& e, float x, float y) {
         }
         return;
     }
+    if (e.kind == Kind::Point) { list->AddCircleFilled(c, 0.34f * r, ink); return; }
     std::vector<ImVec2> wave;
     for (int i = 0; i <= 24; i++) { const float t = i / 12.0f - 1; wave.push_back({c.x + 0.66f * r * t, c.y - 0.36f * r * std::sin(3.14159f * t)}); }
     styledLine(list, wave, ink, thick, dashOf(e));
@@ -254,7 +255,7 @@ void UI::styleMenu(Expression& e, float y) {
     const Theme& t = theme_;
     const glm::vec3 accent = t.palette[settings.accent];
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const bool solid = e.kind == Kind::Surface || e.kind == Kind::Implicit3D;
+    const bool solid = e.kind == Kind::Surface || e.kind == Kind::Implicit3D || e.kind == Kind::Patch;
     const float full = 262 * scale_, box = 62 * scale_, label = 62 * scale_, gap = 6 * scale_;
     Style& s = e.style;
     const auto title = [&](const char* name, const char* id, bool& on) {
@@ -404,7 +405,7 @@ bool UI::row(int index, float width) {
     view.layout(f.math, formulaSize());
     const float up = f.math.root().ascent + 13 * scale_, down = f.math.root().descent + 11 * scale_, line = up + down;
     const float baseline = std::round(start.y + up), middle = baseline - 5 * scale_;
-    const bool draws = (e.function && e.kind != Kind::Definition) || e.kind == Kind::Stem;
+    const bool draws = e.drawn();
 
     // The left side: what it draws, or the button of its slider
     bool toggled = false;
@@ -579,6 +580,7 @@ bool UI::row(int index, float width) {
         }
         ImGui::Dummy({1, 4 * scale_});
     }
+    if (e.shape) for (int i = 0; i < (int)e.shape->parameters.size(); i++) { ImGui::SetCursorPosX(side); domainRow(e, i, width - side - 12 * scale_); }
     if (e.unsolved && (e.kind != Kind::Error || !e.missing.empty())) {
         ImGui::SetCursorPosX(side + 9 * scale_);
         ImGui::TextDisabled(e.kind == Kind::Error ? "No formula was found" : "No formula was found. It is calculated with numbers");
@@ -643,6 +645,68 @@ void UI::limitsRow(Expression& e, float width) {
         if (e.value.re < e.sliderMin || e.value.re > e.sliderMax) graph.setSlider(e, e.value.re);
         changed_ = true;
     } else limitsWrong_ = true;
+}
+
+// 0 <= t <= 1, of a curve or a surface with parameters. The automatic limits are written in gray
+void UI::domainRow(Expression& e, int parameter, float width) {
+    const Shape::Parameter& p = e.shape->parameters[parameter];
+    const std::string id = p.name;
+    MathField name("\\le " + latexName(id) + "\\le ");
+    const MathView view = mathView();
+    view.layout(name, formulaSize() * 0.9f);
+    const float nameWidth = name.root().width, space = 6 * scale_, box = std::clamp((width - nameWidth - 5 * space) / 2, 30 * scale_, 110 * scale_);
+    Domain& d = domains_[{e.id, id}];
+    const auto written = e.domain.find(id);
+    const auto hint = [&](double v, Shape::Parameter::Edge edge) -> std::string {
+        if (edge != Shape::Parameter::Number) return edge == Shape::Parameter::Reach ? "edge" : "-edge";
+        // Parts of pi, as they are usually written
+        const double parts = v / 3.14159265358979323846 * 12;
+        if (v != 0 && std::fabs(parts - std::round(parts)) < 1e-9 * std::fabs(parts) && std::fabs(parts) < 12000) {
+            long a = std::lround(parts), b = 12;
+            for (long k = 12; k > 1; k--) while (a % k == 0 && b % k == 0) { a /= k; b /= k; }
+            return (a == 1 ? "" : a == -1 ? "-" : std::to_string(a)) + "\xCF\x80" + (b == 1 ? "" : "/" + std::to_string(b));
+        }
+        char text[40];
+        std::snprintf(text, sizeof text, "%.6g", v);
+        return text;
+    };
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    ImGui::PushID(id.c_str());
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    const auto input = [&](int i) {
+        const std::string text = written == e.domain.end() ? "" : i ? written->second.second : written->second.first;
+        if (!d.active[i]) std::snprintf(d.text[i], sizeof d.text[i], "%s", text.c_str());
+        ImGui::PushID(i);
+        ImGui::SetNextItemWidth(box);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {5 * scale_, 6 * scale_});
+        for (const int c : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive}) ImGui::PushStyleColor(c, ImVec4(0, 0, 0, 0));
+        ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, focused_ != 0);          // Tab moves inside of the formula
+        if (ImGui::InputTextWithHint("##limit", hint(i ? p.high : p.low, i ? p.highEdge : p.lowEdge).c_str(), d.text[i], sizeof d.text[i], ImGuiInputTextFlags_AutoSelectAll)) {
+            auto& limits = e.domain[id];
+            (i ? limits.second : limits.first) = d.text[i];
+            if (limits.first.empty() && limits.second.empty()) e.domain.erase(id);
+            changed_ = true;
+        }
+        ImGui::PopItemFlag();
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar();
+        d.active[i] = ImGui::IsItemActive();
+        if (ImGui::IsItemActivated()) focused_ = 0;
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        list->AddLine({a.x, b.y}, b, d.active[i] ? color(theme_.palette[settings.accent]) : color(theme_.text, 0.25f), (d.active[i] ? 2.0f : 1.2f) * scale_);
+        tooltip(i ? "Largest value. It can be a formula, such as 2pi. Empty: automatic" : "Smallest value. It can be a formula, such as -pi/2. Empty: automatic");
+        ImGui::PopID();
+    };
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + space);
+    input(0);
+    ImGui::SameLine(0, space);
+    const ImVec2 q = ImGui::GetCursorScreenPos();
+    view.draw(list, name, {q.x, q.y + (ImGui::GetFrameHeight() + name.root().ascent - name.root().descent) / 2});
+    ImGui::Dummy({nameWidth, 1});
+    ImGui::SameLine(0, space);
+    input(1);
+    ImGui::PopID();
+    ImGui::SetCursorScreenPos({start.x, start.y + ImGui::GetFrameHeight() + 8 * scale_});
 }
 
 // Limits, thin bar with a circle, and below the button to play the kind of movement

@@ -2,6 +2,7 @@
 #define GRAPH_H
 
 #include "settings.h"
+#include "shapes.h"
 #include "symbolic.h"
 #include "tape.h"
 #include "theme.h"
@@ -21,8 +22,11 @@ enum class Kind {
     CurveX,       // x = f(y)
     Implicit,     // F(x, y) = 0
     Stem,         // stem_(n=1)^10 f(n)
+    Point,        // (1, 2), also in 3D. This one and the next two use Expression::shape
+    Curve,        // (cos(t), sin(t)) or r = f(theta), also in 3D
     Surface,      // z = f(x, y)
     Implicit3D,   // F(x, y, z) = 0
+    Patch,        // surface with two parameters
     Loading       // it needs a long calculation, and Expression::job is doing it
 };
 
@@ -47,6 +51,7 @@ struct Expression {
     double sliderMin = -10, sliderMax = 10;
     double step = 0;                     // of the slider. 0: as small as needed
     Style style;
+    std::map<std::string, std::pair<std::string, std::string>> domain;   // limits of the parameters of a shape, when they are written
     Animation animation = Animation::Bounce;
     double speed = 1;
     bool playing = false;
@@ -71,6 +76,9 @@ struct Expression {
     bool strict = false;                 // < or >: its border is not part of it
     int inequality = 0;                  // -1: fill where F < 0, 1: where F > 0
     NodePtr function;                    // f or F, see Kind
+    std::shared_ptr<const Shape> shape;  // Point, Curve and Patch
+    glm::dvec3 place{0};                 // Point
+    bool drawn() const { return kind == Kind::Stem || shape || (function && kind != Kind::Definition); }
     std::string glsl;                    // functions and uniforms for the shaders, with F(x, y, z)
     std::set<std::string> uniforms;      // constants used by the code
     std::vector<std::vector<float>> tables;  // values calculated by the processor, see GLSL_LIBRARY
@@ -113,6 +121,8 @@ public:
     void play(Expression& e, bool on);
     void setSlider(Expression& e, double value);  // also rewrites the text
     void prepareExact(const Expression& e) const;  // only when it is needed, because it takes time in long sums
+    void moveTo(Expression& e, glm::dvec2 place, glm::dvec2 pixel);   // a point: changes its numbers, or the sliders in them
+    static bool movable(const Graph& graph, const Expression& e, int part);
     bool setLimits(Expression& e, const std::string& low, const std::string& high, const std::string& step);   // false when they are not numbers
     bool animate(double seconds);        // moves the sliders that are playing
 
@@ -127,6 +137,8 @@ private:
     bool usesReach_ = false;
     void interpret(Expression& e, const Statement& s);
     void generate(Expression& e);
+    void interpretShape(Expression& e, const Statement& s, const std::set<std::string>& own);
+    void makeShape(Expression& e, Shape shape);
     void paintColor(Expression& e, const NodePtr& color);
     void applyStyles();
     void calculateStems(Expression& e, const NodePtr& loop);
@@ -139,6 +151,8 @@ private:
         ShaderCode code;
         std::shared_ptr<const Tape> tape;
         std::shared_ptr<const LongFunction> slow;
+        std::vector<std::shared_ptr<const LongFunction>> functions;   // of a shape
+        std::vector<double> periods;     // of its parameters
         NodePtr node;                    // of solve
         Exact exact;
         Assumptions assumptions;

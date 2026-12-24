@@ -33,9 +33,14 @@ Windows can show the message "Windows protected your PC", because the installer 
 | `int x cos(x) dx`, `int_0^t x dx` | Integrals with their formula. The first one has no limits |
 | `d/dx sin(x^2)`, `d^2/dx^2 x^5`, `f'(x)` | Derivatives, with their formula |
 | `C = rgb(86, 101, 179)` | A color for other lines. Also `hsv`, `okhsv`, `oklab` and `oklch` |
+| `r = 1 + cos(theta)`, `r < 2` | Polar coordinates |
+| `(cos(t), sin(2t))`, `(1, 2)` | A curve with a parameter, and a point |
+| `rho = 2 + cos(3theta)`, `(u, v, u v)` | Surfaces in spherical coordinates and with parameters, in 3D |
 | `stem_(n=-9)^9 abs(c(n))` | One value for each n, to see a spectrum |
 | `ellipK(k)`, `ellipE(k)`, `ellipPi(n, k)`, `ellipF(phi, k)`, `ellipE(phi, k)` | Elliptic integrals. `k` is the modulus, not `m = k^2` |
-| `erf(x)` | The error function |
+| `legendre(n, x)`, `hermite(n, x)`, `laguerre(n, x)`, `chebyshev(n, x)` | Polynomials |
+| `besselJ(n, x)`, `besselY(n, x)`, `besselI(n, x)`, `besselK(n, x)` | Bessel functions |
+| `erf(x)`, `sinc(x)`, `rect(x)`, `step(x)` | The error function, sin(πx)/(πx), a pulse of width 1 and the unit step |
 | `w = 3 + 4j` | A complex number, with its magnitude and argument |
 | `abs(w)`, `arg(w)`, `re(w)`, `im(w)`, `conj(w)` | Parts of a complex number |
 
@@ -65,6 +70,36 @@ Braces work like in Desmos:
 
 To change the limits of a slider, click one of the numbers at its ends. The arrows under the play button change how it moves (back and forth, again from the start, only once, or without an end) and its speed. The limits and the step can be formulas, such as `2pi`. They can also be written in the line, as in `a = 2 {0 <= a <= b}`; Desmos does not accept this last form.
 
+## Polar, cylindrical and spherical coordinates, and parameters
+
+The program knows the coordinates by the letters of the line. In 2D it follows the rules of Desmos:
+
+![Polar and parametric curves](docs/polar.png)
+
+| Example | Result |
+|---|---|
+| `r = 1 + 2cos(3theta)`, `theta = r` | Polar curves |
+| `r < 2 + sin(4theta)`, `r^2 = 9cos(2theta)` | Regions and equations in polar coordinates |
+| `(3cos(t), 2sin(t))`, `f(t) = (t, t^2)` | Curves with a parameter |
+| `(1, 2)`, `p = (a, 2)` | Points. Drag them to change their numbers, or the sliders in them |
+| `f(t) = sin(t)`, `F(omega) = 1/(1 + omega^2)` | Functions of any letter are drawn over the horizontal axis. The ones of n, m, k, l and i are not, because they usually count something |
+
+And in 3D:
+
+![Coordinates in 3D](docs/coordinates.png)
+
+| Example | Result |
+|---|---|
+| `r = 1 + z/3`, `z = r cos(3theta)`, `theta = z` | Cylindrical: distance to the z axis, angle and height |
+| `rho = 2 + cos(3theta)` | Spherical: distance to the origin, `theta` around the z axis and `phi` from it |
+| `r = 3sin(theta)^2 {0 < phi < pi}` | With `r`, `theta` and `phi` together, `theta` is the angle from the z axis, as in physics |
+| `r^2 + z^2 = 9`, `rho = r + 1` | Any equation with these letters |
+| `(cos(t), sin(t), t/5)`, `(u, v, u v)`, `(1, 2, 3)` | Curves, surfaces and points |
+
+- The limits of each parameter are under the line, and they can be formulas such as `2pi` or `a`. The gray ones are automatic: one turn or period of the function, `0` to `1` if there is none, and `edge` is the edge of the graph. Conditions also work: `(t, t^2) {-2 < t < 2}`.
+- `r = 2` is a circle, but it becomes a slider when another line uses `r`. In the same way, a letter with a value in the list is a number and not a coordinate.
+- If the line also has `x` or `y`, as in `y = A sin(omega x + phi)`, these letters are normal numbers.
+
 ## Integrals and derivatives
 
 The formula of each integral and derivative appears under its line. Click it to copy it as LaTeX.
@@ -75,7 +110,32 @@ The formula of each integral and derivative appears under its line. Click it to 
 - With limits, the exact value and the decimal one are shown. The limits can have letters: `int_0^t x dx` is `t^2/2`.
 - Many integrals, such as the one of `x^x`, do not have a formula with known functions, and there are others that the program cannot find. Then it says so, and an integral with limits is calculated with numbers.
 - Before a formula is shown, its derivative is compared with the function at several points, and a value with limits is compared with the numerical integral. This finds mistakes, but it is not a proof.
-- The formulas can also have `erf`, `erfi`, `Si`, `Ci`, `Ei` and elliptic integrals. They can be turned off in Settings, Numbers.
+- The formulas can also have `erf`, `erfi`, `Si`, `Ci`, `Ei`, Bessel functions and elliptic integrals. They can be turned off in Settings, Numbers.
+- The limits can be infinite: write `infty`. If the integral does not have a value, the program does not give one.
+- Fourier and Laplace transforms are integrals like the others, and the variable is the letter that is left. With a slider `T`, `F(omega) = int_-infty^infty rect(t/T) e^(-j omega t) dt` gives `2sin(T omega/2)/omega`, and the inverse transform is an integral over `omega`.
+- Integrals such as the magnetic field of a ring are written with elliptic integrals, and they can depend on several variables.
+
+### Formula or numbers
+
+A graph needs the value of an integral at thousands of places. For each integral the program looks for a formula and compares it with the numerical integral at 28 places. If they agree, it uses the formula; if there is none, it uses the numbers. For the graphics card it also measures the error of both methods with 7 digits, because some formulas subtract numbers that are almost equal.
+
+`benchmarks/integrals.cpp` compares both ways with 67 integrals of physics and engineering, on the laptop of the section Performance:
+
+| Group | Formula, for each value | Numbers | Times faster |
+|---|---|---|---|
+| Magnetic fields | 0.4 to 8 µs | 12 to 54 µs | 3 to 28 |
+| Electrostatics | 1.6 to 4 µs | 16 to 27 µs | 6 to 13 |
+| Mechanics | 0.6 to 2.8 µs | 6 to 19 µs | 4 to 18 |
+| Fourier transforms | 0.6 to 3.5 µs | 31 to 1744 µs | 17 to 2250 |
+| Inverse transforms | 0.7 to 2.3 µs | 7 to 596 µs | 5 to 695 |
+| Two integrals, one inside the other | 0.5 to 30 µs | 290 to 2086 µs | 70 to 580 |
+
+- 65 of the 67 have a formula, and in 7 of them it is only a number. In the other 58 the formula was always faster, usually 16 times.
+- To find a formula takes between 0.4 and 48 ms, only once. With so few values the numbers would finish first, so a line uses them while its formula is not ready.
+- Both ways agree: the largest difference was 2e-8.
+- Without a formula: the integral of Fresnel and the power of a dipole antenna.
+
+To repeat it: `cmake --build build --config Release --target benchmarks`, and then run `benchmarks`.
 
 ## Colors and styles
 
@@ -152,6 +212,7 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 | Point at a curve `y = ...` | See its coordinates |
 | Click a curve | Select it, to see its points of interest |
 | Click a point of interest | Keep its coordinates, or remove them |
+| Drag a point of the list | Change its numbers, or its sliders |
 | Click the icon of a line | Show or hide it |
 | Hold the icon, or right click it | Change its color and style |
 | Drag the icon | Move the line to another place of the list |
@@ -198,6 +259,7 @@ make
 
 6. Integrals and derivatives are solved with symbols. `algebra.cpp` keeps the expressions simplified, and each different one exists only once in memory, so to compare two of them is to compare two pointers. `symbolic.cpp` first tries the methods of a calculus course (table, fractions, substitution, parts), and then a sum of candidate functions with unknown coefficients.
 7. To draw dashes, `dashes.cpp` follows each line to know its length.
+8. Curves and surfaces with parameters are points that the processor calculates (`shapes.cpp`). A curve starts with 1024 pieces, and the ones that turn or are long on the screen are divided until the error is less than a fifth of a pixel. A surface has 257 by 257 points.
 
 ## Performance
 
@@ -242,6 +304,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/graph.cpp` | Meaning of each line, sliders and saved list |
 | `src/expression.cpp` | Parser, evaluation and translation to GLSL |
 | `src/algebra.cpp`, `src/symbolic.cpp` | Symbolic mathematics: derivatives and integrals |
+| `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
 | `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
 | `src/regions.cpp` | Tiles and cubes where an equation can be true, and curves far from the origin |
@@ -251,6 +314,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
 | `tests/` | Tests of the parser, the list and the formula editor |
+| `benchmarks/` | Integrals with their formula and with numbers |
 | `packaging/` | Windows script, installer and icon |
 
 ## Credits
@@ -277,9 +341,12 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - The graphics card uses numbers with about 7 digits. Curves `y = f(x)` and `x = f(y)` avoid this problem, but equations such as `x^2 + y^2 = 9` lose precision very far from the origin, so with them the zoom has a limit.
 - Inequalities and stems are only drawn in 2D.
 - `\sqrt[3]{-8}` is -2, the real root. Desmos gives the complex one in its complex mode, which here is `(-8)^(1/3)`.
-- An integral where the function also depends on x, such as `int_0^1 sin(x t) dt`, uses 200 fixed points in the graph, so it is less exact than the others.
+- An integral without a formula whose function also depends on x, such as `int_0^x cos(x t^2) dt`, uses between 10 and 200 fixed points in the graphics card, the fewest that give a good result. If 200 are not enough, the processor does it, which is slower.
 - Elliptic integrals only accept real numbers.
-- The limits of an integral must be numbers, not infinity.
+- An integral to infinity without a formula is calculated with numbers, and a narrow peak far from the origin can be missed.
+- A surface with parameters has a fixed number of points, so very small details are not seen when the view is near.
+- Points of interest are not searched in polar curves and curves with parameters.
+- A point cannot be used in the formula of another line.
 - The formula of an integral is not always the shortest one, and it is not shown step by step.
 - A formula with letters is the general one, and it can fail for some values. For example, the one of `int_0^pi cos(n t) dt` divides by n, so it is not valid for n = 0. The graphs do not have this problem.
 - Dashed lines take longer to draw than solid ones, above all in equations that fill the screen.
@@ -304,8 +371,9 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Mark roots, maximums and intersections
 - [x] Long calculations that do not stop the program
 - [ ] Test the build on Linux
-- [ ] Parametric and polar curves
-- [ ] Points and tables of data
+- [x] Parametric curves and surfaces, and polar, cylindrical and spherical coordinates
+- [x] Fourier transforms, Bessel functions and Legendre polynomials
+- [ ] Tables of data
 - [ ] Save and open different files, and export an image
 
 The first version of the program is in this [video](docs/demo.mp4).

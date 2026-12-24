@@ -28,6 +28,19 @@ NodePtr minus(const NodePtr& a, const NodePtr& b) {
     return n;
 }
 
+NodePtr plus(const NodePtr& a, const NodePtr& b) {
+    auto n = std::make_shared<Node>();
+    n->type = Node::Type::Binary; n->op = '+'; n->args = {a, b};
+    return n;
+}
+
+NodePtr times(const NodePtr& a, double b) {
+    auto number = std::make_shared<Node>(), n = std::make_shared<Node>();
+    number->value = b;
+    n->type = Node::Type::Binary; n->op = '*'; n->args = {a, number};
+    return n;
+}
+
 NodePtr callOf(const std::string& name, const std::vector<std::string>& variables) {
     auto n = std::make_shared<Node>();
     n->type = Node::Type::UserCall; n->name = name;
@@ -40,11 +53,55 @@ NodePtr callOf(const std::string& name, const std::vector<std::string>& variable
 }
 
 const std::set<std::string> COORDINATES = {"x", "y", "z"};
+const std::set<std::string> RADII = {"r", "rho"}, ANGLES = {"theta", "phi"};
+bool polar(const std::string& name) { return RADII.count(name) || ANGLES.count(name); }
+// They count things, so a function of them is not drawn over the x axis
+bool counter(const std::string& name) { return name.size() == 1 && std::string("nmkli").find(name) != std::string::npos; }
+
+NodePtr variable(const std::string& name) {
+    auto n = std::make_shared<Node>();
+    n->type = Node::Type::Variable; n->name = name;
+    return n;
+}
+
+// Without the conditions that limit where it is drawn
+NodePtr withoutConditions(const NodePtr& node) {
+    return rewrite(node, [](const NodePtr& n) -> NodePtr {
+        return n->type == Node::Type::Choose && n->args[1]->type == Node::Type::Number && n->args[2]->type == Node::Type::Number && std::isnan(n->args[2]->value) ? n->args[1] : nullptr;
+    });
+}
+
+// The parts of a line that are calculated
+std::vector<NodePtr*> sidesOf(Statement& s) {
+    std::vector<NodePtr*> sides;
+    if (s.point.empty()) { for (NodePtr* side : {&s.lhs, &s.rhs}) if (*side) sides.push_back(side); }
+    else for (NodePtr& p : s.point) sides.push_back(&p);
+    return sides;
+}
+
+// In (t, t^2) {0 < t < 2}, the limits of t
+void readLimits(const NodePtr& n, const std::string& name, NodePtr& low, NodePtr& high) {
+    if (n->type == Node::Type::Binary && n->op == '*') { for (const NodePtr& a : n->args) readLimits(a, name, low, high); return; }
+    if (n->type == Node::Type::Choose) { if (n->args[2]->type == Node::Type::Number && std::isnan(n->args[2]->value)) readLimits(n->args[0], name, low, high); return; }
+    if (n->type != Node::Type::Compare || n->op == '=') return;
+    if (n->op == '&') { for (const NodePtr& a : n->args) readLimits(a, name, low, high); return; }
+    const bool first = isVariable(n->args[0], name.c_str());
+    if (first == isVariable(n->args[1], name.c_str())) return;
+    const NodePtr& other = n->args[first ? 1 : 0];
+    std::set<std::string> names;
+    collectVariables(other, names);
+    if (names.count(name)) return;
+    ((n->op == '<' || n->op == 'L') == first ? high : low) = other;
+}
 
 const long QUICK = 1500000;              // steps that the window can wait for, about 0.02 s
 
 
 } // namespace
+
+static const char* const PROJECTIONS[] = {"re", "im", "abs", "arg"};
+static const char* const PROJECTION_NOTES[] = {"Complex values: showing the real part", "Complex values: showing the imaginary part",
+                                               "Complex values: showing the magnitude", "Complex values: showing the argument"};
 
 int Graph::add(const std::string& text, int position) {
     Expression e;
@@ -191,15 +248,28 @@ void Graph::analyze() {
     std::map<size_t, std::pair<NodePtr, NodePtr>> limits;   // of the sliders, when they are in the text
     std::vector<Statement> statements(expressions.size());
     std::map<std::string, size_t> definedBy;
+    std::set<std::string> points;                           // their names
+    std::vector<size_t> polars;                             // r = ..., which can be a curve or a number
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
-        e.error.clear(); e.missing.clear(); e.name.clear(); e.function = nullptr;
+        e.error.clear(); e.missing.clear(); e.name.clear(); e.function = nullptr; e.shape = nullptr;
         e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.note.clear(); e.tape = e.exact = nullptr; e.period = 0; e.prepared = false; e.limited = false; e.terms = 0; e.slow = nullptr; e.content.clear(); e.job = nullptr; e.solution.clear(); e.tint.reset(); e.shades.clear(); e.paint.clear(); e.strict = false; e.unsolved = false; e.value = {}; e.integer = false; e.inequality = 0; e.kind = Kind::Error;
         if (e.text.find_first_not_of(" \t") == std::string::npos) { e.kind = Kind::Empty; continue; }
         try {
             Statement& s = statements[i];
             s = parseStatement(e.text, names, options);
-            if (!s.defines.empty()) {
+            if (!s.point.empty()) {                        // x and y can be in its conditions
+                std::map<std::string, NodePtr> places;
+                static const char* const names3[] = {"x", "y", "z"};
+                std::set<std::string> used;
+                for (size_t k = 0; k < s.point.size(); k++) { places[names3[k]] = withoutConditions(s.point[k]); collectVariables(places[names3[k]], used); }
+                if (!used.count("x") && !used.count("y") && !used.count("z")) { for (NodePtr& p : s.point) p = renamed(p, places); s.lhs = s.point[0]; }
+            }
+            if (s.params.empty() && s.point.empty() && polar(s.defines)) { polars.push_back(i); continue; }
+            if (!s.defines.empty() && !s.point.empty()) {
+                if (!points.insert(s.defines).second) throw ExpressionError(s.defines + " is already defined in another line");
+                e.name = s.defines;
+            } else if (!s.defines.empty()) {
                 if (!definedBy.emplace(s.defines, i).second)
                     throw ExpressionError(s.defines + " is already defined in another line");
                 e.name = s.defines;
@@ -211,12 +281,53 @@ void Graph::analyze() {
         }
     }
 
+    // r = 2 is a number when another line uses r, and if not a circle. r = 1 + cos(theta) is always a curve
+    if (!polars.empty()) {
+        const auto uses = [&](size_t i) {
+            std::set<std::string> names;
+            Statement& s = statements[i];
+            // In r < 2 it is a coordinate, and in y = r a number
+            const bool line = COORDINATES.count(s.lhs->name) || (s.rhs && COORDINATES.count(s.rhs->name));
+            for (const NodePtr* side : sidesOf(s)) if (s.relation.empty() || line || !((*side)->type == Node::Type::Variable && polar((*side)->name))) collectVariables(*side, names, &functions);
+            for (const std::string& p : s.params) names.erase(p);
+            return names;
+        };
+        std::set<std::string> numbers;
+        std::vector<bool> isNumber(polars.size());
+        for (bool more = true; more;) {
+            more = false;
+            for (size_t k = 0; k < polars.size(); k++) {
+                if (isNumber[k]) continue;
+                const std::string& name = statements[polars[k]].defines;
+                const std::set<std::string> names = uses(polars[k]);
+                bool curve = false;
+                for (const std::string& n : RADII.count(name) ? std::vector<std::string>{"theta", "phi", "z"} : is3D ? std::vector<std::string>{"r", "rho", "theta", "phi", "z"} : std::vector<std::string>{"r", "rho"})
+                    curve = curve || (n != name && names.count(n) && !numbers.count(n) && !definedBy.count(n));
+                if (!curve) { isNumber[k] = more = true; numbers.insert(name); }
+            }
+        }
+        std::set<std::string> used;
+        for (size_t i = 0; i < expressions.size(); i++) if (statements[i].lhs) { const auto names = uses(i); used.insert(names.begin(), names.end()); }
+        for (size_t k = 0; k < polars.size(); k++) {
+            Statement& s = statements[polars[k]];
+            Expression& e = expressions[polars[k]];
+            if (isNumber[k] && (used.count(s.defines) || ANGLES.count(s.defines))) {
+                if (!definedBy.emplace(s.defines, polars[k]).second) { e.error = s.defines + " is already defined in another line"; continue; }
+                e.name = s.defines;
+                if (std::pair<NodePtr, NodePtr> l; sliderLimits(s.lhs, s.defines, l.first, l.second)) limits[polars[k]] = l;
+                continue;
+            }
+            s.rhs = s.lhs; s.lhs = variable(s.defines); s.relation = "="; s.defines.clear();
+        }
+    }
+
     // 3. Every function must exist, receive the right number of values and not call itself
     std::map<std::string, std::string> functionErrors;
     std::function<std::string(const NodePtr&, std::vector<std::string>&)> check =
         [&](const NodePtr& n, std::vector<std::string>& stack) -> std::string {
         if (n->type == Node::Type::UserCall) {
             const auto it = functions.find(n->name);
+            if (points.count(n->name)) return n->name + " is a point, and other lines cannot use it";
             if (it == functions.end()) return "The definition of " + n->name + " has an error";
             if (it->second.params.size() != n->args.size())
                 return n->name + " needs " + std::to_string(it->second.params.size()) +
@@ -235,7 +346,7 @@ void Graph::analyze() {
         }
         return "";
     };
-    std::vector<std::set<std::string>> needs(expressions.size());
+    std::vector<std::set<std::string>> needs(expressions.size()), own(expressions.size());
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
         const Statement& s = statements[i];
@@ -244,16 +355,40 @@ void Graph::analyze() {
         if (!s.params.empty()) stack.push_back(s.defines);
         const bool color = !s.defines.empty() && s.params.empty() && s.lhs->type == Node::Type::Call && isColorSpace(s.lhs->name);
         if (color) for (const NodePtr& a : s.lhs->args) { if (e.error.empty()) e.error = check(a, stack); }
-        else e.error = check(s.lhs, stack);
+        else for (const NodePtr* side : sidesOf(statements[i])) if (e.error.empty()) e.error = check(*side, stack);
         if (color && e.error.empty()) e.kind = Kind::Color;
-        if (e.error.empty() && s.rhs) e.error = check(s.rhs, stack);
         if (!e.error.empty()) continue;
-        collectVariables(s.lhs, needs[i], &functions);
+        for (const NodePtr* side : sidesOf(statements[i])) collectVariables(*side, needs[i], &functions);
         if (limits.count(i)) for (const NodePtr& l : {limits[i].first, limits[i].second}) if (l) collectVariables(l, needs[i], &functions);
         for (const std::string& p : s.params) needs[i].erase(p);
-        if (s.rhs) collectVariables(s.rhs, needs[i], &functions);
+        // The names that are coordinates or parameters of this line
+        const auto open = [&](const char* name) { return needs[i].count(name) && !definedBy.count(name); };
+        const auto take = [&](std::initializer_list<const char*> names, size_t most) { for (const char* n : names) if (own[i].size() < most && open(n)) own[i].insert(n); };
+        if (!s.point.empty()) {
+            const size_t most = is3D ? 2 : 1;
+            for (const char* c : {"x", "y", "z"}) if (needs[i].count(c)) e.error = is3D ? "Use t for a curve, such as (cos(t), sin(t), t), and u and v for a surface" : "Use t, such as (t, t^2)";
+            if (s.params.size() > most) e.error = is3D ? "A surface has two parameters" : "A curve has one parameter";
+            for (const std::string& p : s.params) own[i].insert(p);
+            if (s.params.empty()) {
+                take({"t", "u", "v"}, most);
+                take({"theta"}, most);
+                if (own[i].empty() || own[i].count("theta")) take({"phi", "r", "rho"}, most);
+            }
+        } else if (!s.relation.empty()) {
+            const auto alone = [](const NodePtr& n) { return n->type == Node::Type::Variable && polar(n->name); };
+            const bool height = is3D && (isVariable(s.lhs, "z") || isVariable(s.rhs, "z"));
+            std::set<std::string> outside;                         // of the conditions
+            for (const NodePtr* side : sidesOf(statements[i])) collectVariables(withoutConditions(*side), outside, &functions);
+            if (alone(s.lhs) || alone(s.rhs) || (!outside.count("x") && !outside.count("y"))) {
+                if (is3D && !height) take({"r", "rho", "theta", "phi"}, 4);
+                else { take({"r", "rho"}, 1); const size_t n = own[i].size(); take({"theta", "phi"}, n + 1); }
+            }
+        }
+        if (!e.error.empty()) continue;
         for (const std::string& v : needs[i]) {
+            if (own[i].count(v)) continue;
             const bool coordinate = COORDINATES.count(v) != 0;
+            if (points.count(v)) { e.error = v + " is a point, and other lines cannot use it"; break; }
             if (coordinate && !s.params.empty()) {
                 e.error = "Add " + v + " to the variables: " + s.defines + "(" + s.params[0] + ", " + v + ")";
                 break;
@@ -278,8 +413,8 @@ void Graph::analyze() {
     const Functions written = functions;
     std::vector<bool> calculus(expressions.size());
     for (size_t i = 0; i < expressions.size(); i++) {
-        const Statement& s = statements[i];
-        if (expressions[i].kind != Kind::Empty && s.lhs && (expressions[i].error.empty() || !expressions[i].missing.empty())) calculus[i] = hasCalculus(s.lhs, written) || (s.rhs && hasCalculus(s.rhs, written));
+        if (expressions[i].kind != Kind::Empty && statements[i].lhs && (expressions[i].error.empty() || !expressions[i].missing.empty()))
+            for (const NodePtr* side : sidesOf(statements[i])) calculus[i] = calculus[i] || hasCalculus(*side, written);
     }
     if (std::count(calculus.begin(), calculus.end(), true)) {
         Values known;
@@ -298,18 +433,18 @@ void Graph::analyze() {
             Statement& s = statements[i];
             if (!calculus[i] || !e.error.empty() || s.params.empty() == definitions) continue;
             try {
-                for (NodePtr* side : {&s.lhs, &s.rhs}) if (*side)
+                for (NodePtr* side : sidesOf(s))
                     *side = solve("replace ", *side, known, written, [node = *side, known, written](Result& r) { r.node = withoutCalculus(node, written, known, r.assumptions); })->node;
-                if (definitions) functions[s.defines].body = s.lhs;
+                if (definitions && s.point.empty()) functions[s.defines].body = s.lhs;
             } catch (const ExpressionError& error) { e.error = error.what(); e.unsolved = true; }
             catch (const Loading& l) { e.job = pending = l.job; e.kind = Kind::Loading; }
             if (!e.error.empty() || e.kind == Kind::Loading || !options.formulas) continue;
             // The integrals with limits are calculated with numbers until their formulas are ready
-            for (NodePtr* side : {&s.lhs, &s.rhs}) if (*side && hasCalculus(*side, {})) {
+            for (NodePtr* side : sidesOf(s)) if (hasCalculus(*side, {})) {
                 try { *side = solve("formulas ", *side, known, functions, [node = *side, known, all = functions](Result& r) { r.node = withFormulas(node, all, known, r.assumptions); })->node; }
                 catch (const ExpressionError&) {} catch (const Loading&) {}
             }
-            if (definitions) functions[s.defines].body = s.lhs;
+            if (definitions && s.point.empty()) functions[s.defines].body = s.lhs;
         }
         // The lines that use a function that is not ready
         std::function<bool(const NodePtr&, int)> open = [&](const NodePtr& n, int depth) {
@@ -319,13 +454,13 @@ void Graph::analyze() {
         };
         for (size_t i = 0; pending && i < expressions.size(); i++) {
             Expression& e = expressions[i];
-            if (calculus[i] && e.error.empty() && !e.job && (open(statements[i].lhs, 0) || (statements[i].rhs && open(statements[i].rhs, 0)))) { e.job = pending; e.kind = Kind::Loading; }
+            if (calculus[i] && e.error.empty() && !e.job) for (const NodePtr* side : sidesOf(statements[i])) if (open(*side, 0)) { e.job = pending; e.kind = Kind::Loading; }
         }
         if (options.exact) for (size_t i = 0; i < expressions.size(); i++) {
             Expression& e = expressions[i];
             const Statement& s = before[i];
-            if (!calculus[i] || (!e.error.empty() && e.missing.empty())) continue;
-            const NodePtr node = s.relation.empty() || !s.defines.empty() ? s.lhs : isVariable(s.lhs, "y") || isVariable(s.lhs, "x") || isVariable(s.lhs, "z") ? s.rhs : nullptr;
+            if (!calculus[i] || !s.point.empty() || (!e.error.empty() && e.missing.empty())) continue;
+            const NodePtr node = s.relation.empty() || !s.defines.empty() ? s.lhs : s.lhs->type == Node::Type::Variable && (COORDINATES.count(s.lhs->name) || polar(s.lhs->name)) ? s.rhs : nullptr;
             if (!node || !hasCalculus(node, written) || e.kind == Kind::Color || (node->type == Node::Type::Loop && node->op == 'L')) continue;
             try {
                 const Exact exact = solve("exact ", node, known, written, [node, known, written](Result& r) { r.exact = exactForm(node, written, known, r.assumptions); })->exact;
@@ -391,22 +526,33 @@ void Graph::analyze() {
         Expression& e = expressions[i];
         if (e.kind == Kind::Empty || e.kind == Kind::Loading || !e.error.empty()) continue;
         for (const std::string& v : needs[i]) {
-            if (COORDINATES.count(v) || resolve(v)) continue;
+            if (COORDINATES.count(v) || own[i].count(v) || resolve(v)) continue;
             if (const auto w = waiting.find(v); w != waiting.end()) e.job = w->second;
             else { e.job = nullptr; e.error = "The definition of " + v + " has an error"; break; }
         }
         if (e.job) { e.kind = Kind::Loading; continue; }
         try {
             if (e.error.empty() && e.kind == Kind::Color) { paintColor(e, statements[i].lhs); continue; }
-            if (e.error.empty() && !statements[i].defines.empty() && statements[i].params.empty() && !resolve(statements[i].defines) && waiting.count(statements[i].defines)) throw Loading{waiting[statements[i].defines]};
-            if (e.error.empty()) interpret(e, statements[i]);
-            if (e.error.empty() && e.function) generate(e);
+            if (e.error.empty() && !statements[i].defines.empty() && statements[i].params.empty() && statements[i].point.empty() && !resolve(statements[i].defines) && waiting.count(statements[i].defines)) throw Loading{waiting[statements[i].defines]};
+            for (const auto& [name, written] : e.domain) for (const std::string& text : {written.first, written.second}) {
+                std::set<std::string> names;                // the limits can use other lines
+                try { if (!text.empty()) collectVariables(parseStatement(text, {}, options).lhs, names, &functions); } catch (const ExpressionError&) {}
+                for (const std::string& n : names) if (!COORDINATES.count(n)) resolve(n);
+            }
+            if (e.error.empty() && (!statements[i].point.empty() || !own[i].empty())) interpretShape(e, statements[i], own[i]);
+            else if (e.error.empty()) interpret(e, statements[i]);
+            if (e.error.empty() && e.function) {
+                // A function of another letter that cannot be drawn is still useful in other lines
+                const Statement& s = statements[i];
+                try { generate(e); } catch (const ExpressionError&) { if (s.params.empty() || s.params[0] == "x") throw; e.kind = Kind::Definition; e.function = nullptr; }
+            }
         } catch (const ExpressionError& error) {
             e.error = error.what();
         } catch (const Loading& l) {
             e.job = l.job;
             e.kind = Kind::Loading;
             e.function = nullptr;
+            e.shape = nullptr;
             e.note.clear();
         }
         if (!e.error.empty()) e.kind = Kind::Error;
@@ -433,12 +579,201 @@ void Graph::analyze() {
         if (n->type == Node::Type::Loop && n->op != 'S') { collectVariables(n->args[0], counters); collectVariables(n->args[1], counters); }
         for (const NodePtr& a : n->args) findLimits(a);
     };
-    for (const Statement& s : statements) { findLimits(s.lhs); findLimits(s.rhs); }
+    for (Statement& s : statements) for (const NodePtr* side : sidesOf(s)) findLimits(*side);
     for (Expression& e : expressions) {
         if (e.kind != Kind::Slider || !counters.count(e.name)) continue;
         e.integer = true;
         if (!e.limited && e.sliderMin == defaultMin && e.sliderMax == defaultMax) { e.sliderMin = 0; e.sliderMax = 50; }
     }
+}
+
+// Surface with two of its cylindrical coordinates as parameters. place: the one that value gives
+static Shape cylindrical(const std::string& radius, const std::string& angle, const std::string& height, const NodePtr& value, int place) {
+    Shape s;
+    s.system = Shape::System::Cylindrical;
+    const std::string names[] = {radius, angle, height};
+    for (int k = 0; k < 3; k++) {
+        s.parts.push_back(k == place ? value : variable(names[k]));
+        if (k != place) { Shape::Parameter p; p.name = names[k]; s.parameters.push_back(p); }
+    }
+    return s;
+}
+
+// Points, and curves and surfaces with parameters or in polar, cylindrical or spherical coordinates.
+// own: the coordinates and parameters that it uses
+void Graph::interpretShape(Expression& e, const Statement& s, const std::set<std::string>& own) {
+    if (!s.point.empty()) {
+        Shape shape;
+        shape.parts = s.point;
+        if (shape.parts.size() == 3 && !is3D) { e.error = "Switch to 3D to see this expression"; return; }
+        if (shape.parts.size() == 2 && is3D) shape.parts.push_back(std::make_shared<Node>());       // z = 0
+        // In the order of the function, or in the alphabet
+        const std::vector<std::string> names = s.params.empty() ? std::vector<std::string>(own.begin(), own.end()) : s.params;
+        for (const std::string& n : names) { Shape::Parameter p; p.name = n; shape.parameters.push_back(p); }
+        makeShape(e, shape);
+        return;
+    }
+    NodePtr a = s.lhs, b = s.rhs;
+    std::string name;                              // r in r = f(theta)
+    if (s.relation == "=") {
+        const auto uses = [&](const NodePtr& n, const std::string& v) { std::set<std::string> names; collectVariables(n, names, &functions); return names.count(v) != 0; };
+        const auto isolated = [&](const NodePtr& one, const NodePtr& other) {
+            return one->type == Node::Type::Variable && (own.count(one->name) || (is3D && one->name == "z")) && !uses(replaceInConditions(other, one->name), one->name);
+        };
+        if (!isolated(a, b) && isolated(b, a)) std::swap(a, b);
+        if (isolated(a, b)) { name = a->name; b = replaceInConditions(b, name); }
+        // Without its conditions, because rho = 4 {z > 0} is half a sphere
+        const NodePtr value = withoutConditions(b);
+        if (uses(value, "x") || uses(value, "y")) name.clear();
+        const bool z = uses(value, "z");
+        // The conditions with x, y and z are written with the coordinates of the shape
+        const auto draw = [&](Shape shape) {
+            std::map<std::string, NodePtr> places, parts;
+            const auto isB = [&](size_t i) { return i < shape.parts.size() && shape.parts[i] == b; };
+            const char* const letters[] = {"A", "B", "C"};
+            for (size_t i = 0; i < shape.parts.size(); i++) parts[letters[i]] = isB(i) ? value : shape.parts[i];
+            const bool round = shape.system != Shape::System::Cylindrical;
+            const char* const across = !round ? "A" : shape.system == Shape::System::Spherical ? "A sin(C)" : "A sin(B)";
+            const std::string around = !round || shape.system == Shape::System::Spherical ? "(B)" : "(C)";
+            const auto write = [&](const std::string& text) { return renamed(parseStatement(text, {}, options).lhs, parts); };
+            places["x"] = write(across + (" cos" + around)); places["y"] = write(across + (" sin" + around));
+            if (round) places["z"] = write(shape.system == Shape::System::Spherical ? "A cos(C)" : "A cos(B)");
+            for (size_t i = 0; i < shape.parts.size(); i++) if (isB(i)) { shape.parts[i] = renamed(b, places); break; }
+            makeShape(e, shape);
+        };
+        const auto has = [&](const char* n) { return own.count(n) && uses(b, n); };
+        const bool theta = has("theta"), phi = has("phi"), radius = RADII.count(name) != 0;
+        const std::string angle = theta || !phi ? "theta" : "phi";
+        if (!is3D && !name.empty() && !z) {
+            Shape shape;
+            shape.system = Shape::System::Cylindrical;
+            Shape::Parameter p;
+            p.name = radius ? angle : has("rho") ? "rho" : "r";
+            if (radius || has(p.name.c_str())) {
+                shape.parameters = {p};
+                if (radius) shape.parts = {b, variable(p.name)}; else shape.parts = {variable(p.name), b};
+                draw(shape);
+                return;
+            }
+        }
+        if (is3D && !name.empty()) {
+            // A surface has the two coordinates that are not name, and nothing else
+            const auto spherical = [&](Shape::System system, const std::string& radial, int place) {
+                Shape shape;
+                shape.system = system;
+                const std::string names[] = {radial, "theta", "phi"};
+                for (int k = 0; k < 3; k++) {
+                    shape.parts.push_back(k == place ? b : variable(names[k]));
+                    if (k != place) { Shape::Parameter p; p.name = names[k]; shape.parameters.push_back(p); }
+                }
+                return shape;
+            };
+            std::optional<Shape> shape;
+            if (radius) {
+                const std::string other = name == "r" ? "rho" : "r";
+                if (has(other.c_str())) {}
+                else if (theta && phi) { if (!z) shape = spherical(name == "r" ? Shape::System::Physics : Shape::System::Spherical, name, 0); }
+                else if (name == "r" || z) shape = cylindrical(name, angle, "z", b, 0);
+                else shape = spherical(Shape::System::Spherical, name, 0);
+            } else if (name == "z") {
+                if (!z) shape = cylindrical(has("rho") ? "rho" : "r", angle, "z", b, 2);
+            } else {
+                const bool r = has("r"), rho = has("rho"), other = name == "theta" ? phi : theta;
+                if (!r && !z && (rho || other)) shape = spherical(Shape::System::Spherical, "rho", name == "theta" ? 1 : 2);
+                else if (!other && !(r && rho)) shape = cylindrical(rho ? "rho" : "r", name, "z", b, 1);
+            }
+            if (shape) { draw(*shape); return; }
+        }
+    }
+    // Any other equation: each coordinate is written with x, y and z
+    static const std::map<std::string, const char*> flat = {{"r", "sqrt(x^2+y^2)"}, {"rho", "sqrt(x^2+y^2)"}, {"theta", "mod(arg(x+j y),"}, {"phi", "mod(arg(x+j y),"}},
+                                                   space = {{"r", "sqrt(x^2+y^2)"}, {"rho", "sqrt(x^2+y^2+z^2)"}, {"theta", "mod(arg(x+j y),"}, {"phi", "arccos(z/sqrt(x^2+y^2+z^2))"}};
+    std::map<std::string, NodePtr> names;
+    for (const std::string& n : own) {
+        std::string text = (is3D ? space : flat).at(n);
+        if (text.back() == ',') text += options.degrees ? "360)" : "2pi)";
+        names[n] = parseStatement(text, {}, options).lhs;
+    }
+    Statement plain = s;
+    // The functions that this line uses have their coordinates as values, so only the names of the line change
+    plain.lhs = renamed(s.lhs, names); plain.rhs = renamed(s.rhs, names);
+    interpret(e, plain);
+}
+
+// Its limits and its functions
+void Graph::makeShape(Expression& e, Shape shape) {
+    const size_t count = shape.parameters.size();
+    e.kind = count == 0 ? Kind::Point : count == 1 ? Kind::Curve : Kind::Patch;
+    std::vector<std::string> names;
+    for (const Shape::Parameter& p : shape.parameters) names.push_back(p.name);
+    const bool direct = shape.system == Shape::System::Cartesian;
+    char id[80];
+    std::snprintf(id, sizeof id, "shape %d %d %d ", options.complexAs, options.degrees, (int)shape.system);
+    std::string kind = id;
+    for (const std::string& n : names) kind += n + " ";
+    const double turn = options.degrees ? 360 : 6.283185307179586476925;
+    const auto result = calculate(kind, shape.parts, [=, parts = shape.parts, options = options](Result& r, const Values& c, const Functions& f) {
+        for (const NodePtr& p : parts) r.functions.push_back(LongFunction::build(p, c, f, names, options.complexAs));
+        // (cos(t), sin(t)) is drawn once, and also r = cos(theta/3)
+        for (const std::string& n : names) {
+            NodePtr all = parts[0];
+            if (direct) for (size_t i = 1; i < parts.size(); i++) all = plus(all, parts[i]);
+            else if (count == 1) all = plus(all, callBuiltin("cos", options.degrees ? times(variable(n), 3.14159265358979323846 / 180) : variable(n)));
+            double period = direct || count == 1 ? findPeriod(all, n, c, f) : 0;
+            // A helix does not repeat, but one turn is a good start
+            if (direct && count == 1 && period <= 0) for (const NodePtr& p : parts) period = std::max(period, findPeriod(p, n, c, f));
+            r.periods.push_back(period);
+        }
+    });
+    shape.functions = result->functions;
+    shape.degrees = options.degrees;
+    shape.content = kind;
+    for (const NodePtr& p : shape.parts) shape.content += contentOf(p, constants, functions) + "|";
+    for (const auto& f : shape.functions) if (f->complex()) e.note = PROJECTION_NOTES[options.complexAs];
+    if (shape.system == Shape::System::Physics) e.note = "Here theta is the angle from the z axis";
+
+    const auto limit = [&](const NodePtr& n) {
+        Budget budget(QUICK);
+        const Value v = compute(n, constants, functions);
+        if (v.im != 0 || !std::isfinite(v.re)) throw ExpressionError("The limits must be real numbers");
+        return v.re;
+    };
+    for (size_t i = 0; i < count; i++) {
+        Shape::Parameter& p = shape.parameters[i];
+        using Edge = Shape::Parameter;
+        // The angle from the z axis is phi, or theta in the other convention
+        const bool down = (shape.system == Shape::System::Spherical && p.name == "phi") || (shape.system == Shape::System::Physics && p.name == "theta");
+        if (direct) {
+            const double period = result->periods[i];
+            p.high = ANGLES.count(p.name) ? (p.name == "phi" && count == 2 ? turn / 2 : turn) : 1;
+            if (period > 0 && period <= 200 * turn && !ANGLES.count(p.name)) p.high = period;
+            if (ANGLES.count(p.name)) p.line = turn / 24;
+            else if (std::fabs(p.high / turn - std::round(p.high / turn)) < 1e-9) p.line = p.high / 24;
+        } else if (ANGLES.count(p.name)) {
+            p.high = down ? turn / 2 : turn;
+            if (count == 1) { const double period = result->periods[i]; p.high = period > 0 && period <= 50 * turn ? period : 6 * turn; }
+            p.line = turn / 24;
+        } else {
+            p.highEdge = Edge::Reach;
+            if (p.name == "z") p.lowEdge = Edge::MinusReach;
+        }
+        NodePtr low, high;
+        for (const NodePtr& part : shape.parts) readLimits(part, p.name, low, high);
+        try {
+            const auto written = e.domain.find(p.name);
+            const auto read = [&](const std::string& text, NodePtr& n) { if (text.find_first_not_of(' ') != std::string::npos) n = parseStatement(text, {}, options).lhs; };
+            if (written != e.domain.end()) { read(written->second.first, low); read(written->second.second, high); }
+            if (low) { p.low = limit(low); p.lowEdge = Edge::Number; }
+            if (high) { p.high = limit(high); p.highEdge = Edge::Number; }
+        } catch (const TooHeavy&) { throw ExpressionError("The limits take too long to calculate"); }
+        e.shape = std::make_shared<Shape>(shape);                  // so the limits can be corrected
+        if (p.lowEdge == Edge::Number && p.highEdge == Edge::Number && !(p.low < p.high)) throw ExpressionError("The first limit must be smaller than the last one");
+        char text[80];
+        std::snprintf(text, sizeof text, "%d %.17g %d %.17g ", p.lowEdge, p.low, p.highEdge, p.high);
+        shape.content += text;
+    }
+    e.shape = std::make_shared<Shape>(shape);
+    if (count == 0) e.place = shape.run(nullptr, 1)[0];
 }
 
 void Graph::interpret(Expression& e, const Statement& s) {
@@ -450,8 +785,13 @@ void Graph::interpret(Expression& e, const Statement& s) {
 
     if (!s.params.empty()) {                       // f(x) = ... or f(x, y) = ...
         const size_t count = s.params.size();
-        // c(n) is a function to use in other lines, only the ones of x and y are drawn
-        if (s.params[0] != "x" || (count == 2 && s.params[1] != "y")) { e.kind = Kind::Definition; return; }
+        // c(n) is a function to use in other lines. The others are drawn, with any letter in the place of x
+        if (counter(s.params[0]) || (count == 2 && counter(s.params[1]))) { e.kind = Kind::Definition; return; }
+        if (is3D && RADII.count(s.params[0]) && (count == 1 || (count == 2 && ANGLES.count(s.params[1])))) {
+            makeShape(e, cylindrical(s.params[0], count == 2 ? s.params[1] : "theta", "", callOf(s.defines, s.params), 2));
+            return;
+        }
+        if (is3D && s.params[0] != "x" && (count == 1 || ANGLES.count(s.params[0]) || ANGLES.count(s.params[1]))) { e.kind = Kind::Definition; return; }
         if (count == 1 && !is3D) { e.kind = Kind::CurveY; e.function = callOf(s.defines, {"x"}); }
         else if (count == 1) { e.kind = Kind::Surface; e.function = callOf(s.defines, {"x"}); }
         else if (count == 2 && is3D) { e.kind = Kind::Surface; e.function = callOf(s.defines, {"x", "y"}); }
@@ -507,10 +847,6 @@ void Graph::interpret(Expression& e, const Statement& s) {
     else if (isolated("x")) { e.kind = Kind::CurveX; e.function = b; }
     else { e.kind = Kind::Implicit; e.function = minus(a, b); }
 }
-
-static const char* const PROJECTIONS[] = {"re", "im", "abs", "arg"};
-static const char* const PROJECTION_NOTES[] = {"Complex values: showing the real part", "Complex values: showing the imaginary part",
-                                               "Complex values: showing the magnitude", "Complex values: showing the argument"};
 
 void Graph::generate(Expression& e) {
     const Kind kind = e.kind;
@@ -615,7 +951,7 @@ void Graph::applyStyles() {
             if (c.kind != Kind::Color || c.name != e.style.colorName) continue;
             e.tint = c.tint;
             e.shades = c.shades;
-            if (!e.function) break;
+            if (!e.function && !e.shape) break;
             e.paint = c.paint;
             e.uniforms.insert(c.uniforms.begin(), c.uniforms.end());
         }
@@ -692,6 +1028,51 @@ void Graph::setSlider(Expression& e, double value) {
     e.text = (subscript == std::string::npos ? e.name : e.name.substr(0, subscript) + "_{" + e.name.substr(subscript + 1) + "}") + " = " + number + limits;
 }
 
+// A part of a point can move when it is a number, or only the name of a slider
+bool Graph::movable(const Graph& graph, const Expression& e, int part) {
+    if (e.kind != Kind::Point || !e.shape || part >= (int)e.shape->parts.size()) return false;
+    const NodePtr& n = e.shape->parts[part];
+    if (isLiteral(n)) return true;
+    return n->type == Node::Type::Variable && std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& s) { return s.kind == Kind::Slider && s.name == n->name; });
+}
+
+void Graph::moveTo(Expression& e, glm::dvec2 place, glm::dvec2 pixel) {
+    std::string texts[2];
+    const std::shared_ptr<const Shape> shape = e.shape;
+    bool numbers = false;
+    for (int k = 0; k < 2; k++) {
+        if (!movable(*this, e, k)) continue;
+        const NodePtr& n = shape->parts[k];
+        if (n->type == Node::Type::Variable) {
+            for (Expression& s : expressions) if (s.kind == Kind::Slider && s.name == n->name) { s.playing = false; setSlider(s, place[k]); }
+            continue;
+        }
+        // Only the digits that can be seen
+        const int digits = std::clamp((int)std::ceil(-std::log10(pixel[k])), 0, 12);
+        char text[64];
+        std::snprintf(text, sizeof text, "%.*f", digits, place[k]);
+        texts[k] = text;
+        if (texts[k].find('.') != std::string::npos) { texts[k].erase(texts[k].find_last_not_of('0') + 1); if (texts[k].back() == '.') texts[k].pop_back(); }
+        if (texts[k] == "-0") texts[k] = "0";
+        numbers = true;
+    }
+    if (!numbers) return;
+    // The other part stays as it was written
+    size_t open = e.text.find('('), close = e.text.rfind(')'), comma = std::string::npos;
+    if (open == std::string::npos || close == std::string::npos) return;
+    if (close >= 6 && e.text.compare(close - 6, 6, "\\right") == 0) close -= 6;
+    for (size_t i = open + 1, depth = 0; i < close; i++) {
+        const char c = e.text[i];
+        if (c == '(' || c == '{' || c == '[') depth++;
+        if (c == ')' || c == '}' || c == ']') depth--;
+        if (c == ',' && depth == 0) { comma = i; break; }
+    }
+    if (comma == std::string::npos) return;
+    if (texts[0].empty()) texts[0] = e.text.substr(open + 1, comma - open - 1);
+    if (texts[1].empty()) texts[1] = e.text.substr(comma + 1, close - comma - 1);
+    e.text = e.text.substr(0, open + 1) + texts[0] + "," + texts[1] + e.text.substr(close);
+}
+
 bool Graph::setLimits(Expression& e, const std::string& low, const std::string& high, const std::string& step) {
     auto calculate = [&](const std::string& text, double& out) {
         try {
@@ -761,6 +1142,7 @@ bool Graph::save(const std::string& path) const {
         if (s.dash) file << "dash=" << s.dash << ' ';
         if (s.custom >= 0) file << "custom=" << s.custom << ' ';
         text("opacity", s.opacity); text("width", s.width); text("fillopacity", s.fillOpacity); text("colorname", s.colorName);
+        for (const auto& [name, limits] : e.domain) { text(("from_" + name).c_str(), limits.first); text(("to_" + name).c_str(), limits.second); }
         file << ": " << e.text << '\n';
     }
     return file.good();
@@ -785,6 +1167,8 @@ void Graph::setProperty(Expression& e, const std::string& name, const std::strin
     else if (name == "width") s.width = value;
     else if (name == "fillopacity") s.fillOpacity = value;
     else if (name == "colorname") s.colorName = value;
+    else if (name.rfind("from_", 0) == 0) e.domain[name.substr(5)].first = value;
+    else if (name.rfind("to_", 0) == 0) e.domain[name.substr(3)].second = value;
 }
 
 bool Graph::load(const std::string& path) {

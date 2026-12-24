@@ -33,7 +33,13 @@ const std::vector<Example>& examples(bool is3D) {
         {"Fourier: magnitudes", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "stem_(n=-9)^9 |c(n)|", "c(1)"}},
         {"Fourier: arguments", {"f(x) = sign(sin(x))", "c(n) = 1/(2pi) int_-pi^pi f(t) e^(-j n t) dt", "stem_(n=-9)^9 arg(c(n))"}},
         {"Complex plane", {"|x + j y - 3| + |x + j y + 3| = 8", "|x + j y - w| < 1", "w = 2 + j", "|w|", "arg(w)"}},
-        {"Period of a pendulum", {"T(a) = 4 ellipK(sin(a/2))", "y = T(x)", "y = 2pi"}},
+        {"Period of a pendulum", {"T(a) = 4 ellipK(sin(a/2))", "y = 2pi"}},
+        {"Polar curves", {"r = 4cos(a theta)", "a = 3 {1 <= a <= 8}", "r = theta/3", "r < 1 + cos(theta)"}},
+        {"Parametric curves", {"(5sin(a t), 4sin(b t))", "a = 3 {1 <= a <= 9}", "b = 2 {1 <= b <= 9}", "(6cos(t), 6sin(t)) {y > 0}", "(1, 2)"}},
+        {"Fourier transform of a pulse", {"F(omega) = int_-infty^infty f(t) e^(-j omega t) dt", "f(t) = rect(t/T)", "T = 2 {0.5 <= T <= 6}",
+                                          "g(t) = 1/(2pi) int_-W^W F(omega) e^(j omega t) d omega", "W = 12 {1 <= W <= 40}"}},
+        {"Bessel functions", {"besselJ(0, x)", "besselJ(1, x)", "besselJ(2, x)", "besselY(0, x)"}},
+        {"Legendre polynomials", {"legendre(n, x) {-1 <= x <= 1}", "n = 3 {0 <= n <= 12}", "r = 4|legendre(n, cos(theta))|"}},
         {"Damped oscillation", {"y = 4e^(-a|x|)cos(b x)", "a = 0.3", "b = 5"}},
     };
     static const std::vector<Example> space = {
@@ -43,6 +49,11 @@ const std::vector<Example>& examples(bool is3D) {
         {"Torus", {"(sqrt(x^2 + y^2) - 3)^2 + z^2 = a^2", "a = 1.2"}},
         {"Your own function", {"f(x, y) = sin(x) + cos(y)", "z = f(x, y) - 3"}},
         {"Magnitude of a complex function", {"z = |sin(x + j y)|"}},
+        {"Spherical coordinates", {"rho = 3 + cos(a theta) sin(phi)^3", "a = 5 {0 <= a <= 12}"}},
+        {"Cylindrical coordinates", {"r = 2 + sin(2z)/2", "z = r cos(3 theta)/3 - 3"}},
+        {"Curves and surfaces with parameters", {"((3 + cos(v)) cos(u), (3 + cos(v)) sin(u), sin(v))", "((3 + 1.4cos(9t)) cos(2t), (3 + 1.4cos(9t)) sin(2t), 1.4sin(9t))", "(0, 0, a)", "a = 2"}, {{1, "width=4"}}},
+        {"Radiation of a dipole antenna", {"r = 4((cos(pi L cos(theta)) - cos(pi L))/sin(theta))^2/(1 - cos(pi L))^2 {0 <= phi <= 3pi/2}", "L = 0.5 {0.1 <= L <= 0.9}"}},
+        {"Field of a current loop", {"B(rho, z) = int_0^pi (3 - rho cos(t))/(rho^2 + z^2 + 9 - 6rho cos(t))^(3/2) dt", "z = 2B(r, h)", "h = 1 {0.4 <= h <= 4}", "(3cos(t), 3sin(t), 0)"}, {{0, "hidden=1"}, {3, "width=4"}}},
         {"Color by height", {"C = okhsv(45 z, 0.7, 0.95)", "z = 3sin(x) cos(y)", "x^2 + y^2 + z^2 = 20"}, {{1, "colorname=C"}, {2, "opacity=0.3"}}},
         {"Gyroid", {"sin(x)cos(y) + sin(y)cos(z) + sin(z)cos(x) = 0"}},
     };
@@ -247,6 +258,7 @@ void UI::frame(double seconds) {
     if (graph.finished()) graph.analyze();
 
     mouse();
+    if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }     // a point moved
     graph.is3D ? labels3D() : labels2D();
     if (panelOpen) panel(panelWidth, size.y);
     toolbar();
@@ -408,12 +420,15 @@ void UI::functionsPopup() {
         {"Formulas", {{"\\frac{ }{ }", "/"}, {"x^{ }", "^"}, {"x_{ }", "_"}, {"\\sqrt{ }", "sqrt"}, {"\\sqrt[ ]{ }", "nthroot"}, {"\\left| \\right|", "|"},
                       {"\\sum_{ }^{ }", "sum"}, {"\\prod_{ }^{ }", "prod"}, {"\\int_{ }^{ }", "int"}, {"\\frac{d}{dx}", "\\frac{d}{dx}"}, {"\\operatorname{stem}", "stem"}, {"\\log_{ }", "log_"}, {"n!", "!"}, {"\\left\\{ \\right\\}", "{"}}},
         {"Variables and constants", {{"x", "x"}, {"y", "y"}, {"z", "z"}, {"\\pi", "pi"}, {"e", "e"}, {"j", "j"},
-                      {"\\theta", "theta"}, {"\\omega", "omega"}, {"\\phi", "phi"}, {"\\tau", "tau"}, {"\\alpha", "alpha"}, {"\\beta", "beta"}}},
+                      {"\\theta", "theta"}, {"\\omega", "omega"}, {"\\phi", "phi"}, {"\\rho", "rho"}, {"\\infty", "infty"}, {"\\tau", "tau"}, {"\\alpha", "alpha"}, {"\\beta", "beta"}}},
         {"Complex numbers", {{"\\operatorname{re}", "re("}, {"\\operatorname{im}", "im("}, {"\\operatorname{abs}", "abs("}, {"\\arg", "arg("}, {"\\operatorname{conj}", "conj("}}},
         {"Functions", {{"\\sin", "sin("}, {"\\cos", "cos("}, {"\\tan", "tan("}, {"\\arcsin", "arcsin("}, {"\\arccos", "arccos("}, {"\\arctan", "arctan("},
                       {"\\sinh", "sinh("}, {"\\cosh", "cosh("}, {"\\tanh", "tanh("}, {"\\exp", "exp("}, {"\\ln", "ln("}, {"\\log", "log("},
                       {"\\operatorname{floor}", "floor("}, {"\\operatorname{ceil}", "ceil("}, {"\\operatorname{round}", "round("},
-                      {"\\operatorname{sign}", "sign("}, {"\\operatorname{mod}", "mod("}, {"\\min", "min("}, {"\\max", "max("}, {"\\operatorname{erf}", "erf("}, {"\\operatorname{Si}", "Si("}, {"\\operatorname{Ci}", "Ci("}, {"\\operatorname{Ei}", "Ei("}}},
+                      {"\\operatorname{sign}", "sign("}, {"\\operatorname{mod}", "mod("}, {"\\min", "min("}, {"\\max", "max("}, {"\\operatorname{erf}", "erf("}, {"\\operatorname{Si}", "Si("}, {"\\operatorname{Ci}", "Ci("}, {"\\operatorname{Ei}", "Ei("},
+                      {"\\operatorname{sinc}", "sinc("}, {"\\operatorname{rect}", "rect("}, {"\\operatorname{step}", "step("}}},
+        {"Special functions, with their order first", {{"\\operatorname{legendre}", "legendre("}, {"\\operatorname{hermite}", "hermite("}, {"\\operatorname{laguerre}", "laguerre("}, {"\\operatorname{chebyshev}", "chebyshev("},
+                      {"\\operatorname{besselJ}", "besselJ("}, {"\\operatorname{besselY}", "besselY("}, {"\\operatorname{besselI}", "besselI("}, {"\\operatorname{besselK}", "besselK("}}},
         {"Colors", {{"\\operatorname{rgb}", "rgb("}, {"\\operatorname{hsv}", "hsv("}, {"\\operatorname{okhsv}", "okhsv("}, {"\\operatorname{oklab}", "oklab("}, {"\\operatorname{oklch}", "oklch("}}},
         {"Elliptic integrals", {{"\\operatorname{ellipK}", "ellipK("}, {"\\operatorname{ellipE}", "ellipE("}, {"\\operatorname{ellipF}", "ellipF("}, {"\\operatorname{ellipPi}", "ellipPi("}}},
         {"Signs", {{"=", "="}, {"<", "<"}, {">", ">"}, {"\\le", "<="}, {"\\ge", ">="}, {"\\cdot", "*"}, {":", ":"}, {",", ","}}},
@@ -463,11 +478,15 @@ void UI::helpPopup() {
         {"a = 2", "A slider"}, {"x^2 + y^2 = 9", "Any equation with x and y"},
         {"y < x", "A region"}, {"y = x^2 {0 < x < 5}", "Only a part of it"}, {"y = {x < 0: -x, x}", "A function with pieces"},
         {"a = 2 {0 <= a <= 5}", "A slider with its limits"}, {"z = x*y", "A surface, in 3D"}, {"x^2 + y^2 + z^2 = 9", "Any equation, in 3D"}});
+    table("Other coordinates", {
+        {"r = 1 + cos(theta)", "Polar. Also r < 2, r^2 = 9cos(2theta)"}, {"(cos(t), sin(t))", "A curve with a parameter"}, {"(1, 2)", "A point. It can be dragged"},
+        {"r = 1 + z/3, z = r cos(theta)", "Cylindrical, in 3D"}, {"rho = 2 + cos(3theta)", "Spherical. phi is the angle from the z axis"},
+        {"(cos(t), sin(t), t/5)", "A curve, in 3D"}, {"(u, v, u v)", "A surface, in 3D"}});
     table("Formulas are drawn while you type", {
         {"/  ^  _", "Fraction, exponent, subscript"}, {"sqrt  sum  prod  int  pi", "Change into their symbols"},
         {"Right or Tab", "Leave a fraction, exponent or root"}, {"Up and Down", "Move between the parts"},
         {"sum, then 1, Right, 9, Right", "A sum from n = 1 to 9"}, {"int, 0, Right, 1, Right, t dt", "An integral"},
-        {"d/dx, Right, sin(x)", "A derivative. Also f'(x)"}, {"int x dx", "An integral without limits"},
+        {"d/dx, Right, sin(x)", "A derivative. Also f'(x)"}, {"int x dx", "An integral without limits"}, {"infty", "Infinity, for the limits of an integral"},
         {"stem", "Like sum, but draws each value"}});
     table("Complex numbers", {
         {"j", "Imaginary unit: sqrt(-1) = j"}, {"w = 3 + 4j", "A complex number"}, {"|w|, arg(w), re(w), im(w)", "Its parts"}});
@@ -586,7 +605,23 @@ void UI::scaleAxes(glm::dvec2 mouse) {
 void UI::mouse() {
     const ImGuiIO& io = ImGui::GetIO();
     const bool inside = !io.WantCaptureMouse && io.MousePos.x >= area_.x;
-    if (inside && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    // A point of the list moves instead of the graph
+    if (inside && !graph.is3D && !io.KeyShift && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        double distance = 14 * scale_;
+        for (const Expression& e : graph.expressions) {
+            if (e.kind != Kind::Point || !e.visible || !e.shape->flat() || !(Graph::movable(graph, e, 0) || Graph::movable(graph, e, 1))) continue;
+            const glm::dvec2 p = view2D.toPixel(glm::dvec2(e.place), area_), mouse(io.MousePos.x, io.MousePos.y);
+            if (const double d = glm::distance(p, mouse); d < distance) { distance = d; movingPoint_ = e.id; grabbed_ = p - mouse; }
+        }
+    }
+    if (movingPoint_ && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        if (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)
+            for (Expression& e : graph.expressions) if (e.id == movingPoint_ && e.kind == Kind::Point) {
+                graph.moveTo(e, view2D.toGraph(glm::dvec2(io.MousePos.x, io.MousePos.y) + grabbed_, area_), view2D.unitsPerPixel);
+                changed_ = true;
+                break;
+            }
+    } else if (inside && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         dragging_ = true;
         if (!graph.is3D && io.KeyShift) {
             const glm::dvec2 mouse(io.MousePos.x, io.MousePos.y), origin = view2D.toPixel({0, 0}, area_);
@@ -682,6 +717,7 @@ void UI::labels2D() {
 
     // Coordinates of the curve under the mouse
     interestingPoints();
+    points2D();
     if (!settings.trace || overPoint_) return;
     if (io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x) return;
     const glm::dvec2 m = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_);
@@ -693,6 +729,10 @@ void UI::labels2D() {
         const double v = evaluate(e.function, values, graph.functions);
         const double d = std::fabs(v - m.y) / view2D.unitsPerPixel.y;
         if (std::isfinite(v) && d < bestDistance) { best = &e; bestDistance = d; bestX = m.x; bestY = v; }
+    }
+    for (const Expression& e : graph.expressions) {
+        glm::dvec2 place;
+        if (e.kind == Kind::Curve && e.visible && e.style.lines && traceShape(e, {io.MousePos.x, io.MousePos.y}, bestDistance, place)) { best = &e; bestX = place.x; bestY = place.y; }
     }
     if (best) pointLabel(list, {bestX, bestY}, colorOf(*best, t), false);
 }
@@ -720,6 +760,65 @@ void UI::pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 tint, bool exa
     const ImVec2 a = {std::min(c.x + 12 * scale_, right - size.x - 14 * scale_), std::max(c.y - size.y - 16 * scale_, 4.0f)};
     list->AddRectFilled(a, {a.x + size.x + 12 * scale_, a.y + size.y + 6 * scale_}, color(tint), 5 * scale_);
     list->AddText({a.x + 6 * scale_, a.y + 3 * scale_}, t.dark ? IM_COL32(15, 17, 20, 255) : IM_COL32_WHITE, s.c_str());
+}
+
+bool UI::traceShape(const Expression& e, glm::dvec2 mouse, double& distance, glm::dvec2& place) const {
+    if (!e.shape || !e.shape->flat() || e.shape->parameters.empty()) return false;
+    const glm::dvec2 far = glm::abs(view2D.center) + glm::dvec2(area_.width, area_.height) * 0.5 * view2D.unitsPerPixel;
+    const Shape::Parameter& p = e.shape->parameters[0];
+    double low = p.from(glm::length(far)), high = p.to(glm::length(far));
+    const int count = 1500;
+    bool found = false;
+    try {
+        Budget budget(1500000);
+        // All the curve, and then the parts beside the nearest point
+        for (int level = 0; level < 3; level++) {
+            const int n = level ? 60 : count;
+            std::vector<double> t(n + 1);
+            for (int i = 0; i <= n; i++) t[i] = low + (high - low) * i / n;
+            const double* values[] = {t.data()};
+            const std::vector<glm::dvec3> points = e.shape->run(values, t.size());
+            double best = 1e300, at = 0;
+            for (int i = 0; i <= n; i++) if (const double d = glm::distance(view2D.toPixel(glm::dvec2(points[i]), area_), mouse); d < best) {
+                best = d; at = t[i];
+                if (d < distance) { distance = d; place = glm::dvec2(points[i]); found = true; }
+            }
+            if (best > 1e299) return found;
+            const double step = (high - low) / n;
+            low = at - step; high = at + step;
+            low = std::max(low, p.from(glm::length(far))); high = std::min(high, p.to(glm::length(far)));
+        }
+    } catch (const TooHeavy&) {}
+    return found;
+}
+
+// The points of the list. The ones with numbers or sliders can be moved
+void UI::points2D() {
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    const ImGuiIO& io = ImGui::GetIO();
+    const glm::dvec2 mouse(io.MousePos.x, io.MousePos.y);
+    const bool inside = !io.WantCaptureMouse && io.MousePos.x >= area_.x;
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) movingPoint_ = 0;
+    Expression* near = nullptr;
+    double distance = 14 * scale_;
+    list->PushClipRect({(float)area_.x, 0}, {(float)(area_.x + area_.width), (float)area_.height});
+    for (Expression& e : graph.expressions) {
+        if (e.kind != Kind::Point || !e.visible || !e.shape->flat() || !std::isfinite(e.place.x)) continue;
+        const float thick = (e.lineWidth < 0 ? settings.lineWidth : e.lineWidth) * dpi_;
+        const glm::dvec2 p = glm::clamp(view2D.toPixel(glm::dvec2(e.place), area_), -1e5, 1e5);
+        const double d = glm::distance(p, mouse);
+        if (inside && !dragging_ && d < distance) { near = &e; distance = d; }
+        const bool moves = Graph::movable(graph, e, 0) || Graph::movable(graph, e, 1);
+        const ImVec2 c = {(float)p.x, (float)p.y};
+        if (moves) list->AddCircleFilled(c, thick * 1.9f + 6 * scale_, color(colorOf(e, theme_), movingPoint_ == e.id ? 0.4f : 0.22f * e.opacity));
+        list->AddCircleFilled(c, thick * 1.9f, color(colorOf(e, theme_), e.opacity));
+    }
+    list->PopClipRect();
+    for (Expression& e : graph.expressions) if (e.id == movingPoint_) near = &e;
+    if (!near) return;
+    overPoint_ = true;
+    if (Graph::movable(graph, *near, 0) || Graph::movable(graph, *near, 1)) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    pointLabel(list, glm::dvec2(near->place), colorOf(*near, theme_), true);
 }
 
 int UI::curveAt(glm::dvec2 mouse) const {

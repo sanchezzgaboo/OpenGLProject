@@ -67,7 +67,8 @@ private:
         int width = 0, height = 0;
         std::vector<float> data;
     };
-    struct Channel { std::mutex mutex; std::shared_ptr<Values> next; };   // from the Job to the window
+    template <class T> struct Shared { std::mutex mutex; std::shared_ptr<T> next; };   // from the Job to the window
+    using Channel = Shared<Values>;
     struct Slow {
         JobPtr job;
         std::string wanted;                        // what the Job calculates
@@ -76,9 +77,23 @@ private:
         unsigned int texture = 0;
         bool used = false;
     };
+    // Points of a curve or triangles of a surface with parameters. A Job calculates them when they take long
+    struct Drawing { std::vector<Path> paths; PatchMesh mesh; };
+    struct Traced {
+        JobPtr job;
+        std::string wanted;                        // what it shows, or what the Job calculates
+        std::string content;                       // the last one that needed a Job
+        std::shared_ptr<Shared<Drawing>> channel;
+        std::shared_ptr<const Drawing> now;
+        unsigned int vao = 0, buffers[2] = {};     // of the triangles
+        int indices = 0;
+        bool used = false, copied = false;
+    };
     struct Image { unsigned int target = 0, color = 0, depth = 0; int width = 0, height = 0; };
     std::map<std::string, Program> programs_;      // by source, to compile each function once
     std::map<int, Slow> slow_;                     // by id of the expression
+    std::map<int, Traced> traced_;                 // the same
+    unsigned int patch_ = 0, path_ = 0, pathVao_ = 0, pathVbo_ = 0;
     std::map<int, std::vector<DashAnchor>> anchors_, newAnchors_;   // by id of the expression
     unsigned int dash_ = 0, mask_ = 0, maskTexture_ = 0, dashVao_ = 0, dashVbo_ = 0, grid2D_ = 0;   // see Dash.shader
     int maskWidth_ = 0, maskHeight_ = 0;
@@ -110,7 +125,7 @@ private:
     void prepare(Image& image, int width, int height, int samples);
     void show(const Viewport& v, int windowHeight);
     void draw2D(const Graph& graph, const View2D& view, const Viewport& v, float scale, const Settings& settings);
-    void draw3D(const Graph& graph, const View3D& view, const Viewport& v, const Settings& settings);
+    void draw3D(const Graph& graph, const View3D& view, const Viewport& v, float scale, const Settings& settings);
     const Stored& heights(const Program& p, const Graph& graph, const Expression& e, double range);
     const Stored& cells(const Graph& graph, const Expression& e, double range);
     void removeUnused();
@@ -120,6 +135,10 @@ private:
     const Slow* slowCurve(const Expression& e, const View2D& view, const Viewport& v);
     const Slow* slowEquation(const Expression& e, const View2D& view, const Viewport& v);
     const Slow* slowSurface(const Expression& e, double range);
+    // The last drawing of a shape, or null. key: what it depends on
+    Traced* trace(const Expression& e, const std::string& key, std::function<void(const std::function<void(Drawing)>&)> work);
+    Traced* tracePaths(const Expression& e, const Sight& sight);
+    void drawPaths3D(const Graph& graph, const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color);
     void createMesh(int size);
     void setValues(unsigned int program, const Graph& graph, const Expression& e);
 };

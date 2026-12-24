@@ -242,9 +242,10 @@ static void play(App& app, const std::string& input) {
 
 int main(int argc, char** argv) {
     // For the images of the documentation:
-    // grapher --capture image.ppm [--size 1280x800] [--3d] [--set name value] [--settings page] [--no-panel] [--zoom units per pixel] "y = x^2" ...
+    // grapher --capture image.ppm [--size 1280x800] [--3d] [--set name value] [--settings page] [--no-panel] [--example number] [--zoom units per pixel] "y = x^2" ...
     std::string capturePath;
     bool bench = false;
+    int example = 0;
     std::string input;
     std::vector<std::string> texts;
     std::vector<std::pair<int, std::string>> styles;
@@ -258,6 +259,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--zoom") && i + 1 < argc) { if (std::sscanf(argv[++i], "%lf,%lf", &unitsPerPixel, &unitsPerPixelY) < 2) unitsPerPixelY = unitsPerPixel; }
         else if (!std::strcmp(argv[i], "--center") && i + 1 < argc) std::sscanf(argv[++i], "%lf,%lf", &center.x, &center.y);
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
+        else if (!std::strcmp(argv[i], "--example") && i + 1 < argc) example = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--3d")) app.ui.graph.is3D = true;
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
@@ -331,7 +333,7 @@ int main(int argc, char** argv) {
     int result = 0;
     const std::string session = !app.capturing ? dataPath("session.txt") : "";
     if (!texts.empty()) for (const std::string& t : texts) app.ui.graph.add(t);
-    else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.graph.is3D, 0);
+    else if (session.empty() || !app.ui.settings.restore || !app.ui.graph.load(session)) app.ui.loadExample(app.ui.graph.is3D, std::clamp(example, 0, (int)UI::exampleNames(app.ui.graph.is3D).size() - 1));
     for (const auto& [i, text] : styles) if (const size_t equal = text.find('='); i >= 0 && equal != std::string::npos) Graph::setProperty(app.ui.graph.expressions[i], text.substr(0, equal), text.substr(equal + 1));
 
     if (bench) {

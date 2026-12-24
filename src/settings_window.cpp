@@ -251,6 +251,7 @@ void UI::settingsWindow() {
             choose("complex", settings.math.complexAs, {"Real", "Imag.", "Magn.", "Arg."});
         });
         tiles.tile("Exact results", "The formula of each integral and derivative, under its line.", [&] { toggle("##exact", settings.math.exact); });
+        tiles.tile("Integrals with their formulas", "Usually much faster. Without it they are calculated only with numbers.", [&] { toggle("##formulas", settings.math.formulas); });
         tiles.tile("Magnitude and argument", "Show them under each complex result.", [&] { toggle("##polar", settings.polar); });
         tiles.tile("Digits", "Of the results in the list.", [&] { whole("##digits", settings.digits, 2, 15); });
         tiles.tile("Maximum terms", "Of each sum in the graphics card. The processor does the longer ones.", [&] {

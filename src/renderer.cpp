@@ -65,6 +65,8 @@ static std::string complete(const char* base, const std::string& functions, cons
 
 static const char* const NOTHING = "float F(float x, float y, float z) { return 0.0; }\n";
 
+struct PathVertex { glm::vec4 place; glm::vec3 point, side; };    // see Path.shader
+
 bool Renderer::create(std::string& error) {
     grid_ = CreateShader(ParseShader(SHADER_Grid), error);
     if (!grid_) return false;
@@ -80,6 +82,10 @@ bool Renderer::create(std::string& error) {
     if (!dash_) return false;
     mask_ = CreateShader(ParseShader(complete(SHADER_Mask, "", "")), error);
     if (!mask_) return false;
+    patch_ = CreateShader(ParseShader(complete(SHADER_Patch, "", "")), error);
+    if (!patch_) return false;
+    path_ = CreateShader(ParseShader(complete(SHADER_Path, "", "")), error);
+    if (!path_) return false;
     // With this extension the driver compiles in other threads, and the program can ask if it finished
     int extensions = 0;
     glGetIntegerv(GL_NUM_EXTENSIONS, &extensions);
@@ -136,6 +142,14 @@ bool Renderer::create(std::string& error) {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 7 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
+    glGenVertexArrays(1, &pathVao_); glGenBuffers(1, &pathVbo_);
+    glBindVertexArray(pathVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, pathVbo_);
+    static_assert(sizeof(PathVertex) == 10 * sizeof(float), "it is copied to the graphics card");
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(PathVertex), nullptr);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(PathVertex), (void*)(4 * sizeof(float)));
+    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(PathVertex), (void*)(7 * sizeof(float)));
+    for (const int i : {0, 1, 2}) glEnableVertexAttribArray(i);
     glBindVertexArray(0);
     return true;
 }
@@ -170,12 +184,14 @@ void Renderer::destroy() {
     programs_.clear();
     for (auto& [id, s] : slow_) { if (s.job) s.job->cancel(); glDeleteTextures(1, &s.texture); }
     slow_.clear();
-    glDeleteProgram(grid_); glDeleteProgram(basic_); glDeleteProgram(curve_); glDeleteProgram(surface_); glDeleteProgram(contour_); glDeleteProgram(dash_); glDeleteProgram(mask_);
+    for (auto& [id, s] : traced_) { if (s.job) s.job->cancel(); glDeleteVertexArrays(1, &s.vao); glDeleteBuffers(2, s.buffers); }
+    traced_.clear();
+    glDeleteProgram(grid_); glDeleteProgram(basic_); glDeleteProgram(curve_); glDeleteProgram(surface_); glDeleteProgram(contour_); glDeleteProgram(dash_); glDeleteProgram(mask_); glDeleteProgram(patch_); glDeleteProgram(path_);
     glDeleteTextures(1, &samples_); glDeleteTextures(1, &values_); glDeleteTextures(1, &tables_); glDeleteTextures(1, &maskTexture_); glDeleteTextures(1, &grid2D_); glDeleteFramebuffers(1, &samplesTarget_); glDeleteFramebuffers(1, &heightsTarget_);
     for (auto* stored : {&heights_, &cells_}) { for (auto& [id, x] : *stored) glDeleteTextures(1, &x.texture); stored->clear(); }
     for (Image* i : {&image_, &smooth_}) { glDeleteFramebuffers(1, &i->target); glDeleteRenderbuffers(1, &i->color); glDeleteRenderbuffers(1, &i->depth); }
-    for (unsigned int* b : {&quadVbo_, &tilesVbo_, &dashVbo_, &meshVbo_, &meshEbo_, &lineVbo_}) glDeleteBuffers(1, b);
-    for (unsigned int* a : {&quadVao_, &tilesVao_, &dashVao_, &meshVao_, &lineVao_}) glDeleteVertexArrays(1, a);
+    for (unsigned int* b : {&quadVbo_, &tilesVbo_, &dashVbo_, &meshVbo_, &meshEbo_, &lineVbo_, &pathVbo_}) glDeleteBuffers(1, b);
+    for (unsigned int* a : {&quadVao_, &tilesVao_, &dashVao_, &meshVao_, &lineVao_, &pathVao_}) glDeleteVertexArrays(1, a);
 }
 
 // Equations where calculating F once for each pixel, and not six times, is worth another step
@@ -249,6 +265,7 @@ const Renderer::Program* Renderer::program(const Expression*& e, std::string& er
 std::map<int, JobPtr> Renderer::jobs() const {
     std::map<int, JobPtr> running;
     for (const auto& [id, s] : slow_) if (s.job && !s.job->done()) running[id] = s.job;
+    for (const auto& [id, s] : traced_) if (s.job && !s.job->done()) running[id] = s.job;
     return running;
 }
 
@@ -269,6 +286,16 @@ bool Renderer::receive() {
         GLCall(glTexImage2D(GL_TEXTURE_2D, 0, curve ? GL_RG32F : GL_R32F, next->width, next->height, 0, curve ? GL_RG : GL_RED, GL_FLOAT, next->data.data()));
         next->data.clear();
         s.shown = *next;
+    }
+    for (auto& [id, s] : traced_) {
+        if (!s.channel) continue;
+        std::shared_ptr<Drawing> next;
+        { std::lock_guard<std::mutex> lock(s.channel->mutex); next.swap(s.channel->next); }
+        if (s.job && s.job->done()) { some = true; s.job = nullptr; }
+        if (!next) continue;
+        some = true;
+        s.now = next;
+        s.copied = false;
     }
     return some;
 }
@@ -294,11 +321,52 @@ const Renderer::Slow* Renderer::slow(const Expression& e, const std::string& wan
     return s.texture && s.shown.kind == e.kind ? &s : nullptr;
 }
 
+Renderer::Traced* Renderer::trace(const Expression& e, const std::string& key, std::function<void(const std::function<void(Drawing)>&)> work) {
+    Traced& s = traced_[e.id];
+    s.used = true;
+    if (s.wanted != key && s.job && !s.job->done()) {
+        const double p = s.job->progress(), left = p > 0 ? s.job->seconds() * (1 - p) / p : 1.5 - s.job->seconds();     // see slow
+        if (left > 1.5 || (p <= 0 && left < 0)) { s.job->cancel(); s.job = nullptr; }
+    }
+    if (s.wanted != key && !s.job) {
+        s.wanted = key;
+        s.channel = nullptr;
+        bool ready = false;
+        if (s.content != e.shape->content) try {
+            Budget budget(3000000);
+            std::shared_ptr<Drawing> last;
+            work([&](Drawing d) { last = std::make_shared<Drawing>(std::move(d)); });
+            s.now = last;
+            s.copied = false;
+            ready = true;
+        } catch (const TooHeavy&) {}
+        if (!ready) {
+            s.content = e.shape->content;
+            s.channel = std::make_shared<Shared<Drawing>>();
+            s.job = Background::start([work = std::move(work), channel = s.channel] {
+                work([&](Drawing d) {
+                    { std::lock_guard<std::mutex> lock(channel->mutex); channel->next = std::make_shared<Drawing>(std::move(d)); }
+                    Background::changed();
+                });
+            });
+        }
+    }
+    return s.now ? &s : nullptr;
+}
+
 static std::string placeText(std::initializer_list<double> numbers) {
     std::string text;
     char n[40];
     for (const double x : numbers) { std::snprintf(n, sizeof n, " %.17g", x); text += n; }
     return text;
+}
+
+Renderer::Traced* Renderer::tracePaths(const Expression& e, const Sight& sight) {
+    std::string key = e.shape->content + placeText({sight.low.x, sight.low.y, sight.high.x, sight.high.y, sight.pixel.x, sight.pixel.y});
+    if (e.shape->follows()) key += placeText({sight.reach});
+    return trace(e, key, [shape = e.shape, sight](const std::function<void(Drawing)>& send) {
+        for (const bool sketch : {true, false}) { Drawing d; d.paths = followShape(*shape, sight, sketch); send(std::move(d)); }
+    });
 }
 
 const Renderer::Slow* Renderer::slowCurve(const Expression& e, const View2D& view, const Viewport& v) {
@@ -378,6 +446,14 @@ void Renderer::removeUnused() {
         if (it->second.job) it->second.job->cancel();
         glDeleteTextures(1, &it->second.texture);
         it = slow_.erase(it);
+    }
+    for (auto it = traced_.begin(); it != traced_.end();) {
+        Traced& s = it->second;
+        if (s.used) { s.used = false; ++it; continue; }
+        if (s.job) s.job->cancel();
+        glDeleteVertexArrays(1, &s.vao);
+        glDeleteBuffers(2, s.buffers);
+        it = traced_.erase(it);
     }
     for (auto it = programs_.begin(); it != programs_.end();) {
         if (it->second.used) { it->second.used = false; ++it; }
@@ -499,7 +575,7 @@ std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewpor
         pending_ = compiled_ = false;
         error_.clear();
         prepare(smooth_, v.width, v.height, 4);
-        draw3D(graph, view, v, settings);
+        draw3D(graph, view, v, scale, settings);
         removeUnused();
         prepare(image_, v.width, v.height, 0);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, smooth_.target);
@@ -544,6 +620,36 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
 
     for (const Expression& item : graph.expressions) {
         const Expression* ready = last(item);
+        if (ready && ready->kind == Kind::Curve && ready->shape->flat() && item.visible) {
+            const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
+            if (!item.style.lines || item.opacity <= 0 || width <= 0) continue;
+            shown_[item.id] = *ready;
+            // The points are for a larger part of the graph than the screen, and they are useful until it moves out of it
+            Sight sight;
+            for (int k = 0; k < 2; k++) {
+                sight.pixel[k] = std::pow(2.0, std::floor(std::log2(view.unitsPerPixel[k])));
+                const double side = 512 * sight.pixel[k], half = (k ? v.height : v.width) * 0.5 * view.unitsPerPixel[k];
+                sight.low[k] = std::floor((view.center[k] - half) / side - 0.1) * side;
+                sight.high[k] = std::ceil((view.center[k] + half) / side + 0.1) * side;
+            }
+            sight.low.z = -1; sight.high.z = sight.pixel.z = 1;
+            sight.reach = std::hypot(std::max(std::fabs(sight.low.x), std::fabs(sight.high.x)), std::max(std::fabs(sight.low.y), std::fabs(sight.high.y)));
+            const Traced* found = tracePaths(*ready, sight);
+            if (!found) continue;
+            const glm::dvec2 corner = view.center - glm::dvec2(v.width, v.height) * 0.5 * view.unitsPerPixel, margin = 40.0 * view.unitsPerPixel;
+            std::vector<Line> lines;
+            for (const Path& path : clipPaths(found->now->paths, glm::dvec3(corner - margin, -1), glm::dvec3(corner + glm::dvec2(v.width, v.height) * view.unitsPerPixel + margin, 1))) {
+                Line line;
+                for (const glm::dvec3& p : path) {
+                    const glm::vec2 q((glm::dvec2(p) - corner) / view.unitsPerPixel);
+                    if (line.size() < 2 || &p == &path.back() || glm::length(q - line.back()) > 0.5f) line.push_back(q);
+                }
+                lines.push_back(std::move(line));
+            }
+            drawDashes(graph, item, lines, view, v, width, colorOf(item, t));
+            glBindVertexArray(quadVao_);
+            continue;
+        }
         const bool curve = ready && (ready->kind == Kind::CurveY || ready->kind == Kind::CurveX || ready->kind == Kind::Implicit);
         if (!curve || !item.visible) continue;
         const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
@@ -741,10 +847,12 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
 
 // First where there is a dash, and then the color. So the opacity is the same where two pieces meet
 void Renderer::drawDashes(const Graph& graph, const Expression& e, const std::vector<Line>& lines, const View2D& view, const Viewport& v, float width, glm::vec3 color) {
-    const bool dots = dashOf(e) == Style::Dotted;
-    const float size = std::max(width, 1.5f), dash = dots ? 0 : 3 * size, period = dots ? 2.2f * size : 6.2f * size;
+    const bool dots = dashOf(e) == Style::Dotted, solid = dashOf(e) == Style::Solid;
+    const float size = std::max(width, 1.5f), dash = solid ? 1e9f : dots ? 0 : 3 * size, period = dots ? 2.2f * size : 6.2f * size;
+    std::vector<DashPiece> pieces;
+    if (solid) for (const Line& l : lines) for (size_t i = 1; i < l.size(); i++) pieces.push_back({l[i - 1], l[i], 0, 1});
     std::vector<DashAnchor>& anchors = newAnchors_[e.id] = anchors_[e.id];
-    const std::vector<DashPiece> pieces = dashes(lines, period, anchors, view.center - glm::dvec2(v.width, v.height) * 0.5 * view.unitsPerPixel, view.unitsPerPixel, {v.width, v.height});
+    if (!solid) pieces = dashes(lines, period, anchors, view.center - glm::dvec2(v.width, v.height) * 0.5 * view.unitsPerPixel, view.unitsPerPixel, {v.width, v.height});
     if (pieces.empty()) return;
     // Only the part of the screen that has the line
     glm::vec2 low(v.width, v.height), high(0);
@@ -845,7 +953,62 @@ const Renderer::Stored& Renderer::cells(const Graph& graph, const Expression& e,
     return c;
 }
 
-void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v, const Settings& settings) {
+// Curves and points as flat pieces that look at the camera, with their width in pixels
+void Renderer::drawPaths3D(const Graph& graph, const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color) {
+    std::vector<PathVertex> vertices;
+    const glm::vec2 half = glm::vec2(v.width, v.height) * 0.5f;
+    const float before = 0.0015f;                       // so a line on a surface is in front of it
+    const auto place = [&](const glm::dvec3& p) { glm::vec4 c = mvp * glm::vec4(glm::vec3(p / (double)range), 1); c.z -= before * c.w; return c; };
+    const auto shifted = [&](glm::vec4 c, glm::vec2 pixels) { return glm::vec4(glm::vec2(c) + pixels / half * c.w, c.z, c.w); };
+    if (e.kind == Kind::Point) {
+        const glm::vec4 c = place(paths[0][0]);
+        const float r = std::max(width * 1.8f, 1.0f);
+        const auto corner = [&](float x, float y) { vertices.push_back({shifted(c, {x * r, y * r}), glm::vec3(paths[0][0]), {x, y, 1}}); };
+        corner(-1, -1); corner(1, -1); corner(1, 1); corner(-1, -1); corner(1, 1); corner(-1, 1);
+    } else for (const Path& path : paths) {
+        std::vector<glm::vec4> c;
+        std::vector<glm::vec2> s;                       // on the screen, in pixels
+        std::vector<glm::vec3> points;
+        for (const glm::dvec3& p : path) {
+            const glm::vec4 q = place(p);
+            const glm::vec2 pixel = glm::vec2(q) / q.w * half;
+            if (!s.empty() && glm::length(pixel - s.back()) < 0.3f && &p != &path.back()) continue;
+            c.push_back(q); s.push_back(pixel); points.push_back(glm::vec3(p));
+        }
+        float length = 0;
+        PathVertex last[2];
+        glm::vec2 direction(1, 0);
+        for (size_t i = 0; i < s.size(); i++) {
+            const glm::vec2 a = i > 0 ? s[i] - s[i - 1] : glm::vec2(0), b = i + 1 < s.size() ? s[i + 1] - s[i] : glm::vec2(0);
+            const float la = glm::length(a), lb = glm::length(b);
+            const glm::vec2 u = la > 0 ? a / la : lb > 0 ? b / lb : direction, w = lb > 0 ? b / lb : u, sum = u + w;
+            // At a corner the side is in the middle of both directions. A very sharp one stays straight
+            const float l = glm::length(sum);
+            glm::vec2 n(-w.y, w.x);
+            if (l > 0.6f) { const glm::vec2 m = sum / l; n = glm::vec2(-m.y, m.x) / std::max(glm::dot(m, u), 0.3f); }
+            direction = w;
+            length += la;
+            const PathVertex now[] = {{shifted(c[i], n * width * 0.5f), points[i], {1, length, 0}}, {shifted(c[i], -n * width * 0.5f), points[i], {-1, length, 0}}};
+            if (i > 0) for (const PathVertex& q : {last[0], last[1], now[0], last[1], now[1], now[0]}) vertices.push_back(q);
+            last[0] = now[0]; last[1] = now[1];
+        }
+    }
+    if (vertices.empty()) return;
+    const unsigned int painter = painted(path_, SHADER_Path, e);
+    glUseProgram(painter);
+    set(painter, "u_opacity", e.opacity);
+    set(painter, "u_color", color);
+    const float size = std::max(width, 1.5f);
+    set(painter, "u_dash", dashOf(e) == Style::Dashed ? 4 * size : dashOf(e) == Style::Dotted ? size : 0);
+    set(painter, "u_period", dashOf(e) == Style::Dotted ? 2.2f * size : 6.5f * size);
+    if (!e.paint.empty()) setValues(painter, graph, e);
+    glBindVertexArray(pathVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, pathVbo_);
+    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(PathVertex), vertices.data(), GL_STREAM_DRAW);
+    GLCall(glDrawArrays(GL_TRIANGLES, 0, (int)vertices.size()));
+}
+
+void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v, float scale, const Settings& settings) {
     const Theme t = currentTheme(settings);
     begin(v, t.background());
     glEnable(GL_DEPTH_TEST);
@@ -859,6 +1022,75 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     // The transparent ones at the end, to see the others behind them
     for (const bool transparent : {false, true}) for (const Expression& item : graph.expressions) {
         const Expression* ready = last(item);
+        // Of a transparent surface only the nearest layer is drawn, so its color does not depend on the order of the triangles
+        const auto layers = [&](const auto& draw) {
+            if (!transparent) { draw(); return; }
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            draw();
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDepthFunc(GL_LEQUAL);
+            draw();
+            glDepthFunc(GL_LESS);
+        };
+        if (ready && ready->shape && !ready->shape->flat() && item.visible && item.opacity > 0 && (item.opacity < 1) == transparent) {
+            shown_[item.id] = *ready;
+            const Sight sight = {glm::dvec3(-view.range), glm::dvec3(view.range), glm::dvec3(view.range / 400), view.range * (ready->kind == Kind::Curve ? 1 : std::sqrt(2.0))};
+            const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
+            const glm::vec3 color = colorOf(item, t);
+            if (ready->kind == Kind::Point) {
+                const glm::dvec3 far = glm::abs(ready->place);
+                if (width > 0 && std::max(far.x, std::max(far.y, far.z)) <= view.range) layers([&] { drawPaths3D(graph, item, {{ready->place}}, mvp, range, v, width, color); });
+                continue;
+            }
+            if (ready->kind == Kind::Curve) {
+                if (!item.style.lines || width <= 0) continue;
+                const Traced* found = tracePaths(*ready, sight);
+                if (!found) continue;
+                const std::vector<Path> paths = clipPaths(found->now->paths, sight.low, sight.high);
+                layers([&] { drawPaths3D(graph, item, paths, mvp, range, v, width, color); });
+                continue;
+            }
+            Traced* found = trace(*ready, ready->shape->content + placeText({view.range}), [shape = ready->shape, sight](const std::function<void(Drawing)>& send) {
+                double from = 0;
+                for (const int size : {33, 97, 257}) {
+                    const double part = size == 257 ? 1 - from : 0.9 * size * size / (257.0 * 257.0);
+                    Drawing d;
+                    d.mesh = meshOf(*shape, sight, size, from, part);
+                    from += part;
+                    send(std::move(d));
+                }
+            });
+            if (!found) continue;
+            if (!found->vao) { glGenVertexArrays(1, &found->vao); glGenBuffers(2, found->buffers); found->copied = false; }
+            glBindVertexArray(found->vao);
+            if (!found->copied) {
+                const PatchMesh& mesh = found->now->mesh;
+                using Vertex = PatchMesh::Vertex;
+                glBindBuffer(GL_ARRAY_BUFFER, found->buffers[0]);
+                glBufferData(GL_ARRAY_BUFFER, mesh.vertices.size() * sizeof(Vertex), mesh.vertices.data(), GL_DYNAMIC_DRAW);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, found->buffers[1]);
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size() * sizeof(unsigned int), mesh.indices.data(), GL_DYNAMIC_DRAW);
+                glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, point));
+                glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, normal));
+                glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, lines));
+                for (const int i : {0, 1, 2}) glEnableVertexAttribArray(i);
+                found->indices = (int)mesh.indices.size();
+                found->copied = true;
+            }
+            if (!found->indices) continue;
+            const unsigned int painter = painted(patch_, SHADER_Patch, item);
+            glUseProgram(painter);
+            set(painter, "u_MVP", mvp);
+            set(painter, "u_range", range);
+            set(painter, "u_step", step);
+            set(painter, "u_color", color);
+            set(painter, "u_opacity", item.opacity);
+            if (!item.paint.empty()) setValues(painter, graph, item);
+            set(painter, "u_eye", view.eye());
+            set(painter, "u_lines", settings.surfaceLines && item.style.lines ? 1.0f : 0.0f);
+            layers([&] { GLCall(glDrawElements(GL_TRIANGLES, found->indices, GL_UNSIGNED_INT, nullptr)); });
+            continue;
+        }
         if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible || item.opacity <= 0 || (item.opacity < 1) != transparent) continue;
         const Slow* slow = nullptr;
         Program none;
@@ -884,16 +1116,6 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
         if (!item.paint.empty()) setValues(painter, graph, item);
         set(painter, "u_eye", view.eye());
         set(painter, "u_lines", settings.surfaceLines && item.style.lines ? 1.0f : 0.0f);
-        // Of a transparent surface only the nearest layer is drawn, so its color does not depend on the order of the triangles
-        const auto layers = [&](const auto& draw) {
-            if (!transparent) { draw(); return; }
-            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-            draw();
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            glDepthFunc(GL_LEQUAL);
-            draw();
-            glDepthFunc(GL_LESS);
-        };
         if (surface) {
             if (direct) setValues(painter, graph, e);
             else {

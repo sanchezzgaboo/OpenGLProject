@@ -616,7 +616,135 @@ static void testColors() {
     g.move(0, 2); expect(order() == "2314", "move down"); g.move(3, 0); expect(order() == "4231", "move up");
 }
 
+// Points, curves and surfaces with parameters, and polar, cylindrical and spherical coordinates
+static void testShapes() {
+    using System = Shape::System;
+    const double PI = 3.14159265358979323846;
+    const auto at = [](const std::vector<std::string>& texts, std::vector<double> parameters, glm::dvec3 expected, bool is3D = false) {
+        const Expression e = line(texts, is3D);
+        if (!e.shape || e.shape->parameters.size() != parameters.size()) { expect(false, texts[0] + " is not a shape: " + e.error); return; }
+        std::vector<const double*> values;
+        for (const double& p : parameters) values.push_back(&p);
+        const glm::dvec3 p = e.shape->run(values.data(), 1)[0];
+        expect(glm::length(p - expected) < 1e-9, texts[0] + " is at " + std::to_string(p.x) + ", " + std::to_string(p.y) + ", " + std::to_string(p.z));
+    };
+    const auto limits = [](const std::vector<std::string>& texts, double low, double high, bool is3D = false, size_t which = 0) {
+        const Expression e = line(texts, is3D);
+        expect(e.shape && e.shape->parameters.size() > which && std::fabs(e.shape->parameters[which].low - low) < 1e-9 && std::fabs(e.shape->parameters[which].high - high) < 1e-9, "limits of " + texts[0] + ": " + e.error);
+    };
+    // What each line is
+    kind({"(1, 2)"}, Kind::Point);                      kind({"p = (a, 2)", "a = 1"}, Kind::Point);
+    kind({"(cos(t), sin(t))"}, Kind::Curve);            kind({"f(t) = (t, t^2)"}, Kind::Curve);
+    kind({"r = 1 + cos(theta)"}, Kind::Curve);          kind({"rho = phi"}, Kind::Curve);         kind({"theta = r"}, Kind::Curve);
+    kind({"r = 2"}, Kind::Curve);                       kind({"r = 2", "y = r x"}, Kind::Slider);
+    kind({"r = 1 + cos(theta)", "theta = 2"}, Kind::Curve);
+    expect(line({"r = 1 + cos(theta)", "theta = 2"}).shape->parts.size() == 2, "a circle, because theta is a number");
+    kind({"r = 1", "r = 2"}, Kind::Curve, false, 1);    kind({"r = 1", "r = 2", "y = r"}, Kind::Error, false, 1);
+    kind({"r < 2 + sin(theta)"}, Kind::Implicit);       kind({"r^2 = 9cos(2theta)"}, Kind::Implicit);    kind({"r = x"}, Kind::Implicit);
+    kind({"(t, t)", "t = 3"}, Kind::Point);             kind({"(1, 2, 3)"}, Kind::Error);         kind({"(x, 2)"}, Kind::Error);
+    kind({"r = theta z"}, Kind::Error);                 kind({"y = p", "p = (1, 2)"}, Kind::Error);
+    kind({"y = A sin(x + phi)", "A = 1"}, Kind::Error); expect(line({"y = sin(x + phi)"}).missing.size() == 1, "phi is a missing number");
+    kind({"y = r x"}, Kind::Error);                     kind({"(a cos(t), t)"}, Kind::Error);     expect(line({"(a cos(t), t)"}).missing == std::vector<std::string>{"a"}, "only a is missing");
+    kind({"f(t) = t^2"}, Kind::CurveY);                 kind({"F(omega) = sin(omega)/omega"}, Kind::CurveY);   kind({"c(n) = 1/n"}, Kind::Definition);
+    kind({"(1, 2, 3)"}, Kind::Point, true);             kind({"(1, 2)"}, Kind::Point, true);      kind({"(cos(t), sin(t), t)"}, Kind::Curve, true);
+    kind({"(u, v, u v)"}, Kind::Patch, true);           kind({"rho = 2"}, Kind::Patch, true);     kind({"r = 1 + z/3"}, Kind::Patch, true);
+    kind({"z = r cos(theta)"}, Kind::Patch, true);      kind({"f(r, theta) = r"}, Kind::Patch, true);   kind({"B(rho, z) = rho z"}, Kind::Surface, true);
+    kind({"r^2 + z^2 = 4"}, Kind::Implicit3D, true);    kind({"rho = r + 1"}, Kind::Implicit3D, true);  kind({"rho < 2"}, Kind::Error, true);
+    kind({"(t u, v, 1)"}, Kind::Error, true);
+    expect(line({"rho = 2"}, true).shape->system == System::Spherical && line({"r = 2"}, true).shape->system == System::Cylindrical, "sphere and cylinder");
+    expect(line({"r = sin(theta) cos(phi)"}, true).shape->system == System::Physics, "theta from the z axis");
+    // Where their points are
+    at({"(1, -2)"}, {}, {1, -2, 0});
+    at({"(cos(t), a t)", "a = 2"}, {PI / 3}, {0.5, 2 * PI / 3, 0});
+    at({"r = 2 + theta"}, {PI / 2}, {0, 2 + PI / 2, 0});
+    at({"r = -1"}, {0}, {-1, 0, 0});
+    at({"theta = r"}, {PI}, {-PI, 0, 0});
+    at({"r = 1 + z"}, {PI / 2, 2}, {0, 3, 2}, true);
+    at({"z = r theta"}, {2, PI}, {-2, 0, 2 * PI}, true);
+    at({"rho = 2"}, {PI / 2, PI / 2}, {0, 2, 0}, true);
+    at({"rho = 2"}, {0, 0}, {0, 0, 2}, true);
+    at({"r = 2 + 0 theta phi"}, {PI / 2, 0}, {2, 0, 0}, true);
+    at({"phi = rho"}, {PI / 2, 0}, {PI / 2, 0, 0}, true);
+    at({"(u, v, u v)"}, {2, 3}, {2, 3, 6}, true);
+    at({"(v, u, 1)"}, {2, 3}, {3, 2, 1}, true);
+    at({"(t, int_0^t x^2 dx)"}, {3}, {3, 9, 0});
+    // Limits: from the period, from the conditions, or written under the line
+    limits({"(cos(t), sin(t))"}, 0, 2 * PI);            limits({"(cos(3t), sin(3t))"}, 0, 2 * PI / 3);   limits({"(t, t^2)"}, 0, 1);
+    limits({"r = cos(theta/3)"}, 0, 6 * PI);            limits({"r = theta"}, 0, 12 * PI);               limits({"r = 2 {0 < theta < pi}"}, 0, PI);
+    limits({"(t, t^2) {-a <= t <= 2}", "a = 3"}, -3, 2);                                                 limits({"rho = 2"}, 0, PI, true, 1);
+    limits({"r = 1"}, 0, 2 * PI, true);                 limits({"(cos(t), sin(t), t)"}, 0, 2 * PI, true);
+    Graph g;
+    g.add("(t, t^2)"); g.expressions[0].domain["t"] = {"-a", "2 pi"}; g.add("a = 1"); g.add("(3, a)"); g.add("p=\\left(1.5,2\\right)"); g.analyze();
+    const auto& e = g.expressions[0];
+    expect(e.shape && e.shape->parameters[0].low == -1 && std::fabs(e.shape->parameters[0].high - 2 * PI) < 1e-12, "limits with formulas");
+    expect(g.save("test_shapes.txt"), "save shapes");
+    Graph h;
+    expect(h.load("test_shapes.txt") && h.expressions[0].domain["t"] == std::make_pair(std::string("-a"), std::string("2pi")), "load the limits");
+    std::remove("test_shapes.txt");
+    g.moveTo(g.expressions[2], {4.123, 2.5}, {0.01, 0.01}); g.moveTo(g.expressions[3], {-1, 0.256}, {0.01, 0.01}); g.analyze();
+    expect(g.expressions[2].text == "(4.12,a)" || g.expressions[2].text == "(4.12, a)", g.expressions[2].text);
+    expect(g.constants["a"].re == 2.5, "the slider of a point moves");
+    expect(g.expressions[3].text == "p=\\left(-1,0.26\\right)", g.expressions[3].text);
+    g.expressions[0].domain["t"] = {"2", "1"}; g.analyze();
+    expect(g.expressions[0].kind == Kind::Error && g.expressions[0].shape, "wrong limits can be corrected");
+    g.options.degrees = true; g.expressions[0].text = "r = 2"; g.analyze();
+    expect(g.expressions[0].shape && g.expressions[0].shape->parameters[0].high == 360, "degrees");
+    // Lines: near the curve, and cut in the jumps
+    const Sight sight = {{-10, -10, -1}, {10, 10, 1}, {0.02, 0.02, 1}, 15};
+    const auto follow = [&](const std::string& text) { return followShape(*line({text}).shape, sight); };
+    const std::vector<Path> circle = follow("(5cos(t), 5sin(t))");
+    expect(circle.size() == 1, "a circle is one line");
+    double worst = 0;
+    for (size_t i = 1; i < circle[0].size(); i++) worst = std::max(worst, std::fabs(glm::length(0.5 * (circle[0][i] + circle[0][i - 1])) - 5));
+    expect(worst < 0.25 * 0.02, "the circle is smooth: " + std::to_string(worst));
+    expect(follow("(t, floor(t)) {-3.5 < t < 3.5}").size() == 8, "the steps of floor");
+    const std::vector<Path> root = follow("(t, sqrt(t - 1)) {0 < t < 4}");
+    expect(root.size() == 1 && std::fabs(root[0][0].x - 1) < 1e-6, "sqrt starts at its place");
+    expect(clipPaths(follow("(t, tan(t)) {-6 < t < 6}"), {-10, -10, -1}, {10, 10, 1}).size() == 5, "tan has 5 parts");
+    const std::vector<Path> cut = clipPaths({{{-20, 0, 0}, {20, 0, 0}}, {{0, 20, 0}, {20, 20, 0}}}, {-10, -10, -1}, {10, 10, 1});
+    expect(cut.size() == 1 && cut[0].front().x == -10 && cut[0].back().x == 10, "the part inside of a box");
+    // Surfaces
+    const Sight box = {glm::dvec3(-5), glm::dvec3(5), glm::dvec3(0.01), 5};
+    const PatchMesh ball = meshOf(*line({"rho = 3"}, true).shape, box, 65);
+    double area = 0, turned = 1;
+    for (size_t i = 0; i + 2 < ball.indices.size(); i += 3) area += 0.5 * glm::length(glm::cross(ball.vertices[ball.indices[i + 1]].point - ball.vertices[ball.indices[i]].point, ball.vertices[ball.indices[i + 2]].point - ball.vertices[ball.indices[i]].point));
+    for (const auto& v : ball.vertices) turned = std::min(turned, (double)std::fabs(glm::dot(v.normal, v.point) / 3));
+    expect(std::fabs(area / (36 * PI) - 1) < 0.005, "area of a sphere " + std::to_string(area));
+    expect(turned > 0.999, "the light of a sphere " + std::to_string(turned));
+    const PatchMesh half = meshOf(*line({"rho = 3 {z > 0.5}"}, true).shape, box, 65);
+    double lowest = 5;
+    for (const unsigned int i : half.indices) lowest = std::min(lowest, (double)half.vertices[i].point.z);
+    expect(std::fabs(lowest - 0.5) < 0.001, "a cut surface has a clean edge " + std::to_string(lowest));
+}
+
+// Integrals that appear in physics and engineering: their formulas agree with the numbers
+static void testIntegrals() {
+    MathOptions numbers; numbers.formulas = false;
+    const std::vector<std::pair<const char*, double>> known = {
+        {"int_-infty^infty e^(-x^2) dx", std::sqrt(3.14159265358979323846)}, {"int_0^infty sin(x)/x dx", 1.5707963267948966}, {"int_0^infty x^3/(e^x-1) dx", 6.493939402266829},
+        {"int_0^infty e^(-2t) cos(3t) dt", 2.0 / 13}, {"int_-infty^infty 1/(1+x^2) dx", 3.14159265358979323846}, {"int_0^infty besselJ(0,x) e^(-x) dx", 0.7071067811865475},
+        {"int_-1^1 legendre(3,x)^2 dx", 2.0 / 7}, {"int_-1^1 legendre(2,x) legendre(4,x) dx", 0}, {"int_0^(2pi) 1/(2+cos(t)) dt", 3.6275987284684357},
+        {"int_0^pi cos(sin(t)) dt", 2.403939430634413}, {"int_0^(pi/2) 1/sqrt(1-0.25sin(t)^2) dt", 1.6857503548125961}};
+    for (const auto& [text, expected] : known) { near(text, expected, 1e-8); near(text, expected, 1e-7, numbers); }
+    near("legendre(4, 0.3)", 0.0729375); near("hermite(3, 2)", 40); near("laguerre(2, 1)", -0.5); near("chebyshev(5, 0.5)", 0.5);
+    near("besselJ(0, 1)", 0.7651976865579666); near("besselJ(2, 5)", 0.04656511627775222); near("besselY(0, 1)", 0.08825696421567697);
+    near("besselI(1, 1)", 0.565159103992485); near("besselK(0, 1)", 0.42102443824070834);
+    near("sinc(0.5)", 0.6366197723675814); near("rect(0.2)", 1); near("rect(0.7)", 0); near("step(-1)", 0);
+    // Fourier transforms, with their variable and a slider
+    solved({"T = 2", "F(w) = int_-infty^infty rect(t/T) e^(-j w t) dt"}, "\\frac{2\\sin(\\frac{Tw}{2})}{w}");
+    for (const char* text : {"int_-infty^infty e^(-a t^2) e^(-j x t) dt", "int_0^infty e^(-a t) e^(-j x t) dt", "int_-infty^infty e^(-a |t|) e^(-j x t) dt", "1/(2pi) int_-infty^infty 2a/(a^2+w^2) e^(j w x) dw",
+                             "int_0^pi (a - x cos(t))/(x^2 + a^2 - 2 a x cos(t)) dt", "int_0^pi 1/sqrt(x^2 + a^2 + 1 - 2 a x cos(t)) dt", "int_0^pi cos(x sin(t)) dt"}) {
+        Graph a, b;
+        b.options.formulas = false;
+        for (Graph* g : {&a, &b}) { g->add(std::string("f(x) = ") + text); g->add("a = 1.3"); g->add("f(0.7)"); g->analyze(); g->wait(); }
+        const Value p = a.expressions[2].value, q = b.expressions[2].value;
+        expect(std::hypot(p.re - q.re, p.im - q.im) < 1e-7 && std::isfinite(p.re), std::string(text) + ": " + std::to_string(p.re) + " and with numbers " + std::to_string(q.re));
+    }
+}
+
 int main() {
+    testShapes();
+    testIntegrals();
     testColors();
 
     testDashes();

@@ -47,6 +47,8 @@ private:
     ImFont *mathFont_ = nullptr, *mathItalic_ = nullptr, *textItalic_ = nullptr;
     struct Field { MathField math; std::string text; float scroll = 0, height = 0;    // text: the one that math contains
                    MathField solution; std::string solutionText; };
+    struct Domain { char text[2][64] = {}; bool active[2] = {}; };
+    std::map<std::pair<int, std::string>, Domain> domains_;   // what is written in the limits of a parameter
     std::map<int, Field> fields_;         // formula of each expression, by its id
     int focused_ = 0;                     // expression that has the keyboard
     double caretTime_ = 0;                // of the last movement of the cursor, for the blinking
@@ -67,6 +69,7 @@ private:
     std::vector<glm::dvec2> pinned_;      // points whose coordinates stay visible
     bool chooseCurve_ = true;             // the first one of a new list
     bool overPoint_ = false;
+    int movingPoint_ = 0;                 // id of the point that follows the mouse
     glm::dvec2 pressed_{0};               // where the button of the mouse went down
     int activeId_ = 0;                    // last expression that was edited
     int dragId_ = 0;                      // line that is moving to another place of the list
@@ -85,6 +88,7 @@ private:
     void solutionRow(const Expression& e, float width);
     void sliderRow(Expression& e, float side, float width);
     void limitsRow(Expression& e, float width);
+    void domainRow(Expression& e, int parameter, float width);
     void animationMenu(Expression& e);
     bool track(const char* id, double& value, double low, double high, float width);
     bool toggle(const char* id, bool& value);
@@ -106,6 +110,8 @@ private:
     void scaleAxes(glm::dvec2 mouse);
     void labels2D();
     void interestingPoints();
+    void points2D();
+    bool traceShape(const Expression& e, glm::dvec2 mouse, double& distance, glm::dvec2& place) const;   // nearest point of a curve with a parameter
     int curveAt(glm::dvec2 mouse) const;  // id of the nearest one, or 0
     JobPtr jobOf(const Expression& e) const;
     void pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 color, bool exact);
