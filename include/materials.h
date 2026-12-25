@@ -1,11 +1,9 @@
 #ifndef MATERIALS_H
 #define MATERIALS_H
 
-#include "background.h"
 #include "fem.h"
+#include "newest.h"
 #include "tape.h"
-
-#include <mutex>
 
 // The part of the program where the regions of the plane, such as 1 < x < 3 {0 < y < 2}, are pieces of a material. See fem.h
 
@@ -64,22 +62,7 @@ struct MaterialPicture {
 FemProblem problemOf(const MaterialRequest& request, int study);
 void solveMaterials(const MaterialRequest& request, const std::function<void(MaterialPicture)>& send);
 
-class MaterialSolver {                           // as AntennaSolver
-public:
-    ~MaterialSolver() { clear(); }
-    void ask(const MaterialRequest& request);
-    bool receive();
-    void clear();
-    const std::shared_ptr<const MaterialPicture>& now() const { return now_; }
-    JobPtr job() const { return job_ && !job_->done() ? job_ : nullptr; }
-
-private:
-    struct Channel { std::mutex mutex; std::shared_ptr<MaterialPicture> next; std::atomic<bool> useful{false}; };
-    std::string wanted_;
-    JobPtr job_;
-    std::shared_ptr<Channel> channel_;
-    std::shared_ptr<const MaterialPicture> now_;
-};
+using MaterialSolver = Newest<MaterialRequest, MaterialPicture>;
 
 // What the graphics card draws, see Painting.shader. Each triangle has the values of its corners and of the middles of its sides
 struct Painting {
@@ -93,6 +76,7 @@ struct Painting {
     bool both = false;                           // the colors have two sides
     bool mean = false;                           // the values cannot be negative
     bool turns = false;                          // a wave: "line" is the imaginary part of the values. See Painting.shader
+    bool sum = false;                            // of a wave: also when it cannot be negative, its two parts are added
     double phase = 0;                            // of it. NAN: its strength
     double spacing = 0;                          // between the lines. 0: without them
 };

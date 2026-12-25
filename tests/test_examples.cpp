@@ -46,6 +46,11 @@ int main(int argc, char** argv) {
             check(last.solution && last.finished && last.error.empty(), name + " has a field: " + last.error);
             if (last.solution) for (const char seen : last.solution->mesh->empty) check(!seen, name + ": all its pieces are seen");
         }
+        if (g.quantum) {
+            QuantumPicture last;
+            solveQuantum(g.particle(), [&](QuantumPicture p) { last = std::move(p); });
+            check(last.error.empty() && g.quantumError().empty() && !last.states.empty(), name + " has states: " + last.error + g.quantumError());
+        }
         if (g.simulate) check(g.request != nullptr, name + " has equations");
         // The same after writing it and reading it
         const std::string before = text(g);

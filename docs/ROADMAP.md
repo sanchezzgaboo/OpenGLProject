@@ -11,13 +11,13 @@ The button **Simulate** has four parts:
 - **Magnetic field**: the field of thin wires in air (law of Biot and Savart), with their resistance and inductance. It is very precise for wires, but it cannot have iron, induced currents or heat.
 - **Materials**: iron, magnets, conductors and insulators in a plane or around an axis, with finite elements. Fields, force, inductance, capacitance, induced currents at one frequency, and heat. [How it works](FEM.md).
 
-Stages 1, 2, 3 and W1 are done, and also 4 and 5 without time (one frequency, and the final heat). The rest is a proposal. There are three roads from here, and they do not need to be finished in order:
+Stages 1, 2, 3, W1, Q1 and Q3 are done, and also 4 and 5 without time (one frequency, and the final heat). The rest is a proposal. There are three roads from here, and they do not need to be finished in order:
 
 | Road | First step | Why first |
 |---|---|---|
 | [Materials, heat and transformers](#summary) | 4 and 5 in time, then 6 | The mesh and the materials exist |
 | [Waves and antennas](#waves-and-antennas) | W3. Transmission lines | They are small, and they join circuits with waves |
-| [Quantum physics](#quantum-physics) | Q1. States of energy in 1D | It uses the equations that exist |
+| [Quantum physics](#quantum-physics) | Q2. Packets in 2D | The states in 1D, in 2D and of an atom are done |
 
 # Materials, heat and transformers
 
@@ -190,11 +190,11 @@ Compare with: W1 for a dipole, and the resonances of a metallic box, which are e
 
 | Stage | What can be done with it | New mathematics | Size |
 |---|---|---|---|
-| Q1. States of energy in 1D | Wells, oscillator, double well, bands | Eigenvalues of a sparse matrix | Small |
+| Q1. States of energy in 1D and 2D (done) | Wells, oscillator, double well, bands | Eigenvalues of a sparse matrix | Small |
 | Q2. Complex unknowns | Schrodinger written in one line, packets in 2D | Steps that keep the probability | Medium |
-| Q3. Atom of hydrogen | Orbitals and transitions | Radial equation, spherical harmonics | Medium |
+| Q3. Atom of hydrogen (done) | Orbitals and transitions | Radial equation, spherical harmonics | Medium |
 
-The example "Quantum packet and a barrier" already does the tunnel effect in 1D, with the real part and the imaginary one as two equations.
+They are in the part **Quantum**, and what follows is the plan as it was. The example "Packet against a barrier" also does the tunnel effect in 1D, with the real part and the imaginary one as two equations.
 
 ## Q1. States of energy in 1D
 

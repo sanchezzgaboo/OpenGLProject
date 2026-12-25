@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# A mixture of 1s and 2p. The charge moves from side to side, as in an antenna, and that is the light of 121.6 nm. In nm, eV and fs.
+Quantum space=2 nano=1 state=0 mix=2 show=1 count=2 opacity=0.7
+color=0 : V(r) = -1.43996/r

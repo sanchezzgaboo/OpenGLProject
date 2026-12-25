@@ -81,7 +81,7 @@ struct App {
         renderer.sheet = ui.sheet();
         renderer.block = ui.block();
         renderer.painting = ui.painting();
-        renderer.paintingPhase = ui.paintingPhase();
+        renderer.paintingTurn = ui.paintingTurn();
         ImGui::Render();
 
         // Window units to pixels: they are different on some screens
@@ -271,7 +271,7 @@ int main(int count, char** given) {
     for (std::string& a : arguments) argv.push_back(a.data());
     const int argc = (int)argv.size();
     // For the images of the documentation:
-    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--antenna] [--ant name value] [--materials] [--mat name value] [--set name value] [--settings page] [--no-panel] [--no-menu] [--example Topic/Name] [--zoom units per pixel] "y = x^2" ... or a file .graph
+    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--antenna] [--ant name value] [--materials] [--mat name value] [--quantum] [--quant name value] [--set name value] [--settings page] [--no-panel] [--no-menu] [--example Topic/Name] [--zoom units per pixel] "y = x^2" ... or a file .graph
     std::string capturePath;
     bool bench = false;
     std::string example, file;
@@ -280,7 +280,7 @@ int main(int count, char** given) {
     std::vector<std::pair<int, std::string>> styles;
     std::vector<std::pair<std::string, std::string>> simulation;   // options of the equations in time
     std::vector<std::pair<std::string, std::string>> field;    // options of the magnetic field
-    std::vector<std::pair<std::string, std::string>> antenna, materials;
+    std::vector<std::pair<std::string, std::string>> antenna, materials, quantum;
     int width = 1280, height = 800;
     double unitsPerPixel = 0, unitsPerPixelY = 0;
     glm::dvec2 center(NAN);
@@ -297,6 +297,8 @@ int main(int count, char** given) {
         else if (!std::strcmp(argv[i], "--simulate")) app.ui.graph.simulate = true;
         else if (!std::strcmp(argv[i], "--antenna")) app.ui.graph.is3D = app.ui.graph.antenna = true;
         else if (!std::strcmp(argv[i], "--materials")) app.ui.graph.materials = true;
+        else if (!std::strcmp(argv[i], "--quantum")) app.ui.graph.quantum = true;
+        else if (!std::strcmp(argv[i], "--quant") && i + 2 < argc) { quantum.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
         else if (!std::strcmp(argv[i], "--mat") && i + 2 < argc) { materials.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
         else if (!std::strcmp(argv[i], "--ant") && i + 2 < argc) { antenna.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
         else if (!std::strcmp(argv[i], "--sim") && i + 2 < argc) { simulation.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
@@ -387,6 +389,7 @@ int main(int count, char** given) {
     for (const auto& [name, value] : field) app.ui.graph.field.set(name, value);
     for (const auto& [name, value] : simulation) app.ui.graph.sim.set(name, value);
     for (const auto& [name, value] : materials) app.ui.graph.mat.set(name, value);
+    for (const auto& [name, value] : quantum) app.ui.graph.quant.set(name, value);
     for (const auto& [name, value] : antenna) app.ui.graph.ant.set(name, value);
 
     if (bench) {

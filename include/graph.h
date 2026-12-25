@@ -9,6 +9,7 @@
 #include "impulses.h"
 #include "antenna.h"
 #include "materials.h"
+#include "quantum.h"
 #include "tape.h"
 #include "theme.h"
 #include "vectors.h"
@@ -141,6 +142,10 @@ public:
     bool materials = false;              // the regions are pieces of a material
     MaterialOptions mat;
     MaterialRequest pieces() const;
+    bool quantum = false;                // a particle in the potential V
+    QuantumOptions quant;
+    QuantumRequest particle() const;
+    const std::string& quantumError() const { return quantumError_; }
     bool simulate = false;               // some lines are equations that evolve in time. Then analyze() decides is3D
     SimulationOptions sim;
     std::shared_ptr<const SimulationRequest> request;   // of the equations, or null when they are not complete
@@ -192,6 +197,9 @@ private:
     void paintColor(Expression& e, const NodePtr& color);
     void applyStyles();
     void analyzePieces(const std::function<double(const std::string&)>& number);   // in graph_materials.cpp
+    void analyzeQuantum(const std::function<double(const std::string&)>& number);  // in graph_quantum.cpp
+    std::shared_ptr<const Tape> potential_;
+    std::string potentialText_, quantumError_;
     void takeImpulses(Expression& e);
     void calculateStems(Expression& e, const NodePtr& loop);
 

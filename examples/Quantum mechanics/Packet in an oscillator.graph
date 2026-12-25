@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# With this width it does not spread, and it moves as a ball with a spring. Change the width: it breathes.
+Quantum packet=1 low=-10 high=10 place=-4 width=0.7071
+color=0 : V(x) = x^2/2

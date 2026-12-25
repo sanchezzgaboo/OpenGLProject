@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# An electron in gallium arsenide moves as if it had 0.067 of its mass, so a well of 10 nm already separates its levels.
+Quantum nano=1 mass=0.067 low=-15 high=15 count=5
+color=0 : V(x) = {|x| < a/2: 0, 0.3}
+color=1 : a = 10 {4 <= a <= 20}

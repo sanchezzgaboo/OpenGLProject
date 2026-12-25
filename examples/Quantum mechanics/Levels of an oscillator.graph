@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The energies are 1/2, 3/2, 5/2... Move k: a stronger spring separates them. Click a level to see it alone.
+Quantum low=-8 high=8
+color=0 : V(x) = k x^2/2
+color=1 : k = 1 {0.2 <= k <= 4}

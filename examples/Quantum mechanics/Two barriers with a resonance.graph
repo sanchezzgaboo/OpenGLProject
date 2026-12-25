@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Each barrier stops most of the packet, but with the energy of the level between them it goes through both. Move U.
+Quantum packet=1 show=1 low=-150 high=150 place=-60 width=12 speed=1.21
+color=0 : V(x) = {1.25 < |x| < 1.85: U, 0}
+color=1 : U = 2 {0 <= U <= 5}

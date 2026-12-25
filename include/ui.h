@@ -30,9 +30,9 @@ public:
     std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
     const FieldScale& fieldScale() const { return scale3D_; }
     std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : graph.antenna ? antennaSheet_ : nullptr; }
-    double paintingPhase() const { return antennaPhase_; }
-    std::shared_ptr<const Painting> painting() const { return graph.materials ? painting_ : nullptr; }
-    std::shared_ptr<const Block> block() const { return graph.simulate ? simBlock_ : nullptr; }
+    glm::dvec2 paintingTurn() const { return graph.quantum ? quantumTurn_ : glm::dvec2(std::cos(antennaPhase_), std::sin(antennaPhase_)); }
+    std::shared_ptr<const Painting> painting() const { return graph.materials ? painting_ : graph.quantum ? quantumPainting_ : nullptr; }
+    std::shared_ptr<const Block> block() const { return graph.simulate ? simBlock_ : graph.quantum ? quantumBlock_ : nullptr; }
     void stopAt(double time) { simTime_ = time; simPlaying_ = false; simStill_ = true; }    // of the equations, for the images
 
     void loadFonts();
@@ -41,13 +41,13 @@ public:
     Viewport graphArea() const { return area_; }
     bool animating() const;
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && materials_.job()); }
+    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
 
-    enum Mode { Flat, Space, Magnetic, Equations, Antennas, Materials };
-    int mode() const { return graph.materials ? Materials : graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
+    enum Mode { Flat, Space, Magnetic, Equations, Antennas, Materials, Quantum };
+    int mode() const { return graph.quantum ? Quantum : graph.materials ? Materials : graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
     void setMode(int mode);
 
     // The files, in ui_files.cpp
@@ -240,7 +240,7 @@ private:
     void antennaResults(const Expression& e, float width);
     void antennaLabels();
     // Pieces of a material, in ui_materials.cpp
-    MaterialSolver materials_;
+    MaterialSolver materials_{solveMaterials};
     std::shared_ptr<const Painting> painting_;
     std::string paintingLook_;
     bool fitMaterials_ = false;           // the view will show all the pieces
@@ -251,6 +251,21 @@ private:
     void materialRow(Expression& e, float width);
     void materialResults(const Expression& e, float width);
     void materialLabels();
+    // A quantum particle, in ui_quantum.cpp
+    QuantumSolver quantum_{solveQuantum};
+    std::shared_ptr<const Painting> quantumPainting_;
+    std::shared_ptr<const Block> quantumBlock_;
+    std::vector<float> orbitalA_, orbitalB_;
+    float orbitalLow_ = 0, orbitalHigh_ = 1;       // densities of the first color and the last one
+    std::string quantumLook_, quantumStart_, quantumFit_;      // what was drawn, which packet, and which atom chose the view
+    glm::dvec2 quantumTurn_{1, 0};
+    double quantumTime_ = 0, quantumReach_ = 1, quantumRange_ = 0;
+    bool quantumMoves_ = false, quantumPause_ = false, keepRange_ = false;
+    std::pair<int, int> quantumChosen(const QuantumPicture& p) const;
+    double quantumRate(const QuantumPicture& p) const;
+    void askQuantum(double seconds);
+    void quantumPanel(float width);
+    void quantumLabels();
     float legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high);    // returns where the next one goes
     void fieldLabels();                   // the colors, and the field under the mouse
     bool textBox(int id, const char* name, std::string& text, const char* hint, float width, const char* help, bool wrong = false);

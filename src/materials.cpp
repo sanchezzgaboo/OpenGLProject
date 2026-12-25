@@ -225,41 +225,6 @@ void solveMaterials(const MaterialRequest& request, const std::function<void(Mat
     show(last, true);
 }
 
-void MaterialSolver::ask(const MaterialRequest& request) {
-    std::string key = request.key();
-    if (key == wanted_) return;
-    if (job_ && !job_->done()) {
-        if (!channel_->useful && job_->seconds() < 3) return;
-        job_->cancel();
-    }
-    wanted_ = std::move(key);
-    channel_ = std::make_shared<Channel>();
-    job_ = Background::start([request, channel = channel_] {
-        solveMaterials(request, [&](MaterialPicture p) {
-            { std::lock_guard<std::mutex> lock(channel->mutex); channel->next = std::make_shared<MaterialPicture>(std::move(p)); }
-            channel->useful = true;
-            Background::changed();
-        });
-    });
-}
-
-bool MaterialSolver::receive() {
-    if (!channel_) return false;
-    std::shared_ptr<MaterialPicture> next;
-    { std::lock_guard<std::mutex> lock(channel_->mutex); next.swap(channel_->next); }
-    if (!next) return false;
-    now_ = next;
-    return true;
-}
-
-void MaterialSolver::clear() {
-    if (job_) job_->cancel();
-    job_ = nullptr;
-    channel_ = nullptr;
-    now_ = nullptr;
-    wanted_.clear();
-}
-
 double niceAbove(double v) {
     if (!(v > 0) || !std::isfinite(v)) return 1;
     const double power = std::pow(10, std::floor(std::log10(v)));
@@ -299,16 +264,21 @@ static void outline(Painting& out, const Mesh& mesh, bool heat) {
     }
 }
 
-static void addTriangle(Painting& out, const dvec2* p, const double* v, const double* l, bool curved) {
+// A side that is curved is divided in two. The other ones are not, or there would be points without color between neighbors
+static void addTriangle(Painting& out, const dvec2* p, const double* v, const double* l) {
     Painting::Vertex w;
     for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) { w.value[k][i] = (float)v[k * 3 + i]; w.line[k][i] = (float)l[k * 3 + i]; }
     static const glm::vec2 inside[6] = {{1, 0}, {0, 1}, {0, 0}, {0, 0.5f}, {0.5f, 0}, {0.5f, 0.5f}};
-    static const int whole[] = {0, 1, 2}, parts[] = {0, 5, 4, 5, 1, 3, 4, 3, 2, 5, 3, 4};
-    for (int i = 0; i < (curved ? 12 : 3); i++) { const int c = curved ? parts[i] : whole[i]; w.place = glm::vec2(p[c] - out.center); w.inside = inside[c]; out.vertices.push_back(w); }
-}
-static bool isCurved(const dvec2* p) {
-    for (int i = 0; i < 3; i++) { const dvec2 &a = p[(i + 1) % 3], &b = p[(i + 2) % 3]; if (glm::length(p[3 + i] - (a + b) * 0.5) > 1e-6 * glm::length(b - a)) return true; }
-    return false;
+    const auto add = [&](const dvec2& place, const glm::vec2& in) { w.place = glm::vec2(place - out.center); w.inside = in; out.vertices.push_back(w); };
+    int around[6], count = 0;
+    for (int i = 0; i < 3; i++) {
+        const int next = (i + 1) % 3, middle = 3 + (i + 2) % 3;
+        around[count++] = i;
+        if (glm::length(p[middle] - (p[i] + p[next]) * 0.5) > 1e-6 * glm::length(p[next] - p[i])) around[count++] = middle;
+    }
+    if (count == 3) { for (int i = 0; i < 3; i++) add(p[i], inside[i]); return; }
+    const dvec2 center = (4.0 * (p[3] + p[4] + p[5]) - (p[0] + p[1] + p[2])) / 9.0;
+    for (int i = 0; i < count; i++) { add(center, glm::vec2(1 / 3.0f)); for (const int k : {around[i], around[(i + 1) % count]}) add(p[k], inside[k]); }
 }
 
 // Real and imaginary part, so the wave can move without calculating it again
@@ -339,7 +309,7 @@ static std::shared_ptr<Painting> paintWave(const FemSolution& s, int show) {
             dvec2 p[6];
             double x[6], y[6];
             for (int n = 0; n < 6; n++) { p[n] = places[k[n]]; x[n] = values[k[n]].real(); y[n] = values[k[n]].imag(); }
-            addTriangle(*out, p, x, y, true);
+            addTriangle(*out, p, x, y);
         }
     }
     for (const auto& e : mesh.triangles) {
@@ -349,7 +319,7 @@ static std::shared_ptr<Painting> paintWave(const FemSolution& s, int show) {
         for (int i = 0; i < 6; i++) { p[i] = mesh.points[e.v[i]]; x[i] = s.value[e.v[i]].real(); y[i] = s.value[e.v[i]].imag(); }
         const dvec2 a = p[1] - p[0], b = p[2] - p[0];
         places.push_back({std::hypot(x[3], y[3]), std::fabs(a.x * b.y - a.y * b.x)});
-        addTriangle(*out, p, x, y, isCurved(p));
+        addTriangle(*out, p, x, y);
     }
     std::sort(places.begin(), places.end());
     double whole = 0, until = 0, top = 1;
@@ -413,7 +383,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
             values.push_back((v[3] + v[4] + v[5]) / 3);
             if (!current && !moves) places.push_back({values.back(), std::sqrt(std::fabs(a.x * b.y - a.y * b.x))});
         }
-        addTriangle(*out, p, v, l, isCurved(p));
+        addTriangle(*out, p, v, l);
     }
     // Rings outside of the mesh, larger and larger. They start a little inside, so there is no space between them
     const size_t inside = out->vertices.size();
@@ -439,7 +409,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
             dvec2 p[6];
             double x[6], y[6];
             for (int n = 0; n < 6; n++) { p[n] = places[k[n]]; x[n] = v[k[n]]; y[n] = l[k[n]]; }
-            addTriangle(*out, p, x, y, true);
+            addTriangle(*out, p, x, y);
         }
     }
     std::rotate(out->vertices.begin(), out->vertices.begin() + inside, out->vertices.end());       // under the mesh

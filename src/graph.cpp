@@ -213,6 +213,7 @@ void Graph::wait() {
 }
 
 void Graph::analyze() {
+    if (quantum) is3D = quant.space == QuantumOptions::Atom;
     if (!simulate) { request = nullptr; analyzeLines(); return; }
     // The equations decide if the drawing has 3D, which changes the other lines
     const bool before = is3D;
@@ -1032,6 +1033,7 @@ void Graph::applyStyles() {
         ant.to = number(ant.high, (float)(ant.megahertz * 1.5), 1e-6f, 1e7f);
         ant.offset = number(ant.at, 0, -1e9f, 1e9f);
     }
+    if (quantum) analyzeQuantum([&](const std::string& text) { return (double)numberExactly(text); });
     for (Expression& e : expressions) e.piece = nullptr;
     if (materials) analyzePieces([&](const std::string& text) { return (double)numberExactly(text); });
     for (Expression& e : expressions) {
@@ -1277,7 +1279,7 @@ bool Graph::save(const std::string& path) const {
 void Graph::write(std::ostream& file, Written what) const {
     file << "OpenGLGrapher 3\n";
     if (what == Everything) { std::istringstream in(notes); for (std::string line; std::getline(in, line);) file << "# " << line << '\n'; }
-    file << (simulate ? "Equations " + sim.text() : materials ? "Materials " + mat.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D");
+    file << (quantum ? "Quantum " + quant.text() : simulate ? "Equations " + sim.text() : materials ? "Materials " + mat.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D");
     if (what == Everything && !view.empty()) file << " view=" << view;
     file << '\n';
     file.precision(17);
@@ -1356,6 +1358,8 @@ bool Graph::read(std::istream& file) {
     antenna = line.rfind("Antenna", 0) == 0;
     materials = line.rfind("Materials", 0) == 0;
     mat = MaterialOptions{};
+    quantum = line.rfind("Quantum", 0) == 0;
+    quant = QuantumOptions{};
     is3D = magnetic || antenna || line.rfind("3D", 0) == 0;
     simulate = line.rfind("Equations", 0) == 0;
     field = FieldOptions{};
@@ -1365,6 +1369,7 @@ bool Graph::read(std::istream& file) {
         std::istringstream in(line);
         for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) {
             if (word.rfind("view=", 0) == 0) view = word.substr(5);
+            else if (quantum) quant.set(word.substr(0, equal), word.substr(equal + 1));
             else if (materials) mat.set(word.substr(0, equal), word.substr(equal + 1));
             else if (antenna) ant.set(word.substr(0, equal), word.substr(equal + 1));
             else if (magnetic) field.set(word.substr(0, equal), word.substr(equal + 1));

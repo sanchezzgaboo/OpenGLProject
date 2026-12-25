@@ -53,7 +53,7 @@ struct Block {
     float low = -1, high = 1;
     std::vector<float> values;                     // of the largest one: from 0 to 1, or from -1 when it has two sides
     bool both = false;
-    float density = 1;
+    float density = 1, haze = 0.1f;                // haze: where the value is 0
     glm::vec3 colors[9];
     int normal = -1;                               // of the plane that is also seen: x, y or z
     float at = 0;
@@ -77,7 +77,7 @@ public:
     std::shared_ptr<const Sheet> sheet;            // of the equations in time, or null
     std::shared_ptr<const Block> block;            // the same, in the whole space
 
-    double paintingPhase = 0;                      // of a wave
+    glm::dvec2 paintingTurn{1, 0};                // of a wave: cos and sin of its phase, or the parts of two states
     std::shared_ptr<const Painting> painting;      // of the materials in 2D, or null
 
     std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
@@ -149,7 +149,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; std::shared_ptr<const Painting> painting; double phase = 0; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; std::shared_ptr<const Painting> painting; glm::dvec2 turn{1, 0}; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id

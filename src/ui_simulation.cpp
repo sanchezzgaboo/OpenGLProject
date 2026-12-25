@@ -23,7 +23,7 @@ static double roundUp(double v) {
 }
 
 std::string withUnit(double v, const char* unit, int digits) {
-    static const std::pair<double, const char*> sizes[] = {{1e9, "G"}, {1e6, "M"}, {1e3, "k"}, {1, ""}, {1e-3, "m"}, {1e-6, "\xC2\xB5"}, {1e-9, "n"}, {1e-12, "p"}, {1e-15, "f"}};
+    static const std::pair<double, const char*> sizes[] = {{1e9, "G"}, {1e6, "M"}, {1e3, "k"}, {1, ""}, {1e-3, "m"}, {1e-6, "\xC2\xB5"}, {1e-9, "n"}, {1e-12, "p"}, {1e-15, "f"}, {1e-18, "a"}};
     char text[60];
     const std::string name = *unit ? std::string(" ") : "";
     for (const auto& [size, prefix] : sizes) if (std::fabs(v) >= 0.99995 * size) {
@@ -215,19 +215,19 @@ void UI::makeBlock(const Simulation& s) {
 
 // ------------------------------------------------------------------ The options
 
-// Equations, magnetic field, antennas or materials
+// The parts that need time, or a field in the space
 void UI::simulationSwitch(float width) {
-    const float pad = 10 * scale_, wide = (width - 2 * pad - 2 * scale_) / 2;
+    const float pad = 10 * scale_, wide = (width - 2 * pad - 4 * scale_) / 3;
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 4 * scale_});
-    for (const int m : {Equations, Magnetic, Antennas, Materials}) {
-        if (m == Magnetic || m == Materials) ImGui::SameLine(0, 2 * scale_);
-        else if (m == Antennas) ImGui::SetCursorPosX(pad);
+    for (const int m : {Equations, Magnetic, Antennas, Materials, Quantum}) {
+        if (m == Materials) ImGui::SetCursorPosX(pad);
+        else if (m != Equations) ImGui::SameLine(0, 2 * scale_);
         const bool selected = mode() == m;
         const ImVec4 accent = vec(theme_.palette[settings.accent], 0.45f);
         if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
-        if (ImGui::Button(m == Materials ? "Materials" : m == Antennas ? "Antennas" : m == Magnetic ? "Wires" : "Equations", {wide, 0})) setMode(m);
+        if (ImGui::Button(m == Quantum ? "Quantum" : m == Materials ? "Materials" : m == Antennas ? "Antennas" : m == Magnetic ? "Wires" : "Equations", {wide, 0})) setMode(m);
         if (selected) ImGui::PopStyleColor(2);
-        tooltip(m == Materials ? "The regions are pieces of iron, copper, magnets... Magnetic and electric fields and heat, with finite elements" : m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
+        tooltip(m == Quantum ? "A particle in a potential V: its energies, its functions, atoms, and packets that go through barriers" : m == Materials ? "The regions are pieces of iron, copper, magnets... Magnetic and electric fields and heat, with finite elements" : m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
     }
 }
 

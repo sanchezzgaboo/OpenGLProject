@@ -21,6 +21,7 @@ uniform vec3 u_high;
 uniform sampler3D u_values;              // from -1 or 0 to 1
 uniform float u_size;                    // points of each side. The first and the last are on the faces
 uniform float u_signed;                  // 1: also negative values, and 0 is not seen
+uniform float u_haze;                    // seen where the value is 0, when there are no negative ones
 uniform float u_density;                 // of the strongest value
 uniform vec3 u_colors[9];
 uniform vec4 u_plane;                    // what is behind it is not seen: normal, and distance. Normal 0: there is no plane
@@ -57,7 +58,7 @@ void main() {
         vec3 inside = (u_eye + place * direction - u_low) / (u_high - u_low);
         float value = texture(u_values, (0.5 + inside * (u_size - 1.0)) / u_size).r;
         float strength = clamp(abs(value), 0.0, 1.0);
-        float density = u_signed > 0.5 ? smoothstep(0.01, 0.3, strength) : 0.10 + 0.90 * strength;
+        float density = u_signed > 0.5 ? smoothstep(0.01, 0.3, strength) : u_haze + (1.0 - u_haze) * strength;
         float part = 1.0 - exp(-u_density * density * size / whole);
         color += open * part * paint(u_signed > 0.5 ? 0.5 + 0.5 * value : value);
         open *= 1.0 - part;

@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The two first levels are almost equal. Their sum is a particle in one well, that goes to the other one and returns. Move d.
+Quantum state=0 mix=1 show=1 low=-6 high=6 count=6
+color=0 : V(x) = {d/2 < |x| < d/2 + 2: 0, 4}
+color=1 : d = 0.8 {0.2 <= d <= 3}

@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# A ball would move in it without any order. The states have no simple shape either.
+Quantum space=1 state=30 count=36 low=-2.1 high=2.1 show=1
+color=0 : V(x, y) = {max(|x| - 1, 0)^2 + y^2 < 1: 0, 1000}

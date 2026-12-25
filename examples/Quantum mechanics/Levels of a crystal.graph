@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Ten equal wells. The levels are together in groups of ten: the bands, with empty spaces between them.
+Quantum low=-15 high=15 count=30 show=1
+color=0 : V(x) = {|x| < 15: {mod(x, 3) < 0.6: U, 0}}
+color=1 : U = 8 {0 <= U <= 20}

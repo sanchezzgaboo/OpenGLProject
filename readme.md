@@ -488,6 +488,30 @@ Limits of all the studies:
 - The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
 - It has not been compared with FEMM.
 
+## Quantum particles
+
+The part **Quantum** solves the equation of Schrodinger for one particle. The line `V(x) = ...` is its potential, and it can use sliders and the other functions.
+
+![States, packets and orbitals](docs/quantum.png)
+
+*The levels of an oscillator, a packet that meets a barrier, a room with the shape of a stadium, and an orbital of hydrogen.*
+
+- **Line**: the levels of energy, with their functions drawn over the potential. Click a level to see only that one, and Shift + click to add another one: they beat.
+- **Packet**: a particle that starts at some place with some speed. It reflects, goes through barriers and spreads, and its phase is a color. The panel has its place, its momentum, and the probability on each side.
+- **Plane**: `V(x, y) = ...` in a square, for rings, dots and rooms of any shape.
+- **Atom**: the orbitals of an electron as a cloud. `V(r) = ...` changes the attraction, and a mixture of two orbitals shows the charge that moves when an atom sends light.
+- The units are the atomic ones, or nm, eV and fs. The mass can be another one, such as 0.067 in gallium arsenide.
+
+| Case | Compared with | Error |
+|---|---|---|
+| Box and oscillator in a line, first 10 levels | formulas | less than 0.000001 of the energy |
+| Hydrogen, up to n = 5 | -1/(2n^2) | less than 0.000001 |
+| Two wells, a triangle and other potentials with a formula | formulas | less than 0.00001 |
+| Oscillator in a plane, first 10 levels | formulas | 0.0003 |
+| Reflection of a packet at a step | formula | 0.002 |
+
+A packet is a sum of states, so it does not have an error that grows with time. There are walls at the two ends: a packet that arrives there returns, and the levels over a well of finite height depend on where the ends are. There is only one particle, without spin and without magnetic field.
+
 ## Colors and styles
 
 Hold the icon of a line, or right click it, to open its style: color, opacity, width, and solid, dashed or dotted lines. Regions also have the opacity of their fill. The opacity and the width can be the name of a slider.
@@ -768,7 +792,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Resistance and inductance of wires, and antennas
 - [x] Electromagnetic waves in 2D, of one frequency
 - [ ] Electromagnetic waves in 3D ([road](docs/ROADMAP.md#waves-and-antennas))
-- [ ] States of energy and the atom of hydrogen ([road](docs/ROADMAP.md#quantum-physics))
+- [x] States of energy, packets and the atom of hydrogen
+- [ ] Quantum packets in 2D ([road](docs/ROADMAP.md#quantum-physics))
 - [x] Magnetic materials, induced currents, capacitors and heat, with finite elements
 - [ ] Transformers joined with a circuit, and materials in 3D ([road](docs/ROADMAP.md))
 - [ ] Tables of data

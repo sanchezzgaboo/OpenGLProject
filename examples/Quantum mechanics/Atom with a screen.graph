@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Other charges hide the nucleus from far away. With a small a, there are no states inside: their energies are over 0.
+Quantum space=2 count=3
+color=0 : V(r) = -e^(-r/a)/r
+color=1 : a = 3 {0.5 <= a <= 20}

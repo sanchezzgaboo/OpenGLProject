@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# Click a state, and choose its direction. Red and blue are the two signs of the function.
+Quantum space=2 state=5
+color=0 : V(r) = -1/r
