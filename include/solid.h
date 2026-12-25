@@ -26,12 +26,19 @@ struct SolidSolution {
     std::vector<double> inductance;              // of them, by rows
     double energy = 0, core = 0, lost = 0, highest = 0;       // the energy is the largest one of each turn
     double change = NAN;                         // of the energy, from the calculation with larger bricks
-    int unknowns = 0, steps = 0, rounds = 0;     // rounds: of the iron
+    int unknowns = 0, steps = 0, rounds = 0;     // rounds: of the iron, or turns of a wave
+    // Of a wave: then h is the electric field in V/m, mu is 1, and "at" gives E. See YeeResult
+    bool wave = false;
+    double radiated = 0, absorbed = 0, directivity = 0, shadow = 0, radar = 0, cube = 0;
+    glm::dvec3 best{0};
+    std::vector<std::complex<double>> impedance;              // of each part with a current
     bool finished = false;
 
     bool alternating() const { return !hi[0].empty(); }
     // In teslas. The place is in the unit of the graph. of an alternating field: at the moment of its largest energy
     glm::dvec3 at(const glm::dvec3& p) const;
+    glm::dvec3 at(const glm::dvec3& p, double turn) const;    // at another moment of the turn, in radians
+    glm::dvec3 sizes(const glm::dvec3& p) const;              // the largest one of each part of the field
     double strength(const glm::dvec3& p) const;  // the largest one of each turn
     int partAt(const glm::dvec3& p) const;       // or -1
     glm::dvec3 low() const { return {lines[0].front(), lines[1].front(), lines[2].front()}; }
@@ -43,10 +50,11 @@ private:
 struct SolidPicture { std::shared_ptr<const SolidSolution> solution; std::string error; };
 
 SolidSolution solveSolid(const MaterialRequest& request, int bricks);
+void solveSolidWaves(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);   // called by the next one. See solid_waves.cpp
 void solveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);       // from larger bricks to smaller ones
 using SolidSolver = Newest<MaterialRequest, SolidPicture>;
 
-// The slice, the lines, the arrows and the whole field, for the same drawing as the field of the wires
-std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolution>& solution, const FieldOptions& options, double range);
+// The slice, the lines, the arrows and the whole field, for the same drawing as the field of the wires. turn: a moment, or NAN for the largest values
+std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolution>& solution, const FieldOptions& options, double range, double turn = NAN);
 
 #endif // SOLID_H

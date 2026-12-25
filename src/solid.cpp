@@ -625,6 +625,7 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
 }
 
 void solveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send) {
+    if (request.options.study == FemProblem::Wave) { solveSolidWaves(request, send); return; }
     static const int bricks[] = {60000, 220000, 700000};
     SolidPicture picture;
     const auto quick = std::make_shared<SolidSolution>(solveSolid(request, 40000));
@@ -693,6 +694,8 @@ void SolidSolution::both(const dvec3& p, dvec3& re, dvec3& im) const {
     re *= change; im *= change;
 }
 dvec3 SolidSolution::at(const dvec3& p) const { dvec3 a, b; both(p, a, b); return a; }
+dvec3 SolidSolution::at(const dvec3& p, double turn) const { dvec3 a, b; both(p, a, b); return a * std::cos(turn) - b * std::sin(turn); }
+dvec3 SolidSolution::sizes(const dvec3& p) const { dvec3 a, b; both(p, a, b); return glm::sqrt(a * a + b * b); }
 double SolidSolution::strength(const dvec3& p) const {
     dvec3 a, b;
     both(p, a, b);
@@ -712,8 +715,10 @@ int SolidSolution::partAt(const dvec3& p) const {
 
 // ------------------------------------------------------------------ Drawing
 
-std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolution>& solution, const FieldOptions& o, double range) {
+std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolution>& solution, const FieldOptions& o, double range, double turn) {
     const SolidSolution& s = *solution;
+    const auto at = [&](const dvec3& p) { return std::isnan(turn) ? s.at(p) : s.at(p, turn); };
+    const auto strength = [&](const dvec3& p) { return std::isnan(turn) ? s.strength(p) : glm::length(s.at(p, turn)); };
     const auto out = std::make_shared<FieldPicture>();
     FieldPicture& f = *out;
     f.options = o; f.range = range; f.linear = true;
@@ -722,22 +727,25 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
     if (o.slice) {
         f.size = 201;
         const auto slice = std::make_shared<std::vector<float>>(f.size * f.size);
-        parallelFor(f.size, [&](int j) { for (int i = 0; i < f.size; i++) (*slice)[j * f.size + i] = (float)s.strength(o.place(range * (2.0 * i / (f.size - 1) - 1), range * (2.0 * j / (f.size - 1) - 1))); });
+        parallelFor(f.size, [&](int j) { for (int i = 0; i < f.size; i++) (*slice)[j * f.size + i] = [&] {
+            const dvec3 p = o.place(range * (2.0 * i / (f.size - 1) - 1), range * (2.0 * j / (f.size - 1) - 1));
+            return s.wave && (glm::any(glm::lessThan(p, s.low())) || glm::any(glm::greaterThan(p, s.high()))) ? -1e9f : (float)strength(p);       // nothing is known there
+        }(); });
         f.slice = slice;
     }
     if (o.volume) {
         f.depth = 57;
         const auto cloud = std::make_shared<std::vector<float>>(f.depth * f.depth * f.depth);
         const auto place = [&](int i) { return range * (2.0 * i / (f.depth - 1) - 1); };
-        parallelFor(f.depth, [&](int k) { for (int j = 0; j < f.depth; j++) for (int i = 0; i < f.depth; i++) (*cloud)[(k * f.depth + j) * f.depth + i] = (float)s.strength({place(i), place(j), place(k)}); });
+        parallelFor(f.depth, [&](int k) { for (int j = 0; j < f.depth; j++) for (int i = 0; i < f.depth; i++) (*cloud)[(k * f.depth + j) * f.depth + i] = (float)strength({place(i), place(j), place(k)}); });
         f.cloud = cloud;
     }
     if (o.arrows) {
         const double apart = 2 * range / (o.space ? std::min(o.density, 12) : o.density * 1.5);
         const int half = (int)std::floor(range * 0.99 / apart);
         for (int i = -half; i <= half; i++) for (int j = -half; j <= half; j++) for (int k = o.space ? -half : 0; k <= (o.space ? half : 0); k++) {
-            const dvec3 p = o.space ? dvec3(i, j, k) * apart : o.place(i * apart, j * apart), b = s.at(p);
-            if (const double l = glm::length(b); l > 1e-4 * s.highest) f.arrows.push_back({p - b / l * (0.42 * apart), p + b / l * (0.42 * apart), s.strength(p)});
+            const dvec3 p = o.space ? dvec3(i, j, k) * apart : o.place(i * apart, j * apart), b = at(p);
+            if (const double l = glm::length(b); l > 1e-4 * s.highest) f.arrows.push_back({p - b / l * (0.42 * apart), p + b / l * (0.42 * apart), strength(p)});
         }
     }
     const auto lines = std::make_shared<std::vector<FieldLine>>();
@@ -748,7 +756,7 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
         std::vector<std::pair<double, dvec3>> seeds;
         for (int i = -half; i <= half; i++) for (int j = -half; j <= half; j++) for (int k = o.space ? -half : 0; k <= (o.space ? half : 0); k++) {
             const dvec3 p = o.space ? dvec3(i, j, k) * (apart / 2) : o.place(i * apart / 2, j * apart / 2);
-            if (const double b = glm::length(s.at(p)); b > 4e-3 * s.highest) seeds.push_back({b, p});
+            if (const double b = glm::length(at(p)); b > 4e-3 * s.highest) seeds.push_back({b, p});
         }
         std::stable_sort(seeds.begin(), seeds.end(), [](const auto& a, const auto& b) { return a.first > b.first * 1.02; });
         const int side = (int)std::ceil(2 * range / apart) + 2;
@@ -774,7 +782,7 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
                 std::vector<dvec3>& path = halves[way < 0];
                 path.push_back(p);
                 for (int k = 0; k < 4000; k++) {
-                    const auto go = [&](const dvec3& q) { const dvec3 b = s.at(q); const double l = glm::length(b); return l > 0 ? b * (way / l) : dvec3(0); };
+                    const auto go = [&](const dvec3& q) { const dvec3 b = at(q); const double l = glm::length(b); return l > 0 ? b * (way / l) : dvec3(0); };
                     const dvec3 a = go(p), m = go(p + a * (step / 2)), d = go(p + m * (step / 2));
                     const dvec3 next = p + (a + m * 2.0 + d * 2.0 + go(p + d * step)) * (step / 6);
                     if (glm::length(next - p) < 0.05 * step) break;
@@ -789,7 +797,7 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
             for (size_t i = halves[1].size(); i-- > 1;) line.points.push_back(halves[1][i]);
             line.points.insert(line.points.end(), halves[0].begin(), halves[0].end());
             if (line.points.size() < 8) continue;
-            for (const dvec3& p : line.points) { line.strength.push_back(s.strength(p)); if (const size_t q = cellOf(p); q != (size_t)-1) taken[q] = 1; crowded.insert(spot(p)); }
+            for (const dvec3& p : line.points) { line.strength.push_back(strength(p)); if (const size_t q = cellOf(p); q != (size_t)-1) taken[q] = 1; crowded.insert(spot(p)); }
             lines->push_back(std::move(line));
         }
     }

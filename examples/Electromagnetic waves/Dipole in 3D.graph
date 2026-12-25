@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Two metal rods with a source between them, of half a wave together. The impedance of the source is near 73 ohm, and the wave goes away to the sides and not along the rods. Change f, in GHz: the current is easy to send only when the rods have the correct length.
+Materials study=3 frequency=f*10^9 space=1 moving=1
+color=0 at_part=cylinder at_of=copper at_radius=0.3 at_length=6.6 at_y=3.6 : Upper rod
+color=0 at_part=cylinder at_of=copper at_radius=0.3 at_length=6.6 at_y=-3.6 : Lower rod
+color=1 current=1 at_part=cylinder at_of=copper at_radius=0.3 at_length=0.6 : Source
+color=3 min=0.6 max=1.4 : f = 1

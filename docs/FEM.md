@@ -121,3 +121,19 @@ It has not been compared with FEMM.
 - A. Ungor, Off-centers: a new type of Steiner points for computing size-optimal quality-guaranteed Delaunay triangulations, 2004.
 - O. C. Zienkiewicz and J. Z. Zhu, A simple error estimator and adaptive procedure for practical engineering analysis, 1987.
 - J. L. Coulomb, A methodology for the determination of global electromechanical quantities from a finite element analysis, 1983.
+
+# Waves in 3D
+
+`src/yee.cpp` does not use finite elements. It is the method of K. Yee (1966), also called FDTD:
+
+- **Grid**: cubes. The electric field is at the sides of the cubes, and the magnetic one at the centers of their faces. So each curl is only a difference of four numbers, and `div B = 0` always.
+- **Time**: H changes with the curl of E, half a step later E changes with the curl of H, and so on. It is stable when `c dt < h / sqrt(3)`. A turn has a whole number of steps, and the sources start slowly during two turns.
+- **Outside**: ten cubes that absorb, with a conductivity for E and for H that grows to the outside, and a small memory (CPML, J. A. Roden and S. D. Gedney, 2000).
+- **A wave that arrives** is a formula. Only what the parts add to it is in the grid: a metal has to cancel it, and in an insulator it moves the charges.
+- **Metals**: a point of the grid is metal when the metal is at less than half a cube, and a side is metal when its two ends are. So a surface goes to the nearest plane of the grid. The size of the cubes is chosen to have more faces of the parts at those planes.
+- **Insulators**: each side has the mean of 16 places around it. The ones that follow each other along the field are as capacitors in series, and the other ones in parallel.
+- **Coils**: their current is the curl of a potential, so no charge appears in them.
+- **End**: the real and the imaginary part of the field are two values that are a quarter of a turn apart. When they change less than 1 % from one turn to the next one, it is finished.
+- **Power and far field**: from the fields that go through a box around the parts, which are the ones that currents on that box would make.
+
+The impedance of a source is its voltage, the field along it, divided by its current. In the tests its power is equal to the one that goes through the box, with a difference of less than 1 %.

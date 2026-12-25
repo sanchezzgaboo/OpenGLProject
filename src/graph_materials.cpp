@@ -195,7 +195,8 @@ MaterialRequest Graph::pieces() const {
     MaterialRequest r;
     r.options = mat;
     if (mat.space) {
-        r.options.study = FemProblem::Magnetic; r.options.evolves = false; r.options.round = false;
+        if (r.options.study != FemProblem::Wave) r.options.study = FemProblem::Magnetic;
+        r.options.evolves = false; r.options.round = false;
         for (const Expression& e : expressions) if (e.part && e.piece && e.visible) { r.pieces.push_back(*e.piece); r.parts.push_back(*e.part); }
         return r;
     }
@@ -217,7 +218,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     const bool wave = mat.study == FemProblem::Wave;
     if (wave && !(mat.hertz > 0)) mat.hertz = 1e9;
     // Without currents, something has to arrive
-    const bool sources = std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) { return e.inequality && e.visible && written(e.current); });
+    const bool sources = std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) { return e.visible && ((e.inequality && !e.part && !mat.space) || (e.part && mat.space)) && (written(e.current) || (e.part && e.part->kind == BuildPart::Coil)); });
     mat.strength = option(mat.arrives, sources ? 0 : 1, -1e9, 1e9);
     mat.angle = option(mat.direction, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
     mat.outside = {option(mat.outsideX, 0, -1e9, 1e9), option(mat.outsideY, 0, -1e9, 1e9)};

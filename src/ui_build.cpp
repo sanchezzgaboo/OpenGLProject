@@ -136,7 +136,7 @@ void UI::fitParts() {
     if (!(low.x < high.x)) return;
     fitMaterials_ = false;
     if (graph.is3D) {
-        const glm::dvec3 far = glm::max(glm::abs(low), glm::abs(high));
+        const glm::dvec3 far = glm::max(glm::abs(low), glm::abs(high)) + (graph.mat.study == FemProblem::Wave ? 0.27 * 299792458.0 / graph.mat.hertz / (graph.mat.unit == 0 ? 1 : graph.mat.unit == 1 ? 0.01 : 0.001) : 0.0);
         view3D.range = niceStep(1.2 * std::max({far.x, far.y, far.z}) / 10) * 10;
         for (const double k : {1.0, 1.2, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0}) if (const double v = k * std::pow(10, std::floor(std::log10(1.2 * std::max({far.x, far.y, far.z})))); v >= 1.2 * std::max({far.x, far.y, far.z}) * 0.999) { view3D.range = v; break; }
         return;
@@ -370,8 +370,8 @@ bool UI::moveParts() {
 
 // ------------------------------------------------------------------ In 3D
 
-std::string SolidLook::key() const { char t[120]; std::snprintf(t, sizeof t, "%ld %.17g %.17g %d%d%d ", serial, range, options.offset, options.slice, options.lines, options.arrows); return t + options.text(); }
-static void lookAtSolid(const SolidLook& r, const std::function<void(SolidShown)>& send) { send({pictureOf(r.solution, r.options, r.range)}); }
+std::string SolidLook::key() const { char t[140]; std::snprintf(t, sizeof t, "%ld %.17g %.17g %d%d%d %.4f ", serial, range, options.offset, options.slice, options.lines, options.arrows, turn); return t + options.text(); }
+static void lookAtSolid(const SolidLook& r, const std::function<void(SolidShown)>& send) { send({pictureOf(r.solution, r.options, r.range, r.turn)}); }
 SolidLooks makeSolidLooks() { return SolidLooks(lookAtSolid); }
 
 // The bricks of the calculation, with the color of their material
@@ -416,7 +416,9 @@ void UI::askSolids() {
         const double high = niceAbove(now->solution->highest);
         solidScale_.linear = true; solidScale_.low = 0;
         if (high > solidScale_.high || high < 0.55 * solidScale_.high) solidScale_.high = high;
-        if (field) { looks_.ask({now->solution, o.look, view3D.range, solidSerial_}); looks_.receive(); }
+        const bool moves = now->solution->wave && o.moving;
+        if (moves) antennaPhase_ = simStill_ ? simTime_ * 2 * PI : std::fmod(antennaPhase_ + std::min((double)ImGui::GetIO().DeltaTime, 0.1) * PI, 2 * PI);
+        if (field) { looks_.ask({now->solution, o.look, view3D.range, solidSerial_, moves ? antennaPhase_ : NAN}); looks_.receive(); }
     }
     // The parts
     char look[200];
@@ -440,7 +442,7 @@ void UI::askSolids() {
             }
             addPart(*model, r.parts[i], (int)i, size, north);
         }
-        if (field && o.painted && ready) {
+        if (field && o.painted && ready && !now->solution->wave) {
             // Of the field just under each face. The wires stay as copper
             const SolidSolution& s = *now->solution;
             parallelFor(((int)model->vertices.size() + 1023) / 1024, [&](int block) {
@@ -538,7 +540,19 @@ void UI::solidPanel(float width) {
     else if (p && p->solution && model_) {
         const SolidSolution& s = *p->solution;
         const auto result = [&](const std::string& name, const char* help) { ImGui::SetCursorPosX(pad); ImGui::TextUnformatted(name.c_str()); tooltip(help); };
-        if (graph.mat.stage == MaterialOptions::Field) {
+        if (graph.mat.stage == MaterialOptions::Field && s.wave) {
+            const double c = s.problem.arrives;
+            result((c != 0 ? "Scattered " : "Radiates ") + withUnit(s.radiated, "W", 4), "Power that goes away from the parts, in all the directions");
+            char t[80];
+            if (c != 0) {
+                result("As a shadow of " + withUnit(s.shadow, "m\xC2\xB2", 4), "Area of the arriving wave that has the power that is scattered");
+                result("Radar cross section " + withUnit(s.radar, "m\xC2\xB2", 4), "Of the wave that returns to where it came from. It is the size that a radar sees");
+                if (s.absorbed > 0.002 * s.radiated) result("Absorbed " + withUnit(s.absorbed, "W", 4), "It becomes heat inside of the parts");
+            } else if (s.directivity > 0) {
+                std::snprintf(t, sizeof t, "Directivity %.3g (%.3g dBi) towards (%.2g, %.2g, %.2g)", s.directivity, 10 * std::log10(s.directivity), s.best.x + 0.0, s.best.y + 0.0, s.best.z + 0.0);
+                result(t, "How much stronger it is in its best direction than if it were the same in all of them");
+            }
+        } else if (graph.mat.stage == MaterialOptions::Field) {
             result((s.alternating() ? "Largest energy " : "Energy ") + withUnit(s.energy, "J", 4), "Of all the field, in the parts and in the air");
             const size_t n = s.coils.size();
             double gives = 0, load = 0;
@@ -557,10 +571,10 @@ void UI::solidPanel(float width) {
         if (!s.warning.empty()) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("%s", s.warning.c_str()); }
         ImGui::SetCursorPosX(pad);
         std::string more = s.finished ? "" : "...";
-        if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
-        ImGui::TextDisabled("%d bricks%s", (s.size[0] - 1) * (s.size[1] - 1) * (s.size[2] - 1), more.c_str());
+        if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, s.wave ? ", the power changed %.2g %% with them" : ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
+        ImGui::TextDisabled("%d %s%s", (s.size[0] - 1) * (s.size[1] - 1) * (s.size[2] - 1), s.wave ? "cubes" : "bricks", more.c_str());
         tooltip("They are smaller near the parts. The change is from a calculation with fewer bricks, and it says how much more of them would change");
-        if (s.request.options.hertz > 0) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("Currents inside of the solid pieces are not in 3D yet"); tooltip("Only the ones of the coils. The cut in 2D has them"); }
+        if (s.request.options.hertz > 0 && !s.wave) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("Currents inside of the solid pieces are not in 3D yet"); tooltip("Only the ones of the coils. The cut in 2D has them"); }
     } else if (graph.mat.stage != MaterialOptions::Build) ImGui::TextDisabled(model_ ? "Calculating..." : "Add a core or a coil. The regions with inequalities are only in 2D");
     ImGui::PopTextWrapPos();
 }
@@ -573,7 +587,8 @@ void UI::solidResults(const Expression& e, float width) {
     const auto result = [&](const std::string& name, const char* help) { ImGui::SetCursorPosX(left); ImGui::PushTextWrapPos(left + width); ImGui::TextUnformatted(name.c_str()); ImGui::PopTextWrapPos(); tooltip(help); };
     const auto parts = [&](const glm::dvec3& v, const char* unit, double least) { std::string t = "("; for (int k = 0; k < 3; k++) t += (k ? ", " : "") + withUnit(std::fabs(v[k]) < least ? 0 : v[k], unit, 3); return t + ")"; };
     if (e.kind == Kind::Point) {
-        const glm::dvec3 b = s.at(e.place);
+        const glm::dvec3 b = s.wave ? s.sizes(e.place) : s.at(e.place);
+        if (s.wave) { result("|E| = " + withUnit(s.strength(e.place), "V/m", 4), "The largest one of each turn"); result(parts(b, "V/m", 0), "Its parts along x, y and z"); ImGui::Dummy({1, 4 * scale_}); return; }
         result("|B| = " + withUnit(s.strength(e.place), "T", 4), "");
         if (!s.alternating()) result(parts(b, "T", 1e-3 * glm::length(b)), "Its parts along x, y and z");
         ImGui::Dummy({1, 4 * scale_});
@@ -582,6 +597,14 @@ void UI::solidResults(const Expression& e, float width) {
     size_t i = 0;
     while (i < s.request.parts.size() && s.request.parts[i].id != e.id) i++;
     if (i == s.request.parts.size()) { ImGui::Dummy({1, 1}); return; }
+    if (s.wave) {
+        if (const std::complex<double> z = s.impedance[i]; z != 0.0) {
+            char t[80]; std::snprintf(t, sizeof t, "Z = %.4g %s j%.4g ohm", z.real(), z.imag() < 0 ? "-" : "+", std::fabs(z.imag()));
+            result(t, "Voltage at the ends of this source, divided by its current. Its real part is the power that it sends");
+        }
+        ImGui::Dummy({1, 4 * scale_});
+        return;
+    }
     const SolidSolution::Part& q = s.parts[i];
     for (size_t k = 0; k < s.coils.size(); k++) {
         const SolidSolution::Coil& c = s.coils[k];
@@ -613,14 +636,14 @@ void UI::solidLabels() {
     const auto p = solids_.now();
     if (graph.mat.stage != MaterialOptions::Field || !p || !p->solution || !p->error.empty()) return;
     const JobPtr job = solids_.job();
-    legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : "Magnetic field |B|", false, "0 T", withUnit(solidScale_.high / 2, "T", 3), withUnit(solidScale_.high, "T", 3));
+    legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : p->solution->wave ? "Electric field |E|" : "Magnetic field |B|", false, p->solution->wave ? "0 V/m" : "0 T", withUnit(solidScale_.high / 2, p->solution->wave ? "V/m" : "T", 3), withUnit(solidScale_.high, p->solution->wave ? "V/m" : "T", 3));
     const ImGuiIO& io = ImGui::GetIO();
     glm::dvec3 place;
     if (!graph.mat.look.slice || io.WantCaptureMouse || dragging_ || drawingCut_ || io.MousePos.x < area_.x || !onPlane(graph.mat.look, place)) return;
     const int part = p->solution->partAt(place);
     char where[160];
     std::snprintf(where, sizeof where, "(%.3g, %.3g, %.3g)%s%s", place.x, place.y, place.z, part < 0 ? "" : "  ", part < 0 ? "" : findMaterial(p->solution->request.parts[part].material).name);
-    mouseLabel({"|B| = " + withUnit(p->solution->strength(place), "T", 4), where});
+    mouseLabel({(p->solution->wave ? "|E| = " : "|B| = ") + withUnit(p->solution->strength(place), p->solution->wave ? "V/m" : "T", 4), where});
 }
 
 // Some lines next to the mouse. The last one is less important

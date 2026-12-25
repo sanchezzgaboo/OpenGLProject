@@ -128,7 +128,7 @@ Reference for this stage: Hollaus and Silm, [An Iterative Method for Transient F
 
 Done: cores, coils, magnets, blocks and cylinders with their sizes, the magnetic field of all of them with iron that saturates, forces, inductances and circuits. It uses bricks and a scalar potential, so it did not need edge elements. [How it works](FEM.md#in-3d).
 
-Not done: induced currents in solid metals, heat, waves, and any shape. The first one needs edge elements, or a vector potential inside of the metals. Any shape needs tetrahedra, or the import of a file.
+Waves are in W4. Not done: induced currents in solid metals, heat, and any shape. The first one needs edge elements, or a vector potential inside of the metals. Any shape needs tetrahedra, or the import of a file.
 
 Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collection made for this. 7 and 21 are about induced currents and losses, and 13 is about iron that saturates.
 
@@ -187,7 +187,11 @@ They are in the part **Lines**. At one frequency each piece uses its exact formu
 
 Compare with: `(ZL - Z0) / (ZL + Z0)`.
 
-## W4. Waves in 3D
+## W4. Waves in 3D (done for one frequency)
+
+It is in the part **Materials**, with **3D** and the study **Waves**: cores, blocks, cylinders and coils, metals and insulators, sources and a wave that arrives. The outside is a layer of the kind CPML, and the far field comes from a box around the parts. It uses the processor: about 90 million cubes for each second in the computer of the tests.
+
+Not done: pulses with many frequencies at the same time, the drawing of the pattern in 3D, metals that become hot, thin wires with their exact radius, and the graphics card. What follows is the plan as it was.
 
 The same method of W2 with six fields. The far field comes from the fields on a box around the antenna.
 

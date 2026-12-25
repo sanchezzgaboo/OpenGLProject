@@ -117,7 +117,8 @@ void UI::materialsPanel(float width) {
     label("View");
     if (choice("2D cut", !o.space, "The cut of the parts at z = 0. It has all the studies, and the currents that are induced in the metals") && o.space) { o.space = graph.is3D = false; fitMaterials_ = true; }
     ImGui::SameLine(0, small);
-    if (choice("3D", o.space, "The whole parts, with their depth. Only the magnetic field of the coils and magnets") && !o.space) {
+    if (choice("3D", o.space, "The whole parts, with their depth. The magnetic field of the coils and magnets, and waves") && !o.space) {
+        if (o.study != FemProblem::Wave) o.study = FemProblem::Magnetic;
         o.space = graph.is3D = true; fitMaterials_ = true;
     }
     label("Step");
@@ -150,11 +151,12 @@ void UI::materialsPanel(float width) {
             ImGui::EndPopup();
         }
     }
-    if (!space && !elements) label("Study");
+    if (!elements) label("Study");
     static const char* const studies[] = {"Magnetic", "Electric", "Heat", "Waves"}, * const about[] = {"The field of currents and magnets, with iron that saturates and currents that are induced", "The field of metals with a voltage, and of insulators", "The temperature, with the heat of the currents of the magnetic study", "Light or radio waves of one frequency, with their reflections, in metals and insulators"};
-    if (!space && !elements) for (int i = 0; i < 4; i++) {
+    if (!elements) for (int i = 0; i < 4; i++) {
+        if (space && (i == FemProblem::Electric || i == FemProblem::Heat)) continue;
         if (i) ImGui::SameLine(0, 2 * scale_);
-        if (choice(studies[i], o.study == i, about[i])) { o.study = i; o.show = 0; }
+        if (choice(studies[i], o.study == i || (space && i == FemProblem::Magnetic && !wave), about[i])) { o.study = i; o.show = 0; if (space) fitMaterials_ = true; }
     }
 
     if (elements) {}
@@ -182,6 +184,7 @@ void UI::materialsPanel(float width) {
         textBox(0, "frequency", o.frequency, "1e9", rest(70), "In Hz. The wave has 30 cm at 1e9. It can be the name of a slider");
         after("Hz");
         after(("wave of " + withUnit(299792458.0 / o.hertz, "m", 3)).c_str());
+        if (space) { ImGui::SameLine(0, gap); if (choice("Moving", o.moving, "The field at each moment, very slowly. If not, the largest one at each place")) o.moving = !o.moving; }
         label("Arrives");
         textBox(0, "arrives", o.arrives, o.strength != 0 && o.arrives.empty() ? "1" : "0", 50 * scale_, "Strength of a flat wave that comes from far away. If it is empty and no piece has a current, it is 1");
         word("V/m towards");
@@ -239,8 +242,8 @@ void UI::materialsPanel(float width) {
     if (results && space) {
         lookRows(o.look, width, 72 * scale_);
         label("Parts");
-        if (choice("Field", o.painted, "The iron and the magnets have the color of the field that they have inside. If not, the one of their material")) o.painted = !o.painted;
-        ImGui::SameLine(0, small);
+        if (!wave && choice("Field", o.painted, "The iron and the magnets have the color of the field that they have inside. If not, the one of their material")) o.painted = !o.painted;
+        if (!wave) ImGui::SameLine(0, small);
         if (choice("Cut open", o.open, "The side of the plane that is nearer to you is not seen")) o.open = !o.open;
     } else if (space && elements) {
         label("Parts");
@@ -423,7 +426,8 @@ void UI::materialRow(Expression& e, float width) {
         if (!winding) box("turns", e.start["turns"], "x", "turns", e.part ? "100" : "1", 40, "Wires in this piece, each one with this current. If it is empty the piece is solid, and an alternating current is not uniform in it");
     }
     if (wave) {
-        box("current", e.current, o.flat ? "V" : "I", o.flat ? "V" : "A", "none", 60, o.flat ? "A source: a small loop of current. Then its material does not count" : "A source: the current of a wire, towards you. Then its material does not count");
+        if (o.space) box("current", e.current, "I", "A", e.part && e.part->kind == BuildPart::Coil ? "1" : "none", 60, e.part && e.part->kind == BuildPart::Coil ? "The current of its turns. It is a loop antenna" : "A source: a current along its length, as the gap of an antenna. Then its material does not count");
+        else box("current", e.current, o.flat ? "V" : "I", o.flat ? "V" : "A", "none", 60, o.flat ? "A source: a small loop of current. Then its material does not count" : "A source: the current of a wire, towards you. Then its material does not count");
         if (e.current.find_first_not_of(' ') != std::string::npos) box("phase", e.start["phase"], "at", "\xC2\xB0", "0", 50, "Phase of this current. It can be the name of a slider");
     }
     if (o.study == FemProblem::Electric && conducts) {

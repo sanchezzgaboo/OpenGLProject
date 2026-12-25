@@ -21,6 +21,7 @@ bool UI::measures() const {
 // What the graph has: its names, and its unit. The first one is the strength
 std::vector<const char*> UI::cutNames(const char*& unit) const {
     unit = "T";
+    if (graph.mat.space && graph.mat.study == FemProblem::Wave) { unit = "V/m"; return {"|E|", "Ex", "Ey", "Ez"}; }
     if (graph.magnetic || graph.mat.space) return {"|B|", "Bx", "By", "Bz"};
     switch (graph.mat.study) {
     case FemProblem::Electric: unit = "V/m"; return {"|E|", "Ex", "Ey", "V"};
@@ -40,7 +41,7 @@ std::vector<double> UI::measure(const std::vector<glm::dvec3>& places, int part)
     }
     if (graph.mat.space) {
         const SolidSolution& s = *solids_.now()->solution;
-        for (size_t i = 0; i < places.size(); i++) out[i] = part ? s.at(places[i])[part - 1] : s.strength(places[i]);
+        for (size_t i = 0; i < places.size(); i++) out[i] = part ? (s.wave ? s.sizes(places[i]) : s.at(places[i]))[part - 1] : s.strength(places[i]);
         return out;
     }
     const FemSolution& s = *materialNow_->solution;

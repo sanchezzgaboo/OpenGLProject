@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# A flat wave arrives from the left. Inside of the glass it is slower, so its waves are shorter, and some of it returns.
+Materials study=3 frequency=2e9 space=1 moving=1 look_lines=0
+color=0 at_part=block at_of=glass at_w=10 at_h=12 at_depth=12 : Glass

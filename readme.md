@@ -517,6 +517,29 @@ The part **Materials** of **Simulate** has three steps, and you can go back to a
 - It is only magnetic. The iron saturates, but **there are no induced currents in solid metals**, only the coils have current. The 2D cut has them. The regions with inequalities are not in 3D.
 - It is an approximation with bricks, and round parts have steps. In the tests the field of coils, magnets and gaps has errors of up to 3 %, a deep closed core differs up to 8 % from the 2D elements, and the force has an error of about 12 %. The panel says how much the energy changed with the last bricks. With **Fine** it is slower and better. [How it works](docs/FEM.md#in-3d).
 
+### Waves in 3D
+
+With **3D** and the study **Waves** the same parts are antennas, or things in the way of a wave:
+
+- **A source** is a block or a cylinder with a current **I**, such as the piece between the two rods of a dipole, or a coil. Without one, a flat wave arrives with the direction and the strength that you write.
+- **Metals** reflect, and the insulators make the wave slower. All of them can be together, so an antenna can have a plate behind it or a block of glass in front of it.
+- **Moving** shows the field at each moment, and without it the largest one of each turn. The plane, the lines, the arrows, the whole field and the straight cuts are the ones of the magnetic field, with the electric field in V/m.
+- **Results**: the impedance of each source, the power, the directivity and its direction. When a wave arrives: the power that is scattered and absorbed, and the radar cross section.
+
+It is the method of Yee (FDTD): a grid of cubes where the fields change each other in small steps of time, until each turn is equal to the one before. A layer around absorbs what arrives to it. [How it works](docs/FEM.md#waves-in-3d).
+
+Compared with exact results, in [test_yee.cpp](tests/test_yee.cpp):
+
+| Case | Program | Exact | Error |
+|---|---|---|---|
+| Short wire with a uniform current, power | 15.71 W | 15.78 W | 0.5 % |
+| Loop of 8 cm at 1 GHz, resistance | 85.1 ohm | 84.6 ohm | 0.6 % |
+| Metal ball, 20 cubes in its radius, scattering (Mie) | 6.94 m2 | 6.77 m2 | 2.5 % |
+| Glass ball, 20 cubes in its radius, scattering (Mie) | 2.55 m2 | 2.50 m2 | 2.0 % |
+| Dipole of 14.2 cm at 1 GHz, against the tab **Antennas** | 83 + j30 ohm | 78 + j9 ohm | 6 % of the resistance |
+
+What it does not have: the thickness of a wire that is thinner than a cube only counts a little, so the reactance of a thin antenna is only approximate, and for wires the tab **Antennas** is better and faster. Surfaces go to the nearest cube. The metals are perfect, without heat. Parts that are much smaller than the wave need many steps. With the detail **Normal** it takes from some seconds to half a minute, and a quick result is seen before.
+
 ### Regions
 
 Any other shape can be an inequality, only in 2D. Each region is a piece of something. `1 < x < 3 {0 < y < 2}` is a rectangle, `x^2 + y^2 < 4` a circle, and any other inequality is good if it has an end. When two pieces are in the same place, the last one of the list wins, so a hole is a piece of air over another one.
@@ -881,6 +904,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/mathfield.cpp`, `src/math_view.cpp` | Formula editor and its drawing |
 | `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
 | `src/build.cpp`, `src/solid.cpp`, `src/ui_build.cpp` | Cores, coils and magnets with their sizes, their field in 3D, and their part of the interface |
+| `src/yee.cpp`, `src/solid_waves.cpp` | Waves in 3D: the method of Yee, and the parts in it |
 | `src/ui_cuts.cpp` | Straight cuts and their graph |
 | `src/ui_windows.cpp` | Windows: where they are, and the space that they leave to the graph |
 | `src/renderer.cpp` | 2D and 3D drawing |
@@ -994,7 +1018,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - [x] Ordinary and partial differential equations in time, in 1D, 2D and 3D
 - [x] Resistance and inductance of wires, and antennas
 - [x] Electromagnetic waves in 2D, of one frequency
-- [ ] Electromagnetic waves in 3D ([road](docs/ROADMAP.md#waves-and-antennas))
+- [x] Electromagnetic waves in 3D, of one frequency
 - [x] States of energy, packets and the atom of hydrogen
 - [x] Quantum packets in 2D
 - [x] Magnetic materials, induced currents, capacitors and heat, with finite elements

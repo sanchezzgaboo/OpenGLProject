@@ -30,7 +30,7 @@ cmake --build build-windows --config Release --target OpenGLGrapher checks --par
 if errorlevel 1 goto failed
 echo.
 echo [3/4] Testing...
-for %%t in (tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_build tests_examples) do (
+for %%t in (tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_build tests_yee tests_examples) do (
     build-windows\Release\%%t.exe
     if errorlevel 1 goto failed
 )

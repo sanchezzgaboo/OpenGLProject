@@ -44,7 +44,7 @@ add_custom_command(OUTPUT ${EXAMPLES_HEADER}
     DEPENDS ${EXAMPLES} cmake/EmbedExamples.cmake)
 
 # The loops of the calculator, for any processor and for the ones with AVX2
-add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/series.cpp src/colors.cpp src/shapes.cpp src/magnetic.cpp src/magnetic_kernel.cpp src/simulation.cpp src/antenna.cpp src/mesh.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/materials.cpp src/build.cpp src/solid.cpp src/quantum.cpp src/packet.cpp src/line.cpp src/matrices.cpp src/matrices_complex.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
+add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/series.cpp src/colors.cpp src/shapes.cpp src/magnetic.cpp src/magnetic_kernel.cpp src/simulation.cpp src/antenna.cpp src/mesh.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/materials.cpp src/build.cpp src/solid.cpp src/solid_waves.cpp src/yee.cpp src/quantum.cpp src/packet.cpp src/line.cpp src/matrices.cpp src/matrices_complex.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
 target_include_directories(calculator PUBLIC include)
 find_package(Threads REQUIRED)
 target_link_libraries(calculator PUBLIC Threads::Threads glm::glm)
@@ -89,7 +89,7 @@ target_compile_definitions(OpenGLGrapher PRIVATE GRAPHER_VERSION="${PROJECT_VERS
 
 # Each one is a program that is only built when it is asked for. "checks" builds all the tests
 set(TESTS tests=test_expression tests_vectors=test_vectors tests_magnetic=test_magnetic tests_simulation=test_simulation tests_antenna=test_antenna tests_mesh=test_mesh
-    tests_quantum=test_quantum tests_waves=test_waves tests_line=test_line tests_fem=test_fem tests_build=test_build tests_examples=test_examples tests_mathfield=test_mathfield)
+    tests_quantum=test_quantum tests_waves=test_waves tests_line=test_line tests_fem=test_fem tests_build=test_build tests_yee=test_yee tests_examples=test_examples tests_mathfield=test_mathfield)
 add_custom_target(checks)
 foreach(pair ${TESTS})
     string(REPLACE "=" ";" pair ${pair})
@@ -102,7 +102,7 @@ target_compile_definitions(tests_simulation PRIVATE TEST_DATA="${CMAKE_SOURCE_DI
 add_executable(benchmarks EXCLUDE_FROM_ALL benchmarks/integrals.cpp)
 add_executable(benchmarks_magnetic EXCLUDE_FROM_ALL benchmarks/magnetic.cpp)
 add_executable(benchmarks_vectors EXCLUDE_FROM_ALL benchmarks/vectors.cpp)
-foreach(name tests tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_quantum tests_waves tests_line tests_fem tests_build tests_examples tests_mathfield benchmarks benchmarks_magnetic benchmarks_vectors)
+foreach(name tests tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_quantum tests_waves tests_line tests_fem tests_build tests_yee tests_examples tests_mathfield benchmarks benchmarks_magnetic benchmarks_vectors)
     target_link_libraries(${name} PRIVATE document)
     target_precompile_headers(${name} REUSE_FROM calculator)
 endforeach()

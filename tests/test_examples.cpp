@@ -47,7 +47,11 @@ int main(int argc, char** argv) {
             check(g.is3D, name + " is in 3D");
             solveSolids(g.pieces(), [&](SolidPicture p) { last = std::move(p); });
             check(last.solution && last.solution->finished && last.error.empty() && last.solution->highest > 0, name + " has a field: " + last.error);
-            if (last.solution) for (const auto& part : last.solution->parts) check(part.volume > 0, name + ": all its parts have bricks");
+            if (last.solution && last.solution->wave) {
+                const SolidSolution& w = *last.solution;
+                check(w.radiated > 0 && w.warning.find("still changing") == std::string::npos, name + ": the wave is steady");
+                for (size_t i = 0; i < w.impedance.size(); i++) if (w.problem.parts[i].driven) check(w.impedance[i].real() > 0, name + ": its sources give power");
+            } else if (last.solution) for (const auto& part : last.solution->parts) check(part.volume > 0, name + ": all its parts have bricks");
         } else if (g.materials) {
             MaterialPicture last;
             solveMaterials(g.pieces(), [&](MaterialPicture p) { last = std::move(p); });
