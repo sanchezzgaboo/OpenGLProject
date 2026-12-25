@@ -5,6 +5,7 @@
 #include "yee.h"
 
 #include <chrono>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -128,6 +129,7 @@ int main(int count, char** words) {
         add(rod, "copper", 0); rod.at.y = -3.7; add(rod, "copper", 0);
         rod.length = 0.6; rod.at.y = 0; add(rod, "copper", 1);
         const auto dipole = solve();
+        for (short k = 0; k < 3; k++) check("a thin part is in the drawing of the mesh", std::find(dipole->part.begin(), dipole->part.end(), k) != dipole->part.end());
         std::printf("     %d x %d x %d, step %.3f cm, Z = %.1f + j%.1f ohm %s\n", dipole->size[0], dipole->size[1], dipole->size[2], dipole->cube, dipole->impedance[2].real(), dipole->impedance[2].imag(), dipole->warning.c_str());
         near("directivity of half a wave", dipole->directivity, 1.64, 0.03);
         near("the power is the one of the source", dipole->radiated, dipole->impedance[2].real() / 2, 0.02);

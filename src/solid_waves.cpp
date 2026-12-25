@@ -131,11 +131,26 @@ static SolidSolution solveWaves(const MaterialRequest& request, int cubes, doubl
     const int c[] = {s.size[0] - 1, s.size[1] - 1, s.size[2] - 1};
     for (auto& m : s.mu) m.assign((size_t)c[0] * c[1] * c[2], 1);
     s.part.assign((size_t)c[0] * c[1] * c[2], -1);
+    // The drawing of the mesh has the cubes with their center in a part, and for the thin ones all the cubes that they touch
+    std::vector<BuildPart> drawn = request.parts;
+    std::vector<char> narrow(drawn.size(), 0);
+    std::vector<dvec3> from(drawn.size()), to(drawn.size());
+    for (size_t q = 0; q < drawn.size(); q++) {
+        narrow[q] = thinnest(drawn[q]) < 1.5 * step;
+        if (narrow[q] && drawn[q].kind != BuildPart::Coil) thicken(drawn[q], 0.3 * step);
+        drawn[q].bounds(from[q], to[q]);
+    }
+    const auto touches = [&](size_t q, const dvec3& p) {
+        if (drawn[q].inside(p)) return true;
+        if (!narrow[q] || glm::any(glm::lessThan(p + 0.5 * step, from[q])) || glm::any(glm::greaterThan(p - 0.5 * step, to[q]))) return false;
+        for (int n = 0; n < 125; n++) if (drawn[q].inside(p + (dvec3(n % 5, n / 5 % 5, n / 25) / 4.0 - 0.5) * 0.98 * step)) return true;
+        return false;
+    };
     std::vector<std::vector<float>> strong(c[2]);
     parallelFor(c[2], [&](int k) {
         for (int j = 0; j < c[1]; j++) for (int i = 0; i < c[0]; i++) {
             const dvec3 p = (dvec3(y.low) + dvec3(i, j, k) + 0.5) * step;
-            for (size_t q = request.parts.size(); q-- > 0;) if (request.parts[q].inside(p)) { s.part[i + c[0] * (j + (size_t)c[1] * k)] = (short)q; break; }
+            for (size_t q = request.parts.size(); q-- > 0;) if (touches(q, p)) { s.part[i + c[0] * (j + (size_t)c[1] * k)] = (short)q; break; }
             if ((i + j + k) % 5 == 0) if (const double v = s.strength(p); v > 0) strong[k].push_back((float)v);
         }
     });
