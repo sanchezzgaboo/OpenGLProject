@@ -93,8 +93,8 @@ struct FemSolution {
     int side = 0;
 };
 
-// One mesh
-std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh);
+// One mesh. before: a solution of another one of the same problem, to find the state of the iron in fewer steps
+std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh, const FemSolution* before = nullptr);
 // The mesh gets smaller where the error is larger, until the energy has this error or there are too many triangles
 std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, Mesher& mesher, double error, int most, const std::function<void(std::shared_ptr<FemSolution>)>& each = {});
 

@@ -1,0 +1,62 @@
+# Finite elements for magnetic fields, electric fields and heat
+
+The part **Materials** solves one equation in a plane, or around an axis:
+
+| Study | Unknown | Equation | Files |
+|---|---|---|---|
+| Magnetic | A, vector potential | `curl(1/mu curl A) = J - j w sigma A + curl(magnets)` | `fem.cpp` |
+| Electric | V, voltage | `-div(epsilon grad V) = charge` | `fem.cpp` |
+| Heat | T, temperature | `-div(k grad T) = losses`, with `h (T - T_air)` at the surface | `fem.cpp`, `materials.cpp` |
+
+## The mesh
+
+`mesh.cpp` receives functions that are negative inside of each piece. It finds the borders in a grid, with their corners, and makes triangles with the method of Delaunay, always with the borders as sides. The triangles with small angles are divided until all have more than about 25 degrees. No library is used.
+
+The coordinates of the points are integers, so the question "is this point inside of that circle" has an exact answer, and the mesh never breaks because of rounding.
+
+## The elements
+
+- Triangles of second order: six unknowns for each one. The sides on a curved border are parabolas, so a circle has very little error.
+- The system is symmetric. It is factored with an own LDL^T for sparse matrices, in the order that AMD of Eigen gives, and with complex numbers when there is a frequency.
+- After each solution, the field of each triangle is compared with a smooth one made from its neighbors (Zienkiewicz and Zhu). The triangles with more error are divided, and it is solved again. The panel shows the error that is left, as a percentage of the energy.
+- When the current changes a lot inside of a triangle, which happens at high frequencies, that is counted as error too. Without it, a layer that is thinner than the triangles is not noticed.
+
+## The space without an end
+
+The mesh is a circle around the pieces. Outside there is only air, where the solution is a sum of known functions that vanish far away: `r^-n cos(n a)` and `r^-n sin(n a)` in the plane, and Legendre polynomials around an axis. The energy of each one depends only on its value at the circle, so all the space outside is a small matrix that joins the points of the circle. It is exact for the harmonics that are used, so the circle can be near the pieces.
+
+When there was a field before, for example the one of the Earth, it grows with the distance, so it is not one of those functions. The solution is divided in two, `total = before + change`, and only the change follows the matrix. That adds known numbers to the right side: for a uniform field, `2 (Bx y - By x)` in the plane and `(3/2) B r` around an axis.
+
+## Iron
+
+`B = mu0 H + (2 Js / pi) atan(pi mu0 (mu - 1) H / (2 Js))`, with the permeability at the start and the saturation of each material.
+
+The solution is the A with the smallest energy, and that energy is a convex function, so there is only one. Each step of Newton goes in its direction until the energy stops going down. It needs from 1 to 6 steps.
+
+## Force
+
+From the tension of the field, with the method of the virtual work of the nodes: the force of each piece is the derivative of the energy when its points move and the others do not. It uses the triangles of air around the piece, not a line, so it depends less on the mesh. When two pieces touch, the force is the one of both together, and the panel says it.
+
+## Tests
+
+`tests_mesh` and `tests_fem` compare with exact solutions: a wire, a coaxial cable, two wires, a cylinder and a sphere of iron in a uniform field, also saturated, a sphere that is a magnet, rings (elliptic integrals), skin effect (Bessel functions), shields, capacitors, spheres, and wires with heat.
+
+Shapes without a formula are compared with [blocks.py](../benchmarks/fem/blocks.py). It is another program, with rectangles instead of triangles, a far wall instead of the exact outside, and the force from a line:
+
+| Case | Here | blocks.py |
+|---|---|---|
+| Magnet of 2 x 1 cm, 5 mm over steel, force | 729.2 N/m | 724.8 N/m |
+| Closed core, 400 A, flux | 20.55 mWb/m | 20.54 mWb/m |
+| Closed core, 3000 A | 22.42 mWb/m | 22.41 mWb/m |
+| Closed core, 12000 A | 25.66 mWb/m | 25.64 mWb/m |
+| Coil and two pieces of iron, 400 A, force | 0.1285 N | 0.1278 N |
+| Coil and two pieces of iron, 20000 A, force | 140.9 N | 140.7 N |
+
+It has not been compared with FEMM.
+
+## References
+
+- J. Ruppert, A Delaunay refinement algorithm for quality 2-dimensional mesh generation, Journal of Algorithms 18, 1995.
+- A. Ungor, Off-centers: a new type of Steiner points for computing size-optimal quality-guaranteed Delaunay triangulations, 2004.
+- O. C. Zienkiewicz and J. Z. Zhu, A simple error estimator and adaptive procedure for practical engineering analysis, 1987.
+- J. L. Coulomb, A methodology for the determination of global electromechanical quantities from a finite element analysis, 1983.

@@ -277,12 +277,12 @@ void UI::materialResults(const Expression& e, float width) {
     if (magnetic) {
         const bool coil = given.amperes != 0;
         // What is only an error of the numbers is not written
-        const double scale = s.highest * s.highest / (4e-7 * PI) * (f.axial ? q.area : std::sqrt(q.area) * f.depth) * 2e-4;
+        const double scale = s.highest * s.highest / (4e-7 * PI) * q.volume / std::sqrt(q.area) * 2e-4;
         const bool soft = given.material.mu != 1 || given.material.remanence != glm::dvec2(0);
         if (soft) {
             if (glm::length(q.force) > scale) force(q.force, "Force", q.alone ? "Of the field on this piece" : "Of the field on this piece and on the ones that touch it, together");
             if (!f.axial && std::fabs(q.torque) > std::max(scale, 0.01 * glm::length(q.force)) * std::sqrt(q.area)) result("Torque " + withUnit(q.torque, ("N m" + per).c_str(), 4), "Around the origin. Positive is to the left");
-        } else if (coil || q.lost > 0) if (glm::length(q.push) > scale * 0.05) force(q.push, "Force", "Of the field on its current");
+        } else if (coil || q.lost > 0) if (glm::length(q.push) > scale * 0.3) force(q.push, "Force", "Of the field on its current");
         if (alternating && given.solid && given.material.conductivity > 0) {
             result("Current " + complexUnit(q.amperes, "A"), "All the current that goes through it, with its angle");
             if (given.driven && std::abs(q.amperes) > 0) { const Complex z = q.volts / q.amperes; result("Z = " + withUnit(z.real(), ("ohm" + per).c_str(), 4) + (z.imag() < 0 ? " - j " : " + j ") + withUnit(std::fabs(z.imag()), ("ohm" + per).c_str(), 4), "Voltage along it divided by its current. The real part is its resistance at this frequency" + std::string(per.empty() ? "" : ". The other part needs the wire where the current returns")); }

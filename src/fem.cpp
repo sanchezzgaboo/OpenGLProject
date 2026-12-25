@@ -226,6 +226,7 @@ template <class T> struct Solver {
     std::vector<Harmonic> harmonics;
     std::vector<Curve> curves;
     bool saturates = false;
+    const FemSolution* before = nullptr;         // of another mesh, to start from it
 
     Solver(const FemProblem& problem, const Mesh& m, FemSolution& o) : p(problem), mesh(m), out(o), axial(problem.axial), magnetic(problem.kind == FemProblem::Magnetic),
         electric(problem.kind == FemProblem::Electric), heat(problem.kind == FemProblem::Heat), omega(magnetic ? 2 * PI * problem.frequency : 0) {}
@@ -534,41 +535,43 @@ template <class T> struct Solver {
         return true;
     }
 
-    // Iron that saturates. The step is halved while it does not come nearer to the solution
+    // Iron that saturates. The energy is a convex function of A, so there is only one solution, and going down always arrives.
+    // Each step of Newton goes until the energy stops going down in its direction
     void newton(std::vector<T>& solved) {
         const auto norm = [&] { double s = 0; for (const T& v : right) s += std::norm(v); return std::sqrt(s); };
-        // It starts with the linear solution, but where the iron would have too much field, with less
-        const std::vector<T> linear = solved;
-        double best = 1e300;
-        for (const double f : {1.0, 0.3, 0.1, 0.03, 0.01, 0.0}) {
-            std::vector<T> one = linear;
-            for (T& v : one) v *= f;
-            spread(one);
-            assemble(&x);
-            const double e = norm();
-            if (e < best) { best = e; solved = one; }
-        }
-        std::vector<T> zero(n, T(0));
+        std::vector<T> zero(n, T(0)), start = zero;
         spread(zero); assemble(&x);
         const double whole = norm();
+        if (before && before->value.size() == before->mesh->points.size()) {     // the solution of the last mesh
+            for (size_t i = 0; i < points.size(); i++) if (number[i] >= 0) {
+                Complex v; FemSolution::Field f; int region;
+                if (before->at(mesh.points[i], v, f, region)) start[number[i]] = T(v.real());
+            }
+        } else start = solved;
+        solved = start;
         spread(solved); assemble(&x);
         double wrong = norm();
-        for (out.steps = 1; out.steps < 60; out.steps++) {
-            if (wrong < 1e-9 * whole) break;
+        for (out.steps = 0; out.steps < 80 && wrong > 1e-8 * whole; out.steps++) {
             if (!matrix.factor()) break;
             const std::vector<T> step = matrix.solve(right);
-            double part = 1, next = 0;
+            const auto slope = [&] { double s = 0; for (int i = 0; i < n; i++) s += re(step[i]) * re(right[i]); return s; };       // positive: the energy goes down
+            const double first = slope();
+            if (!(first > 0)) break;
             std::vector<T> trial(n);
-            for (int k = 0; k < 12; k++) {
-                for (int i = 0; i < n; i++) trial[i] = solved[i] + step[i] * part;
-                spread(trial); assemble(&x);
-                next = norm();
-                if (next < wrong * (1 - 0.1 * part)) break;
-                part /= 2;
+            const auto go = [&](double part) { for (int i = 0; i < n; i++) trial[i] = solved[i] + step[i] * part; spread(trial); assemble(&x); return slope(); };
+            double part = 1, now = go(1);
+            if (now < -0.3 * first) {
+                double low = 0, high = 1, atLow = first, atHigh = now;
+                for (int k = 0; k < 30 && std::fabs(now) > 0.3 * first; k++) {
+                    part = std::clamp(low + (high - low) * atLow / (atLow - atHigh), low + 0.1 * (high - low), high - 0.1 * (high - low));
+                    now = go(part);
+                    if (now > 0) { low = part; atLow = now; } else { high = part; atHigh = now; }
+                }
             }
-            const bool same = next > 0.999 * wrong;
-            solved = trial; wrong = next;
-            if (same) break;
+            solved = trial;
+            const double next = norm();
+            if (next < 1e-6 * whole && next > 0.5 * wrong) { wrong = next; break; }      // only rounding is left
+            wrong = next;
         }
         if (wrong > 1e-5 * whole) out.warning = "The iron saturates too much, and the result is not precise";
     }
@@ -874,20 +877,22 @@ Complex FemSolution::current(const dvec2& place, int region, Complex a) const {
     return q.material.conductivity * (parts[region].volts * (problem.axial ? 1 / (2 * PI * std::max(place.x, 1e-12) * problem.unit) : 1 / problem.depth) - Complex(0, 2 * PI * problem.frequency) * a);
 }
 
-std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh) {
+std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh, const FemSolution* before) {
     auto s = std::make_shared<FemSolution>();
     s->mesh = mesh;
     s->problem = problem;
     s->problem.parts.resize(mesh->empty.size());
     if (problem.kind == FemProblem::Magnetic && problem.frequency > 0) Solver<Complex>(s->problem, *mesh, *s).run();
-    else Solver<double>(s->problem, *mesh, *s).run();
+    else { Solver<double> one(s->problem, *mesh, *s); one.before = before; one.run(); }
     return s;
 }
 
 std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, Mesher& mesher, double error, int most, const std::function<void(std::shared_ptr<FemSolution>)>& each) {
+    std::shared_ptr<FemSolution> last;
     for (int pass = 0;; pass++) {
         const auto mesh = std::make_shared<Mesh>(mesher.mesh());
-        auto s = solveFem(problem, mesh);
+        auto s = solveFem(problem, mesh, last.get());
+        last = s;
         if (!s->error.empty() || std::sqrt(s->error2) < error || (int)mesh->triangles.size() > 0.8 * most || pass > 24) return s;
         if (each) each(s);
         // The triangles with most of the error

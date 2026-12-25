@@ -158,6 +158,24 @@ int main() {
         const double b = MU0 * 500 / (0.0004 + 0.2 / 5000);
         check("core with a gap", std::fabs(field(*s, {2.5, 0}).y.real()), b, 0.02);
     }
+    // Without a formula: the same with benchmarks/fem/blocks.py, another program with another method
+    {
+        FemProblem p; p.unit = 0.01; p.parts = {iron(1.05), iron(1500, 2.05)}; p.parts[0].material.remanence = {0, 1.3};
+        const auto s = solve("magnet over steel", p, {box(-1, 1, 0, 1), box(-1.5, 1.5, -1.2, -0.5)});
+        check("magnet over steel, blocks.py", s->parts[0].force.y, -724.8, 0.01);
+        check("the two forces are opposite", s->parts[1].force.y, -s->parts[0].force.y, 2e-3);
+    }
+    for (const auto& [i, flux] : {std::pair(400.0, 0.020545), {3000.0, 0.022411}, {12000.0, 0.025637}}) {
+        FemProblem p; p.unit = 0.01; p.parts = {iron(5000, 2.15), {}, current(i), current(-i)};
+        const auto s = solve("closed core", p, {box(-3, 3, -3, 3), box(-2, 2, -2, 2), box(-2, -1.6, -1.5, 1.5), box(-3.4, -3, -1.5, 1.5)});
+        check("closed core, blocks.py", (s->parts[2].linkage - s->parts[3].linkage).real(), flux, 2e-3);
+    }
+    for (const auto& [i, force, flux] : {std::tuple(400.0, -0.12778, 2.0785e-5), {20000.0, -140.7, 6.7993e-4}}) {
+        FemProblem p; p.unit = 0.01; p.axial = true; p.parts = {iron(1500, 2.05), current(i), iron(1500, 2.05)};
+        const auto s = solve("plunger", p, {box(-9, 0.9, 1.5, 3.5), box(1, 1.5, -1, 1), box(-9, 0.9, -1, 1.2)});
+        check("plunger, force, blocks.py", s->parts[0].force.y, force, 0.01);
+        check("plunger, flux, blocks.py", s->parts[1].linkage.real(), flux, 0.006);
+    }
     // ---- Alternating currents
     for (const double f : {50.0, 5000.0, 100000.0}) {
         FemProblem p; p.unit = 0.001; p.frequency = f; p.parts = {current(2)};

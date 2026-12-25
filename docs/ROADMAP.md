@@ -4,21 +4,20 @@ The order is chosen so that each stage is useful alone, and so that each one has
 
 ## What already exists
 
-The tab **Simulate** has three parts:
+The button **Simulate** has four parts:
 
-- **Equations**: any ordinary or partial differential equation that evolves in time, written as in a book, in 1D, 2D or 3D. Pendulums, heat, waves, the equations of Maxwell in 1D and the one of Schrodinger are examples. The space is a grid with the same distance between all its points, inside of a line, a square or a cube. A cube is drawn translucent, with colors in all its volume, and the points of the calculation can be shown (**View**, **Mesh of the calculation**). Finite elements would use the same option for their triangles.
+- **Equations**: any ordinary or partial differential equation that evolves in time, written as in a book, in 1D, 2D or 3D. Pendulums, heat, waves, the equations of Maxwell in 1D and the one of Schrodinger are examples. The space is a grid with the same distance between all its points, inside of a line, a square or a cube. A cube is drawn translucent, with colors in all its volume, and the points of the calculation can be shown (**View**, **Mesh of the calculation**). 
 - **Antennas**: thin wires with sources (method of moments). Impedance, gain, field and waves, with a perfect ground.
 - **Magnetic field**: the field of thin wires in air (law of Biot and Savart), with their resistance and inductance. It is very precise for wires, but it cannot have iron, induced currents or heat.
+- **Materials**: iron, magnets, conductors and insulators in a plane or around an axis, with finite elements. Fields, force, inductance, capacitance, induced currents at one frequency, and heat. [How it works](FEM.md).
 
-Stage 1 and W1 are done. The rest is a proposal, and nothing of it is programmed yet. There are three roads from here, and they do not need to be finished in order:
+Stages 1, 2, 3 and W1 are done, and also 4 and 5 without time (one frequency, and the final heat). The rest is a proposal. There are three roads from here, and they do not need to be finished in order:
 
 | Road | First step | Why first |
 |---|---|---|
-| [Materials, heat and transformers](#summary) | 2. Mesh and linear materials, 2D | All the others need the mesh |
+| [Materials, heat and transformers](#summary) | 4 and 5 in time, then 6 | The mesh and the materials exist |
 | [Waves and antennas](#waves-and-antennas) | W2. Waves in 2D | It shows reflection, slits and waveguides |
 | [Quantum physics](#quantum-physics) | Q1. States of energy in 1D | It uses the equations that exist |
-
-I would continue with W2 or Q1, which are smaller than stage 2 and give something to look at soon. Stage 2 is the largest step of all.
 
 # Materials, heat and transformers
 
@@ -29,10 +28,10 @@ These need equations in all the space, and a mesh that follows the shapes.
 | Stage | What can be done with it | New mathematics | Size |
 |---|---|---|---|
 | 1. Wires as components (done) | Resistance, inductance, losses and coupling of any wire | Integrals over pairs of segments | Small |
-| 2. Mesh and linear materials, 2D | Iron cores, gaps, magnets, force | Finite elements for the vector potential | Large |
-| 3. Iron that saturates | Real B-H curves | Method of Newton | Medium |
-| 4. Diffusion | Skin effect, induced currents, shields | Complex numbers, and steps in time | Medium |
-| 5. Heat | Temperature of wires and cores | Equation of heat, coupled with the losses | Medium |
+| 2. Mesh and linear materials, 2D (done) | Iron cores, gaps, magnets, force | Finite elements for the vector potential | Large |
+| 3. Iron that saturates (done) | Real B-H curves | Method of Newton | Medium |
+| 4. Diffusion (done for one frequency) | Skin effect, induced currents, shields | Complex numbers, and steps in time | Medium |
+| 5. Heat (done, the final temperature) | Temperature of wires and cores | Equation of heat, coupled with the losses | Medium |
 | 6. Transformers | Voltages, load, inrush current, efficiency | Circuits coupled with the field | Medium |
 | 7. 3D | Any shape with materials | Edge elements | Very large |
 
@@ -55,7 +54,9 @@ Compare with: that formula, the one of Maxwell for two coaxial loops (elliptic i
 
 An open wire has no inductance alone, only a partial one. The program must say it, as it does now with the field.
 
-## 2. Mesh and linear materials, in 2D
+## 2. Mesh and linear materials, in 2D (done)
+
+The mesher and the solver are own code, and not libraries. What follows is the plan as it was. FEMM was not used for the comparisons: [blocks.py](../benchmarks/fem/blocks.py) is there instead.
 
 Two kinds of problem: a section that is the same along z, and a shape that turns around an axis. Most transformers, inductors, solenoids and cables can be studied like this.
 
@@ -69,7 +70,9 @@ Compare with: a cylinder of iron in a uniform field (exact), a core with a gap (
 
 2D goes first because of the time. On this laptop FEMM needs about 3 s for 30 000 triangles, with its window, and NGSolve needs 31 s for 69 000 tetrahedra in 3D. For something that moves with a slider only 2D is realistic.
 
-## 3. Iron that saturates
+## 3. Iron that saturates (done)
+
+The curves are formulas with two numbers, the permeability and the saturation, and not tables yet.
 
 - **B-H curves** as tables, with a smooth curve that never decreases between the points. Some to start: soft iron, silicon steel, ferrite, and materials written by the user.
 - **Newton** with a line search. Without it, saturated problems often do not converge.
@@ -78,7 +81,7 @@ Compare with: a cylinder of iron in a uniform field (exact), a core with a gap (
 
 Compare with: FEMM with the same curve, and later TEAM problem 13 (3D nonlinear magnetostatic) when stage 7 exists.
 
-## 4. Diffusion of the field
+## 4. Diffusion of the field (done for one frequency)
 
 In a conductor the field enters slowly: `sigma dA/dt + curl(1/mu curl A) = J`. It is the same kind of equation as the one of heat, so the program for one serves for the other.
 
@@ -90,7 +93,7 @@ Compare with: the skin effect of a round wire (Bessel), and a field that enters 
 
 At 50 Hz the skin depth of copper is 9.3 mm. In iron with a relative permeability of 1000 and a conductivity of 2e6 S/m it is 1.6 mm. That is why cores are made of thin sheets, and why a mesh for solid iron has to be fine at its surface.
 
-## 5. Heat
+## 5. Heat (done, the final temperature)
 
 `density * capacity * dT/dt = div(k grad T) + losses`, with the same mesh.
 

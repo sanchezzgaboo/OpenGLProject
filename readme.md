@@ -58,10 +58,11 @@ The examples are files too, in the folder [examples](examples), with one folder 
 | | | | |
 |---|---|---|---|
 | Antennas | Calculus | Circuits | Complex numbers |
-| Dynamical systems | Fourier | Functions | Heat |
-| Laplace | Linear algebra | Magnetism | Mechanics |
-| Optics | Probability | Quantum mechanics | Signals |
-| Special functions | Surfaces | Vector calculus | Waves |
+| Dynamical systems | Electric fields | Fourier | Functions |
+| Heat | Induced currents | Laplace | Linear algebra |
+| Magnetic materials | Magnetism | Mechanics | Optics |
+| Probability | Quantum mechanics | Signals | Special functions |
+| Surfaces | Vector calculus | Waves | |
 
 A new file or folder there appears in the menu the next time that the program starts. **Examples**, **Open their folder** shows where it is. Saving an example asks for another name, so the original does not change.
 
@@ -436,6 +437,43 @@ Limits:
 - The impedance has an error of about 1 to 3 % because of the number of pieces. An antenna can have up to 800, which are some 13 to 20 waves of wire.
 - It has not been compared with NEC, the usual program for this.
 
+## Pieces of iron, copper, magnets and insulators
+
+In the part **Materials** of **Simulate** each region is a piece of something. `1 < x < 3 {0 < y < 2}` is a rectangle, `x^2 + y^2 < 4` a circle, and any other inequality is good if it has an end. When two pieces are in the same place, the last one of the list wins, so a hole is a piece of air over another one.
+
+![Pieces of materials](docs/materials.png)
+
+*A core with a gap, a motor with two magnets, a track of a circuit board, and the current of a wire at 50 kHz.*
+
+- **Magnetic**: currents, magnets, iron that saturates and superconductors. With a frequency there are also induced currents: skin effect, shields, induction heating. It gives the energy, the inductance, the losses, and the force and torque of each piece.
+- **Electric**: voltages, charges and insulators. It gives the capacitance, the charge and the force, and for a cable or a track its impedance as a line.
+- **Heat**: watts, or the losses of the currents of the magnetic study, with air that cools. The copper has more resistance when it is hot.
+- **Shape**: *long*, the same drawing along all the depth, or *round*, a drawing that turns around the y axis.
+- A point such as `(2.5, 0)` gives the field there, and all the numbers can have sliders.
+
+It uses finite elements with curved triangles, that become smaller where the error is large, and the space outside has no end: there is no box around the drawing. [How it works and its tests](docs/FEM.md).
+
+The tests compare it with exact formulas, and with [another program](benchmarks/fem/blocks.py) where there is no formula:
+
+| | Compared with | Difference allowed |
+|---|---|---|
+| Inductance and capacitance of a coaxial cable | formula | 0.01% |
+| Force between two wires | formula | 0.1% |
+| Cylinder and sphere of iron in a uniform field, also saturated | formula | 0.2% |
+| Resistance of a wire up to 100 kHz | Bessel functions | 0.2% |
+| Wire that gets hot, with insulation | formula | 0.1% |
+| Core with a gap | magnetic circuit, which is not exact | 2% |
+| Closed core that saturates, flux | the other program | 0.2% |
+| Force of a magnet on steel | the other program | 1% |
+
+Limits:
+
+- Only drawings in a plane or around an axis. There are no materials in 3D.
+- With a frequency the iron does not saturate, and there is no hysteresis, so the losses of a core of sheets are not included.
+- The heat is the final one, not how it arrives there. There is no radiation of heat.
+- The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
+- It has not been compared with FEMM.
+
 ## Colors and styles
 
 Hold the icon of a line, or right click it, to open its style: color, opacity, width, and solid, dashed or dotted lines. Regions also have the opacity of their fill. The opacity and the width can be the name of a slider.
@@ -713,11 +751,11 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Undo and redo
 - [x] Magnetic field of wires
 - [x] Ordinary and partial differential equations in time, in 1D, 2D and 3D
-- [ ] Resistance and inductance of the wires
 - [x] Resistance and inductance of wires, and antennas
 - [ ] Electromagnetic waves in 2D and 3D ([road](docs/ROADMAP.md#waves-and-antennas))
 - [ ] States of energy and the atom of hydrogen ([road](docs/ROADMAP.md#quantum-physics))
-- [ ] Magnetic materials, heat and transformers, with finite elements ([road](docs/ROADMAP.md))
+- [x] Magnetic materials, induced currents, capacitors and heat, with finite elements
+- [ ] Transformers joined with a circuit, and materials in 3D ([road](docs/ROADMAP.md))
 - [ ] Tables of data
 - [x] Save and open different files, and examples by topic
 - [x] Cubes with colors inside, and the mesh of the simulations

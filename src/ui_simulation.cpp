@@ -23,7 +23,7 @@ static double roundUp(double v) {
 }
 
 std::string withUnit(double v, const char* unit, int digits) {
-    static const std::pair<double, const char*> sizes[] = {{1e9, "G"}, {1e6, "M"}, {1e3, "k"}, {1, ""}, {1e-3, "m"}, {1e-6, "\xC2\xB5"}, {1e-9, "n"}, {1e-12, "p"}};
+    static const std::pair<double, const char*> sizes[] = {{1e9, "G"}, {1e6, "M"}, {1e3, "k"}, {1, ""}, {1e-3, "m"}, {1e-6, "\xC2\xB5"}, {1e-9, "n"}, {1e-12, "p"}, {1e-15, "f"}};
     char text[60];
     const std::string name = *unit ? std::string(" ") : "";
     for (const auto& [size, prefix] : sizes) if (std::fabs(v) >= 0.99995 * size) {

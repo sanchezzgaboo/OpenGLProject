@@ -31,7 +31,7 @@ For a Fourier series, open **Examples**, **Fourier**, and choose **Series of a s
 
 **File**, **Save** keeps the graph in a file that ends in `.graph`, and a double click on that file opens it.
 
-The button **Simulate** at the top has equations in time, the magnetic field of wires, and antennas. To start, open **Examples**, **Heat**, **Cube with a hot core**, or **Magnetism**, **Current loop**.
+The button **Simulate** at the top has equations in time, the magnetic field of wires, antennas, and pieces of materials. To start, open **Examples**, **Heat**, **Cube with a hot core**, or **Magnetism**, **Current loop**.
 
 ## If something fails
 
