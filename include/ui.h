@@ -19,7 +19,7 @@ struct ImFont;
 struct ImDrawList;
 
 // What is drawn of a field in 3D
-struct SolidLook { std::shared_ptr<const SolidSolution> solution; FieldOptions options; double range = 5; long serial = 0; double turn = NAN; std::string key() const; };
+struct SolidLook { std::shared_ptr<const SolidSolution> solution; FieldOptions options; double range = 5; long serial = 0; double turn = NAN; SolidSolution::Quantity quantity = SolidSolution::Field; std::string key() const; };
 struct SolidShown { std::shared_ptr<const FieldPicture> picture; };
 using SolidLooks = Newest<SolidLook, SolidShown>;
 SolidLooks makeSolidLooks();
@@ -303,6 +303,7 @@ private:
     SolidSolver solids_{solveSolids};
     SolidLooks looks_ = makeSolidLooks();
     long solidSerial_ = 0;                // of the solution
+    SolidSolution::Quantity solidQuantity() const;           // what is drawn of it
     FieldScale solidScale_;
     std::shared_ptr<const Model> model_;
     std::string modelLook_;

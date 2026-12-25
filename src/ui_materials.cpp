@@ -115,10 +115,10 @@ void UI::materialsPanel(float width) {
     const bool space = o.space, building = o.stage == MaterialOptions::Build, elements = o.stage == MaterialOptions::Elements, results = o.stage == MaterialOptions::Field;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
     label("View");
-    if (choice("2D cut", !o.space, "The cut of the parts at z = 0. It has all the studies, and the currents that are induced in the metals") && o.space) { o.space = graph.is3D = false; fitMaterials_ = true; }
+    if (choice("2D cut", !o.space, "The cut of the parts at z = 0. It has all the studies, and what changes with time") && o.space) { o.space = graph.is3D = false; fitMaterials_ = true; }
     ImGui::SameLine(0, small);
-    if (choice("3D", o.space, "The whole parts, with their depth. The magnetic field of the coils and magnets, and waves") && !o.space) {
-        if (o.study != FemProblem::Wave) o.study = FemProblem::Magnetic;
+    if (choice("3D", o.space, "The whole parts, with their depth. The magnetic field of the coils and magnets, the currents that are induced, the heat, and waves") && !o.space) {
+        if (o.study == FemProblem::Electric) { o.study = FemProblem::Magnetic; o.show = 0; }
         o.space = graph.is3D = true; fitMaterials_ = true;
     }
     label("Step");
@@ -154,9 +154,9 @@ void UI::materialsPanel(float width) {
     if (!elements) label("Study");
     static const char* const studies[] = {"Magnetic", "Electric", "Heat", "Waves"}, * const about[] = {"The field of currents and magnets, with iron that saturates and currents that are induced", "The field of metals with a voltage, and of insulators", "The temperature, with the heat of the currents of the magnetic study", "Light or radio waves of one frequency, with their reflections, in metals and insulators"};
     if (!elements) for (int i = 0; i < 4; i++) {
-        if (space && (i == FemProblem::Electric || i == FemProblem::Heat)) continue;
+        if (space && i == FemProblem::Electric) continue;
         if (i) ImGui::SameLine(0, 2 * scale_);
-        if (choice(studies[i], o.study == i || (space && i == FemProblem::Magnetic && !wave), about[i])) { o.study = i; o.show = 0; if (space) fitMaterials_ = true; }
+        if (choice(studies[i], o.study == i || (space && i == FemProblem::Magnetic && electric), about[i])) { o.study = i; o.show = 0; if (space) fitMaterials_ = true; }
     }
 
     if (elements) {}
@@ -199,8 +199,9 @@ void UI::materialsPanel(float width) {
         label("Frequency");
         textBox(0, "frequency", o.frequency, "0", rest(70), "Of all the currents, in Hz. The values are the largest ones of each turn. It can be the name of a slider");
         after("Hz");
-        if (magnetic && o.hertz > 0 && !o.evolves && !space) ImGui::SameLine(0, gap);
-        if (magnetic && o.hertz > 0 && !o.evolves && !space && choice("Moving", o.moving, "The field at each moment, very slowly. If not, the largest one at each place")) o.moving = !o.moving;
+        const bool still = space || !o.evolves;
+        if (magnetic && o.hertz > 0 && still) ImGui::SameLine(0, gap);
+        if (magnetic && o.hertz > 0 && still && choice("Moving", o.moving, "The field at each moment, very slowly. If not, the largest one at each place")) o.moving = !o.moving;
     }
     if ((magnetic || heat) && results && !space) {
         label("Time");
@@ -226,7 +227,7 @@ void UI::materialsPanel(float width) {
             if (choice(magnetic ? curves[i] : "Temperature", on, magnetic ? what[i] : "The mean one of each piece")) o.plot = on ? 0 : i + 1;
         }
     }
-    if (space || !results) {}
+    if (!results || (space && !heat)) {}
     else if (magnetic || electric) {
         label("Outside");
         if (!o.round) { textBox(0, "outsidex", o.outsideX, "0", 60 * scale_, "Field that already existed, along x"); ImGui::SameLine(0, gap); }
@@ -240,9 +241,15 @@ void UI::materialsPanel(float width) {
     }
 
     if (results && space) {
+        if (magnetic && o.hertz > 0) {
+            label("Colors");
+            if (choice("|B|", o.show != 1, "The magnetic field")) o.show = 0;
+            ImGui::SameLine(0, small);
+            if (choice("Currents", o.show == 1, "The density of the currents that are induced in the solid metals. The coils are made of thin wires, without them")) o.show = 1;
+        }
         lookRows(o.look, width, 72 * scale_);
         label("Parts");
-        if (!wave && choice("Field", o.painted, "The iron and the magnets have the color of the field that they have inside. If not, the one of their material")) o.painted = !o.painted;
+        if (!wave && choice(heat ? "Temperature" : "Painted", o.painted, "The parts have the colors of what is under their surface. If not, the one of their material")) o.painted = !o.painted;
         if (!wave) ImGui::SameLine(0, small);
         if (choice("Cut open", o.open, "The side of the plane that is nearer to you is not seen")) o.open = !o.open;
     } else if (space && elements) {
@@ -398,7 +405,7 @@ void UI::materialRow(Expression& e, float width) {
     if (custom) box("conductivity", e.start["conductivity"], "\xCF\x83", "S/m", "0", 60, "Conductivity. Copper has 5.8e7");
     if (custom && (wave || o.study == FemProblem::Electric)) box("epsilon", e.start["epsilon"], "\xCE\xB5r", "", "1", 50, "Relative permittivity");
     if (custom && heat) box("conduction", e.start["conduction"], "k", "W/(m K)", "1", 50, "How well it conducts heat. Copper has 400, and plastic 0.3");
-    if (custom && heat && o.evolves) box("capacity", e.start["capacity"], "c", "J/(m\xC2\xB3 K)", "2e6", 60, "Energy that each cubic metre needs for one degree more: density by specific heat");
+    if (custom && heat && o.evolves && !o.space) box("capacity", e.start["capacity"], "c", "J/(m\xC2\xB3 K)", "2e6", 60, "Energy that each cubic metre needs for one degree more: density by specific heat");
     if (magnetic && (f.remanence != glm::dvec2(0) || custom)) {
         box("remanence", e.start["remanence"], "Br", "T", custom ? "0" : text("%.3g", glm::length(f.remanence)).c_str(), 40, "Remanence: field that the magnet has inside when it is closed on itself");
         box("angle", e.start["angle"], "at", "\xC2\xB0", "90", 40, o.round ? "Direction of its north: 90 is up and -90 is down" : "Direction of its north: 0 is to the right and 90 is up");
@@ -438,9 +445,9 @@ void UI::materialRow(Expression& e, float width) {
         free ? box("charge", e.start["charge"], "Q", "C", "0", 60, "Its charge") : box("volts", e.start["volts"], "", "V", "0", 60, "Its voltage. It can be the name of a slider");
     }
     if (heat) {
-        box("watts", e.start["watts"], "Heat", o.round || o.length > 0 ? "W" : "W/m", "0", 50, "That appears in it, more than the one of its current");
+        box("watts", e.start["watts"], "Heat", o.space || o.round || o.length > 0 ? "W" : "W/m", "0", 50, "That appears in it, more than the one of its current");
         box("hot", e.start["hot"], "Fixed at", "\xC2\xB0""C", "free", 50, "Something keeps this temperature. If it is empty, it is calculated");
-        if (o.evolves) box("begins", e.start["begins"], "Starts at", "\xC2\xB0""C", text("%.3g", o.celsius).c_str(), 50, "Its temperature at the beginning. If it is empty, the one of the air");
+        if (o.evolves && !o.space) box("begins", e.start["begins"], "Starts at", "\xC2\xB0""C", text("%.3g", o.celsius).c_str(), 50, "Its temperature at the beginning. If it is empty, the one of the air");
     }
     ImGui::PopStyleVar();
     ImGui::Dummy({1, 1});

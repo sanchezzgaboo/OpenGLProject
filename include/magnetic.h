@@ -118,7 +118,7 @@ FieldLimits limitsOf(const std::vector<FieldRequest>& requests);
 // and the same color is always the same strength. Without a slider, they change only when the field changes a lot
 struct FieldScale {
     double low = 0, high = 0;                    // in teslas
-    bool linear = false;                         // from 0 to high, without logarithms
+    bool linear = false;                         // without logarithms
     double part(double strength) const;          // its place in the colors, from 0 to 1
     // all: the limits of the range of the sliders, or null. moving: something is changing with the mouse. True while the colors change
     bool follow(const FieldPicture& picture, const FieldLimits* all, bool moving, double seconds);

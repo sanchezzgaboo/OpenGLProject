@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The wire has resistance and the core has losses. The heat goes through the iron, and the air takes it from all the surfaces.
+Materials study=2 frequency=50 space=1 unit=1
+color=0 at_part=core at_of=sheets at_w=6 at_h=6 at_depth=2 at_leg=1.5 at_gap=0.1 : Core
+color=1 current=I at_turns=200 at_part=coil at_of=copper at_around=square at_w=1.7 at_depth=2.2 at_thick=0.5 at_length=2.6 at_x=-2.25 : Coil
+color=3 min=0.5 max=5 : I = 2

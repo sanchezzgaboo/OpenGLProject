@@ -3,7 +3,7 @@ all:
 	cmake -S . -B build
 	cmake --build build --parallel
 
-TESTS = tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_build tests_yee tests_examples
+TESTS = tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_build tests_solid tests_yee tests_examples
 
 test:
 	cmake -S . -B build

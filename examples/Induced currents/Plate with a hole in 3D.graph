@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# Problem 7 of TEAM, that is used to compare programs with measurements: a coil over a thick plate of aluminium, whose hole is not in its center. The plate has four blocks that touch, so the currents go from one to the other, and around the hole.
+Materials frequency=f space=1 unit=1 show=1 look_plane=0 look_at=1.8 look_density=16
+color=5 at_part=block at_of=custom at_conductivity=3.526*10^7 at_w=16.8 at_h=29.4 at_depth=1.9 at_x=6.3 at_y=0 at_z=0.95 : Plate, right
+color=5 at_part=block at_of=custom at_conductivity=3.526*10^7 at_w=1.8 at_h=29.4 at_depth=1.9 at_x=-13.8 at_y=0 at_z=0.95 : Plate, left
+color=5 at_part=block at_of=custom at_conductivity=3.526*10^7 at_w=10.8 at_h=16.8 at_depth=1.9 at_x=-7.5 at_y=6.3 at_z=0.95 : Plate, top
+color=5 at_part=block at_of=custom at_conductivity=3.526*10^7 at_w=10.8 at_h=1.8 at_depth=1.9 at_x=-7.5 at_y=-13.8 at_z=0.95 : Plate, bottom
+color=1 current=2742 at_turns=1 at_part=coil at_of=copper at_around=square at_axis=z at_w=15 at_depth=15 at_thick=2.5 at_length=10 at_x=4.7 at_y=-4.7 at_z=9.9 : Coil
+color=3 min=20 max=400 : f = 50

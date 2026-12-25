@@ -432,7 +432,7 @@ static double nice(double v, bool up) {
     return ten;
 }
 
-double FieldScale::part(double strength) const { return linear ? high > 0 ? std::clamp(strength / high, 0.0, 1.0) : 0 : high > low && strength > 0 ? std::clamp(std::log(strength / low) / std::log(high / low), 0.0, 1.0) : 0; }
+double FieldScale::part(double strength) const { return linear ? high > low ? std::clamp((strength - low) / (high - low), 0.0, 1.0) : 0 : high > low && strength > 0 ? std::clamp(std::log(strength / low) / std::log(high / low), 0.0, 1.0) : 0; }
 
 void FieldScale::fit(FieldLimits l) {
     goalHigh_ = nice(l.high, true);

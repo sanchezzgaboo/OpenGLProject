@@ -93,7 +93,53 @@ What `tests_build` compares:
 | Voltages of a transformer | its turns and its leakage | 4 % |
 | Force of a coil on a bar | change of the energy | 11 to 13 % |
 
-The force is the weakest result, because it depends on the field at the corners of the iron, and there the bricks are never small enough. The end of the space is a wall, and not the exact outside of the 2D elements. There are no induced currents, that need another unknown inside of the metals.
+The force is the weakest result, because it depends on the field at the corners of the iron, and there the bricks are never small enough. The end of the space is a wall, and not the exact outside of the 2D elements.
+
+### Induced currents in 3D
+
+`solid_currents.cpp` adds them, for one frequency. The method is known as T - Omega.
+
+- **Unknowns**: `H = Tc + T - grad(W)`. Tc is the known field of the coils. T is a new vector whose curl is the density of the induced current. It has one number for each side of the bricks, and it only exists in a box around each piece of metal, so the air is as cheap as before.
+- **Equations**: `curl(curl T / sigma) + j w mu H = 0` in the metals, and `div(mu H) = 0` everywhere.
+- **Holes**: a current can go around a hole, and then W would need a jump. In place of it, the air inside of the box is a very bad conductor, 10 million times worse than the metal. Its currents have around 0.1 % of the power.
+- **Bricks**: next to the flat faces of the metals they are thinner, from a quarter of the skin depth. A round face has steps, and its bricks are not thinner.
+- **Solver**: conjugate gradients for complex symmetric matrices, with an incomplete factor whose diagonal is larger. It needs some hundreds of steps.
+- **Iron**: it saturates with the largest field of each turn, and the result is still a sine. In a real one there are harmonics.
+- **Force**: the mean one of a turn. In a metal without iron it is the integral of `J x B`, and in iron the one of above.
+
+The power that leaves the coils is the one that becomes heat in the metals, with a difference under 0.001 %. That checks the equations, but not the size of the bricks. `tests_solid` compares with other results, with 120000 bricks:
+
+| | Compared with | Error |
+|---|---|---|
+| TEAM problem 7, B along two lines | measurements | 5 % at 50 Hz, 9 to 10 % at 200 Hz |
+| The same, density of current in the face of the coil | measurements | 19 % at 50 Hz, 17 % at 200 Hz |
+| Plate of 1.9 cm and 30 cm, 200 Hz: field, and currents at three depths | the elements in 2D | 3 %, 2 % |
+| Its watts | the elements in 2D | 0.1 % |
+| Disc and rings next to a coil: watts | the elements in 2D | 4.5 to 5.6 % |
+| Their force, and the inductance of the coil | the elements in 2D | 6 to 9 %, 2 % |
+| Closed ring in a core, its current | the turns of the coil | 6 % |
+| Iron that saturates, watts and energy | the elements in 2D | 2 %, 4 % |
+
+The error of the discs and rings comes from their steps: always less heat than the 2D elements, 10 to 15 % with 20000 to 50000 bricks and 3 % with 300000.
+
+In TEAM 7 the errors are the root of the mean square of the difference, divided by the one of the measurements, with both phases together. The three points at the edges of the metal are left out for the currents. Two things to know:
+
+- The official tables of the currents have their titles exchanged. The one of `z = 0 mm`, that is the far face, has the largest currents, and it is impossible with the coil at the other side. The [example of COMSOL](https://www.comsol.com/model/multiturn-coil-above-an-asymmetric-conductor-plate-13777) uses these numbers for `z = 19 mm`, and so does the test here. The other table does not agree with this program, and it is not in the test. In the same face of a round plate the 2D elements do agree.
+- The coil of the problem has round corners inside, and the one of this program has square ones.
+
+### Heat in 3D
+
+`solid_heat.cpp` has one temperature in each brick. The heat that enters through its six faces is the one that leaves, so nothing is lost. The surfaces that touch the air lose `h (T - T_air)`. The steps of a round part have more surface than the real one, so their faces are multiplied to have the real area. The conductivity of the metals changes with the temperature, so the field and the heat are repeated until they agree. If the coil becomes hotter without end, it says so.
+
+| | Compared with | Error |
+|---|---|---|
+| Heat that the air takes | the watts | 0.0001 % |
+| Fin with a hot end | formula | 0.4 % |
+| Layer of insulator between two temperatures | formula | 0.001 % |
+| Cylinder of copper with watts | formula | 2.3 % |
+| Long rod with uniform heat, center and surface | formula | 2.3 % |
+| Disc heated by a coil: degrees for each watt | the elements in 2D | 1.2 % |
+| The same, degrees of the coil | the elements in 2D | 0.4 % |
 
 ## Tests
 

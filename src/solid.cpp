@@ -1,4 +1,6 @@
 #include "solid.h"
+#include "solid_currents.h"
+#include "solid_matrix.h"
 
 #include <algorithm>
 #include <array>
@@ -20,11 +22,20 @@ static std::vector<double> joined(std::vector<double> v) {
     return out;
 }
 
-// From the faces of the parts: equal steps between two of them, and longer and longer ones outside
-static std::vector<double> gridOf(const std::vector<double>& faces, double step, double span) {
+// From the faces of the parts: equal steps between two of them, and longer and longer ones outside. thin: the step next to the faces of each space
+// between two of them, where a current goes in a thin layer, or 0
+static std::vector<double> gridOf(const std::vector<double>& faces, const std::vector<double>& thin, double step, double span) {
     std::vector<double> in = {faces[0]};
     for (size_t i = 1; i < faces.size(); i++) {
         const double l = faces[i] - faces[i - 1];
+        if (thin[i - 1] > 0 && thin[i - 1] < std::min(step, l / 2)) {
+            std::vector<double> half = {0};
+            for (double s = thin[i - 1]; half.back() < l / 2; s = std::min(1.5 * s, step)) half.push_back(half.back() + s);
+            const double fit = l / 2 / half.back();
+            for (size_t k = 1; k < half.size(); k++) in.push_back(faces[i - 1] + half[k] * fit);
+            for (size_t k = half.size() - 1; k-- > 0;) in.push_back(faces[i] - half[k] * fit);
+            continue;
+        }
         const int n = std::max(l < 0.02 * span ? 1 : 2, (int)std::ceil(l / step - 1e-6));
         for (int k = 1; k <= n; k++) in.push_back(faces[i - 1] + l * k / n);
     }
@@ -41,85 +52,6 @@ static std::vector<double> gridOf(const std::vector<double>& faces, double step,
 // ------------------------------------------------------------------ Equations
 
 namespace {
-// The matrix has one number for each point and for each side of the bricks
-struct Matrix {
-    int n = 0, stride[3] = {};
-    std::vector<double> diagonal, side[3], inverse;       // side: positive, from each point to the next one
-    void prepare() {                                        // incomplete Cholesky, with what it forgets added to the diagonal
-        inverse.assign(n, 0);
-        for (int i = 0; i < n; i++) {
-            double d = diagonal[i];
-            for (int k = 0; k < 3; k++) if (const int b = i - stride[k]; b >= 0 && side[k][b] != 0) {
-                const double c = side[k][b], g = c * inverse[b];
-                double forgotten = 0;
-                for (int m = 0; m < 3; m++) if (m != k) forgotten += side[m][b];
-                d -= g * (c + 0.97 * forgotten);
-            }
-            if (!(d > 1e-3 * diagonal[i])) d = diagonal[i];
-            inverse[i] = 1 / d;
-        }
-    }
-    void solve(const std::vector<double>& r, std::vector<double>& z) const {
-        const double *a = side[0].data(), *b = side[1].data(), *c = side[2].data();
-        const int s = stride[1], t = stride[2];
-        for (int i = 0; i < n; i++) {
-            double v = r[i];
-            if (i >= 1) v += a[i - 1] * z[i - 1];
-            if (i >= s) v += b[i - s] * z[i - s];
-            if (i >= t) v += c[i - t] * z[i - t];
-            z[i] = v * inverse[i];
-        }
-        for (int i = n; i-- > 0;) {
-            double v = 0;
-            if (i + 1 < n) v += a[i] * z[i + 1];
-            if (i + s < n) v += b[i] * z[i + s];
-            if (i + t < n) v += c[i] * z[i + t];
-            z[i] += v * inverse[i];
-        }
-    }
-    void times(const std::vector<double>& x, std::vector<double>& y) const {
-        const double *a = side[0].data(), *b = side[1].data(), *c = side[2].data();
-        const int s = stride[1], t = stride[2];
-        for (int i = 0; i < n; i++) {
-            double v = diagonal[i] * x[i];
-            if (i >= 1) v -= a[i - 1] * x[i - 1];
-            if (i + 1 < n) v -= a[i] * x[i + 1];
-            if (i >= s) v -= b[i - s] * x[i - s];
-            if (i + s < n) v -= b[i] * x[i + s];
-            if (i >= t) v -= c[i - t] * x[i - t];
-            if (i + t < n) v -= c[i] * x[i + t];
-            y[i] = v;
-        }
-    }
-    // Conjugate gradients. x starts with the last solution. size: the one of the sources, to know when the rest is small
-    int gradients(const std::vector<double>& right, std::vector<double>& x, double tolerance) const {
-        std::vector<double> r(n), z(n), p(n), q(n);
-        times(x, q);
-        double size = 0, now = 0, rz = 0;
-        const auto dot = [this](const std::vector<double>& u, const std::vector<double>& v) { double s = 0; for (int i = 0; i < n; i++) s += u[i] * v[i]; return s; };
-        for (int i = 0; i < n; i++) r[i] = right[i] - q[i];
-        solve(right, z);
-        size = dot(right, z);
-        if (!(size > 0)) { std::fill(x.begin(), x.end(), 0.0); return 0; }
-        solve(r, z);
-        rz = dot(r, z);
-        p = z;
-        int k = 0;
-        for (; k < 2000 && rz > tolerance * tolerance * size; k++) {
-            times(p, q);
-            const double a = rz / dot(p, q);
-            for (int i = 0; i < n; i++) { x[i] += a * p[i]; r[i] -= a * q[i]; }
-            solve(r, z);
-            now = dot(r, z);
-            const double b = now / rz;
-            rz = now;
-            for (int i = 0; i < n; i++) p[i] = z[i] + b * p[i];
-            Background::spend(n / 4);
-        }
-        return k;
-    }
-};
-
 struct Iron { double a = 0, c = 0, mu = 1; };       // B = mu0 H + a atan(c H), or mu0 mu H
 Iron ironOf(const FemMaterial& m) {
     Iron i;
@@ -130,13 +62,14 @@ Iron ironOf(const FemMaterial& m) {
 double slopeOf(const Iron& i, double h) { return i.a > 0 ? MU0 + (i.c * h > 1e-6 ? i.a * std::atan(i.c * h) / h : i.a * i.c) : MU0 * i.mu; }
 }
 
-SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
+SolidSolution solveSolid(const MaterialRequest& request, int bricks, const std::vector<double>& degrees) {
     SolidSolution s;
     s.request = request;
     s.request.options.round = false;
     s.problem = problemOf(s.request, FemProblem::Magnetic);
     const std::vector<BuildPart>& parts = request.parts;
     FemProblem& problem = s.problem;
+    for (size_t p = 0; p < degrees.size() && p < problem.parts.size(); p++) if (FemMaterial& m = problem.parts[p].material; m.warmer > 0) m.conductivity /= std::max(1 + m.warmer * (degrees[p] - 20), 0.05);
     if (parts.empty()) { s.error = "There are no parts"; return s; }
     const double unit = problem.unit, omega = 2 * PI * problem.frequency;
     s.parts.resize(parts.size());
@@ -147,22 +80,40 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
     double span = 0;
     for (auto& f : faces) { f = joined(f); span = std::max(span, f.back() - f.front()); }
     double low = span / 400, high = span;
+    // The currents of a metal go near its faces
+    std::vector<double> thin[3], depth(parts.size(), 0);
+    bool induces = false;
+    for (size_t p = 0; p < parts.size(); p++) if (const FemPart& f = problem.parts[p]; omega > 0 && f.solid && parts[p].kind != BuildPart::Coil && f.material.conductivity > 0) {
+        induces = s.parts[p].solid = true;
+        depth[p] = std::sqrt(2 / (omega * MU0 * f.material.mu * f.material.conductivity)) / unit;
+    }
+    for (int k = 0; k < 3; k++) {
+        thin[k].assign(faces[k].size(), 0);
+        for (size_t p = 0; p < parts.size(); p++) if (depth[p] > 0 && (parts[p].aligned() || (parts[p].kind == BuildPart::Cylinder && parts[p].axis == k))) {
+            dvec3 a, b;
+            parts[p].bounds(a, b);
+            for (size_t i = 0; i + 1 < faces[k].size(); i++) if (const double x = (faces[k][i] + faces[k][i + 1]) / 2; x > a[k] && x < b[k]) {
+                const double here = std::max(depth[p] / 4, span / 4000);
+                thin[k][i] = thin[k][i] > 0 ? std::min(thin[k][i], here) : here;
+            }
+        }
+    }
     const auto share = [&](int k) { return std::sqrt((faces[k].back() - faces[k].front()) / span); };      // a long side has longer steps
     for (int k = 0; k < 40; k++) {
         const double step = std::sqrt(low * high);
         double all = 1;
-        for (int d = 0; d < 3; d++) all *= gridOf(faces[d], step * share(d), span).size() - 1.0;
+        for (int d = 0; d < 3; d++) all *= gridOf(faces[d], thin[d], step * share(d), span).size() - 1.0;
         (all > bricks ? low : high) = step;
     }
     int n[3], c[3];
     std::vector<double> h[3];
     for (int k = 0; k < 3; k++) {
-        s.lines[k] = gridOf(faces[k], high * share(k), span);
+        s.lines[k] = gridOf(faces[k], thin[k], high * share(k), span);
         n[k] = s.size[k] = (int)s.lines[k].size();
         c[k] = n[k] - 1;
         for (int i = 0; i < c[k]; i++) h[k].push_back((s.lines[k][i + 1] - s.lines[k][i]) * unit);
     }
-    Matrix m;
+    SolidMatrix m;
     m.n = n[0] * n[1] * n[2];
     if (m.n > 6000000) { s.error = "The parts have too many different sizes"; return s; }
     m.stride[0] = 1; m.stride[1] = n[0]; m.stride[2] = n[0] * n[1];
@@ -279,6 +230,13 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
         }
     });
 
+    if (request.options.study == FemProblem::Heat && coils == 0) {        // nothing makes a field that has losses
+        for (int d = 0; d < 3; d++) s.h[d].assign(m.n, 0);
+        for (int k = 0; k < c[2]; k++) for (int j = 0; j < c[1]; j++) for (int i = 0; i < c[0]; i++) if (const int q = cell(i, j, k); s.part[q] >= 0) s.parts[s.part[q]].volume += fraction[q] * h[0][i] * h[1][j] * h[2][k];
+        s.filled = fraction;
+        return s;
+    }
+
     // Permeance of each side, from the bricks around it
     std::vector<double> border(m.n, 0);
     {   // Far away the potential is the one of a small magnet, W ~ 1/r^2, so dW/dn = -2 W (n r) / r^2
@@ -326,17 +284,35 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
         }
         steps[source] += m.gradients(right, w[source], tolerance);
     };
-    // Magnetic voltage of a side, with the current of all of them
+    // With induced currents, the ones of 1 A in each coil: they have their own phase
+    std::vector<float> sigma(induces ? cells : 0, 0);
+    if (induces) for (int q = 0; q < cells; q++) if (const int p = s.part[q]; p >= 0 && s.parts[p].solid) sigma[q] = (float)(problem.parts[p].material.conductivity * fraction[q]);
+    std::unique_ptr<SolidCurrents> metals;
+    if (induces) metals = std::make_unique<SolidCurrents>(n, h, sigma, omega);
+    std::vector<std::vector<Complex>> x(induces ? coils : 0);
+    bool converges = true;
+    const auto respond = [&](int source, double tolerance) {
+        if (!induces || source >= coils) { solve(source, tolerance); return; }
+        const std::vector<float>* const from[] = {&given[0][source], &given[1][source], &given[2][source]};
+        const int k = metals->solve(from, x[source], tolerance);
+        if (k < 0) converges = false;
+        steps[source] += std::abs(k);
+    };
+    // Magnetic voltage of a side with 1 A
+    const auto voltage = [&](int source, int d, int q) {
+        const double own = source < coils ? given[d][source][q] : 0;
+        return induces && source < coils ? own + metals->voltage(x[source], d, q) : Complex(own + w[source][q] - w[source][q + m.stride[d]]);
+    };
+    // The same, with the current of all of them
     std::vector<Complex> amperes(sources, 0);
     if (magnets) amperes[coils] = 1;
     for (int k = 0; k < coils; k++) amperes[k] = s.coils[k].amperes;
     const bool joined = std::any_of(problem.windings.begin(), problem.windings.end(), [](const FemWinding& q) { return !q.open; });
-    std::vector<double> inductance((size_t)coils * coils, 0);
+    std::vector<Complex> inductance((size_t)coils * coils, 0);
     const auto linkages = [&] {                  // flux of each source through each coil
         for (int a = 0; a < coils; a++) for (int b = 0; b <= a; b++) {
-            double sum = 0;
-            for (int d = 0; d < 3; d++) for (int i = 0; i + m.stride[d] < m.n; i++) if (given[d][a][i] != 0)
-                sum += given[d][a][i] * m.side[d][i] * (given[d][b][i] + w[b][i] - w[b][i + m.stride[d]]);
+            Complex sum = 0;
+            for (int d = 0; d < 3; d++) for (int i = 0; i + m.stride[d] < m.n; i++) if (given[d][a][i] != 0) sum += given[d][a][i] * m.side[d][i] * voltage(b, d, i);
             inductance[a * coils + b] = inductance[b * coils + a] = sum;
         }
     };
@@ -348,8 +324,8 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
         for (size_t i = 0; i < many; i++) {
             const FemWinding& q = problem.windings[s.coils[on[i]].winding];
             v[i] = omega > 0 ? std::polar(q.volts, q.phase) : q.volts;
-            for (size_t j = 0; j < many; j++) a[i * many + j] = Complex(0, omega * inductance[on[i] * coils + on[j]]);
-            for (int k = 0; k < coils; k++) if (std::find(on.begin(), on.end(), k) == on.end()) v[i] -= Complex(0, omega * inductance[on[i] * coils + k]) * amperes[k];
+            for (size_t j = 0; j < many; j++) a[i * many + j] = Complex(0, omega) * inductance[on[i] * coils + on[j]];
+            for (int k = 0; k < coils; k++) if (std::find(on.begin(), on.end(), k) == on.end()) v[i] -= Complex(0, omega) * inductance[on[i] * coils + k] * amperes[k];
             a[i * many + i] += std::max(s.coils[on[i]].resistance + q.ohms, 1e-12);
             if (q.farads > 0) a[i * many + i] += omega > 0 ? 1.0 / Complex(0, omega * q.farads) : Complex(1e30);
         }
@@ -374,7 +350,7 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
                 if (i[d] >= c[d]) continue;
                 const int q = node(i[0], i[1], i[2]);
                 Complex sum = 0;
-                for (int k = 0; k < sources; k++) if (amperes[k] != 0.0) sum += amperes[k] * (double)((k < coils ? given[d][k][q] : 0) + w[k][q] - w[k][q + m.stride[d]]);
+                for (int k = 0; k < sources; k++) if (amperes[k] != 0.0) sum += amperes[k] * voltage(k, d, q);
                 s.h[d][q] = (float)(sum.real() / h[d][i[d]]);
                 if (omega > 0) s.hi[d][q] = (float)(sum.imag() / h[d][i[d]]);
             }
@@ -488,11 +464,12 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
     for (int round = 0; round < most; round++) {
         s.rounds = round + 1;
         build();
-        const double tolerance = saturates ? (round == 0 ? 1e-3 : 1e-4) : 1e-7;
+        if (induces) metals->prepare(m.side, border);
+        const double tolerance = induces ? (saturates && round == 0 ? 1e-4 : 1e-5) : saturates ? (round == 0 ? 1e-3 : 1e-4) : 1e-7;
         // Only the sources that are used, until the iron does not change
         std::vector<int> needed;
         for (int k = 0; k < sources; k++) if (joined || amperes[k] != 0.0) needed.push_back(k);
-        parallelFor((int)needed.size(), [&](int i) { solve(needed[i], tolerance); });
+        parallelFor((int)needed.size(), [&](int i) { respond(needed[i], tolerance); });
         if (joined) { linkages(); circuits(); }
         combine();
         if (!saturates) break;
@@ -504,10 +481,11 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
         magnetize();
         if (round + 1 == most && std::fabs(now - before) > 0.02 * now) s.warning = "The iron is very saturated, and its state still changes a little";
     }
-    parallelFor(sources, [&](int k) { if (!(joined || amperes[k] != 0.0) || saturates || (joined && !(omega > 0))) solve(k, 1e-5); });
+    parallelFor(sources, [&](int k) { if (!(joined || amperes[k] != 0.0) || saturates || (joined && !(omega > 0))) respond(k, 1e-5); });
     linkages();
-    s.inductance = inductance;
-    s.unknowns = m.n;
+    for (const Complex& v : inductance) s.inductance.push_back(v.real());
+    s.unknowns = induces ? metals->unknowns() : m.n;
+    if (!converges) s.warning = "The induced currents did not settle, so they are not exact";
     for (const int k : steps) s.steps += k;
 
     // Results. The energy of the iron is the integral of H dB
@@ -520,6 +498,8 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
         }
         const double squares = omega > 0 ? 0.5 : 1;
         s.lost += squares * std::norm(coil.amperes) * coil.resistance;
+        for (const int p : coil.parts) if (const double area = parts[p].wireArea() * unit * unit, sigma = problem.parts[p].material.conductivity; sigma > 0 && area > 0)
+            s.parts[p].lost += squares * std::norm(coil.amperes) * std::pow(problem.parts[p].turns, 2) * parts[p].turnLength() * unit / (sigma * area);
         const FemWinding* q = coil.winding >= 0 ? &problem.windings[coil.winding] : nullptr;
         const Complex source = q && !q->open ? (omega > 0 ? std::polar(q->volts, q->phase) : Complex(q->volts)) : 0.0;
         if (q && !q->open) {
@@ -544,6 +524,7 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
         at[q][d] = re * s.mu[d][q] + (magnets ? s.own[d][q] : 0);
         if (omega > 0) other[q][d] = im * s.mu[d][q];
     });
+    s.filled = fraction;
     const auto volume = [&](int i, int j, int k) { return h[0][i] * h[1][j] * h[2][k]; };
     double re = 0, im = 0, cross = 0;
     for (int k = 0; k < c[2]; k++) for (int j = 0; j < c[1]; j++) for (int i = 0; i < c[0]; i++) {
@@ -576,10 +557,40 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
         const FemMaterial& f = problem.parts[p].material;
         part.body = f.mu != 1 || f.remanence != glm::dvec2(0);
     }
+    const auto free = [&](size_t p) { return s.parts[p].solid && std::fabs(problem.parts[p].material.mu - 1) < 0.1 && problem.parts[p].material.remanence == glm::dvec2(0); };
+    if (induces) {
+        std::vector<Complex> together(metals->unknowns(), 0);
+        for (int k = 0; k < coils; k++) if (amperes[k] != 0.0) for (size_t i = 0; i < together.size(); i++) together[i] += amperes[k] * x[k][i];
+        std::vector<double> watts;
+        metals->results(together, s.j, s.ji, watts);
+        s.heat.assign(cells, 0);
+        for (int k = 0; k < c[2]; k++) for (int j = 0; j < c[1]; j++) for (int i = 0; i < c[0]; i++) if (const int q = cell(i, j, k), p = s.part[q]; p >= 0 && watts[q] > 0) {
+            s.parts[p].lost += watts[q]; s.induced += watts[q];
+            s.heat[q] = (float)(watts[q] / volume(i, j, k));
+            double x2 = 0, y2 = 0, xy = 0;
+            for (int d = 0; d < 3; d++) { x2 += (double)s.j[d][q] * s.j[d][q]; y2 += (double)s.ji[d][q] * s.ji[d][q]; xy += (double)s.j[d][q] * s.ji[d][q]; }
+            // Without iron, only the currents matter
+            if (free(p)) s.parts[p].force += 0.5 * volume(i, j, k) * (glm::cross(dvec3(s.j[0][q], s.j[1][q], s.j[2][q]), at[q]) + glm::cross(dvec3(s.ji[0][q], s.ji[1][q], s.ji[2][q]), other[q]));
+            if (fraction[q] == 1) s.parts[p].dense = std::max(s.parts[p].dense, std::sqrt((x2 + y2 + std::hypot(x2 - y2, 2 * xy)) / 2));
+        }
+        for (size_t p = 0; p < parts.size(); p++) {
+            s.dense = std::max(s.dense, s.parts[p].dense);
+            if (!s.parts[p].solid) continue;
+            s.parts[p].body = true;
+            if (s.warning.empty() && !parts[p].aligned() && depth[p] < 0.5 * high) s.warning = "The currents go in a layer that is thinner than the bricks, so their heat is only an idea. Use Fine, or a lower frequency";
+        }
+        s.lost += s.induced;
+    }
     s.lost += s.core;
     if (omega > 0) {                              // both parts as they are when the energy is the largest one, and a quarter of a turn after it
         const double angle = 0.5 * std::atan2(2 * cross, re - im), a = std::cos(angle), b = std::sin(angle);
         for (int d = 0; d < 3; d++) for (int i = 0; i < m.n; i++) { const float x = s.h[d][i], y = s.hi[d][i]; s.h[d][i] = (float)(a * x + b * y); s.hi[d][i] = (float)(a * y - b * x); }
+        s.phase = angle;
+        if (induces) {
+            double p = 0, r = 0, t = 0;
+            for (int d = 0; d < 3; d++) for (int i = 0; i < cells; i++) { const float x = s.j[d][i], y = s.ji[d][i], u = (float)(a * x + b * y), v = (float)(a * y - b * x); s.j[d][i] = u; s.ji[d][i] = v; p += u * (double)u; r += v * (double)v; t += u * (double)v; }
+            s.densest = -0.5 * std::atan2(2 * t, p - r);
+        }
     }
     // Force: the stress of the field through the air that touches the part, with a weight that goes from 1 at the part to 0
     const double mean = omega > 0 ? 0.5 : 1;
@@ -594,6 +605,7 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
             continue;
         }
         if (!part.body) continue;
+        if (free(p)) continue;                   // it is already known
         // In three layers of points when there is space, and nothing at the points of other pieces of iron
         std::vector<float> on(m.n, 0);
         std::vector<char> others(m.n, 0);
@@ -627,15 +639,24 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks) {
 void solveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send) {
     if (request.options.study == FemProblem::Wave) { solveSolidWaves(request, send); return; }
     static const int bricks[] = {60000, 220000, 700000};
+    const bool heat = request.options.study == FemProblem::Heat;
+    // The induced currents have more unknowns in each brick, and they need more steps
+    const FemProblem problem = problemOf(request, FemProblem::Magnetic);
+    double share = 1;
+    for (size_t p = 0; p < request.parts.size(); p++) if (problem.frequency > 0 && problem.parts[p].solid && request.parts[p].kind != BuildPart::Coil) share = 0.55;
+    const int many = (int)(share * bricks[std::clamp(request.options.detail, 0, 2)]);
+    std::vector<double> degrees;
     SolidPicture picture;
-    const auto quick = std::make_shared<SolidSolution>(solveSolid(request, 40000));
+    const auto quick = std::make_shared<SolidSolution>(heat ? solveSolidHeat(request, (int)(share * 40000), degrees) : solveSolid(request, (int)(share * 40000)));
     picture.error = quick->error;
     picture.solution = quick;
     if (!quick->error.empty()) { quick->finished = true; send(picture); return; }
     send(picture);
-    const auto fine = std::make_shared<SolidSolution>(solveSolid(request, bricks[std::clamp(request.options.detail, 0, 2)]));
+    const auto fine = std::make_shared<SolidSolution>(heat ? solveSolidHeat(request, many, degrees) : solveSolid(request, many));
     fine->finished = true;
-    if (quick->energy > 0) fine->change = std::fabs(fine->energy / quick->energy - 1);
+    picture.error = fine->error;
+    if (heat) { if (const double rise = quick->hottest - request.options.celsius; std::fabs(rise) > 1e-9) fine->change = std::fabs((fine->hottest - request.options.celsius) / rise - 1); }
+    else if (quick->energy > 0) fine->change = std::fabs(fine->energy / quick->energy - 1);
     picture.solution = fine;
     send(picture);
 }
@@ -693,6 +714,51 @@ void SolidSolution::both(const dvec3& p, dvec3& re, dvec3& im) const {
     const double change = slopeOf(metal, std::sqrt(here)) / slopeOf(metal, std::sqrt(middle));
     re *= change; im *= change;
 }
+// Between the middles of the eight nearest bricks of the same part. Next to a face, along the line that the two last ones have
+bool SolidSolution::around(const dvec3& p, const std::function<void(int, double)>& add, dvec3& a, dvec3& b) const {
+    a = b = dvec3(0);
+    int i[3], next[3];
+    double t[3] = {};
+    for (int k = 0; k < 3; k++) {
+        const auto& l = lines[k];
+        if (!(p[k] >= l.front() && p[k] <= l.back())) return false;
+        next[k] = i[k] = std::clamp((int)(std::upper_bound(l.begin(), l.end(), p[k]) - l.begin()) - 1, 0, size[k] - 2);
+    }
+    const auto place = [&](int x, int y, int z) { return x + (size[0] - 1) * (y + (size[1] - 1) * z); };
+    const auto good = [&](int q) { return part[q] >= 0 && (degrees.empty() || !std::isnan(degrees[q])); };
+    int home = place(i[0], i[1], i[2]);
+    if (!good(home)) {                           // the border of a round part
+        if (part[home] < 0) return false;
+        for (int d = 0; d < 3 && !good(home); d++) { int c[] = {i[0], i[1], i[2]}; for (const int way : {-1, 1}) { c[d] = std::clamp(i[d] + way, 0, size[d] - 2); if (good(place(c[0], c[1], c[2]))) { home = place(c[0], c[1], c[2]); break; } } }
+        if (!good(home)) return false;
+        add(home, 1);
+        return true;
+    }
+    for (int k = 0; k < 3; k++) {
+        const auto& l = lines[k];
+        const double here = (l[i[k]] + l[i[k] + 1]) / 2;
+        for (const int way : {p[k] < here ? -1 : 1, p[k] < here ? 1 : -1}) {
+            int c[] = {i[0], i[1], i[2]};
+            c[k] += way;
+            if (c[k] < 0 || c[k] > size[k] - 2) continue;
+            if (const int q = place(c[0], c[1], c[2]); part[q] != part[home] || !good(q) || (!filled.empty() && filled[q] < 1)) continue;
+            next[k] = c[k];
+            t[k] = (p[k] - here) / ((l[c[k]] + l[c[k] + 1]) / 2 - here);
+            break;
+        }
+    }
+    double all = 0;
+    std::array<std::pair<int, double>, 8> on;
+    for (int e = 0; e < 8; e++) {
+        const int q = place(e & 1 ? next[0] : i[0], e & 2 ? next[1] : i[1], e & 4 ? next[2] : i[2]);
+        const double w = (e & 1 ? t[0] : 1 - t[0]) * (e & 2 ? t[1] : 1 - t[1]) * (e & 4 ? t[2] : 1 - t[2]);
+        on[e] = {q, part[q] == part[home] && good(q) ? w : 0};
+        all += on[e].second;
+    }
+    if (std::fabs(all) < 0.3) { add(home, 1); return true; }
+    for (const auto& [q, w] : on) if (w != 0) add(q, w / all);
+    return true;
+}
 dvec3 SolidSolution::at(const dvec3& p) const { dvec3 a, b; both(p, a, b); return a; }
 dvec3 SolidSolution::at(const dvec3& p, double turn) const { dvec3 a, b; both(p, a, b); return a * std::cos(turn) - b * std::sin(turn); }
 dvec3 SolidSolution::sizes(const dvec3& p) const { dvec3 a, b; both(p, a, b); return glm::sqrt(a * a + b * b); }
@@ -700,6 +766,26 @@ double SolidSolution::strength(const dvec3& p) const {
     dvec3 a, b;
     both(p, a, b);
     if (hi[0].empty()) return glm::length(a);
+    const double x = glm::dot(a, a), y = glm::dot(b, b), z = glm::dot(a, b);
+    return std::sqrt((x + y + std::hypot(x - y, 2 * z)) / 2);
+}
+dvec3 SolidSolution::current(const dvec3& p, double turn) const {
+    if (j[0].empty()) return dvec3(0);
+    dvec3 a, b;
+    around(p, [&](int q, double w) { for (int d = 0; d < 3; d++) { a[d] += w * j[d][q]; b[d] += w * ji[d][q]; } }, a, b);
+    return a * std::cos(turn) - b * std::sin(turn);
+}
+double SolidSolution::value(Quantity q, const dvec3& p, double turn) const {
+    if (q == Field) return std::isnan(turn) ? strength(p) : glm::length(at(p, turn));
+    if (q == Heat) {
+        if (degrees.empty()) return NAN;
+        double sum = 0;
+        dvec3 a, b;
+        return around(p, [&](int c, double w) { sum += w * degrees[c]; }, a, b) ? sum : NAN;
+    }
+    if (const int here = partAt(p); here < 0 || !parts[here].solid || j[0].empty()) return NAN;
+    if (!std::isnan(turn)) return glm::length(current(p, turn));
+    const dvec3 a = current(p), b = current(p, 1.5707963267948966);
     const double x = glm::dot(a, a), y = glm::dot(b, b), z = glm::dot(a, b);
     return std::sqrt((x + y + std::hypot(x - y, 2 * z)) / 2);
 }
@@ -715,21 +801,23 @@ int SolidSolution::partAt(const dvec3& p) const {
 
 // ------------------------------------------------------------------ Drawing
 
-std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolution>& solution, const FieldOptions& o, double range, double turn) {
+std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolution>& solution, const FieldOptions& o, double range, double turn, SolidSolution::Quantity quantity) {
     const SolidSolution& s = *solution;
-    const auto at = [&](const dvec3& p) { return std::isnan(turn) ? s.at(p) : s.at(p, turn); };
-    const auto strength = [&](const dvec3& p) { return std::isnan(turn) ? s.strength(p) : glm::length(s.at(p, turn)); };
+    const auto at = [&](const dvec3& p) { return quantity == SolidSolution::Current ? s.current(p, std::isnan(turn) ? s.densest : turn) : std::isnan(turn) ? s.at(p) : s.at(p, turn); };
+    const auto strength = [&](const dvec3& p) { const double v = s.value(quantity, p, turn); return std::isnan(v) ? s.least(quantity) : v; };
     const auto out = std::make_shared<FieldPicture>();
     FieldPicture& f = *out;
     f.options = o; f.range = range; f.linear = true;
     f.measure = [solution](const dvec3& p) { return solution->at(p); };
-    f.high = s.highest; f.low = 0;
+    f.high = s.most(quantity); f.low = s.least(quantity);
     if (o.slice) {
         f.size = 201;
         const auto slice = std::make_shared<std::vector<float>>(f.size * f.size);
         parallelFor(f.size, [&](int j) { for (int i = 0; i < f.size; i++) (*slice)[j * f.size + i] = [&] {
             const dvec3 p = o.place(range * (2.0 * i / (f.size - 1) - 1), range * (2.0 * j / (f.size - 1) - 1));
-            return s.wave && (glm::any(glm::lessThan(p, s.low())) || glm::any(glm::greaterThan(p, s.high()))) ? -1e9f : (float)strength(p);       // nothing is known there
+            if (s.wave && (glm::any(glm::lessThan(p, s.low())) || glm::any(glm::greaterThan(p, s.high())))) return -1e9f;       // nothing is known there
+            const double v = s.value(quantity, p, turn);
+            return std::isnan(v) ? -1e9f : (float)v;
         }(); });
         f.slice = slice;
     }
@@ -740,23 +828,23 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
         parallelFor(f.depth, [&](int k) { for (int j = 0; j < f.depth; j++) for (int i = 0; i < f.depth; i++) (*cloud)[(k * f.depth + j) * f.depth + i] = (float)strength({place(i), place(j), place(k)}); });
         f.cloud = cloud;
     }
-    if (o.arrows) {
+    if (o.arrows && quantity != SolidSolution::Heat) {
         const double apart = 2 * range / (o.space ? std::min(o.density, 12) : o.density * 1.5);
         const int half = (int)std::floor(range * 0.99 / apart);
         for (int i = -half; i <= half; i++) for (int j = -half; j <= half; j++) for (int k = o.space ? -half : 0; k <= (o.space ? half : 0); k++) {
             const dvec3 p = o.space ? dvec3(i, j, k) * apart : o.place(i * apart, j * apart), b = at(p);
-            if (const double l = glm::length(b); l > 1e-4 * s.highest) f.arrows.push_back({p - b / l * (0.42 * apart), p + b / l * (0.42 * apart), strength(p)});
+            if (const double l = glm::length(b); l > 1e-4 * f.high) f.arrows.push_back({p - b / l * (0.42 * apart), p + b / l * (0.42 * apart), strength(p)});
         }
     }
     const auto lines = std::make_shared<std::vector<FieldLine>>();
-    if (o.lines && s.highest > 0) {
+    if (o.lines && f.high > 0 && quantity != SolidSolution::Heat) {
         // They start where the field is strongest, so the ones of the iron are the first ones, and never next to another one
         const double apart = 2 * range / std::clamp(o.density, 2, 60) * 0.7, step = 0.12 * apart;
         const int half = (int)std::floor(range * 0.98 / (apart / 2));
         std::vector<std::pair<double, dvec3>> seeds;
         for (int i = -half; i <= half; i++) for (int j = -half; j <= half; j++) for (int k = o.space ? -half : 0; k <= (o.space ? half : 0); k++) {
             const dvec3 p = o.space ? dvec3(i, j, k) * (apart / 2) : o.place(i * apart / 2, j * apart / 2);
-            if (const double b = glm::length(at(p)); b > 4e-3 * s.highest) seeds.push_back({b, p});
+            if (const double b = glm::length(at(p)); b > 4e-3 * f.high) seeds.push_back({b, p});
         }
         std::stable_sort(seeds.begin(), seeds.end(), [](const auto& a, const auto& b) { return a.first > b.first * 1.02; });
         const int side = (int)std::ceil(2 * range / apart) + 2;

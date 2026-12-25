@@ -19,6 +19,8 @@ static std::string nameOf(const Expression& e) {
     return p.kind == BuildPart::Core ? "Core" : p.kind == BuildPart::Coil ? "Coil" : magnet ? "Magnet" : p.kind == BuildPart::Cylinder ? (p.hole > 0 ? "Ring" : "Cylinder") : "Block";
 }
 
+static std::string celsius(double v) { char t[40]; std::snprintf(t, sizeof t, "%.4g \xC2\xB0""C", v); return t; }
+
 // ------------------------------------------------------------------ The list
 
 bool UI::writable(const Expression& e, const char* name) const {
@@ -370,8 +372,8 @@ bool UI::moveParts() {
 
 // ------------------------------------------------------------------ In 3D
 
-std::string SolidLook::key() const { char t[140]; std::snprintf(t, sizeof t, "%ld %.17g %.17g %d%d%d %.4f ", serial, range, options.offset, options.slice, options.lines, options.arrows, turn); return t + options.text(); }
-static void lookAtSolid(const SolidLook& r, const std::function<void(SolidShown)>& send) { send({pictureOf(r.solution, r.options, r.range, r.turn)}); }
+std::string SolidLook::key() const { char t[140]; std::snprintf(t, sizeof t, "%ld %.17g %.17g %d%d%d %.4f %d ", serial, range, options.offset, options.slice, options.lines, options.arrows, turn, (int)quantity); return t + options.text(); }
+static void lookAtSolid(const SolidLook& r, const std::function<void(SolidShown)>& send) { send({pictureOf(r.solution, r.options, r.range, r.turn, r.quantity)}); }
 SolidLooks makeSolidLooks() { return SolidLooks(lookAtSolid); }
 
 // The bricks of the calculation, with the color of their material
@@ -402,6 +404,13 @@ static void bricks(Model& model, const SolidSolution& s) {
     }
 }
 
+SolidSolution::Quantity UI::solidQuantity() const {
+    const auto now = solids_.now();
+    if (!now || !now->solution || now->solution->wave) return SolidSolution::Field;
+    const SolidSolution& s = *now->solution;
+    return s.request.options.study == FemProblem::Heat ? SolidSolution::Heat : graph.mat.show == 1 && s.dense > 0 ? SolidSolution::Current : SolidSolution::Field;
+}
+
 void UI::askSolids() {
     const MaterialOptions& o = graph.mat;
     const MaterialRequest r = graph.pieces();
@@ -412,17 +421,24 @@ void UI::askSolids() {
     if (solids_.receive()) { static long count = 0; solidSerial_ = ++count; }
     const auto now = build ? nullptr : solids_.now();
     const bool ready = now && now->solution && now->error.empty();
+    const SolidSolution::Quantity what = solidQuantity();
     if (ready) {
-        const double high = niceAbove(now->solution->highest);
-        solidScale_.linear = true; solidScale_.low = 0;
-        if (high > solidScale_.high || high < 0.55 * solidScale_.high) solidScale_.high = high;
-        const bool moves = now->solution->wave && o.moving;
+        solidScale_.linear = true;
+        if (what == SolidSolution::Heat) {
+            const double low = now->solution->coldest, high = std::max(now->solution->hottest, low + 0.1), away = std::max(std::fabs(low - solidScale_.low), std::fabs(high - solidScale_.high));
+            if (away > 0.03 * (high - low)) { solidScale_.low = low; solidScale_.high = high; }
+        } else {
+            const double high = niceAbove(now->solution->most(what));
+            solidScale_.low = 0;
+            if (high > solidScale_.high || high < 0.55 * solidScale_.high) solidScale_.high = high;
+        }
+        const bool moves = o.moving && what != SolidSolution::Heat && (now->solution->wave || now->solution->alternating());
         if (moves) antennaPhase_ = simStill_ ? simTime_ * 2 * PI : std::fmod(antennaPhase_ + std::min((double)ImGui::GetIO().DeltaTime, 0.1) * PI, 2 * PI);
-        if (field) { looks_.ask({now->solution, o.look, view3D.range, solidSerial_, moves ? antennaPhase_ : NAN}); looks_.receive(); }
+        if (field) { looks_.ask({now->solution, o.look, view3D.range, solidSerial_, moves ? antennaPhase_ : NAN, what}); looks_.receive(); }
     }
     // The parts
     char look[200];
-    std::snprintf(look, sizeof look, "%d %d %d %d %.17g %ld %.17g ", o.stage, o.painted, o.open, o.look.plane, o.look.offset, ready ? solidSerial_ : 0L, solidScale_.high);
+    std::snprintf(look, sizeof look, "%d %d %d %d %d %.17g %ld %.17g %.17g ", (int)what, o.stage, o.painted, o.open, o.look.plane, o.look.offset, ready ? solidSerial_ : 0L, solidScale_.low, solidScale_.high);
     std::string key = look + r.key();
     if (model_ && key == modelLook_) return;
     modelLook_ = std::move(key);
@@ -440,16 +456,22 @@ void UI::askSolids() {
                 const double w = (it != r.pieces[i].amounts.end() && std::isfinite(it->second) ? it->second : std::isfinite(m.angle) ? m.angle : 90) * PI / 180;
                 north = {std::cos(w), std::sin(w), 0};
             }
+            const size_t before = model->indices.size();
             addPart(*model, r.parts[i], (int)i, size, north);
+            if (r.parts[i].material == "air") model->indices.resize(before);         // only its edges
         }
         if (field && o.painted && ready && !now->solution->wave) {
-            // Of the field just under each face. The wires stay as copper
+            // Of what there is just under each face. The wires stay as copper, but not their temperature. A round part is made of bricks,
+            // so at some places its first one is deeper
             const SolidSolution& s = *now->solution;
             parallelFor(((int)model->vertices.size() + 1023) / 1024, [&](int block) {
                 for (size_t i = (size_t)block * 1024; i < std::min(model->vertices.size(), (size_t)(block + 1) * 1024); i++) {
                     Model::Vertex& v = model->vertices[i];
-                    if (r.parts[model->owner[i]].kind == BuildPart::Coil) continue;
-                    v.color = strengthColor(solidScale_.part(s.strength(glm::dvec3(v.place - v.normal * (float)(0.35 * size)))));
+                    if (r.parts[model->owner[i]].kind == BuildPart::Coil && what != SolidSolution::Heat) continue;
+                    for (const float deep : {0.35f, 0.8f, 1.6f}) {
+                        const double value = s.value(what, glm::dvec3(v.place - v.normal * (float)(deep * size)));
+                        if (std::isfinite(value)) { v.color = strengthColor(solidScale_.part(value)); break; }
+                    }
                 }
             });
         }
@@ -476,7 +498,7 @@ void UI::makeCloud() {
     for (int i = 0; i < 9; i++) b->colors[i] = strengthColor(i / 8.0);
     if (o.slice) { b->normal = 2 - o.plane; b->at = (float)(o.offset / view3D.range); }
     b->values.resize(p->cloud->size());
-    const double low = p->linear ? 0 : std::log10(scale.low), high = p->linear ? scale.high : std::log10(scale.high);
+    const double low = p->linear ? scale.low : std::log10(scale.low), high = p->linear ? scale.high : std::log10(scale.high);
     for (size_t i = 0; i < b->values.size(); i++) b->values[i] = (float)std::clamp(((*p->cloud)[i] - low) / (high - low), 0.0, 1.0);
     fieldBlock_ = b;
 }
@@ -496,12 +518,15 @@ void UI::lookRows(FieldOptions& o, float width, float after) {
         return pressed;
     };
     const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + after); };
+    const bool heat = !graph.magnetic && graph.mat.study == FemProblem::Heat, currents = !graph.magnetic && solidQuantity() == SolidSolution::Current;
     label("Show");
-    if (choice("Lines", o.lines, "Lines that follow the field")) o.lines = !o.lines;
-    ImGui::SameLine(0, gap);
-    if (choice("Arrows", o.arrows, "The direction of the field")) o.arrows = !o.arrows;
-    ImGui::SameLine(0, gap);
-    if (choice("Strength", o.slice, "A plane with colors")) o.slice = !o.slice;
+    if (!heat) {
+        if (choice("Lines", o.lines, currents ? "Lines that follow the currents" : "Lines that follow the field")) o.lines = !o.lines;
+        ImGui::SameLine(0, gap);
+        if (choice("Arrows", o.arrows, currents ? "The direction of the currents" : "The direction of the field")) o.arrows = !o.arrows;
+        ImGui::SameLine(0, gap);
+    }
+    if (choice(heat ? "Plane of colors" : "Strength", o.slice, "A plane with colors")) o.slice = !o.slice;
     label("Space");
     if (choice("Whole field", o.volume, "The colors in all the space, that can be seen through. The strongest places hide more. With the plane, only what is in front of it")) o.volume = !o.volume;
     if (o.volume) {
@@ -523,6 +548,7 @@ void UI::lookRows(FieldOptions& o, float width, float after) {
     ImGui::SameLine(0, gap);
     textBox(0, "at", o.at, "0", std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, 90 * scale_), "Place of the plane. It can be the name of a slider");
 
+    if (heat) return;
     label("Lines");
     if (choice(o.space ? "Everywhere" : "From the plane", false, "Where the lines and the arrows start")) o.space = !o.space;
     ImGui::SameLine(0, gap);
@@ -552,6 +578,11 @@ void UI::solidPanel(float width) {
                 std::snprintf(t, sizeof t, "Directivity %.3g (%.3g dBi) towards (%.2g, %.2g, %.2g)", s.directivity, 10 * std::log10(s.directivity), s.best.x + 0.0, s.best.y + 0.0, s.best.z + 0.0);
                 result(t, "How much stronger it is in its best direction than if it were the same in all of them");
             }
+        } else if (graph.mat.stage == MaterialOptions::Field && s.request.options.study == FemProblem::Heat) {
+            result("Hottest place " + celsius(s.hottest), "When the temperature does not change any more");
+            result("Heat " + withUnit(s.watts, "W", 4), "Of the currents, the core, and what is written in each part");
+            if (s.induced > 0) result("Of induced currents " + withUnit(s.induced, "W", 4), "The part that appears in the solid metals");
+            if (std::fabs(s.cooled - s.watts) > 1e-3 * std::max(std::fabs(s.watts), std::fabs(s.cooled))) result("The air takes " + withUnit(s.cooled, "W", 4), "The rest goes to the parts with a fixed temperature, or comes from them");
         } else if (graph.mat.stage == MaterialOptions::Field) {
             result((s.alternating() ? "Largest energy " : "Energy ") + withUnit(s.energy, "J", 4), "Of all the field, in the parts and in the air");
             const size_t n = s.coils.size();
@@ -565,16 +596,16 @@ void UI::solidPanel(float width) {
                 gives += std::max(c.gives, 0.0); if (c.gives <= 0) load += c.load;
             }
             if (gives > 0 && load > 0) { char t[20]; std::snprintf(t, sizeof t, "%.4g", 100 * load / (gives + s.core)); result("Efficiency " + std::string(t) + " %,  " + withUnit(load, "W", 4) + " of " + withUnit(gives + s.core, "W", 4), "Power of the loads, of the one that the sources give"); }
-            if (s.lost > 0) result("Heat of the wires " + withUnit(s.lost, "W", 4), "With their resistance");
+            if (const double w = s.lost - s.induced; w > 1e-9 * s.lost) result("Heat of the wires " + withUnit(w, "W", 4), "With their resistance");
+            if (s.induced > 0) result("Heat of induced currents " + withUnit(s.induced, "W", 4), "In all the solid metals. It comes from the coils");
             if (s.core > 0) result("Core " + withUnit(s.core, "W", 4), "Of the sheets and the ferrites: an estimate for a sine");
         }
         if (!s.warning.empty()) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("%s", s.warning.c_str()); }
         ImGui::SetCursorPosX(pad);
         std::string more = s.finished ? "" : "...";
-        if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, s.wave ? ", the power changed %.2g %% with them" : ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
+        if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, s.wave ? ", the power changed %.2g %% with them" : s.request.options.study == FemProblem::Heat ? ", the rise changed %.2g %% with them" : ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
         ImGui::TextDisabled("%d %s%s", (s.size[0] - 1) * (s.size[1] - 1) * (s.size[2] - 1), s.wave ? "cubes" : "bricks", more.c_str());
         tooltip("They are smaller near the parts. The change is from a calculation with fewer bricks, and it says how much more of them would change");
-        if (s.request.options.hertz > 0 && !s.wave) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("Currents inside of the solid pieces are not in 3D yet"); tooltip("Only the ones of the coils. The cut in 2D has them"); }
     } else if (graph.mat.stage != MaterialOptions::Build) ImGui::TextDisabled(model_ ? "Calculating..." : "Add a core or a coil. The regions with inequalities are only in 2D");
     ImGui::PopTextWrapPos();
 }
@@ -589,6 +620,13 @@ void UI::solidResults(const Expression& e, float width) {
     if (e.kind == Kind::Point) {
         const glm::dvec3 b = s.wave ? s.sizes(e.place) : s.at(e.place);
         if (s.wave) { result("|E| = " + withUnit(s.strength(e.place), "V/m", 4), "The largest one of each turn"); result(parts(b, "V/m", 0), "Its parts along x, y and z"); ImGui::Dummy({1, 4 * scale_}); return; }
+        if (s.request.options.study == FemProblem::Heat) {
+            const double t = s.value(SolidSolution::Heat, e.place);
+            result(std::isnan(t) ? "In the air" : "T = " + celsius(t), "");
+            ImGui::Dummy({1, 4 * scale_});
+            return;
+        }
+        if (const double j = s.value(SolidSolution::Current, e.place); std::isfinite(j)) result("|J| = " + withUnit(j, "A/m\xC2\xB2", 4), "Density of the induced current. The largest one of each turn");
         result("|B| = " + withUnit(s.strength(e.place), "T", 4), "");
         if (!s.alternating()) result(parts(b, "T", 1e-3 * glm::length(b)), "Its parts along x, y and z");
         ImGui::Dummy({1, 4 * scale_});
@@ -606,6 +644,13 @@ void UI::solidResults(const Expression& e, float width) {
         return;
     }
     const SolidSolution::Part& q = s.parts[i];
+    if (s.request.options.study == FemProblem::Heat) {
+        char t[80]; std::snprintf(t, sizeof t, ",  from %.4g to %.4g", q.coldest, q.hottest);
+        result(celsius(q.warm) + t, "Mean temperature, and the limits");
+        if (const double w = q.lost + q.core; w > 0) result("Losses " + withUnit(w, "W", 4), q.solid ? "Of the currents that are induced in it" : "Of its current, or of its sheets");
+        ImGui::Dummy({1, 4 * scale_});
+        return;
+    }
     for (size_t k = 0; k < s.coils.size(); k++) {
         const SolidSolution::Coil& c = s.coils[k];
         if (std::find(c.parts.begin(), c.parts.end(), (int)i) == c.parts.end()) continue;
@@ -624,6 +669,7 @@ void UI::solidResults(const Expression& e, float width) {
     }
     const double size = glm::length(q.force), least = 3e-4 * s.highest * s.highest / (8e-7 * PI) * std::pow(std::max(q.volume, 0.0), 2 / 3.0);
     if (size > least) result("Force " + withUnit(size, "N", 3) + "  " + parts(q.force, "N", 0.01 * size), q.alone ? "Of the field on it, along x, y and z" : "It touches another one, so this force has an error");
+    if (q.solid && q.dense > 0) result("Heat " + withUnit(q.lost, "W", 4) + ",  up to " + withUnit(q.dense, "A/m\xC2\xB2", 3), "Of the currents that are induced in it, and their largest density");
     if (q.body) {
         result("|B| mean " + withUnit(q.mean, "T", 3) + ",  largest " + withUnit(q.highest, "T", 3), "The largest one is usually at a corner");
         if (q.core > 0) result("Core " + withUnit(q.core, "W", 4), "Hysteresis and small currents inside of each sheet or grain, for a sine");
@@ -636,14 +682,20 @@ void UI::solidLabels() {
     const auto p = solids_.now();
     if (graph.mat.stage != MaterialOptions::Field || !p || !p->solution || !p->error.empty()) return;
     const JobPtr job = solids_.job();
-    legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : p->solution->wave ? "Electric field |E|" : "Magnetic field |B|", false, p->solution->wave ? "0 V/m" : "0 T", withUnit(solidScale_.high / 2, p->solution->wave ? "V/m" : "T", 3), withUnit(solidScale_.high, p->solution->wave ? "V/m" : "T", 3));
+    const SolidSolution& s = *p->solution;
+    const SolidSolution::Quantity what = solidQuantity();
+    const char* name = s.wave ? "|E|" : what == SolidSolution::Heat ? "T" : what == SolidSolution::Current ? "|J|" : "|B|";
+    const auto written = [&](double v, int digits) { return what == SolidSolution::Heat ? celsius(v) : withUnit(v, s.wave ? "V/m" : what == SolidSolution::Current ? "A/m\xC2\xB2" : "T", digits); };
+    const std::string title = s.wave ? "Electric field |E|" : what == SolidSolution::Heat ? "Temperature" : what == SolidSolution::Current ? "Induced currents |J|" : "Magnetic field |B|";
+    legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : title, false, written(solidScale_.low, 3), written((solidScale_.low + solidScale_.high) / 2, 3), written(solidScale_.high, 3));
     const ImGuiIO& io = ImGui::GetIO();
     glm::dvec3 place;
     if (!graph.mat.look.slice || io.WantCaptureMouse || dragging_ || drawingCut_ || io.MousePos.x < area_.x || !onPlane(graph.mat.look, place)) return;
     const int part = p->solution->partAt(place);
     char where[160];
     std::snprintf(where, sizeof where, "(%.3g, %.3g, %.3g)%s%s", place.x, place.y, place.z, part < 0 ? "" : "  ", part < 0 ? "" : findMaterial(p->solution->request.parts[part].material).name);
-    mouseLabel({(p->solution->wave ? "|E| = " : "|B| = ") + withUnit(p->solution->strength(place), p->solution->wave ? "V/m" : "T", 4), where});
+    const double value = s.value(what, place);
+    mouseLabel({std::isnan(value) ? "In the air" : name + (" = " + written(value, 4)), where});
 }
 
 // Some lines next to the mouse. The last one is less important

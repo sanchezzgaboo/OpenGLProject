@@ -22,6 +22,11 @@ bool UI::measures() const {
 std::vector<const char*> UI::cutNames(const char*& unit) const {
     unit = "T";
     if (graph.mat.space && graph.mat.study == FemProblem::Wave) { unit = "V/m"; return {"|E|", "Ex", "Ey", "Ez"}; }
+    if (graph.mat.space && !graph.magnetic) {
+        const SolidSolution::Quantity what = solidQuantity();
+        if (what == SolidSolution::Heat) { unit = "\xC2\xB0""C"; return {"T"}; }
+        if (what == SolidSolution::Current) { unit = "A/m\xC2\xB2"; return {"|J|", "Jx", "Jy", "Jz"}; }
+    }
     if (graph.magnetic || graph.mat.space) return {"|B|", "Bx", "By", "Bz"};
     switch (graph.mat.study) {
     case FemProblem::Electric: unit = "V/m"; return {"|E|", "Ex", "Ey", "V"};
@@ -41,6 +46,9 @@ std::vector<double> UI::measure(const std::vector<glm::dvec3>& places, int part)
     }
     if (graph.mat.space) {
         const SolidSolution& s = *solids_.now()->solution;
+        const SolidSolution::Quantity what = solidQuantity();
+        if (what == SolidSolution::Heat) part = 0;
+        if (what != SolidSolution::Field) { for (size_t i = 0; i < places.size(); i++) { out[i] = s.value(what, places[i]); if (part && std::isfinite(out[i])) out[i] = s.current(places[i], s.densest)[part - 1]; } return out; }
         for (size_t i = 0; i < places.size(); i++) out[i] = part ? (s.wave ? s.sizes(places[i]) : s.at(places[i]))[part - 1] : s.strength(places[i]);
         return out;
     }
@@ -228,7 +236,7 @@ void UI::drawCuts() {
     for (const Expression* e : cuts) {
         CutCurve& c = cuts_[e->id];
         const Expression::Line& l = *e->cut;
-        const std::string look = std::to_string(part) + ' ' + std::to_string((size_t)source) + ' ' + std::to_string(materialFrame_) + ' ' + l.content;
+        const std::string look = std::to_string(part) + (graph.materials && graph.mat.space ? "q" + std::to_string((int)solidQuantity()) : "") + ' ' + std::to_string((size_t)source) + ' ' + std::to_string(materialFrame_) + ' ' + l.content;
         if (c.look == look && c.from == l.from && c.to == l.to && !c.value.empty()) continue;
         c.look = look; c.from = l.from; c.to = l.to;
         std::vector<glm::dvec3> places(SAMPLES);
@@ -270,7 +278,7 @@ void UI::drawCuts() {
     const bool log = graph.cutLog;
     if (log) { y1 = std::max(std::fabs(y0), std::fabs(y1)); y0 = std::max(least, y1 * 1e-6); if (!(y1 > 0)) return; y1 = std::pow(10, std::ceil(std::log10(y1) - 1e-6)); y0 = std::pow(10, std::floor(std::log10(y0) + 1e-6)); }
     else {
-        if (graph.materials && !graph.mat.space && graph.mat.study == FemProblem::Heat) { const double m = std::max(0.06 * (y1 - y0), 1e-3); y0 -= m; y1 += m; }
+        if (graph.materials && graph.mat.study == FemProblem::Heat) { const double m = std::max(0.06 * (y1 - y0), 1e-3); y0 -= m; y1 += m; }
         else { y0 = std::min(y0, 0.0); y1 = std::max(y1, 0.0); const double m = 0.06 * (y1 - y0); if (y0 < 0) y0 -= m; if (y1 > 0) y1 += m; }
         if (!(y1 > y0)) y1 = y0 + 1;
     }

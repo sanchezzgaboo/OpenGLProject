@@ -1318,7 +1318,7 @@ void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewpor
         set(slice_, "u_up", glm::vec3(b));
         set(slice_, "u_values", 0);
         set(slice_, "u_size", (float)f.size);
-        set(slice_, "u_limits", f.linear ? glm::vec2(0, fieldScale.high) : glm::vec2(std::log10(fieldScale.low), std::log10(fieldScale.high)));
+        set(slice_, "u_limits", f.linear ? glm::vec2(fieldScale.low, fieldScale.high) : glm::vec2(std::log10(fieldScale.low), std::log10(fieldScale.high)));
         set(slice_, "u_opacity", f.linear ? 0.94f : 0.8f);
         set(slice_, "u_weak", f.linear ? 0.22f : 0.8f);
         glm::vec3 colors[9];

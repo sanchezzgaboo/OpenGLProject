@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# Nothing touches the pipe. The coil induces currents in it, and they make it hot. The coil becomes hot because of its own resistance.
+Materials study=2 frequency=2000 space=1 unit=1 look_plane=2
+color=0 at_part=cylinder at_of=stainless at_radius=1.5 at_hole=1.1 at_length=8 : Pipe
+color=1 current=I at_turns=30 at_part=coil at_of=copper at_around=round at_hole=2 at_thick=0.5 at_length=4 : Coil
+color=3 min=1 max=30 : I = 15

@@ -1,0 +1,14 @@
+OpenGLGrapher 3
+# A chip under a base of aluminium with fins. The cooling of the air is the value of the box of above: with a fan it is between 25 and 100.
+Materials study=2 space=1 unit=1 cooling=h look_plane=0
+color=5 at_part=block at_of=aluminium at_w=5 at_h=0.4 at_depth=5 at_y=0.2 : Base
+color=5 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=-2.4 at_y=1.65 : Fin 1
+color=5 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=-1.6 at_y=1.65 : Fin 2
+color=5 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=-0.8 at_y=1.65 : Fin 3
+color=5 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=0 at_y=1.65 : Fin 4
+color=5 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=0.8 at_y=1.65 : Fin 5
+color=5 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=1.6 at_y=1.65 : Fin 6
+color=5 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=2.4 at_y=1.65 : Fin 7
+color=2 at_part=block at_of=silicon at_w=1.2 at_h=0.2 at_depth=1.2 at_y=-0.1 at_watts=P : Chip
+color=3 min=1 max=30 : P = 10
+color=4 min=5 max=100 : h = 10

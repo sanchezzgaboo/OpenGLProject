@@ -13,11 +13,11 @@ The button **Simulate** has six parts:
 - **Quantum**: states and packets in a line and in a plane, and atoms.
 - **Lines**: transmission lines, at one frequency or in time.
 
-Stages 1 to 6, W1, W3, Q1, Q2 and Q3 are done, and W2 for one frequency. What is left is a proposal, and it is mostly 3D:
+Stages 1 to 6, the largest part of 7, W1, W3, Q1, Q2 and Q3 are done, and W2 for one frequency. What is left is a proposal, and it is mostly 3D:
 
 | Road | First step | Why first |
 |---|---|---|
-| [Materials, heat and transformers](#summary) | 7. Induced currents and heat in 3D | It is the only part left, and the largest one |
+| [Materials, heat and transformers](#summary) | 7. Any shape in 3D, or the parts in time | Induced currents and heat are done for one frequency |
 | [Waves and antennas](#waves-and-antennas) | W2 for pulses, then W4 | The 3D one uses the same method |
 | [Quantum physics](#quantum-physics) | A magnetic field, or two particles | The three stages are done |
 
@@ -35,7 +35,7 @@ These need equations in all the space, and a mesh that follows the shapes.
 | 4. Diffusion (done) | Skin effect, induced currents, shields | Complex numbers, and steps in time | Medium |
 | 5. Heat (done) | Temperature of wires and cores | Equation of heat, coupled with the losses | Medium |
 | 6. Transformers (done) | Voltages, load, inrush current, efficiency | Circuits coupled with the field | Medium |
-| 7. 3D (the magnetic part is done) | Cores, coils and magnets with their depth | Bricks and a scalar potential. Edge elements for what is left | Very large |
+| 7. 3D (done for parts with sizes, at one frequency) | Cores, coils and magnets with their depth, induced currents and heat | Bricks, a scalar potential, and a vector one inside of the metals | Very large |
 
 Stage 1 gives the numbers that stage 6 needs to be checked.
 
@@ -126,11 +126,11 @@ Reference for this stage: Hollaus and Silm, [An Iterative Method for Transient F
 
 ## 7. Materials in 3D
 
-Done: cores, coils, magnets, blocks and cylinders with their sizes, the magnetic field of all of them with iron that saturates, forces, inductances and circuits. It uses bricks and a scalar potential, so it did not need edge elements. [How it works](FEM.md#in-3d).
+Done: cores, coils, magnets, blocks and cylinders with their sizes, the magnetic field of all of them with iron that saturates, forces, inductances and circuits. It uses bricks and a scalar potential. The induced currents of one frequency have another unknown along the sides of the bricks of the metals, and the heat has the temperature of each brick. [How it works](FEM.md#in-3d).
 
-Waves are in W4. Not done: induced currents in solid metals, heat, and any shape. The first one needs edge elements, or a vector potential inside of the metals. Any shape needs tetrahedra, or the import of a file.
+Waves are in W4. Not done: any shape, and currents and heat in time. Time needs the same matrices with a step in place of the frequency. Any shape needs tetrahedra, or the import of a file.
 
-Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collection made for this. 7 and 21 are about induced currents and losses, and 13 is about iron that saturates.
+Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collection made for this. 7 is [done](FEM.md#induced-currents-in-3d): 5 to 10 % of difference with the measured field. 21 is also about induced currents and losses, and 13 is about iron that saturates.
 
 # Waves and antennas
 

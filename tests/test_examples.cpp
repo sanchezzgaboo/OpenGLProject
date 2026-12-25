@@ -46,7 +46,8 @@ int main(int argc, char** argv) {
             SolidPicture last;
             check(g.is3D, name + " is in 3D");
             solveSolids(g.pieces(), [&](SolidPicture p) { last = std::move(p); });
-            check(last.solution && last.solution->finished && last.error.empty() && last.solution->highest > 0, name + " has a field: " + last.error);
+            check(last.solution && last.solution->finished && last.error.empty() && (g.mat.study == FemProblem::Heat ? last.solution->hottest > g.mat.celsius && std::isfinite(last.solution->hottest) && std::fabs(last.solution->watts) > 0 : last.solution->highest > 0), name + " has a field: " + last.error);
+            if (last.solution) check(last.solution->warning.empty(), name + " has no warning: " + last.solution->warning);
             if (last.solution && last.solution->wave) {
                 const SolidSolution& w = *last.solution;
                 check(w.radiated > 0 && w.warning.find("still changing") == std::string::npos, name + ": the wave is steady");

@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The currents of the ring are against the ones of the coil, so the field pushes it up. With a lower frequency they are weaker and the push is smaller. The force is under the ring.
+Materials study=0 frequency=f space=1 unit=1 show=1 look_plane=2 look_lines=0
+color=0 at_part=cylinder at_of=sheets at_radius=1 at_length=12 at_y=3 : Core
+color=1 current=10 at_turns=400 at_part=coil at_of=copper at_around=round at_hole=1.2 at_thick=1.2 at_length=4 : Coil
+color=2 at_part=cylinder at_of=aluminium at_radius=2 at_hole=1.2 at_length=1 at_y=3 : Ring
+color=3 min=10 max=400 : f = 60
