@@ -840,7 +840,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
 | `tests/` | Tests of the parser, the list, the formula editor, vectors, the magnetic field, the equations in time and the antennas |
-| `benchmarks/` | Integrals with their formula, with numbers with the theorems, matrices and transforms, finite elements, and converters in QSPICE |
+| `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms, finite elements, and converters in QSPICE |
 | `packaging/` | Windows script, installer and icon |
 
 ## Credits
