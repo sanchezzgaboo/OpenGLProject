@@ -307,7 +307,7 @@ const Builtin BUILTINS[] = {
     {"kronecker", "m_kronecker", 1, 1, REAL { return std::fabs(a) < 1e-9 ? 1 : a * 0; }},
     // Colors: they are not numbers, and Graph reads them
     {"rgb", "", 3, 3, nullptr}, {"hsv", "", 3, 3, nullptr}, {"okhsv", "", 3, 3, nullptr}, {"oklab", "", 3, 3, nullptr}, {"oklch", "", 3, 3, nullptr},
-    {"min", "min", 2, 2, nullptr}, {"max", "max", 2, 2, nullptr}, {"mod", "mod", 2, 2, nullptr},
+    {"min", "min", 2, 2, nullptr}, {"max", "max", 2, 2, nullptr}, {"mod", "m_mod", 2, 2, nullptr},
     // Complex numbers
     {"re", "m_re", 1, 1, REAL { return a; }, "c_re", COMPLEX { return a.real(); }, true},
     {"im", "m_im", 1, 1, REAL { return a * 0; }, "c_im", COMPLEX { return a.imag(); }, true},
@@ -2518,6 +2518,9 @@ public:
     Code emit(const NodePtr& n, const Locals& locals) {
         Code table;
         if (calculated(n, locals, table)) return table;
+        if ((n->type == Node::Type::Binary || n->type == Node::Type::Call) && onlyNumbers(*n)) {       // the processor has more digits
+            try { const Value v = compute(n, {}, {}); if (!v.complex && std::isfinite(v.re) && std::fabs(v.re) < 3e38) return {v.re < 0 ? "(" + literal(v.re) + ")" : literal(v.re)}; } catch (const ExpressionError&) {}
+        }
         switch (n->type) {
         case Node::Type::Number: return {literal(n->value)};
         case Node::Type::Imaginary: return {"vec2(0.0, 1.0)", Full};
@@ -2567,6 +2570,10 @@ private:
     std::vector<Index> indices_;                         // sums around with limits that do not depend on x
     int loops_ = 0;
 
+    static bool onlyNumbers(const Node& n) {
+        if (n.type != Node::Type::Binary && n.type != Node::Type::Call && n.type != Node::Type::Negate) return n.type == Node::Type::Number;
+        return std::all_of(n.args.begin(), n.args.end(), [](const NodePtr& a) { return onlyNumbers(*a); });
+    }
     static std::string literal(double value) {
         if (std::isnan(value)) return "m_nan()";
         char text[64];
@@ -3093,6 +3100,8 @@ float m_asin(float a) { return abs(a) > 1.0 ? m_nan() : asin(a); }
 float m_acos(float a) { return abs(a) > 1.0 ? m_nan() : acos(a); }
 float m_atan(float a) { return atan(a); }
 float m_atan(float a, float b) { return atan(a, b); }
+// Some cards divide with a small error, and then 6/3 is less than 2
+float m_mod(float a, float b) { float r = mod(a, b); return abs(r - b) <= 3e-7 * max(abs(a), abs(b)) ? 0.0 : r; }
 float m_tanh(float a) { return tanh(clamp(a, -20.0, 20.0)); }
 float m_sec(float a) { return 1.0 / cos(a); }
 float m_csc(float a) { return 1.0 / sin(a); }
@@ -3117,7 +3126,11 @@ float c_arg(vec2 a) { return a.y == 0.0 ? (a.x < 0.0 ? 3.141592654 : 0.0) : atan
 float c_real(vec2 a) { return abs(a.y) <= 1e-5 * abs(a.x) ? a.x : m_nan(); }
 vec2 c_conj(vec2 a) { return vec2(a.x, -a.y); }
 vec2 c_mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
-vec2 c_div(vec2 a, vec2 b) { return vec2(dot(a, b), a.y * b.x - a.x * b.y) / dot(b, b); }
+vec2 c_div(vec2 a, vec2 b) {
+    float k = 1.0 / max(abs(b.x), abs(b.y));                  // the square of a large number would not fit
+    a *= k; b *= k;
+    return vec2(dot(a, b), a.y * b.x - a.x * b.y) / dot(b, b);
+}
 vec2 c_exp(vec2 a) { return exp(a.x) * vec2(cos(a.y), sin(a.y)); }
 vec2 c_square(vec2 a) { return vec2(a.x * a.x - a.y * a.y, 2.0 * a.x * a.y); }
 vec2 c_ln(vec2 a) { return a == vec2(0.0) ? vec2(m_nan(), 0.0) : vec2(log(length(a)), c_arg(a)); }
@@ -3136,13 +3149,13 @@ vec2 r_pow(float a, float b) {              // of real numbers, also when the re
 vec2 c_pow(vec2 a, float b) { return a.y == 0.0 ? r_pow(a.x, b) : c_pow(a, vec2(b, 0.0)); }
 vec2 c_sinh(vec2 a) { return vec2(sinh(a.x) * cos(a.y), cosh(a.x) * sin(a.y)); }
 vec2 c_cosh(vec2 a) { return vec2(cosh(a.x) * cos(a.y), sinh(a.x) * sin(a.y)); }
-vec2 c_tanh(vec2 a) { return c_div(c_sinh(a), c_cosh(a)); }
+vec2 c_tanh(vec2 a) { a.x = clamp(a.x, -20.0, 20.0); return c_div(c_sinh(a), c_cosh(a)); }
 vec2 c_sin(vec2 a) { return vec2(sin(a.x) * cosh(a.y), cos(a.x) * sinh(a.y)); }
 vec2 c_cos(vec2 a) { return vec2(cos(a.x) * cosh(a.y), -sin(a.x) * sinh(a.y)); }
-vec2 c_tan(vec2 a) { return c_div(c_sin(a), c_cos(a)); }
-vec2 c_sec(vec2 a) { return c_div(vec2(1.0, 0.0), c_cos(a)); }
-vec2 c_csc(vec2 a) { return c_div(vec2(1.0, 0.0), c_sin(a)); }
-vec2 c_cot(vec2 a) { return c_div(c_cos(a), c_sin(a)); }
+vec2 c_tan(vec2 a) { a.y = clamp(a.y, -20.0, 20.0); return c_div(c_sin(a), c_cos(a)); }
+vec2 c_sec(vec2 a) { a.y = clamp(a.y, -80.0, 80.0); return c_div(vec2(1.0, 0.0), c_cos(a)); }
+vec2 c_csc(vec2 a) { a.y = clamp(a.y, -80.0, 80.0); return c_div(vec2(1.0, 0.0), c_sin(a)); }
+vec2 c_cot(vec2 a) { a.y = clamp(a.y, -20.0, 20.0); return c_div(c_cos(a), c_sin(a)); }
 vec2 c_asin(vec2 a) {
     if (a.y == 0.0 && abs(a.x) <= 1.0) return vec2(asin(a.x), 0.0);
     float side = a.y > 0.0 || (a.y == 0.0 && a.x < 0.0) ? -1.0 : 1.0;    // so the sum has no cancellation
