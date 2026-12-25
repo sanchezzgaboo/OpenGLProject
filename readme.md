@@ -399,12 +399,28 @@ The part **Magnetic field** of **Simulate** is the 3D view, where the curves are
 - **Wire or Probe**: a probe has no current. It shows the strength of the field along the curve, and if it is closed, the current that goes through it by the law of Ampere.
 - **Show**: lines that follow the field, arrows, and a plane with the strength in colors. Point at the plane to read the value. The place of the plane can be a slider.
 - **Colors**: when a slider plays or is dragged, the program looks at all its range, and uses one scale for all of it. So the scale does not follow the field, one color is always the same strength, and a field that disappears is seen dark. With coils of many turns this takes about a second, and the colors can change once. Without a slider, the scale changes only when the field changes a lot.
+- **Whole field**: the strength in all the space, as a cloud of colors that can be seen through. Its slider changes how much it hides. With the plane too, only what is behind the plane is seen.
 - **1 unit**: length of 1 in the graph, in m, cm or mm. **Radius** is the one of the wires, in units of the graph. They are drawn with that radius, and the current is in all the section, so inside of them the field decreases towards the center.
+
+### Straight cuts
+
+A cut is a straight line, and a graph shows the field along it, with the same colors as the scene under the graph.
+
+![A cut of the field of a ring](docs/cuts.png)
+
+*The field of a ring along x, and its formula with elliptic integrals as a dashed line. Also the whole field of two coils.*
+
+- **+ x**, **+ y** and **+ z** add a cut along an axis. With **Draw** you drag it on the plane. Its ends are in its line, and they can have sliders.
+- Write a formula in its line to compare: it is the dashed curve, and below is the largest difference. It can have `x`, `y`, `z`, the distance from the start `s`, and `mu_0`. For a ring of radius 3 cm on its axis, `100 mu_0 I 3^2 / (2 (3^2 + z^2)^(3/2))`. The 100 is because 1 unit is 1 cm.
+- `|B|`, `Bx`, `By` and `Bz` choose what is measured, and **Log** changes the scale. Several cuts are in the same graph.
+- Point at the graph to read the values, and to see the place in the scene.
+
+The cuts are also in **Materials**, in 2D and in 3D.
 
 It uses the law of Biot and Savart, and not finite elements (FEM). For wires in air this is the more exact option: there is no mesh, and the space has no end. The limits are:
 
 - Below each wire are its **resistance** and, when it is closed, its **inductance**. With other closed wires there are also their mutual inductance `M` and their coupling `k`. Point at them to see the heat, the flux and the time L/R. The panel has the metal, its temperature and a frequency. The frequency only changes the resistance and the inductance, because a fast current uses only the skin of the wire. The field is the one of the written currents at one moment, and it does not oscillate. To see it move, write a current such as `5cos(a)` and play the slider `a`.
-- There are no magnetic materials. A coil with an iron core needs finite elements, and here it is calculated as if the core was air. The [road to materials, waves and antennas](docs/ROADMAP.md) is a proposal to add them.
+- There are no magnetic materials. A coil with an iron core is in the part [Materials](#pieces-of-iron-copper-magnets-and-insulators).
 - The wires are thin compared with their curves. The section below has the error when they are not.
 - The currents are constant, or change slowly. A slider can move them, but there are no induced currents and no waves. The equations of the other part have waves, but not these wires.
 - An open wire is not a real circuit. The program shows the field of that piece, and says so.
@@ -469,7 +485,40 @@ Limits:
 
 ## Pieces of iron, copper, magnets and insulators
 
-In the part **Materials** of **Simulate** each region is a piece of something. `1 < x < 3 {0 < y < 2}` is a rectangle, `x^2 + y^2 < 4` a circle, and any other inequality is good if it has an end. When two pieces are in the same place, the last one of the list wins, so a hole is a piece of air over another one.
+The part **Materials** of **Simulate** has three steps, and you can go back to any of them:
+
+1. **Build**: put cores, coils, magnets, blocks and cylinders, and write their sizes. Nothing is calculated.
+2. **Mesh**: how the parts and the air are divided in small pieces. Each one has a simple formula for the field.
+3. **Field**: the field that satisfies the equations in all the pieces at the same time, and its results.
+
+![Build, mesh and field](docs/build.png)
+
+*A transformer that is built with a core and two coils: the parts, their mesh, the field in 2D, and the same parts in 3D.*
+
+### Build a core and a coil
+
+- **Core** is a frame of iron with its width, height, leg and depth, and an air gap. It can have one window, two (E), be open (U), or be a pot.
+- **Coil** has its turns, and goes to the first free leg of the core. **Fit to core** does it again when the core changes. It can also be round, or go around a ring. A dot is a wire whose current comes to you, and a cross one that goes away.
+- **Magnet**, **Block** and **Cylinder** are the other parts. The button with the name of the material changes it.
+- **Ready-made** has a transformer, an inductor with a gap, a solenoid with a plunger, and a toroid.
+- In the 2D cut, drag a part to move it, with the coils that it has, and drag its points to change its sizes. All the sizes can have sliders.
+
+**2D cut** and **3D** are the same parts. The cut supposes that the drawing is the same along all the depth, and it has all the studies below. In 3D the parts have their real depth, so there is also the field that leaves at the front and at the back.
+
+### In 3D
+
+![Devices in 3D](docs/solids.png)
+
+*An inductor with a gap, a solenoid that pulls a bar, a toroid with its whole field, and a transformer.*
+
+- It gives the inductance, the resistance and the voltage of each coil, the coupling, the efficiency, the energy, the losses of the core, and the force on each part.
+- **Cut open** removes the parts in front of the plane, and **Field** paints the iron with the field that it has inside.
+- It is only magnetic. The iron saturates, but **there are no induced currents in solid metals**, only the coils have current. The 2D cut has them. The regions with inequalities are not in 3D.
+- It is an approximation with bricks, and round parts have steps. In the tests the field of coils, magnets and gaps has errors of up to 3 %, a deep closed core differs up to 8 % from the 2D elements, and the force has an error of about 12 %. The panel says how much the energy changed with the last bricks. With **Fine** it is slower and better. [How it works](docs/FEM.md#in-3d).
+
+### Regions
+
+Any other shape can be an inequality, only in 2D. Each region is a piece of something. `1 < x < 3 {0 < y < 2}` is a rectangle, `x^2 + y^2 < 4` a circle, and any other inequality is good if it has an end. When two pieces are in the same place, the last one of the list wins, so a hole is a piece of air over another one.
 
 ![Pieces of materials](docs/materials.png)
 
@@ -546,7 +595,7 @@ The study **Waves** has light or radio waves of one frequency, with their reflec
 
 Limits of all the studies:
 
-- Only drawings in a plane or around an axis. There are no materials in 3D.
+- In 3D there are only magnetic parts, without induced currents, and not any shape.
 - With a frequency the iron does not saturate. There is no hysteresis, and in time the losses of the core are not included.
 - There is no radiation of heat.
 - The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
@@ -816,6 +865,8 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `examples/` | One file for each example |
 | `src/mathfield.cpp`, `src/math_view.cpp` | Formula editor and its drawing |
 | `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
+| `src/build.cpp`, `src/solid.cpp`, `src/ui_build.cpp` | Cores, coils and magnets with their sizes, their field in 3D, and their part of the interface |
+| `src/ui_cuts.cpp` | Straight cuts and their graph |
 | `src/renderer.cpp` | 2D and 3D drawing |
 | `src/graph.cpp` | Meaning of each line, sliders and saved list |
 | `src/expression.cpp` | Parser, evaluation and translation to GLSL |
@@ -935,7 +986,8 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - [x] Iron that saturates and heat, in time
 - [x] Transmission lines
 - [x] Converters with a high frequency, compared with SPICE, and a window with the performance
-- [ ] Materials in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
+- [x] Cores, coils and magnets in 3D
+- [ ] Induced currents, heat and any shape in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
 - [ ] Tables of data
 - [x] Save and open different files, and examples by topic
 - [x] Cubes with colors inside, and the mesh of the simulations
