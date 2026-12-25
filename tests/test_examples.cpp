@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
     // The regions of the materials
     const auto solve = [](std::vector<std::vector<std::string>> lines, const std::vector<std::pair<std::string, std::string>>& options) {

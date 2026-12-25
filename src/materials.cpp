@@ -1,6 +1,7 @@
 #include "materials.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <sstream>
 
@@ -50,8 +51,8 @@ std::string MaterialOptions::text() const {
     std::ostringstream out;
     const auto whole = [&](const char* name, int v, int usual) { if (v != usual) out << name << '=' << v << ' '; };
     whole("study", study, normal.study); whole("round", round, normal.round); whole("unit", unit, normal.unit); whole("show", show, normal.show);
-    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail);
-    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}})
+    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("flat", flat, normal.flat);
+    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}})
         if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); out << name << '=' << value << ' '; }
     return out.str();
 }
@@ -60,7 +61,7 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     const int whole = std::atoi(value.c_str());
     std::string text = value;
     std::replace(text.begin(), text.end(), '~', ' ');
-    if (name == "study") study = std::clamp(whole, 0, 2);
+    if (name == "study") study = std::clamp(whole, 0, 3);
     else if (name == "round") round = whole != 0;
     else if (name == "unit") unit = std::clamp(whole, 0, 2);
     else if (name == "show") show = std::clamp(whole, 0, 2);
@@ -73,13 +74,16 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     else if (name == "outsidey") outsideY = text;
     else if (name == "air") air = text;
     else if (name == "cooling") cooling = text;
+    else if (name == "arrives") arrives = text;
+    else if (name == "direction") direction = text;
+    else if (name == "flat") flat = whole != 0;
 }
 
 std::string MaterialRequest::key() const {
     std::ostringstream out;
     out.precision(17);
     const MaterialOptions& o = options;
-    out << o.study << ' ' << o.round << ' ' << o.unit << ' ' << o.detail << ' ' << o.length << ' ' << o.hertz << ' ' << o.celsius << ' ' << o.exchange << ' ' << o.outside.x << ' ' << o.outside.y;
+    out << o.study << ' ' << o.round << ' ' << o.unit << ' ' << o.detail << ' ' << o.length << ' ' << o.hertz << ' ' << o.celsius << ' ' << o.exchange << ' ' << o.outside.x << ' ' << o.outside.y << ' ' << o.strength << ' ' << o.angle << ' ' << o.flat;
     for (const MaterialPiece& p : pieces) { out << '\n' << p.id << ' ' << p.material << ' ' << p.content; for (const auto& [name, v] : p.amounts) out << ' ' << name << '=' << v; }
     return out.str();
 }
@@ -88,12 +92,14 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
     const MaterialOptions& o = request.options;
     FemProblem p;
     p.kind = study;
-    p.axial = o.round;
+    const bool wave = study == FemProblem::Wave;
+    p.axial = o.round && !wave;
     p.unit = o.unit == 0 ? 1 : o.unit == 1 ? 0.01 : 0.001;
-    p.depth = o.length > 0 ? o.length * p.unit : 1;
-    p.frequency = study == FemProblem::Magnetic ? o.hertz : 0;
+    p.depth = o.length > 0 && !wave ? o.length * p.unit : 1;
+    p.frequency = study == FemProblem::Magnetic || wave ? o.hertz : 0;
+    if (wave) { p.arrives = o.strength; p.angle = o.angle; p.flat = o.flat; }
     if (study == o.study) p.outside = o.round ? dvec2(0, o.outside.y) : o.outside;
-    if (study == FemProblem::Heat) p.outside = dvec2(0);
+    if (study == FemProblem::Heat || wave) p.outside = dvec2(0);
     p.air = o.celsius; p.exchange = o.exchange;
     for (const MaterialPiece& piece : request.pieces) {
         const NamedMaterial& named = findMaterial(piece.material);
@@ -111,6 +117,7 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
         // Without field the slope of a magnet is all that matters
         q.turns = std::max(amount("turns", 1), 1e-9);
         q.driven = given;
+        q.phase = amount("phase", 0) * PI / 180;
         q.amperes = amount("current", 0) * q.turns;
         q.solid = m.conductivity > 0 && !named.sheets && piece.amounts.count("turns") == 0;
         if (named.sheets) m.conductivity = 0;
@@ -144,6 +151,31 @@ void solveMaterials(const MaterialRequest& request, const std::function<void(Mat
             if (tape->complex()) for (int i = 0; i < n; i++) if (std::fabs(im[i]) > 1e-12 * (1 + std::fabs(out[i]))) out[i] = NAN;
         });
         shape.regions.push_back(std::move(region));
+    }
+    if (o.study == FemProblem::Wave) {
+        // Small pieces need the space of half a wave around, and all of it triangles that are smaller than the wave
+        const FemProblem problem = problemOf(request, o.study);
+        const double wave = 299792458.0 / o.hertz / problem.unit, part = std::array<double, 3>{4, 5, 8}[o.detail];
+        shape.half = false;
+        shape.margin = 1.1; shape.space = wave / 2;
+        double triangles = 0;
+        {
+            const Mesher first(shape);
+            if (!first.error().empty()) { picture.error = first.error(); send(picture); return; }
+            const Mesh& m = first.mesh();
+            shape.sides.assign(request.pieces.size() + 1, wave / part);
+            for (size_t i = 0; i < request.pieces.size(); i++) if (const FemPart& q = problem.parts[i]; !q.driven) shape.sides[i] = reflects(q.material) ? 0 : wave / part / std::clamp(waveIndex(q.material, o.hertz).real(), 1.0, 12.0);
+            for (const auto& t : m.triangles) {
+                const dvec2 a = m.points[t.v[1]] - m.points[t.v[0]], b = m.points[t.v[2]] - m.points[t.v[0]];
+                if (const double side = shape.sides[t.region < 0 ? request.pieces.size() : t.region]; side > 0) triangles += std::fabs(a.x * b.y - a.y * b.x) / 2 / (0.3 * side * side);
+            }
+        }
+        if (triangles > 70000) { picture.error = "The wave is too small for these pieces, and it would need too many triangles. Use a lower frequency"; send(picture); return; }
+        Mesher mesher(shape);
+        const auto s = solveFem(problem, mesher, std::array<double, 3>{0.06, 0.02, 0.006}[o.detail], std::array<int, 3>{12000, 30000, 80000}[o.detail], [&](std::shared_ptr<FemSolution> part) { picture.solution = part; picture.error = part->error; send(picture); });
+        picture.solution = s; picture.error = s->error; picture.finished = true;
+        send(picture);
+        return;
     }
     static const double errors[] = {0.03, 0.007, 0.0015};
     static const int most[] = {5000, 16000, 60000};
@@ -235,10 +267,105 @@ double niceAbove(double v) {
     return 10 * power;
 }
 
+// The triangles, and the border of each piece
+static void outline(Painting& out, const Mesh& mesh, bool heat) {
+    const auto line = [&](int a, int b) { out.mesh.push_back(glm::vec2(mesh.points[a] - out.center)); out.mesh.push_back(glm::vec2(mesh.points[b] - out.center)); };
+    for (const auto& t : mesh.triangles) if (!heat || t.region >= 0) for (int i = 0; i < 3; i++) { const int a = t.v[(i + 1) % 3], b = t.v[(i + 2) % 3]; line(a, t.v[3 + i]); line(t.v[3 + i], b); }
+    // The borders, joined in long lines
+    std::map<int, std::vector<int>> starts;
+    std::vector<char> done(mesh.borders.size(), 0);
+    for (size_t i = 0; i < mesh.borders.size(); i++) { starts[mesh.borders[i].side.a].push_back((int)i); starts[mesh.borders[i].side.b].push_back((int)i); }
+    for (size_t i = 0; i < mesh.borders.size(); i++) if (!done[i]) {
+        const int piece = std::max(mesh.borders[i].left, mesh.borders[i].right);
+        std::vector<int> list;
+        for (const bool back : {false, true}) {
+            int at = back ? mesh.borders[i].side.a : mesh.borders[i].side.b;
+            if (!back) { done[i] = 1; list = {mesh.borders[i].side.a, mesh.borders[i].side.middle, at}; }
+            for (bool more = true; more;) {
+                more = false;
+                for (const int k : starts[at]) if (!done[k] && std::max(mesh.borders[k].left, mesh.borders[k].right) == piece) {
+                    const Mesh::Side& next = mesh.borders[k].side;
+                    done[k] = 1;
+                    at = next.a == at ? next.b : next.a;
+                    if (back) { list.insert(list.begin(), next.middle); list.insert(list.begin(), at); } else { list.push_back(next.middle); list.push_back(at); }
+                    more = true;
+                    break;
+                }
+            }
+        }
+        Painting::Border b{{}, piece};
+        for (const int k : list) b.points.push_back(mesh.points[k]);
+        out.borders.push_back(std::move(b));
+    }
+}
+
+static void addTriangle(Painting& out, const dvec2* p, const double* v, const double* l, bool curved) {
+    Painting::Vertex w;
+    for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) { w.value[k][i] = (float)v[k * 3 + i]; w.line[k][i] = (float)l[k * 3 + i]; }
+    static const glm::vec2 inside[6] = {{1, 0}, {0, 1}, {0, 0}, {0, 0.5f}, {0.5f, 0}, {0.5f, 0.5f}};
+    static const int whole[] = {0, 1, 2}, parts[] = {0, 5, 4, 5, 1, 3, 4, 3, 2, 5, 3, 4};
+    for (int i = 0; i < (curved ? 12 : 3); i++) { const int c = curved ? parts[i] : whole[i]; w.place = glm::vec2(p[c] - out.center); w.inside = inside[c]; out.vertices.push_back(w); }
+}
+static bool isCurved(const dvec2* p) {
+    for (int i = 0; i < 3; i++) { const dvec2 &a = p[(i + 1) % 3], &b = p[(i + 2) % 3]; if (glm::length(p[3 + i] - (a + b) * 0.5) > 1e-6 * glm::length(b - a)) return true; }
+    return false;
+}
+
+// Real and imaginary part, so the wave can move without calculating it again
+static std::shared_ptr<Painting> paintWave(const FemSolution& s, int show) {
+    auto out = std::make_shared<Painting>();
+    const Mesh& mesh = *s.mesh;
+    out->center = mesh.center;
+    out->turns = show < 2;
+    out->both = show == 0; out->mean = show == 1;
+    const double wave = 299792458.0 / s.problem.frequency / s.problem.unit;
+    std::vector<std::pair<double, double>> places;
+    if (show < 2) {
+        // Outside of the triangles, up to some distance
+        const double from = mesh.radius * 0.998, step = std::min(wave / 3, mesh.radius / 6), most = std::max(2.6 * mesh.radius, mesh.radius + 2 * wave);
+        const int rings = std::clamp((int)std::ceil((most - from) / step), 4, 60), around = std::clamp((int)std::ceil(2 * PI * most / step), 48, 400), wide = 2 * around + 1;
+        std::vector<dvec2> places;
+        std::vector<Complex> values;
+        for (int i = 0; i <= 2 * rings; i++) {
+            const double r = from + (most - from) * i / (2 * rings);
+            const auto ring = s.waveCircle(r, wide, 0, PI / around);
+            for (int j = 0; j < wide; j++) places.push_back(mesh.center + r * dvec2(std::cos(PI / around * j), std::sin(PI / around * j)));
+            values.insert(values.end(), ring.begin(), ring.end());
+        }
+        for (int i = 0; i < rings; i++) for (int j = 0; j < around; j++) for (const auto& c : {std::array<int, 6>{0, 0, 2, 0, 2, 2}, std::array<int, 6>{0, 0, 2, 2, 0, 2}}) {
+            int k[6];
+            for (int n = 0; n < 3; n++) k[n] = (2 * i + c[2 * n]) * wide + 2 * j + c[2 * n + 1];
+            for (int n = 0; n < 3; n++) { const int a = (n + 1) % 3, b = (n + 2) % 3; k[3 + n] = (2 * i + (c[2 * a] + c[2 * b]) / 2) * wide + 2 * j + (c[2 * a + 1] + c[2 * b + 1]) / 2; }
+            dvec2 p[6];
+            double x[6], y[6];
+            for (int n = 0; n < 6; n++) { p[n] = places[k[n]]; x[n] = values[k[n]].real(); y[n] = values[k[n]].imag(); }
+            addTriangle(*out, p, x, y, true);
+        }
+    }
+    for (const auto& e : mesh.triangles) {
+        if (show > 1 || (e.region >= 0 && !s.problem.parts[e.region].driven && reflects(s.problem.parts[e.region].material))) continue;
+        dvec2 p[6];
+        double x[6], y[6];
+        for (int i = 0; i < 6; i++) { p[i] = mesh.points[e.v[i]]; x[i] = s.value[e.v[i]].real(); y[i] = s.value[e.v[i]].imag(); }
+        const dvec2 a = p[1] - p[0], b = p[2] - p[0];
+        places.push_back({std::hypot(x[3], y[3]), std::fabs(a.x * b.y - a.y * b.x)});
+        addTriangle(*out, p, x, y, isCurved(p));
+    }
+    std::sort(places.begin(), places.end());
+    double whole = 0, until = 0, top = 1;
+    for (const auto& q : places) whole += q.second;
+    for (const auto& q : places) if ((until += q.second) >= 0.985 * whole) { top = q.first; break; }
+    out->high = niceAbove(top);
+    out->low = out->both ? -out->high : 0;
+    outline(*out, mesh, false);
+    return out;
+}
+
 std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool lines, double phase) {
     auto out = std::make_shared<Painting>();
     if (!picture.solution || !picture.solution->error.empty()) return out;
     const FemSolution& s = *picture.solution;
+    if (s.problem.kind == FemProblem::Wave) return paintWave(s, show);
     const Mesh& mesh = *s.mesh;
     const FemProblem& problem = s.problem;
     const bool alternating = problem.kind == FemProblem::Magnetic && problem.frequency > 0, moves = alternating && std::isfinite(phase);
@@ -266,13 +393,6 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
 
     std::vector<std::pair<double, double>> places;       // the values and how much each one counts
     std::vector<double> values;                  // near the pieces, for the colors
-    const auto add = [&](const dvec2* p, const double* v, const double* l, bool curved) {
-        Painting::Vertex w;
-        for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) { w.value[k][i] = (float)v[k * 3 + i]; w.line[k][i] = (float)l[k * 3 + i]; }
-        static const glm::vec2 inside[6] = {{1, 0}, {0, 1}, {0, 0}, {0, 0.5f}, {0.5f, 0}, {0.5f, 0.5f}};
-        static const int whole[] = {0, 1, 2}, parts[] = {0, 5, 4, 5, 1, 3, 4, 3, 2, 5, 3, 4};
-        for (int i = 0; i < (curved ? 12 : 3); i++) { const int c = curved ? parts[i] : whole[i]; w.place = glm::vec2(p[c] - out->center); w.inside = inside[c]; out->vertices.push_back(w); }
-    };
     // Lines of the field, equal voltage or equal temperature
     double least = 1e300, largest = -1e300;
     const bool twoPi = problem.kind == FemProblem::Magnetic && problem.axial;
@@ -288,14 +408,12 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
             l[i] = lineOf(s.value[e.v[i]], p[i]);
             least = std::min(least, l[i]); largest = std::max(largest, l[i]);
         }
-        bool curved = false;
-        for (int i = 0; i < 3; i++) { const dvec2 &a = p[(i + 1) % 3], &b = p[(i + 2) % 3]; curved = curved || glm::length(p[3 + i] - (a + b) * 0.5) > 1e-6 * glm::length(b - a); }
         if (v[0] > NOTHING / 2) {
             const dvec2 a = p[1] - p[0], b = p[2] - p[0];
             values.push_back((v[3] + v[4] + v[5]) / 3);
             if (!current && !moves) places.push_back({values.back(), std::sqrt(std::fabs(a.x * b.y - a.y * b.x))});
         }
-        add(p, v, l, curved);
+        addTriangle(*out, p, v, l, isCurved(p));
     }
     // Rings outside of the mesh, larger and larger. They start a little inside, so there is no space between them
     const size_t inside = out->vertices.size();
@@ -321,7 +439,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
             dvec2 p[6];
             double x[6], y[6];
             for (int n = 0; n < 6; n++) { p[n] = places[k[n]]; x[n] = v[k[n]]; y[n] = l[k[n]]; }
-            add(p, x, y, true);
+            addTriangle(*out, p, x, y, true);
         }
     }
     std::rotate(out->vertices.begin(), out->vertices.begin() + inside, out->vertices.end());       // under the mesh
@@ -359,33 +477,6 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
         }
         if (!(out->high > out->low)) out->high = out->low + std::max(std::fabs(out->low) * 1e-6, 1e-12);
     }
-    const auto line = [&](int a, int b) { out->mesh.push_back(glm::vec2(mesh.points[a] - out->center)); out->mesh.push_back(glm::vec2(mesh.points[b] - out->center)); };
-    for (const auto& t : mesh.triangles) if (!heat || t.region >= 0) for (int i = 0; i < 3; i++) { const int a = t.v[(i + 1) % 3], b = t.v[(i + 2) % 3]; line(a, t.v[3 + i]); line(t.v[3 + i], b); }
-    // The borders, joined in long lines
-    std::map<int, std::vector<int>> starts;
-    std::vector<char> done(mesh.borders.size(), 0);
-    for (size_t i = 0; i < mesh.borders.size(); i++) { starts[mesh.borders[i].side.a].push_back((int)i); starts[mesh.borders[i].side.b].push_back((int)i); }
-    for (size_t i = 0; i < mesh.borders.size(); i++) if (!done[i]) {
-        const int piece = std::max(mesh.borders[i].left, mesh.borders[i].right);
-        std::vector<int> list;
-        for (const bool back : {false, true}) {
-            int at = back ? mesh.borders[i].side.a : mesh.borders[i].side.b;
-            if (!back) { done[i] = 1; list = {mesh.borders[i].side.a, mesh.borders[i].side.middle, at}; }
-            for (bool more = true; more;) {
-                more = false;
-                for (const int k : starts[at]) if (!done[k] && std::max(mesh.borders[k].left, mesh.borders[k].right) == piece) {
-                    const Mesh::Side& next = mesh.borders[k].side;
-                    done[k] = 1;
-                    at = next.a == at ? next.b : next.a;
-                    if (back) { list.insert(list.begin(), next.middle); list.insert(list.begin(), at); } else { list.push_back(next.middle); list.push_back(at); }
-                    more = true;
-                    break;
-                }
-            }
-        }
-        Painting::Border b{{}, piece};
-        for (const int k : list) b.points.push_back(mesh.points[k]);
-        out->borders.push_back(std::move(b));
-    }
+    outline(*out, mesh, heat);
     return out;
 }

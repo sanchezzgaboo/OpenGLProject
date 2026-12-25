@@ -131,7 +131,7 @@ UI::Field& UI::field(const Expression& e) {
 }
 
 bool UI::animating() const {
-    return dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == 0 && !simStill_ && painting_) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    return dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && (graph.mat.study == FemProblem::Wave ? graph.mat.show == 0 : graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == FemProblem::Magnetic) && !simStill_ && painting_) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
 }
 
 bool UI::typing() const { return lastEdit_ >= 0 && ImGui::GetTime() - lastEdit_ < 0.2; }

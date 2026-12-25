@@ -343,7 +343,7 @@ struct Mesher::Work {
         if (request.half) { a.x = -b.x; }
         labels.center = (a + b) * 0.5;
         if (request.half) labels.center.x = 0;
-        labels.radius = request.margin * 0.5 * glm::length(b - a);
+        labels.radius = std::max(request.margin * 0.5 * glm::length(b - a), 0.5 * glm::length(b - a) + request.space);
         for (size_t r = 0; r < regions.size(); r++) if (found[r]) {
             const dvec2 far(std::max(std::fabs(low[r].x - labels.center.x), std::fabs(high[r].x - labels.center.x)), std::max(std::fabs(low[r].y - labels.center.y), std::fabs(high[r].y - labels.center.y)));
             if (std::max(far.x, far.y) > labels.radius) mesh.cut[r] = 1;
@@ -363,6 +363,7 @@ struct Mesher::Work {
             wide.push_back({low[r].x, high[r].x, size.x / 26});
             tall.push_back({low[r].y, high[r].y, size.y / 26});
         }
+        for (size_t r = 0; r < std::min(largest.size(), request.sides.size()); r++) if (request.sides[r] > 0) largest[r] = std::min(largest[r], request.sides[r]);
         // Lines of the grid, nearer to each other where something is thin
         const dvec2 first = labels.center - R * dvec2(1.0163, 1.0147), end = labels.center + R * 1.012;
         std::vector<double> x, y;

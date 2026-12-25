@@ -27,6 +27,14 @@ The mesh is a circle around the pieces. Outside there is only air, where the sol
 
 When there was a field before, for example the one of the Earth, it grows with the distance, so it is not one of those functions. The solution is divided in two, `total = before + change`, and only the change follows the matrix. That adds known numbers to the right side: for a uniform field, `2 (Bx y - By x)` in the plane and `(3/2) B r` around an axis.
 
+## Waves
+
+`waves.cpp` has the same triangles for `div(a grad u) + k^2 b u = j k source`, where u is E or 377 H, the one that is along z. Outside, the waves that go away are functions of Hankel, and each one has its own quotient between slope and value. That is again a matrix that joins the points of the circle, now with complex numbers. The quotients are calculated with a recurrence that goes up, which is stable for them.
+
+The triangles start with sides of one fifth of a wave, also inside of glass, where the wave is shorter.
+
+`tests_waves` compares with the series of Bessel functions for cylinders, with the power that enters and leaves, with the optical theorem, and with the same problem with another circle.
+
 ## Iron
 
 `B = mu0 H + (2 Js / pi) atan(pi mu0 (mu - 1) H / (2 Js))`, with the permeability at the start and the saturation of each material.

@@ -554,7 +554,7 @@ unsigned long long contentKey(const Graph& graph, const Expression& e, double ra
 bool Renderer::same(const Shown& now) {
     static_assert(std::is_trivially_copyable_v<Settings>, "Settings are compared by their bytes");
     const bool equal = ready_ && now.version == last_.version && now.is3D == last_.is3D && now.width == last_.width && now.height == last_.height &&
-                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && now.painting == last_.painting && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
+                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && now.painting == last_.painting && now.phase == last_.phase && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
     if (!equal) { last_ = now; std::memcpy(&last_.settings, &now.settings, sizeof(Settings)); }
     return equal;
 }
@@ -603,7 +603,7 @@ void Renderer::setValues(unsigned int program, const Graph& graph, const Express
 
 std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
     if (receive()) ready_ = false;
-    if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y}, v.width, v.height, scale, settings, nullptr, 0, 0, nullptr, nullptr, painting})) {
+    if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y}, v.width, v.height, scale, settings, nullptr, 0, 0, nullptr, nullptr, painting, painting && painting->turns && !painting->mean ? paintingPhase : 0})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(image_, v.width, v.height, 0);
@@ -658,6 +658,8 @@ void Renderer::drawPainting(const View2D& view, const Viewport& v, float scale, 
     set(painting_, "u_high", (float)p.high);
     set(painting_, "u_mean", (int)p.mean);
     set(painting_, "u_spacing", (float)p.spacing);
+    set(painting_, "u_wave", !p.turns ? 0 : p.mean ? 2 : 1);
+    set(painting_, "u_turn", glm::vec2(std::cos(paintingPhase), std::sin(paintingPhase)));
     set(painting_, "u_width", 1.1f * scale);
     set(painting_, "u_opacity", 0.92f);
     set(painting_, "u_line", t.dark ? glm::vec3(1) : glm::vec3(0.05f, 0.05f, 0.1f));

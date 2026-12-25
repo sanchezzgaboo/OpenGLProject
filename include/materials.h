@@ -26,7 +26,11 @@ struct MaterialOptions {
     bool lines = true, moving = false;
     int detail = 1;                              // 0: quick, 2: fine
     std::string depth, frequency, outsideX, outsideY, air, cooling;
+    // Waves. The one that arrives (V/m, and its direction in degrees), and if E is in the plane
+    std::string arrives, direction;
+    bool flat = false;
     // Calculated from the texts. depth: 0 when it is not written, then the results are for each metre
+    double strength = 0, angle = 0;              // of that wave, in radians
     double length = 0, hertz = 0, celsius = 20, exchange = 10;
     glm::dvec2 outside{0};
 
@@ -88,6 +92,8 @@ struct Painting {
     double low = 0, high = 1;                    // values of the first and the last color
     bool both = false;                           // the colors have two sides
     bool mean = false;                           // the values cannot be negative
+    bool turns = false;                          // a wave: "line" is the imaginary part of the values. See Painting.shader
+    double phase = 0;                            // of it. NAN: its strength
     double spacing = 0;                          // between the lines. 0: without them
 };
 // phase: of the alternating fields, or NAN for the largest value

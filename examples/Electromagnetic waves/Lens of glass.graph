@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# A flat wave becomes a small point. n is the index of the lens, and with more of it the point is nearer.
+Materials study=3 frequency=2e10 show=1 lines=0
+color=0 at_of=custom at_epsilon=n^2 : (x + 14)^2 + y^2 < 256 {(x - 14)^2 + y^2 < 256}
+color=1 : n = 1.6 {1 <= n <= 2}

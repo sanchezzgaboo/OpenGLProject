@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The shadow behind it is never complete. Change the frequency f, in GHz.
+Materials study=3 frequency=f*10^9
+color=0 at_of=copper : x^2 + y^2 < 9
+color=1 : f = 20 {1 <= f <= 40}

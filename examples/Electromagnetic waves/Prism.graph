@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Glass turns the wave, as Snell says. a is the direction where it arrives.
+Materials study=3 frequency=3e10 lines=0 direction=a
+color=0 at_of=custom at_epsilon=2.25 : y > -4 {y < 4 + 1.732 x} {y < 4 - 1.732 x}
+color=1 : a = 20 {-90 <= a <= 90}

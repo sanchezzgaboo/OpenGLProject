@@ -27,6 +27,8 @@ out vec4 FragColor;
 
 uniform sampler2D u_colors;
 uniform float u_low, u_high, u_spacing, u_width, u_opacity;
+uniform int u_wave;                      // 1: the lines are the imaginary part of the values, at one moment. 2: its strength
+uniform vec2 u_turn;                     // that moment
 uniform bool u_mean;                     // it cannot be negative
 uniform vec3 u_line;
 
@@ -39,6 +41,10 @@ void main() {
     vec4 color = vec4(u_line, 0.0);
     if (vValue0.x > -1e29) {
         float v = curve(vValue0, vValue1);
+        if (u_wave > 0) {
+            vec2 both = vec2(v, curve(vLine0, vLine1));
+            v = u_wave == 1 ? both.x * u_turn.x - both.y * u_turn.y : length(both);
+        }
         if (u_mean) v = max(v, 0.0);
         float x = clamp((v - u_low) / (u_high - u_low), 0.0, 1.0);
         color = vec4(texture(u_colors, vec2((x * 255.0 + 0.5) / 256.0, 0.5)).rgb, u_opacity);

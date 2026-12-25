@@ -81,6 +81,7 @@ struct App {
         renderer.sheet = ui.sheet();
         renderer.block = ui.block();
         renderer.painting = ui.painting();
+        renderer.paintingPhase = ui.paintingPhase();
         ImGui::Render();
 
         // Window units to pixels: they are different on some screens

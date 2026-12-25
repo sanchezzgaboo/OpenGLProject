@@ -1,23 +1,12 @@
-#include "fem.h"
-#include "background.h"
+#include "fem_parts.h"
 
-#include <algorithm>
-#include <cmath>
 #include <limits>
-#include <numeric>
+#include <map>
 #include <set>
-
-#ifdef _MSC_VER
-#pragma warning(push, 0)
-#endif
-#include <Eigen/SparseCore>
-#include <Eigen/OrderingMethods>
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
 
 using glm::dvec2;
 using Complex = std::complex<double>;
+using namespace fem;
 
 static const double PI = 3.14159265358979323846, MU0 = 4e-7 * PI, EPS0 = 8.8541878128e-12;
 
@@ -65,137 +54,6 @@ struct Curve {
         h = (2 * t3 - 3 * t2 + 1) * p[0] + (t3 - 2 * t2 + t) * d * p[1] + (3 * t2 - 2 * t3) * q[0] + (t3 - t2) * d * q[1];
         slope = ((6 * t2 - 6 * t) * (p[0] - q[0])) / d + (3 * t2 - 4 * t + 1) * p[1] + (3 * t2 - 2 * t) * q[1];
     }
-};
-
-// ---- Triangle of second order. The corners are (1, 0), (0, 1) and (0, 0), and N3 is in front of the first one
-const double QUAD[7][3] = {{1 / 3.0, 1 / 3.0, 0.225},
-    {0.059715871789770, 0.470142064105115, 0.132394152788506}, {0.470142064105115, 0.059715871789770, 0.132394152788506}, {0.470142064105115, 0.470142064105115, 0.132394152788506},
-    {0.797426985353087, 0.101286507323456, 0.125939180544827}, {0.101286507323456, 0.797426985353087, 0.125939180544827}, {0.101286507323456, 0.101286507323456, 0.125939180544827}};
-const double NODES[6][2] = {{1, 0}, {0, 1}, {0, 0}, {0, 0.5}, {0.5, 0}, {0.5, 0.5}};
-void shapes(double a, double b, double* n, double (*d)[2]) {
-    const double c = 1 - a - b;
-    n[0] = a * (2 * a - 1); n[1] = b * (2 * b - 1); n[2] = c * (2 * c - 1); n[3] = 4 * b * c; n[4] = 4 * a * c; n[5] = 4 * a * b;
-    d[0][0] = 4 * a - 1; d[0][1] = 0; d[1][0] = 0; d[1][1] = 4 * b - 1; d[2][0] = d[2][1] = 1 - 4 * c;
-    d[3][0] = -4 * b; d[3][1] = 4 * (c - b); d[4][0] = 4 * (c - a); d[4][1] = -4 * a; d[5][0] = 4 * b; d[5][1] = 4 * a;
-}
-struct Spot { double n[6]; dvec2 g[6]; double w; dvec2 p; };     // values, gradients, weight and place
-Spot spot(const dvec2* p, double a, double b, double weight) {
-    Spot s;
-    double d[6][2];
-    shapes(a, b, s.n, d);
-    dvec2 u(0), v(0);
-    s.p = dvec2(0);
-    for (int i = 0; i < 6; i++) { u += p[i] * d[i][0]; v += p[i] * d[i][1]; s.p += p[i] * s.n[i]; }
-    const double det = u.x * v.y - u.y * v.x;
-    for (int i = 0; i < 6; i++) s.g[i] = dvec2(v.y * d[i][0] - u.y * d[i][1], u.x * d[i][1] - v.x * d[i][0]) / det;
-    s.w = weight * std::fabs(det) / 2;
-    return s;
-}
-
-// ---- L D L^T of a symmetric matrix, also when it is complex (then without conjugates). It goes row by row, and each row only
-// visits the columns that it needs, which are found in the elimination tree (Liu; T. Davis, "Direct Methods for Sparse Linear Systems")
-template <class T> class Symmetric {
-public:
-    // The lower part of row i has these columns
-    void pattern(int n, const std::vector<std::pair<int, int>>& places) {
-        n_ = n;
-        Eigen::SparseMatrix<double> full(n, n);
-        std::vector<Eigen::Triplet<double>> all;
-        all.reserve(places.size() + n);
-        for (const auto& [i, j] : places) all.emplace_back(i, j, 1.0);
-        for (int i = 0; i < n; i++) all.emplace_back(i, i, 1.0);
-        full.setFromTriplets(all.begin(), all.end());
-        Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic, int> order;
-        Eigen::AMDOrdering<int>()(full, order);
-        where_.resize(n);
-        const auto& index = order.indices();
-        for (int k = 0; k < n; k++) where_[index[k]] = k;
-        // Upper part, by columns
-        std::vector<std::vector<int>> columns(n);
-        for (int c = 0; c < full.outerSize(); c++) for (Eigen::SparseMatrix<double>::InnerIterator it(full, c); it; ++it) {
-            const int i = where_[it.row()], j = where_[it.col()];
-            columns[std::max(i, j)].push_back(std::min(i, j));
-        }
-        start_.assign(n + 1, 0);
-        rows_.clear();
-        for (int c = 0; c < n; c++) {
-            std::sort(columns[c].begin(), columns[c].end());
-            columns[c].erase(std::unique(columns[c].begin(), columns[c].end()), columns[c].end());
-            rows_.insert(rows_.end(), columns[c].begin(), columns[c].end());
-            start_[c + 1] = (int)rows_.size();
-        }
-        a_.assign(rows_.size(), T(0));
-        // Tree and size of each column of L
-        parent_.assign(n, -1);
-        std::vector<int> flag(n, -1), count(n, 0);
-        for (int k = 0; k < n; k++) {
-            flag[k] = k;
-            for (int p = start_[k]; p < start_[k + 1]; p++) for (int i = rows_[p]; i < k && flag[i] != k; i = parent_[i]) {
-                if (parent_[i] < 0) parent_[i] = k;
-                count[i]++;
-                flag[i] = k;
-            }
-        }
-        lp_.assign(n + 1, 0);
-        for (int k = 0; k < n; k++) lp_[k + 1] = lp_[k] + count[k];
-        li_.resize(lp_[n]); lx_.resize(lp_[n]); d_.resize(n);
-    }
-    int position(int i, int j) const {           // of a value, for add
-        const int a = where_[i], b = where_[j], c = std::max(a, b), r = std::min(a, b);
-        return (int)(std::lower_bound(rows_.begin() + start_[c], rows_.begin() + start_[c + 1], r) - rows_.begin());
-    }
-    void clear() { std::fill(a_.begin(), a_.end(), T(0)); }
-    void add(int position, T v) { a_[position] += v; }
-    size_t fill() const { return li_.size(); }
-
-    bool factor() {
-        std::vector<T> y(n_, T(0));
-        std::vector<int> flag(n_, -1), stack(n_), path(n_), used(n_, 0);
-        for (int k = 0; k < n_; k++) {
-            if (k % 1024 == 0) Background::spend(1024 * 20);
-            int top = n_;
-            flag[k] = k;
-            T d(0);
-            for (int p = start_[k]; p < start_[k + 1]; p++) {
-                int i = rows_[p];
-                if (i == k) { d = a_[p]; continue; }
-                y[i] = a_[p];
-                int length = 0;
-                for (; flag[i] != k; i = parent_[i]) { path[length++] = i; flag[i] = k; }
-                while (length > 0) stack[--top] = path[--length];
-            }
-            for (; top < n_; top++) {
-                const int i = stack[top];
-                const T v = y[i];
-                y[i] = T(0);
-                const int from = lp_[i], to = from + used[i];
-                const T* x = lx_.data();
-                const int* r = li_.data();
-                for (int p = from; p < to; p++) y[r[p]] -= x[p] * v;
-                const T l = v / d_[i];
-                d -= l * v;
-                li_[to] = k; lx_[to] = l;
-                used[i]++;
-            }
-            if (!(std::abs(d) > 0) || !std::isfinite(std::abs(d))) return false;
-            d_[k] = d;
-        }
-        return true;
-    }
-    std::vector<T> solve(const std::vector<T>& b) const {
-        std::vector<T> x(n_), out(n_);
-        for (int i = 0; i < n_; i++) x[where_[i]] = b[i];
-        for (int k = 0; k < n_; k++) { const T v = x[k]; for (int p = lp_[k]; p < lp_[k + 1]; p++) x[li_[p]] -= lx_[p] * v; }
-        for (int k = 0; k < n_; k++) x[k] /= d_[k];
-        for (int k = n_ - 1; k >= 0; k--) { T v = x[k]; for (int p = lp_[k]; p < lp_[k + 1]; p++) v -= lx_[p] * x[li_[p]]; x[k] = v; }
-        for (int i = 0; i < n_; i++) out[i] = x[where_[i]];
-        return out;
-    }
-
-private:
-    int n_ = 0;
-    std::vector<int> where_, start_, rows_, parent_, lp_, li_;
-    std::vector<T> a_, lx_, d_;
 };
 
 double re(double v) { return v; }
@@ -597,38 +455,7 @@ template <class T> struct Solver {
         };
         const auto strength = [&](const FemSolution::Field& f) { return std::sqrt(std::norm(f.x) + std::norm(f.y)); };
 
-        // The field is a little different in each triangle. The mean of the ones around a point is better
-        std::map<std::pair<int, int>, int> places;
-        std::vector<int> seen(points.size(), -1), slot(points.size(), -1);
-        out.smooth.assign((size_t)count * 6, 0);
-        std::vector<double> weights;
-        std::vector<FemSolution::Field> raw((size_t)count * 6);
-        parallelFor((count + 255) / 256, [&](int block) {
-            for (int t = block * 256; t < std::min(count, (block + 1) * 256); t++) {
-                dvec2 c[6];
-                for (int i = 0; i < 6; i++) c[i] = points[mesh.triangles[t].v[i]];
-                for (int i = 0; i < 6; i++) raw[(size_t)t * 6 + i] = fieldOf(spot(c, NODES[i][0], NODES[i][1], 1), t);
-            }
-        });
-        for (int t = 0; t < count; t++) {
-            double area = 0;
-            for (int k = 0; k < 7; k++) area += spots[(size_t)t * 7 + k].w;
-            for (int i = 0; i < 6; i++) {
-                const int v = mesh.triangles[t].v[i], r = mesh.triangles[t].region;
-                int at;
-                if (seen[v] == -1) { seen[v] = r + 2; at = slot[v] = (int)out.field.size(); out.field.push_back({0, 0}); weights.push_back(0); }
-                else if (seen[v] == r + 2) at = slot[v];
-                else {
-                    const auto [it, isNew] = places.try_emplace({v, r}, (int)out.field.size());
-                    if (isNew) { out.field.push_back({0, 0}); weights.push_back(0); }
-                    at = it->second;
-                }
-                out.smooth[(size_t)t * 6 + i] = at;
-                out.field[at].x += raw[(size_t)t * 6 + i].x / area; out.field[at].y += raw[(size_t)t * 6 + i].y / area;
-                weights[at] += 1 / area;
-            }
-        }
-        for (size_t i = 0; i < out.field.size(); i++) { out.field[i].x /= weights[i]; out.field[i].y /= weights[i]; }
+        smoothField(out, points, spots, fieldOf);
 
         // Energy, error, losses and flux
         out.parts.assign(p.parts.size(), {});
@@ -721,7 +548,7 @@ template <class T> struct Solver {
         if (heat) for (int t = 0; t < count; t++) if (const int r = mesh.triangles[t].region; r >= 0) for (const int v : mesh.triangles[t].v) { out.parts[r].coldest = std::min(out.parts[r].coldest, re(x[v])); out.parts[r].hottest = std::max(out.parts[r].hottest, re(x[v])); }
         if (heat) { for (int r = 0; r < (int)p.parts.size(); r++) out.parts[r].mean = 0; for (int t = 0; t < count; t++) if (active[t]) for (int k = 0; k < 7; k++) { double v = 0; for (int i = 0; i < 6; i++) v += spots[(size_t)t * 7 + k].n[i] * re(x[mesh.triangles[t].v[i]]); const int r = mesh.triangles[t].region; out.parts[r].mean += v * size[(size_t)t * 7 + k] / volumes[r]; } }
         else forces(fieldOf);
-        locator();
+        locate(out);
     }
 
     void charges() {                             // what is missing at the points of each metal
@@ -771,24 +598,61 @@ template <class T> struct Solver {
         }
         for (int r = 0; r < parts; r++) { out.parts[r].force = axial ? dvec2(0, force[find(r)].y) : force[find(r)]; out.parts[r].torque = axial ? 0 : torque[find(r)]; }
     }
-
-    void locator() {
-        const int count = (int)mesh.triangles.size();
-        out.side = std::clamp((int)std::sqrt(count / 2.0), 4, 300);
-        std::vector<std::vector<int>> lists((size_t)out.side * out.side);
-        const double R = mesh.radius * 1.001;
-        for (int t = 0; t < count; t++) {
-            dvec2 a(1e300), b(-1e300);
-            for (const int v : mesh.triangles[t].v) { a = glm::min(a, mesh.points[v]); b = glm::max(b, mesh.points[v]); }
-            const auto cell = [&](double v, double c) { return std::clamp((int)((v - c + R) / (2 * R) * out.side), 0, out.side - 1); };
-            for (int j = cell(a.y, mesh.center.y); j <= cell(b.y, mesh.center.y); j++) for (int i = cell(a.x, mesh.center.x); i <= cell(b.x, mesh.center.x); i++) lists[(size_t)j * out.side + i].push_back(t);
-        }
-        out.first = {0};
-        for (const auto& l : lists) { out.cells.insert(out.cells.end(), l.begin(), l.end()); out.first.push_back((int)out.cells.size()); }
-    }
 };
 
 } // namespace
+
+void fem::smoothField(FemSolution& out, const std::vector<dvec2>& points, const std::vector<Spot>& spots, const std::function<FemSolution::Field(const Spot&, int)>& fieldOf) {
+    const Mesh& mesh = *out.mesh;
+    const int count = (int)mesh.triangles.size();
+    std::map<std::pair<int, int>, int> places;
+    std::vector<int> seen(points.size(), -1), slot(points.size(), -1);
+    out.smooth.assign((size_t)count * 6, 0);
+    std::vector<double> weights;
+    std::vector<FemSolution::Field> raw((size_t)count * 6);
+    parallelFor((count + 255) / 256, [&](int block) {
+        for (int t = block * 256; t < std::min(count, (block + 1) * 256); t++) {
+            dvec2 c[6];
+            for (int i = 0; i < 6; i++) c[i] = points[mesh.triangles[t].v[i]];
+            for (int i = 0; i < 6; i++) raw[(size_t)t * 6 + i] = fieldOf(spot(c, NODES[i][0], NODES[i][1], 1), t);
+        }
+    });
+    for (int t = 0; t < count; t++) {
+        double area = 0;
+        for (int k = 0; k < 7; k++) area += spots[(size_t)t * 7 + k].w;
+        for (int i = 0; i < 6; i++) {
+            const int v = mesh.triangles[t].v[i], r = mesh.triangles[t].region;
+            int at;
+            if (seen[v] == -1) { seen[v] = r + 2; at = slot[v] = (int)out.field.size(); out.field.push_back({0, 0}); weights.push_back(0); }
+            else if (seen[v] == r + 2) at = slot[v];
+            else {
+                const auto [it, isNew] = places.try_emplace({v, r}, (int)out.field.size());
+                if (isNew) { out.field.push_back({0, 0}); weights.push_back(0); }
+                at = it->second;
+            }
+            out.smooth[(size_t)t * 6 + i] = at;
+            out.field[at].x += raw[(size_t)t * 6 + i].x / area; out.field[at].y += raw[(size_t)t * 6 + i].y / area;
+            weights[at] += 1 / area;
+        }
+    }
+    for (size_t i = 0; i < out.field.size(); i++) { out.field[i].x /= weights[i]; out.field[i].y /= weights[i]; }
+}
+
+void fem::locate(FemSolution& out) {
+    const Mesh& mesh = *out.mesh;
+    const int count = (int)mesh.triangles.size();
+    out.side = std::clamp((int)std::sqrt(count / 2.0), 4, 300);
+    std::vector<std::vector<int>> lists((size_t)out.side * out.side);
+    const double R = mesh.radius * 1.001;
+    for (int t = 0; t < count; t++) {
+        dvec2 a(1e300), b(-1e300);
+        for (const int v : mesh.triangles[t].v) { a = glm::min(a, mesh.points[v]); b = glm::max(b, mesh.points[v]); }
+        const auto cell = [&](double v, double c) { return std::clamp((int)((v - c + R) / (2 * R) * out.side), 0, out.side - 1); };
+        for (int j = cell(a.y, mesh.center.y); j <= cell(b.y, mesh.center.y); j++) for (int i = cell(a.x, mesh.center.x); i <= cell(b.x, mesh.center.x); i++) lists[(size_t)j * out.side + i].push_back(t);
+    }
+    out.first = {0};
+    for (const auto& l : lists) { out.cells.insert(out.cells.end(), l.begin(), l.end()); out.first.push_back((int)out.cells.size()); }
+}
 
 bool FemSolution::at(const dvec2& place, Complex& v, Field& f, int& region) const {
     if (!mesh || !side || value.empty()) return false;
@@ -831,6 +695,7 @@ bool FemSolution::at(const dvec2& place, Complex& v, Field& f, int& region) cons
 }
 
 void FemSolution::outside(const dvec2& place, Complex& v, Field& f) const {
+    if (problem.kind == FemProblem::Wave) return waveOutside(place, v, f);
     v = 0; f = {0, 0};
     const bool magnetic = problem.kind == FemProblem::Magnetic;
     if (problem.kind == FemProblem::Heat || far.empty()) { v = problem.air; return; }
@@ -882,6 +747,7 @@ std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr
     s->mesh = mesh;
     s->problem = problem;
     s->problem.parts.resize(mesh->empty.size());
+    if (problem.kind == FemProblem::Wave) return solveWave(s->problem, mesh);
     if (problem.kind == FemProblem::Magnetic && problem.frequency > 0) Solver<Complex>(s->problem, *mesh, *s).run();
     else { Solver<double> one(s->problem, *mesh, *s); one.before = before; one.run(); }
     return s;

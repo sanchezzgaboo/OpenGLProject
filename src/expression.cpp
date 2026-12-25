@@ -1066,6 +1066,8 @@ private:
         }
         if (base) args.push_back(base);
         const Builtin* b = findBuiltin(name);
+        // min(a, b, c) = min(min(a, b), c)
+        while (args.size() > 2 && (name == "min" || name == "max")) { args[0] = makeCall(b, {args[0], args[1]}); args.erase(args.begin() + 1); }
         const int count = (int)args.size();
         if (count < b->minArgs || count > b->maxArgs)
             throw ExpressionError(name + " needs " + std::to_string(b->minArgs) + (b->minArgs == 1 ? " value" : " values"));

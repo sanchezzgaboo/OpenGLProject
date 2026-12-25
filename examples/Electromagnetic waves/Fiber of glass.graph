@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A strip of glass keeps the wave inside, because it reflects at its borders. n is its index.
+Materials study=3 frequency=2.5e10 lines=0
+color=0 at_of=custom at_epsilon=n^2 : |x| < 11 {|y| < 0.5}
+color=1 current=0.01 : (x + 11.4)^2 + y^2 < 0.01
+color=2 : n = 1.8 {1 <= n <= 2.5}

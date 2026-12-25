@@ -30,6 +30,7 @@ public:
     std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
     const FieldScale& fieldScale() const { return scale3D_; }
     std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : graph.antenna ? antennaSheet_ : nullptr; }
+    double paintingPhase() const { return antennaPhase_; }
     std::shared_ptr<const Painting> painting() const { return graph.materials ? painting_ : nullptr; }
     std::shared_ptr<const Block> block() const { return graph.simulate ? simBlock_ : nullptr; }
     void stopAt(double time) { simTime_ = time; simPlaying_ = false; simStill_ = true; }    // of the equations, for the images

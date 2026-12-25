@@ -35,15 +35,20 @@ struct FemPart {
     double watts = 0;                            // that appear in it, also from its currents
     bool fixed = false;
     double temperature = 0;
+    double phase = 0;                            // of its current, in radians. Only for waves
 };
 struct FemProblem {
-    enum Kind { Magnetic, Electric, Heat };
+    enum Kind { Magnetic, Electric, Heat, Wave };
     int kind = Magnetic;
     bool axial = false;                          // it turns around the axis y
     double unit = 1;                             // metres of 1 in the mesh
     double depth = 1;                            // along z, when it does not turn
     double frequency = 0;
     glm::dvec2 outside{0};                       // uniform field that already existed, in tesla or V/m
+    // Waves: one that arrives, in V/m, and the direction where it goes, in radians. flat: E is in the plane, and H along z.
+    // Then the currents are magnetic ones, in volts, and the value of each point is 377 ohm by H, so both have V/m
+    double arrives = 0, angle = 0;
+    bool flat = false;
     double air = 20, exchange = 10;              // temperature, and W/(m2 K) that each surface loses
     std::vector<FemPart> parts;                  // one for each region of the mesh
 };
@@ -86,7 +91,13 @@ struct FemSolution {
     Complex current(const glm::dvec2& place, int region, Complex value) const;      // A/m2
     // The same outside of the mesh. Heat does not leave the solids
     void outside(const glm::dvec2& place, Complex& value, Field& field) const;
+    std::vector<Complex> waveCircle(double radius, int count, double from, double step) const;       // values at some angles
+    void waveOutside(const glm::dvec2& place, Complex& value, Field& field) const;
     std::vector<Complex> far;                    // the part of each function that vanishes far away
+    // Of a wave, in watts for each metre of depth
+    double entered = 0, radiated = 0, absorbed = 0;      // from the currents, that go away, and that stay in the materials
+    std::vector<Complex> beam;                   // see pattern
+    double pattern(double angle) const;          // power in each direction, compared with the same one in all of them
     double net = 0;                              // current that leaves through the circle
 
     std::vector<int> cells, first;               // triangles near each place, for at()
@@ -97,6 +108,10 @@ struct FemSolution {
 std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh, const FemSolution* before = nullptr);
 // The mesh gets smaller where the error is larger, until the energy has this error or there are too many triangles
 std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, Mesher& mesher, double error, int most, const std::function<void(std::shared_ptr<FemSolution>)>& each = {});
+
+std::shared_ptr<FemSolution> solveWave(const FemProblem& problem, std::shared_ptr<const Mesh> mesh);      // called by solveFem. See waves.cpp
+bool reflects(const FemMaterial& m);             // a metal that a wave cannot enter
+std::complex<double> waveIndex(const FemMaterial& m, double frequency, std::complex<double>* epsilon = nullptr);
 
 // H for each B of a material that saturates, in A/m, and its slope
 void magnetize(const FemMaterial& m, double b, double& h, double& slope);

@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# Rods of alumina at the same distance. Some frequencies cannot go through: it is a mirror without metal. Move f, in GHz.
+Materials study=3 frequency=f*10^9 show=1
+color=0 at_of=ceramics : min((|x| - 0.6)^2, (|x| - 1.8)^2, (|x| - 3.0)^2) + min((|y| - 0.6)^2, (|y| - 1.8)^2, (|y| - 3.0)^2, (|y| - 4.2)^2, (|y| - 5.4)^2) < 0.06
+color=1 : f = 10 {4 <= f <= 20}

@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# An index of 9: inside, the wave is nine times shorter, and at some frequencies it stays there. Move f, in GHz.
+Materials study=3 frequency=f*10^9 show=1
+color=0 at_of=water : x^2 + y^2 < 1
+color=1 : f = 3 {0.5 <= f <= 6}

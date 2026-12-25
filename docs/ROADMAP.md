@@ -16,7 +16,7 @@ Stages 1, 2, 3 and W1 are done, and also 4 and 5 without time (one frequency, an
 | Road | First step | Why first |
 |---|---|---|
 | [Materials, heat and transformers](#summary) | 4 and 5 in time, then 6 | The mesh and the materials exist |
-| [Waves and antennas](#waves-and-antennas) | W2. Waves in 2D | It shows reflection, slits and waveguides |
+| [Waves and antennas](#waves-and-antennas) | W3. Transmission lines | They are small, and they join circuits with waves |
 | [Quantum physics](#quantum-physics) | Q1. States of energy in 1D | It uses the equations that exist |
 
 # Materials, heat and transformers
@@ -130,7 +130,7 @@ Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collecti
 | Stage | What can be done with it | New mathematics | Size |
 |---|---|---|---|
 | W1. Antennas made of wires (done) | Current, impedance, pattern and gain of dipoles, loops, Yagis and helices | Method of moments | Medium |
-| W2. Waves in 2D | Pulses, reflection, diffraction, slits, waveguides, lenses | FDTD of Yee, and borders that absorb | Medium |
+| W2. Waves in 2D (done for one frequency) | Pulses, reflection, diffraction, slits, waveguides, lenses | FDTD of Yee, and borders that absorb | Medium |
 | W3. Transmission lines | Reflections, standing waves, matching, chart of Smith | Equations of the telegrapher | Small |
 | W4. Waves in 3D | Patch antennas, horns, dielectrics | FDTD in 3D, and the far field from the near one | Large |
 
@@ -158,7 +158,9 @@ Compare with:
 
 The matrix has N^2 numbers, so 1000 segments are 16 MB, and a dipole needs less than 100. It can move with a slider.
 
-## W2. Waves in 2D
+## W2. Waves in 2D (done for one frequency)
+
+It is in the part **Materials**, study **Waves**, with finite elements and not with the grid of Yee: any shape is good, and the outside is exact. What follows is the plan as it was, and it is still useful for pulses.
 
 The tab keeps all the unknowns at the same points. That is good for heat, but for the equations of Maxwell the grid of Yee, where E and H are at different places, is better: it keeps `div B = 0` by itself and it does not need the small correction that the tab adds today.
 

@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# Two currents at half a wave. a is the phase of the second one, in degrees, and it turns the beam without moving anything.
+Materials study=3 frequency=3e8 unit=0
+color=0 current=1 : (y - 0.25)^2 + x^2 < 0.0004
+color=1 current=1 at_phase=a : (y + 0.25)^2 + x^2 < 0.0004
+color=2 step=5 : a = 0 {-180 <= a <= 180}

@@ -58,11 +58,11 @@ The examples are files too, in the folder [examples](examples), with one folder 
 | | | | |
 |---|---|---|---|
 | Antennas | Calculus | Circuits | Complex numbers |
-| Dynamical systems | Electric fields | Fourier | Functions |
-| Heat | Induced currents | Laplace | Linear algebra |
-| Magnetic materials | Magnetism | Mechanics | Optics |
-| Probability | Quantum mechanics | Signals | Special functions |
-| Surfaces | Vector calculus | Waves | |
+| Dynamical systems | Electric fields | Electromagnetic waves | Fourier |
+| Functions | Heat | Induced currents | Laplace |
+| Linear algebra | Magnetic materials | Magnetism | Mechanics |
+| Optics | Probability | Quantum mechanics | Signals |
+| Special functions | Surfaces | Vector calculus | Waves |
 
 A new file or folder there appears in the menu the next time that the program starts. **Examples**, **Open their folder** shows where it is. Saving an example asks for another name, so the original does not change.
 
@@ -466,7 +466,21 @@ The tests compare it with exact formulas, and with [another program](benchmarks/
 | Closed core that saturates, flux | the other program | 0.2% |
 | Force of a magnet on steel | the other program | 1% |
 
-Limits:
+### Waves
+
+The study **Waves** has light or radio waves of one frequency, with their reflections. A flat wave arrives from any direction, or a piece with a current sends it. Metals reflect all of it, and glass, water or your own values let it pass.
+
+![Electromagnetic waves](docs/waves.png)
+
+*Two slits, a lens, a parabolic reflector, and a strip of glass that guides the wave.*
+
+- The electric field can be along z or in the plane.
+- **Pattern** is the power that goes away in each direction, and the panel has the power that is scattered and absorbed.
+- The circle where the triangles end lets all the waves go, without layers that absorb, so it can be near the pieces.
+- The field around cylinders of metal and glass, with and without losses, differs 1.5% or less from the exact series, and the power 0.5% or less. The power that enters is the one that goes away or is absorbed, with a difference under 0.3%.
+- The pieces can have a size of about 20 waves. There are no pulses: for them, use the equations in time.
+
+Limits of all the studies:
 
 - Only drawings in a plane or around an axis. There are no materials in 3D.
 - With a frequency the iron does not saturate, and there is no hysteresis, so the losses of a core of sheets are not included.
@@ -752,7 +766,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Magnetic field of wires
 - [x] Ordinary and partial differential equations in time, in 1D, 2D and 3D
 - [x] Resistance and inductance of wires, and antennas
-- [ ] Electromagnetic waves in 2D and 3D ([road](docs/ROADMAP.md#waves-and-antennas))
+- [x] Electromagnetic waves in 2D, of one frequency
+- [ ] Electromagnetic waves in 3D ([road](docs/ROADMAP.md#waves-and-antennas))
 - [ ] States of energy and the atom of hydrogen ([road](docs/ROADMAP.md#quantum-physics))
 - [x] Magnetic materials, induced currents, capacitors and heat, with finite elements
 - [ ] Transformers joined with a circuit, and materials in 3D ([road](docs/ROADMAP.md))

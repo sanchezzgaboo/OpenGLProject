@@ -26,6 +26,8 @@ struct MeshRequest {
     bool half = false;                           // only x > 0, for what turns around the axis y
     double detail = 1;                           // 2: sides of half the length
     double most = 0;                             // farthest place where a region is searched. 0: automatic
+    std::vector<double> sides;                   // longest side in each region, and at the end in the air. Empty: automatic
+    double space = 0;                            // least distance from the regions to the end of the space
     double margin = 1.5;                         // radius of the space, compared with the one of the regions
 };
 

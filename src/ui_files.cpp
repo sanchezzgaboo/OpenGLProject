@@ -460,7 +460,7 @@ void UI::helpWindow() {
             {"Wires that touch", "They are joined there"}, {"(10, 0, 0)", "The field at a point"}}},
         {"Materials", {
             {"1 < x < 3 {0 < y < 2}", "A piece. Below it are its material and its current"}, {"x^2 + y^2 < 4", "Any region: a circle, a gear, y < sin(x) {|x| < 3}"}, {"A line below another one", "It is over the first one, so air can make a hole"},
-            {"Round", "The shape turns around the y axis, for coils and pots. Only x > 0 is used"}, {"Turns", "A coil of many wires, without induced currents"}, {"(1, 2)", "The field at a point"}}},
+            {"Round", "The shape turns around the y axis, for coils and pots. Only x > 0 is used"}, {"Turns", "A coil of many wires, without induced currents"}, {"(1, 2)", "The field at a point"}, {"Waves", "Light or radio waves of one frequency. A piece with a current is a source"}}},
         {"Transforms and residues", {
             {"F(s) = laplace(f)", "The transform of a line f(t). Also laplace(sin(3t))"}, {"y = invlaplace(1/(s^2+1))", "Its inverse, for t > 0"}, {"laplace(f(x), x, p)", "With other letters: from x to p"},
             {"fourier(f), invfourier(F)", "From t to w with e^(-jwt), and back"}, {"residue(e^z/z^3, z = 0)", "The residue at a pole"},
