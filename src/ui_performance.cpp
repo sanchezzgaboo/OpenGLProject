@@ -81,10 +81,11 @@ void UI::performanceWindow() {
     monitor_.start();
     const Usage u = monitor_.now();
     const float width = 300 * scale_;
-    ImGui::SetNextWindowPos({area_.x + 12 * scale_, bottomEdge() - 12 * scale_}, ImGuiCond_Appearing, {0, 1});
-    ImGui::SetNextWindowSizeConstraints({width, 0}, {width, 1e4f});
+    ImGui::SetNextWindowPos({area_.x + 12 * scale_, bottomEdge() - 12 * scale_}, ImGuiCond_FirstUseEver, {0, 1});
+    ImGui::SetNextWindowSize({width, 430 * scale_}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints({200 * scale_, 120 * scale_}, {1e5f, 1e5f});
     bool open = true;
-    if (ImGui::Begin("Performance", &open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing)) {
+    if (ImGui::Begin("Performance", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing)) {
         const auto row = [&](const char* name, const std::string& value, const std::string& all, const char* help) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextUnformatted(name);
@@ -125,10 +126,6 @@ void UI::performanceWindow() {
             if (std::isfinite(r.curve)) ImGui::Text("%.1f ms from the slider to the curve", r.curve);
         }
     }
-    // It grows with the results of the tests
-    const ImVec2 at = ImGui::GetWindowPos();
-    const float over = at.y + ImGui::GetWindowHeight() - (bottomEdge() - 12 * scale_);
-    if (over > 0 && !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) ImGui::SetWindowPos({at.x, std::max(at.y - over, (float)area_.y)});
     ImGui::End();
     if (!open) { settings.performance = false; saveSettings_ = true; }
 }

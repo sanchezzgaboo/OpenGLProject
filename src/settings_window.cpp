@@ -208,7 +208,7 @@ void UI::settingsWindow() {
             bar("##size", size, 70, 200, "%.0f%%");
             if (ImGui::IsItemDeactivatedAfterEdit()) { settings.interfaceSize = size / 100; changed = true; }
         });
-        tiles.tile("Width of the list", "You can also drag the edge of the list.", [&] { whole("##width", settings.panelWidth, 280, 900, "%d px"); });
+        tiles.tile("Windows", "Drag their titles to move them or to join them, and their borders to change their size. The ones that are closed are in the menu View.", [&] { if (ImGui::Button("Restore the layout")) restoreLayout(); });
         tiles.tile("Accent color", "Buttons and selected elements.", [&] {
             const float side = std::min(24 * scale_, (ImGui::GetContentRegionAvail().x - 6 * 5 * scale_) / 7);
             for (int i = 0; i < PALETTE_SIZE; i++) {

@@ -34,7 +34,7 @@ public:
     Settings settings;
     bool settingsOpen = false, helpOpen = false;
     int settingsPage = 0;
-    bool panelOpen = true, menuOpen = true;
+    bool menuOpen = true;
     std::map<int, JobPtr> jobs;           // of the renderer, by the id of the expression
     std::string shaderError;              // of the last frame
     std::shared_ptr<const FieldPicture> fieldPicture() const {
@@ -94,7 +94,19 @@ private:
     void performanceWindow();
     std::string name_() const;
 
-    Viewport area_;                       // under the menus and at the right side of the list
+    // The windows, in ui_windows.cpp
+    struct Floating { bool known = false, moved = false; ImVec2 at, size; };     // moved: by the user, so it does not follow its corner
+    std::map<std::string, Floating> floating_;
+    bool layoutAsked_ = false;            // the first layout again
+    float fitOptions_ = 0, fitTotal_ = 0; // height that the options received, and the one of both windows
+    int starting_ = 0;                     // the first ones, when the space of the graph is not known yet
+    void space();
+    void restoreLayout();
+    void optionsWindow();
+    void listWindow();
+    bool beginFloating(const char* name, const std::string& title, bool& open, ImVec2 corner, ImVec2 size);
+
+    Viewport area_;                       // the one that the windows leave
     float bottomEdge() const { return (float)(area_.y + area_.height); }
     Theme theme_ = baseTheme(0);
     ImFont *mathFont_ = nullptr, *mathItalic_ = nullptr, *textItalic_ = nullptr;
@@ -190,7 +202,7 @@ private:
     void undo();
     void redo();
 
-    void panel(float width, float top, float height);
+    void panel(float width);
     void rows();
     bool row(int index, float width);     // false when it must be deleted
     bool handle(const Expression& e, float width, float height, float top, bool styled);
@@ -207,6 +219,7 @@ private:
     void functionGroups(bool menus);
     void toolbar();
     enum class Key { None, Enter, Delete, Up, Down };   // what the row must do after the keyboard
+    std::string suggestion(const Expression& e, int index) const;     // the gray formula of an empty list, that Tab writes
     Key keyboard(MathField& math);
     MathView mathView() const;
     Field& field(const Expression& e);
@@ -281,6 +294,7 @@ private:
     void materialRow(Expression& e, float width);
     void materialResults(const Expression& e, float width);
     void materialLabels();
+    float timeHeight() const;             // of its window, before it is changed
     void materialGraph();                 // of what changes with time, over the bottom of the drawing
     void solidPanel(float width);         // the same in 3D, in ui_build.cpp
     void solidResults(const Expression& e, float width);
@@ -319,7 +333,6 @@ private:
     int drawingCut_ = 0;                  // 1: it waits for the mouse. 2: its start is already there
     glm::dvec3 cutStart_{0}, cutEnd_{0};
     double cutHover_ = NAN;
-    float cutTop_ = 0;
     bool measures() const;                // there is a field to measure
     std::vector<const char*> cutNames(const char*& unit) const;
     std::vector<double> measure(const std::vector<glm::dvec3>& places, int part) const;

@@ -437,6 +437,11 @@ void UI::solutionRow(const Expression& e, const std::string& latex, const char* 
     ImGui::PopID();
 }
 
+std::string UI::suggestion(const Expression& e, int index) const {
+    if (index != 0 || graph.expressions.size() != 1 || !e.blank()) return "";
+    return graph.wave ? (graph.tl.evolves ? "V(t) = \\left\\{t<2:1,0\\right\\}" : "Z(x) = 50") : graph.quantum ? (graph.quant.space == QuantumOptions::Atom ? "V(r) = -\\frac{1}{r}" : graph.quant.space == QuantumOptions::Plane ? "V(x, y) = \\frac{x^2+y^2}{2}" : "V(x) = \\frac{x^2}{2}") : graph.materials ? "1<x<3\\left\\{0<y<2\\right\\}" : graph.simulate ? "u_t = 0.1u_{xx}" : graph.antenna ? "(0, 0, t)" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2";
+}
+
 bool UI::row(int index, float width) {
     Expression& e = graph.expressions[index];
     const Theme& t = theme_;
@@ -519,6 +524,7 @@ bool UI::row(int index, float width) {
     if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !hovered && focused_ == e.id) focused_ = 0;
     // The key that moved here from another row must not be read again in this one
+    if (!focused_ && !focusId_ && !ImGui::GetIO().WantTextInput && !suggestion(e, index).empty() && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) focused_ = activeId_ = e.id;
     const bool reads = focused_ == e.id;
     if (focusId_ == e.id) { focused_ = activeId_ = e.id; focusId_ = 0; caretTime_ = ImGui::GetTime(); ImGui::ClearActiveID(); ImGui::SetScrollHereY(0.5f); }
     if (caretId_ == e.id) { f.math.end(); caretId_ = 0; }
@@ -532,7 +538,9 @@ bool UI::row(int index, float width) {
     const bool active = focused_ == e.id;
     Key action = Key::None;
     if (active && reads && !ImGui::GetIO().WantTextInput) {
-        action = keyboard(f.math);
+        const std::string example = f.math.empty() ? suggestion(e, index) : "";
+        if (!example.empty() && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) { f.math.insert(example); f.math.end(); caretTime_ = ImGui::GetTime(); }
+        else action = keyboard(f.math);
         const std::string text = f.math.latex();
         if (action == Key::None && text != f.text && text != MathField(f.text).latex()) {
             f.text = e.text = text;
@@ -554,10 +562,14 @@ bool UI::row(int index, float width) {
     list->PushClipRect({start.x + side, start.y}, {start.x + width - close, start.y + line}, true);
     view.drawSelection(list, f.math, position, active ? ImGui::GetColorU32(ImGuiCol_TextSelectedBg) : 0);
     view.draw(list, f.math, position);
-    if (f.math.empty() && index == 0 && graph.expressions.size() == 1 && e.blank()) {
-        MathField example(graph.wave ? (graph.tl.evolves ? "V(t) = \\left\\{t<2:1,0\\right\\}" : "Z(x) = 50") : graph.quantum ? (graph.quant.space == QuantumOptions::Atom ? "V(r) = -\\frac{1}{r}" : graph.quant.space == QuantumOptions::Plane ? "V(x, y) = \\frac{x^2+y^2}{2}" : "V(x) = \\frac{x^2}{2}") : graph.materials ? "1<x<3\\left\\{0<y<2\\right\\}" : graph.simulate ? "u_t = 0.1u_{xx}" : graph.antenna ? "(0, 0, t)" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
-        view.layout(example, formulaSize());
-        view.draw(list, example, {position.x + 4 * scale_, position.y}, 0.35f);
+    if (const std::string example = f.math.empty() ? suggestion(e, index) : ""; !example.empty()) {
+        MathField gray(example);
+        view.layout(gray, formulaSize());
+        view.draw(list, gray, {position.x + 4 * scale_, position.y}, 0.35f);
+        // The key that writes it
+        const ImVec2 word = ImGui::CalcTextSize("Tab"), at = {position.x + gray.root().width + 18 * scale_, position.y - word.y * 0.8f};
+        list->AddRect({at.x - 5 * scale_, at.y - 1 * scale_}, {at.x + word.x + 5 * scale_, at.y + word.y + 2 * scale_}, color(theme_.dimText, 0.5f), 4 * scale_);
+        list->AddText(at, color(theme_.dimText), "Tab");
     }
     if (active && std::fmod(ImGui::GetTime() - caretTime_, 1.0) < 0.6)
         view.drawCursor(list, f.math, position, ImGui::GetColorU32(ImGuiCol_InputTextCursor), std::max(1.5f * scale_, 1.0f));

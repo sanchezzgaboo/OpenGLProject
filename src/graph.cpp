@@ -12,7 +12,6 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <regex>
 #include <sstream>
 #include <thread>
 
@@ -242,8 +241,9 @@ void Graph::analyzeLines() {
     }
 
     options.deltaIsLetter = std::any_of(expressions.begin(), expressions.end(), [](const Expression& e) {
-        static const std::regex own("^\\s*(\\\\?delta|\xCE\xB4)\\s*=");
-        return std::regex_search(e.text, own);
+        size_t i = e.text.find_first_not_of(" \t");
+        for (const char* name : {"\\delta", "delta", "\xCE\xB4"}) if (i != std::string::npos && e.text.compare(i, std::strlen(name), name) == 0) { i = e.text.find_first_not_of(" \t", i + std::strlen(name)); return i != std::string::npos && e.text[i] == '='; }
+        return false;
     });
 
     // 2. Syntax
@@ -1020,8 +1020,14 @@ void Graph::paintColor(Expression& e, const NodePtr& color) {
             const ShaderCode code = toGLSL(color->args[i], constants, functions, options, PROJECTIONS[0], reach_, true);
             if (!code.tables.empty() || code.terms > 60) throw ExpressionError("This color has too many terms");
             // The names cannot be the ones of the function that uses the color
-            std::string source = std::regex_replace(code.source, std::regex("\\b([fs])_"), "k" + std::to_string(i) + "$1_");
-            source = std::regex_replace(source, std::regex("\\bfloat F\\("), "float k_part" + std::to_string(i) + "(");
+            // Other names for its functions: f_ and s_ at the start of a word, and F
+            const std::string number = std::to_string(i), &from = code.source;
+            const auto start = [&](size_t k) { return k == 0 || !(std::isalnum((unsigned char)from[k - 1]) || from[k - 1] == '_'); };
+            std::string source;
+            for (size_t k = 0; k < from.size(); k++) {
+                if ((from[k] == 'f' || from[k] == 's') && k + 1 < from.size() && from[k + 1] == '_' && start(k)) source += "k" + number;
+                if (from.compare(k, 8, "float F(") == 0 && start(k)) { source += "float k_part" + number + "("; k += 7; } else source += from[k];
+            }
             std::istringstream lines(source);
             for (std::string line; std::getline(lines, line);) if (line.rfind("uniform", 0) != 0 || e.paint.find(line) == std::string::npos) e.paint += line + "\n";
             for (const std::string& u : code.uniforms) e.uniforms.insert(u);

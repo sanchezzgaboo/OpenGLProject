@@ -80,6 +80,7 @@ Formulas are drawn while you type, like in Desmos:
 | `pi`, `omega`, `theta`, `tau`... | Greek letters |
 | Right or Tab | Leave a fraction, an exponent, a root or a limit |
 | Up and Down | Move between the parts, or to another line |
+| Tab in an empty list | Write the gray example that is there |
 
 For example, `sum`, `1`, Right, `9`, Right, `1/n` is the sum of 1/n from n = 1 to 9. Copying gives LaTeX, and LaTeX or plain text such as the examples of this page can be pasted.
 
@@ -718,6 +719,17 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 
 ![Settings](docs/settings.png)
 
+## Windows
+
+The list, the options of the simulations, the graph of the cuts, the graph in time, the performance, the settings and the help are windows:
+
+- **Move**: drag the title. While it moves, some squares show where it can stay: at a border of the screen, at a side of another window, or over another window, and then both are tabs. The graph uses the space that is left.
+- **Resize**: drag a border, or a corner.
+- **Hide**: the cross of its title. The menu **View**, **Windows** shows it again. It also hides the scale of colors and the buttons of the view.
+- **Restore the layout**, in the same menu, puts everything at its first place.
+
+The program remembers where they were. They stay inside of the main window, so they can't go to a second screen by themselves.
+
 ## Controls
 
 | Action | Result |
@@ -745,7 +757,8 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 | Enter | New line |
 | Up and Down | Go to another line |
 | Backspace on an empty line | Delete it |
-| Drag the edge of the list | Change its width |
+| Drag the title of a window | Move it, or join it to another one |
+| Drag the border of a window | Change its size |
 
 ## Build it yourself
 
@@ -758,6 +771,8 @@ git clone --recursive https://github.com/sanchezzgaboo/OpenGLProject.git
 cd OpenGLProject
 packaging\build_windows.bat
 ```
+
+The first build takes some minutes, mostly because of Eigen, which is a library made of templates. After that only the files that changed are compiled: a change in the interface takes some seconds. The target `checks` builds all the tests, which share the compiled files of the program.
 
 The script builds the program, runs the tests and leaves `OpenGLGrapher.exe` in the folder `dist`. With [Inno Setup 6](https://jrsoftware.org/isdl.php) it also creates the installer.
 
@@ -867,11 +882,12 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
 | `src/build.cpp`, `src/solid.cpp`, `src/ui_build.cpp` | Cores, coils and magnets with their sizes, their field in 3D, and their part of the interface |
 | `src/ui_cuts.cpp` | Straight cuts and their graph |
+| `src/ui_windows.cpp` | Windows: where they are, and the space that they leave to the graph |
 | `src/renderer.cpp` | 2D and 3D drawing |
 | `src/graph.cpp` | Meaning of each line, sliders and saved list |
 | `src/expression.cpp` | Parser, evaluation and translation to GLSL |
 | `src/algebra.cpp`, `src/symbolic.cpp` | Symbolic mathematics: derivatives and integrals |
-| `src/vectors.cpp`, `src/matrices.cpp` | Vectors, matrices, and calculus with several variables |
+| `src/vectors.cpp`, `src/matrices.cpp`, `src/matrices_complex.cpp` | Vectors, matrices, and calculus with several variables |
 | `src/optimize.cpp` | Maximums and minimums, with restrictions |
 | `src/intersections.cpp` | Curves where two surfaces cross |
 | `src/impulses.cpp` | The delta of Dirac in integrals and graphs |

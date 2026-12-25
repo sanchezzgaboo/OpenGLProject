@@ -288,6 +288,7 @@ void UI::antennaResults(const Expression& e, float width) {
 }
 
 float UI::legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high) {
+    if (!settings.showLegend) return bottom;
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const Theme& t = theme_;
     const float margin = 16 * scale_, line = ImGui::GetTextLineHeight(), pad = 8 * scale_, height = 12 * scale_, width = std::min(220 * scale_, area_.width * 0.5f);

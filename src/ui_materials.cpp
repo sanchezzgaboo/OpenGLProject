@@ -602,10 +602,12 @@ void UI::materialLabels() {
 }
 
 // Lines against time, with the place of the moment that is seen
+float UI::timeHeight() const { return std::clamp((bottomEdge() - area_.y) * 0.4f, 110 * scale_, 180 * scale_); }
+
 void UI::materialGraph() {
     const auto p = materialNow_;
     const MaterialOptions& o = graph.mat;
-    if (!p || !p->movie || !p->solution || !o.plot || p->movie->frames.size() < 2) return;
+    if (!settings.showTime || !p || !p->movie || !p->solution || !o.plot || p->movie->frames.size() < 2) return;
     const FemMovie& m = *p->movie;
     const FemProblem& f = m.base->problem;
     const bool heat = f.kind == FemProblem::Heat;
@@ -636,17 +638,15 @@ void UI::materialGraph() {
     }
     const std::string units = std::string(unit) + (o.plot >= 2 && !heat ? per : "");
     const float margin = 16 * scale_, pad = 8 * scale_, line = ImGui::GetTextLineHeight();
-    const float width = std::min(520 * scale_, area_.width - 290 * scale_), height = std::min(150 * scale_, (bottomEdge() - area_.y) * 0.4f);
-    if (width < 180 * scale_ || height < 70 * scale_) return;
     const Theme& t = theme_;
-    ImDrawList* list = ImGui::GetBackgroundDrawList();
-    const ImVec2 a = {area_.x + margin, bottomEdge() - margin - height}, b = {a.x + width, a.y + height};
-    list->AddRectFilled(a, b, color(t.panel, 0.92f), 6 * scale_);
+    if (!beginFloating("###time", title, settings.showTime, {area_.x + margin, bottomEdge() - margin}, {std::min(520 * scale_, std::max(area_.width - 290 * scale_, 200 * scale_)), timeHeight()})) { ImGui::End(); return; }
+    const ImVec2 a = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail(), b = {a.x + room.x, a.y + room.y};
+    if (room.x < 160 * scale_ || room.y < 60 * scale_) { ImGui::End(); return; }
+    ImDrawList* list = ImGui::GetWindowDrawList();
     double low = 0, high = 0;
     if (heat) { low = 1e300; high = -1e300; }
     for (const Curve& c : curves) for (const double v : c.v) if (std::isfinite(v)) { low = std::min(low, v); high = std::max(high, v); }
-    list->AddText({a.x + pad, a.y + pad * 0.6f}, color(t.text), curves.empty() ? (title + ": nothing here has one").c_str() : title.c_str());
-    if (curves.empty()) return;
+    if (curves.empty()) { list->AddText({a.x + pad, a.y + pad * 0.6f}, color(t.text), "Nothing here has one"); ImGui::End(); return; }
     if (!(high > low)) { high = low + 1; }
     const auto name = [&](double v) { return heat ? degrees(v) : withUnit(v, units.c_str(), 3); };
     const std::string top = name(high), bottom = name(low);
@@ -688,4 +688,5 @@ void UI::materialGraph() {
         list->AddText({right, a.y + pad * 0.6f}, color(q.ink), text.c_str());
         right -= 12 * scale_;
     }
+    ImGui::End();
 }

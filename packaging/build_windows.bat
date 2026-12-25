@@ -26,34 +26,14 @@ if errorlevel 1 (
 )
 echo.
 echo [2/4] Building...
-cmake --build build-windows --config Release --target OpenGLGrapher tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_examples --parallel -- /v:minimal /nologo
+cmake --build build-windows --config Release --target OpenGLGrapher checks --parallel -- /v:minimal /nologo
 if errorlevel 1 goto failed
 echo.
 echo [3/4] Testing...
-build-windows\Release\tests.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_mathfield.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_vectors.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_magnetic.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_simulation.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_antenna.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_mesh.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_fem.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_waves.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_line.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_quantum.exe
-if errorlevel 1 goto failed
-build-windows\Release\tests_examples.exe
-if errorlevel 1 goto failed
+for %%t in (tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_build tests_examples) do (
+    build-windows\Release\%%t.exe
+    if errorlevel 1 goto failed
+)
 
 if not exist dist mkdir dist
 copy /y build-windows\Release\OpenGLGrapher.exe dist\ >nul

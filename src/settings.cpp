@@ -12,6 +12,7 @@
 template <class S, class F>
 static void eachSetting(S& s, F f) {
     f("theme", s.theme); f("accent", s.accent); f("interfaceSize", s.interfaceSize); f("panelWidth", s.panelWidth);
+    f("showList", s.showList); f("showOptions", s.showOptions); f("showCuts", s.showCuts); f("showTime", s.showTime); f("showLegend", s.showLegend); f("showButtons", s.showButtons); f("fitOptions", s.fitOptions);
     f("mathFont", s.mathFont); f("highlight", s.highlight);
     for (int i = 0; i < THEME_COLORS + PALETTE_SIZE; i++) f(("color" + std::to_string(i)).c_str(), s.colors[i]);
     f("lineWidth", s.lineWidth); f("regionOpacity", s.regionOpacity); f("minorGrid", s.minorGrid); f("majorGrid", s.majorGrid);

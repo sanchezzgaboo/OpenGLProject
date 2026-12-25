@@ -107,9 +107,9 @@ struct App {
         // Window units to pixels: they are different on some screens
         const float ratio = (float)width / (float)windowWidth;
         Viewport v = ui.graphArea();
-        v = {(int)(v.x * ratio), (int)(v.y * ratio), 0, 0};
-        v.width = width - v.x;
-        v.height = height - v.y;
+        v = {(int)(v.x * ratio), (int)(v.y * ratio), std::max((int)std::ceil(v.width * ratio), 1), std::max((int)std::ceil(v.height * ratio), 1)};
+        v.width = std::max(std::min(v.width, width - v.x), 1);
+        v.height = std::max(std::min(v.height, height - v.y), 1);
         renderer.typing = ui.typing();
         if (ui.graph.is3D) {
             ui.shaderError = renderer.draw(ui.graph, ui.view3D, v, height, dpi, ui.settings);
@@ -310,7 +310,7 @@ int main(int count, char** given) {
     std::string capturePath;
     bool bench = false;
     std::string example, file;
-    std::string input;
+    std::string input, layoutFile;
     std::vector<std::string> texts;
     std::vector<std::pair<int, std::string>> styles;
     std::vector<std::pair<std::string, std::string>> simulation;   // options of the equations in time
@@ -343,10 +343,11 @@ int main(int count, char** given) {
         else if (!std::strcmp(argv[i], "--field") && i + 2 < argc) { field.push_back({argv[i + 1], argv[i + 2]}); i += 2; }
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
-        else if (!std::strcmp(argv[i], "--no-panel")) app.ui.panelOpen = false;
+        else if (!std::strcmp(argv[i], "--no-panel")) app.ui.settings.showList = app.ui.settings.showOptions = false;
         else if (!std::strcmp(argv[i], "--no-menu")) app.ui.menuOpen = false;
         else if (!std::strcmp(argv[i], "--help")) app.ui.helpOpen = true;
         else if (!std::strcmp(argv[i], "--style") && i + 1 < argc) styles.push_back({(int)texts.size() - 1, argv[++i]});    // of the expression before it: name=value
+        else if (!std::strcmp(argv[i], "--layout") && i + 1 < argc) layoutFile = argv[++i];      // of the windows, only for the captures
         else if (!std::strcmp(argv[i], "--input") && i + 1 < argc) input = argv[++i];      // see play
         else if (std::filesystem::u8path(argv[i]).extension() == files::EXTENSION) file = argv[i];
         else texts.push_back(argv[i]);
@@ -400,7 +401,10 @@ int main(int count, char** given) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().ConfigDebugHighlightIdConflicts = false;      // a message for programmers. The captures write it instead
-    ImGui::GetIO().IniFilename = nullptr;
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    ImGui::GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
+    static const std::string layout = app.capturing ? layoutFile : files::dataPath("layout.ini");      // where each window is
+    ImGui::GetIO().IniFilename = layout.empty() ? nullptr : layout.c_str();
     app.ui.loadFonts();
     ImGui_ImplGlfw_InitForOpenGL(app.window, true);
     ImGui_ImplOpenGL3_Init("#version 330");

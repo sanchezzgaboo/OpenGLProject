@@ -110,6 +110,7 @@ void UI::cutPanel(float width) {
             glm::dvec3 a(0), b(0);
             b[k] = std::floor(reach * (graph.is3D ? 1.0 : 0.9) / step + 1e-9) * step;
             a[k] = round && k == 0 ? 0 : -b[k];
+            settings.showCuts = true;
             graph.addCut(a, b);
         }
     }
@@ -177,7 +178,6 @@ void UI::drawCuts() {
     ImDrawList* scene = ImGui::GetBackgroundDrawList();
     const Theme& t = theme_;
     const ImGuiIO& io = ImGui::GetIO();
-    cutTop_ = bottomEdge();
     const auto pixel = [&](const glm::dvec3& p) { const glm::dvec2 q = glm::clamp(projected(p), -1e5, 1e5); return ImVec2((float)q.x, (float)q.y); };
     // One that is being drawn with the mouse
     if (drawingCut_) {
@@ -195,7 +195,7 @@ void UI::drawCuts() {
             scene->AddLine(pixel(cutStart_), pixel(cutEnd_), color(t.text), 2 * scale_);
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
                 drawingCut_ = 0;
-                if (glm::distance(cutStart_, cutEnd_) > 1.5 * step) { graph.addCut(cutStart_, cutEnd_); changed_ = true; }
+                if (glm::distance(cutStart_, cutEnd_) > 1.5 * step) { graph.addCut(cutStart_, cutEnd_); settings.showCuts = changed_ = true; }
             }
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape)) drawingCut_ = 0;
@@ -275,23 +275,18 @@ void UI::drawCuts() {
     }
 
     const float margin = 16 * scale_, pad = 8 * scale_, line = ImGui::GetTextLineHeight(), strip = 7 * scale_;
-    const float width = std::min(560 * scale_, area_.width - 290 * scale_), height = std::min(250 * scale_, (bottomEdge() - area_.y) * 0.45f);
-    if (width < 200 * scale_ || height < 110 * scale_) return;
-    const bool movie = graph.materials && !graph.mat.space && materialNow_ && materialNow_->movie && graph.mat.plot;
-    const float below = movie ? std::min(150 * scale_, (bottomEdge() - area_.y) * 0.4f) + 10 * scale_ : 0;
-    const ImVec2 a = {area_.x + margin, bottomEdge() - margin - below - height}, b = {a.x + width, a.y + height};
-    cutTop_ = a.y;
-    ImGui::SetNextWindowPos(a);
-    ImGui::SetNextWindowSize({width, height});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-    ImGui::Begin("##cutgraph", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav);
+    if (!settings.showCuts) return;
+    static const char* const directions[] = {"x", "y", "z"};
+    const std::string title = std::string(names[part]) + (axis < 0 ? " along the cut" : std::string(" along ") + directions[axis]);
+    const bool movie = graph.materials && !graph.mat.space && materialNow_ && materialNow_->movie && graph.mat.plot && settings.showTime;
+    const float below = movie ? timeHeight() + 10 * scale_ : 0;
+    if (!beginFloating("###cut", title, settings.showCuts, {area_.x + margin, bottomEdge() - margin - below}, {std::min(560 * scale_, std::max(area_.width - 290 * scale_, 200 * scale_)), std::clamp((bottomEdge() - area_.y) * 0.45f, 110 * scale_, 270 * scale_)})) { ImGui::End(); return; }
+    const ImVec2 a = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail(), b = {a.x + room.x, a.y + room.y};
+    if (room.x < 160 * scale_ || room.y < 80 * scale_) { ImGui::End(); return; }
     ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddRectFilled(a, b, color(t.panel, 0.95f), 6 * scale_);
     static const char* const letters[] = {"x", "y", "z"};
     static const char* const lengths[] = {"m", "cm", "mm"};
     const std::string end = lengths[graph.magnetic ? graph.field.unit : graph.mat.unit];
-    list->AddText({a.x + pad, a.y + pad * 0.7f}, color(t.text), (std::string(names[part]) + (axis < 0 ? " along the cut" : std::string(" along ") + letters[axis])).c_str());
     const bool formulas = std::any_of(cuts.begin(), cuts.end(), [&](const Expression* e) { return !cuts_[e->id].formula.empty(); });
     if (formulas) {                                          // solid and dashed
         const float w = 22 * scale_, y = a.y + pad * 0.7f + line / 2;
@@ -305,7 +300,7 @@ void UI::drawCuts() {
 
     const double range = log ? std::log10(y1 / y0) : y1 - y0;
     const float strips = cuts.size() <= 3 ? cuts.size() * (strip + 2 * scale_) + 3 * scale_ : 0;
-    ImVec2 c = {a.x, a.y + pad + line + 7 * scale_}, d = {b.x - 1.6f * pad, b.y - pad - line - strips - 3 * scale_};
+    ImVec2 c = {a.x, a.y + pad + (formulas ? line : 0) + 7 * scale_}, d = {b.x - 1.6f * pad, b.y - pad - line - strips - 3 * scale_};
     std::vector<std::pair<double, std::string>> marks;
     if (log) { const int each = std::max(1, (int)std::ceil(range / std::max(2.0f, (d.y - c.y) / (26 * scale_)))); for (int k = 0; k <= std::lround(range); k += each) { const double v = y0 * std::pow(10, k); marks.push_back({v, withUnit(v, unit, 3)}); } }
     else {
@@ -401,5 +396,4 @@ void UI::drawCuts() {
         ImGui::EndTooltip();
     }
     ImGui::End();
-    ImGui::PopStyleVar(2);
 }

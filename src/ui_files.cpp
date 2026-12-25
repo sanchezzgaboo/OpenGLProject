@@ -358,8 +358,19 @@ void UI::menus() {
         if (ImGui::MenuItem("Zoom out")) zoom(1.25);
         if (ImGui::MenuItem("Back to the start")) resetView();
         ImGui::Separator();
-        ImGui::MenuItem("List of expressions", nullptr, &panelOpen);
-        option("Performance", settings.performance, "Ctrl+P");
+        if (ImGui::BeginMenu("Windows")) {
+            option("Expressions", settings.showList);
+            option("Simulation", settings.showOptions);
+            option("Graph of the cuts", settings.showCuts);
+            option("Graph in time", settings.showTime);
+            option("Performance", settings.performance, "Ctrl+P");
+            option("Scale of colors", settings.showLegend);
+            option("Buttons of the view", settings.showButtons);
+            ImGui::Separator();
+            if (ImGui::MenuItem("Restore the layout")) restoreLayout();
+            tooltip("Drag the title of a window to move it. At the borders of the screen, or over another window, it joins them");
+            ImGui::EndMenu();
+        }
         if (ImGui::BeginMenu("Theme")) {
             for (int i = 0; i < THEME_COUNT; i++) if (ImGui::MenuItem(THEME_NAMES[i], nullptr, settings.theme == i)) { settings.theme = i; settingChanged(); }
             ImGui::EndMenu();

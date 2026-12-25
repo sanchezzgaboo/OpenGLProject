@@ -60,7 +60,7 @@ void UI::prepare(float dpi) {
     t.dark ? ImGui::StyleColorsDark(&style) : ImGui::StyleColorsLight(&style);
     style.WindowRounding = 6; style.ChildRounding = 5; style.FrameRounding = 4; style.PopupRounding = 6; style.GrabRounding = 4;
     style.WindowBorderSize = 0; style.FramePadding = {9, 6}; style.ItemSpacing = {8, 6}; style.WindowPadding = {10, 10};
-    style.ScrollbarSize = 11; style.GrabMinSize = 16; style.WindowTitleAlign = {0.5f, 0.5f};
+    style.ScrollbarSize = 11; style.GrabMinSize = 16; style.WindowTitleAlign = {0.5f, 0.5f}; style.WindowMenuButtonPosition = ImGuiDir_None; style.DockingSeparatorSize = 3;
     auto& c = style.Colors;
     c[ImGuiCol_Text] = vec(t.text);
     c[ImGuiCol_TextDisabled] = vec(t.dimText);
@@ -70,6 +70,14 @@ void UI::prepare(float dpi) {
     c[ImGuiCol_PopupBg] = vec(t.window);
     c[ImGuiCol_Border] = c[ImGuiCol_Separator] = vec(t.border);
     c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] = c[ImGuiCol_TitleBgCollapsed] = vec(t.panel);
+    c[ImGuiCol_Tab] = c[ImGuiCol_TabDimmed] = vec(t.panel);
+    c[ImGuiCol_TabSelected] = c[ImGuiCol_TabDimmedSelected] = vec(t.fieldHovered);
+    c[ImGuiCol_TabHovered] = vec(accent, 0.4f);
+    c[ImGuiCol_TabSelectedOverline] = vec(accent);
+    c[ImGuiCol_TabDimmedSelectedOverline] = {0, 0, 0, 0};
+    c[ImGuiCol_DockingPreview] = vec(accent, 0.5f);
+    c[ImGuiCol_DockingEmptyBg] = vec(t.background());
+    c[ImGuiCol_SeparatorHovered] = c[ImGuiCol_SeparatorActive] = vec(accent);
     c[ImGuiCol_FrameBg] = vec(t.field);
     c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_FrameBgActive] = vec(t.fieldHovered);
     c[ImGuiCol_Button] = vec(t.fieldHovered);
@@ -288,12 +296,13 @@ void UI::insert(const std::string& keys) {
 }
 
 void UI::frame(double seconds) {
-    const ImVec2 size = ImGui::GetIO().DisplaySize;
-    const float panelWidth = panelOpen ? std::min(settings.panelWidth * scale_, size.x * 0.6f) : 0;
-    const bool first = area_.width <= 1;
-    const int top = menuOpen ? (int)std::ceil(ImGui::GetFrameHeight()) : 0;
-    area_ = {(int)panelWidth, top, std::max((int)(size.x - panelWidth), 1), std::max((int)size.y - top, 1)};
-    if (first) { resetView(); applyView(); }
+    space();
+    // The windows have their final size after some frames
+    if (starting_ < 4) {
+        const std::string view = graph.view;                        // applyView forgets it
+        resetView(); applyView();
+        if (++starting_ < 4) graph.view = view;
+    }
     view3D.upright = graph.materials;
     shortcuts();
     advanceTest();
@@ -335,7 +344,8 @@ void UI::frame(double seconds) {
     if (graph.magnetic || graph.materials) drawCuts(); else drawingCut_ = 0;
     if (graph.simulate) drawSimulation();
     if (menuOpen) menus();
-    if (panelOpen) panel(panelWidth, (float)area_.y, (float)area_.height);
+    if (settings.showOptions && mode() >= Magnetic) optionsWindow();
+    if (settings.showList) listWindow();
     toolbar();
     if (settingsOpen) settingsWindow();
     if (helpOpen) helpWindow();
@@ -345,28 +355,20 @@ void UI::frame(double seconds) {
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }
 }
 
-void UI::panel(float width, float top, float height) {
-    pressing_ = false;
+void UI::panel(float width) {
     const Theme& t = theme_;
-    ImGui::SetNextWindowPos({0, top});
-    ImGui::SetNextWindowSize({width, height});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    ImGui::Begin("##panel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    ImGui::PopStyleVar(2);
-
     const float pad = 10 * scale_;
-    ImGui::SetCursorPos({pad, pad});
+    ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + pad});
     if (ImGui::Button("+ Add")) addLine();
     tooltip("Add an expression (Enter)");
     ImGui::SameLine();
     if (ImGui::Button("Functions")) ImGui::OpenPopup("functions");
     if (ImGui::IsItemClicked() || ImGui::IsItemDeactivated()) popupY_ = ImGui::GetItemRectMax().y + 4 * scale_;
     // Arrows that turn back and forward
-    const float hideWidth = ImGui::CalcTextSize("<<").x + 18 * scale_, size = ImGui::GetFrameHeight();
+    const float size = ImGui::GetFrameHeight();
     for (const bool forward : {false, true}) {
         const bool some = forward ? !redo_.empty() : !undo_.empty();
-        ImGui::SameLine(width - hideWidth - pad - (forward ? 1 : 2) * (size + 4 * scale_) - 4 * scale_);
+        ImGui::SameLine(width - pad - (forward ? 1 : 2) * (size + 4 * scale_) + 4 * scale_);
         const ImVec2 p = ImGui::GetCursorScreenPos(), c = {p.x + size / 2, p.y + size / 2 + 1.5f * scale_};
         ImGui::BeginDisabled(!some);
         if (ImGui::Button(forward ? "##redo" : "##undo", {size, size})) forward ? redo() : undo();
@@ -380,21 +382,13 @@ void UI::panel(float width, float top, float height) {
         const ImVec2 tip = {c.x + side * r * 0.94f, c.y - r * 0.35f};
         list->AddTriangleFilled({tip.x + side * a * 0.75f, tip.y - a * 0.9f}, {tip.x + side * a * 0.35f, tip.y + a * 0.85f}, {tip.x - side * a * 0.95f, tip.y + a * 0.1f}, ink);
     }
-    ImGui::SameLine(width - hideWidth - pad);
-    if (ImGui::Button("<<")) panelOpen = false;
-    tooltip("Hide the list");
     functionsPopup();
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
     ImGui::Separator();
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    // In a short window the options move with the list, so there is always space for it
-    const bool simulating = mode() >= Magnetic, together = height < (graph.antenna || graph.materials || graph.quantum || graph.wave ? 640 : 440) * scale_;
-    const auto options = [&](float wide) { if (graph.wave) linePanel(wide); else if (graph.quantum) quantumPanel(wide); else if (graph.materials) materialsPanel(wide); else if (graph.antenna) antennaPanel(wide); else if (graph.simulate) simulationPanel(wide); else fieldPanel(wide); };
-    if (simulating) { ImGui::PopStyleVar(); simulationSwitch(width); if (!together) options(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
-    ImGui::BeginChild("##list", {width - 5 * scale_, height - ImGui::GetCursorPosY()});
+    ImGui::BeginChild("##list", {width, ImGui::GetContentRegionAvail().y});
     ImGui::PopStyleVar();
-    if (simulating && together) options(ImGui::GetContentRegionAvail().x);
     rows();
     // Like Desmos, a click on the empty part starts a new expression
     const ImVec2 rest = ImGui::GetContentRegionAvail();
@@ -404,18 +398,6 @@ void UI::panel(float width, float top, float height) {
         changed_ = true;
     }
     ImGui::EndChild();
-
-    // The edge can be dragged to see longer expressions
-    ImGui::SetCursorPos({width - 5 * scale_, 0});
-    ImGui::InvisibleButton("##edge", {5 * scale_, height});
-    if (ImGui::IsItemHovered() || ImGui::IsItemActive()) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-        ImGui::GetWindowDrawList()->AddRectFilled({width - 3 * scale_, top}, {width, top + height}, color(t.palette[settings.accent]));
-    }
-    if (ImGui::IsItemActive()) settings.panelWidth = std::clamp((int)(ImGui::GetIO().MousePos.x / scale_), 280, 900);
-    if (ImGui::IsItemDeactivated()) saveSettings_ = true;
-    ImGui::GetWindowDrawList()->AddLine({width - 1, top}, {width - 1, top + height}, color(t.border), 1);
-    ImGui::End();
 }
 
 UI::Key UI::keyboard(MathField& math) {
@@ -478,7 +460,8 @@ bool UI::mathButton(const char* latex, float width) {
 
 void UI::functionsPopup() {
     // Beside the list, so it does not cover the expression
-    ImGui::SetNextWindowPos({area_.x + 8 * scale_, popupY_}, ImGuiCond_Appearing);
+    const float beside = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() + 8 * scale_;
+    ImGui::SetNextWindowPos({beside + 200 * scale_ < ImGui::GetIO().DisplaySize.x ? beside : 8 * scale_, popupY_}, ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("functions")) return;
     ImGui::TextDisabled("Click to add it to the expression");
     functionGroups(false);
@@ -533,14 +516,15 @@ void UI::toolbar() {
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
                                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    if (!panelOpen) {
-        ImGui::SetNextWindowPos({margin, area_.y + margin});
+    if (!settings.showList || (!settings.showOptions && mode() >= Magnetic)) {
+        ImGui::SetNextWindowPos({area_.x + margin, area_.y + margin});
         ImGui::Begin("##open", nullptr, flags);
-        if (ImGui::Button(">>")) panelOpen = true;
+        if (ImGui::Button(">>")) { settings.showList = settings.showOptions = saveSettings_ = true; }
         tooltip("Show the list");
         ImGui::End();
     }
 
+    if (settings.showButtons) {
     ImGui::SetNextWindowPos({area_.x + area_.width - margin, area_.y + margin}, 0, {1, 0});
     ImGui::Begin("##view", nullptr, flags);
     const float size = ImGui::GetFrameHeight();
@@ -572,6 +556,7 @@ void UI::toolbar() {
     }
     list->AddCircle(m, r * 0.62f, color(t.text), 0, 2.6f * scale_);
     ImGui::End();
+    }
 
     if (!shaderError.empty()) {
         ImGui::SetNextWindowPos({area_.x + margin, bottomEdge() - margin}, 0, {0, 1});
