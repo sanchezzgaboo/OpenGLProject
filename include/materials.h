@@ -27,6 +27,12 @@ struct MaterialOptions {
     // Waves. The one that arrives (V/m, and its direction in degrees), and if E is in the plane
     std::string arrives, direction;
     bool flat = false;
+    // In time, for the magnetic study and the heat. span: seconds. steps: empty for the usual ones. plot: what the graph of below has, 0 for nothing
+    bool evolves = false;
+    std::string span, steps;
+    int plot = 1;
+    double lapse = 0, parts = 0;                 // calculated from those two
+    bool moves() const { return evolves && (study == FemProblem::Magnetic || study == FemProblem::Heat); }
     // Calculated from the texts. depth: 0 when it is not written, then the results are for each metre
     double strength = 0, angle = 0;              // of that wave, in radians
     double length = 0, hertz = 0, celsius = 20, exchange = 10;
@@ -43,6 +49,7 @@ struct MaterialPiece {
     std::vector<std::shared_ptr<const Tape>> sides;      // it is where all of them are negative
     std::string material;
     std::map<std::string, double> amounts;       // of what is written in its boxes
+    std::map<std::string, std::shared_ptr<const Tape>> formulas;     // the ones that change with t. Then "amounts" has their largest value
 };
 struct MaterialRequest {
     MaterialOptions options;
@@ -54,6 +61,7 @@ struct MaterialPicture {
     std::string error;
     std::shared_ptr<const FemSolution> solution;         // what is seen
     std::shared_ptr<const FemSolution> magnetic;         // of the currents that heat it
+    std::shared_ptr<const FemMovie> movie;               // when it changes with time. Then "solution" is one moment
     double empty = 0;                                    // energy without the insulators, for the impedance of a line. 0: not known
     bool finished = false;                               // if not, the mesh is still changing
     int pieceOf(int id) const { for (size_t i = 0; i < request.pieces.size(); i++) if (request.pieces[i].id == id) return (int)i; return -1; }

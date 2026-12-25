@@ -4,6 +4,7 @@
 #include "mesh.h"
 
 #include <complex>
+#include <functional>
 #include <map>
 #include <string>
 
@@ -20,6 +21,8 @@ struct FemMaterial {
     double heat = 1;                             // W/(m K)
     glm::dvec2 remanence{0};                     // of a magnet, in tesla
     double warmer = 0;                           // the resistivity grows this part for each degree, from 20
+    double capacity = 2e6;                       // J/(m3 K), to heat it
+    double lossK = 0, lossF = 1, lossB = 2;      // W/m3 of an alternating field: K f^F B^B (Steinmetz), for sheets and ferrites
 };
 struct FemPart {
     FemMaterial material;
@@ -38,6 +41,9 @@ struct FemPart {
     double phase = 0;                            // of its current, in radians
     int winding = -1;                            // position in "windings". Then its current is calculated
     double sense = 1;                            // -1: the side where the current of the winding returns
+    // When it changes with time. If this is empty, the current is amperes cos(2 pi f t + phase)
+    std::function<double(double)> amperesAt;
+    double start = NAN;                          // temperature at the beginning. NAN: the one of the air
     std::complex<double> all(bool alternating) const { return alternating ? std::polar(1.0, phase) * amperes : amperes; }
 };
 // A coil in a circuit: a source, a resistance and a capacitor in series with all its parts
@@ -46,6 +52,7 @@ struct FemWinding {
     bool open = true;                            // nothing is connected to it
     double volts = 0, ohms = 0, farads = 0;      // farads: 0 without a capacitor
     double phase = 0;                            // of its source, in radians
+    std::function<double(double)> voltsAt, ohmsAt;       // when they change with time
 };
 struct FemProblem {
     enum Kind { Magnetic, Electric, Heat, Wave };
@@ -70,6 +77,7 @@ struct FemSolution {
     FemProblem problem;
     std::string error, warning;
     std::vector<Complex> value;                  // of each point: vector potential in Wb/m, volts or degrees
+    std::vector<Complex> rate;                   // with steps in time: how fast each one changes, for each second
     std::vector<Complex> flux;                   // the same, or 2 pi r A when it turns: its curves are the lines of the field
     // The field (B, E or the flow of heat), continuous inside of each region. The corners and middles of triangle t are at 6 t
     struct Field { Complex x, y; };
@@ -78,7 +86,7 @@ struct FemSolution {
     std::vector<double> wrong;                   // error of each triangle, as part of all the energy
     double error2 = 0;                           // of all of them
     double energy = 0, coenergy = 0;             // joules. Of alternating fields, the average
-    double lost = 0;                             // watts
+    double lost = 0, core = 0;                   // watts. core: the part of the sheets and grains, see FemMaterial::lossK
     int unknowns = 0, steps = 0;                 // steps: of Newton, when something saturates
     struct Part {
         double area = 0, volume = 0;
@@ -89,7 +97,7 @@ struct FemSolution {
         bool alone = true;
         Complex linkage = 0;                     // Wb: flux through all its turns
         Complex volts = 0, amperes = 0;          // of a solid one: the voltage along it, and its current
-        double lost = 0;                         // W
+        double lost = 0, core = 0;               // W. "lost" has both
         double charge = 0;                       // C
         double highest = 0, mean = 0;            // field, or temperature
         double coldest = 0, hottest = 0;
@@ -105,8 +113,8 @@ struct FemSolution {
     double highest = 0;                          // largest field
 
     // Values at a place of the mesh. False when it is outside
-    bool at(const glm::dvec2& place, Complex& value, Field& field, int& region) const;
-    Complex current(const glm::dvec2& place, int region, Complex value) const;      // A/m2
+    bool at(const glm::dvec2& place, Complex& value, Field& field, int& region, Complex* rate = nullptr) const;
+    Complex current(const glm::dvec2& place, int region, Complex value, Complex rate = 0) const;      // A/m2
     // The same outside of the mesh. Heat does not leave the solids
     void outside(const glm::dvec2& place, Complex& value, Field& field) const;
     std::vector<Complex> waveCircle(double radius, int count, double from, double step) const;       // values at some angles
@@ -126,6 +134,31 @@ struct FemSolution {
 std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh, const FemSolution* before = nullptr);
 // The mesh gets smaller where the error is larger, until the energy has this error or there are too many triangles
 std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, Mesher& mesher, double error, int most, const std::function<void(std::shared_ptr<FemSolution>)>& each = {});
+
+// What changes with time. The magnetic fields start without currents, and the heat with the temperature of the air
+struct FemFrame {
+    double time = 0, energy = 0, coenergy = 0, lost = 0, highest = 0, net = 0;
+    std::vector<float> value, rate;
+    std::vector<glm::vec2> field;
+    std::vector<FemSolution::Part> parts;
+    std::vector<FemSolution::Winding> windings;
+    std::vector<double> far, amperes;            // amperes: of each part
+};
+struct FemMovie {
+    std::shared_ptr<const FemSolution> base;     // the mesh and the problem
+    double seconds = 0;
+    int steps = 0, tries = 0;                    // tries: of Newton, when something saturates
+    bool finished = false;
+    std::string error, warning;
+    std::vector<std::shared_ptr<const FemFrame>> frames;     // equally separated
+    std::vector<double> times;                               // all the steps
+    std::vector<std::vector<double>> amperes, volts;         // of each winding, in all the steps
+    std::shared_ptr<FemSolution> at(int frame) const;
+    int nearest(double time) const;
+};
+// steps: of the same size. Each one is of second order (BDF2). heats: gives the watts of each part from their mean temperatures, when they change
+using FemWatts = std::function<bool(const std::vector<double>& degrees, std::vector<double>& watts)>;
+void moveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh, double seconds, int steps, int frames, const FemWatts& heats, const std::function<void(const FemMovie&)>& send);
 
 std::shared_ptr<FemSolution> solveWave(const FemProblem& problem, std::shared_ptr<const Mesh> mesh);      // called by solveFem. See waves.cpp
 bool reflects(const FemMaterial& m);             // a metal that a wave cannot enter

@@ -59,6 +59,35 @@ int UI::seriesOf(const Simulation& s, const Expression& e, int part) const {
     return -1;
 }
 
+// Play, back to the start and the time
+void UI::timeBar(double total, float width) {
+    const float pad = 10 * scale_, gap = 6 * scale_;
+    ImGui::SetCursorPosX(pad);
+    const float size = ImGui::GetFrameHeight();
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    const ImU32 ink = color(theme_.text);
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    const float r = 5 * scale_;
+    if (ImGui::Button("##play", {size, size})) simPlaying_ = !simPlaying_;
+    tooltip(simPlaying_ ? "Stop" : "Play");
+    ImVec2 c = {p.x + size / 2, p.y + size / 2};
+    if (simPlaying_) for (const float x : {-0.55f, 0.55f}) list->AddRectFilled({c.x + x * r - 1.4f * scale_, c.y - r}, {c.x + x * r + 1.4f * scale_, c.y + r}, ink);
+    else list->AddTriangleFilled({c.x - r * 0.7f, c.y - r}, {c.x - r * 0.7f, c.y + r}, {c.x + r * 1.1f, c.y}, ink);
+    ImGui::SameLine(0, 2 * scale_);
+    p = ImGui::GetCursorScreenPos();
+    if (ImGui::Button("##start", {size, size})) simTime_ = 0;
+    tooltip("Back to the start");
+    c = {p.x + size / 2, p.y + size / 2};
+    list->AddRectFilled({c.x - r, c.y - r}, {c.x - r + 2.2f * scale_, c.y + r}, ink);
+    list->AddTriangleFilled({c.x + r, c.y - r}, {c.x + r, c.y + r}, {c.x - r * 0.6f, c.y}, ink);
+    ImGui::SameLine(0, gap);
+    char now[40], widest[40];
+    const int digits = std::clamp(2 - (int)std::floor(std::log10(total / 10)), 0, 8);
+    std::snprintf(now, sizeof now, "t = %.*f", digits, simTime_);
+    std::snprintf(widest, sizeof widest, "t = %.*f", digits, total);
+    if (track("##time", simTime_, 0, total, width - ImGui::GetCursorPosX() - pad, now, ImGui::CalcTextSize(widest).x + 8 * scale_)) simPlaying_ = false;
+}
+
 void UI::askEquations(double seconds) {
     // While an equation is being written the last ones stay
     if (graph.request || lastEdit_ < 0 || ImGui::GetTime() - lastEdit_ > 1) simulator_.ask(graph.request);
@@ -316,32 +345,7 @@ void UI::simulationPanel(float width) {
     word("Speed");
     textBox(0, "rate", o.rate, "auto", rest(52), "Seconds of the equation in each second");
 
-    // Play, back to the start and the time
-    ImGui::SetCursorPosX(pad);
-    const float size = ImGui::GetFrameHeight();
-    ImDrawList* list = ImGui::GetWindowDrawList();
-    const ImU32 ink = color(theme_.text);
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    const float r = 5 * scale_;
-    if (ImGui::Button("##play", {size, size})) simPlaying_ = !simPlaying_;
-    tooltip(simPlaying_ ? "Stop" : "Play");
-    ImVec2 c = {p.x + size / 2, p.y + size / 2};
-    if (simPlaying_) for (const float x : {-0.55f, 0.55f}) list->AddRectFilled({c.x + x * r - 1.4f * scale_, c.y - r}, {c.x + x * r + 1.4f * scale_, c.y + r}, ink);
-    else list->AddTriangleFilled({c.x - r * 0.7f, c.y - r}, {c.x - r * 0.7f, c.y + r}, {c.x + r * 1.1f, c.y}, ink);
-    ImGui::SameLine(0, 2 * scale_);
-    p = ImGui::GetCursorScreenPos();
-    if (ImGui::Button("##start", {size, size})) simTime_ = 0;
-    tooltip("Back to the start");
-    c = {p.x + size / 2, p.y + size / 2};
-    list->AddRectFilled({c.x - r, c.y - r}, {c.x - r + 2.2f * scale_, c.y + r}, ink);
-    list->AddTriangleFilled({c.x + r, c.y - r}, {c.x + r, c.y + r}, {c.x - r * 0.6f, c.y}, ink);
-    ImGui::SameLine(0, gap);
-    const double total = s ? s->request.seconds : o.seconds;
-    char now[40], widest[40];
-    const int digits = std::clamp(2 - (int)std::floor(std::log10(total / 10)), 0, 8);
-    std::snprintf(now, sizeof now, "t = %.*f", digits, simTime_);
-    std::snprintf(widest, sizeof widest, "t = %.*f", digits, total);
-    if (track("##time", simTime_, 0, total, width - ImGui::GetCursorPosX() - pad, now, ImGui::CalcTextSize(widest).x + 8 * scale_)) simPlaying_ = false;
+    timeBar(s ? s->request.seconds : o.seconds, width);
 
     ImGui::SetCursorPosX(pad);
     ImGui::PushTextWrapPos(width - pad);

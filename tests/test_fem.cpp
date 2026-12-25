@@ -62,7 +62,149 @@ static FemPart current(double i, double turns = 1) { FemPart q; q.amperes = i; q
 static FemPart iron(double mu, double saturation = 0) { FemPart q; q.material.mu = mu; q.material.saturation = saturation; return q; }
 static FemPart metal(double v) { FemPart q; q.metal = true; q.volts = v; return q; }
 
-int main() {
+static FemMovie move(const std::string& name, const FemProblem& p, const std::shared_ptr<const Mesh>& mesh, double seconds, int steps, int frames = 100, const FemWatts& heats = {}) {
+    const auto start = std::chrono::steady_clock::now();
+    FemMovie last;
+    moveFem(p, mesh, seconds, steps, frames, heats, [&](const FemMovie& m) { last = m; });
+    std::printf("%-32s %6zu triangles, %d steps (%d of Newton) in %.2f s\n", name.c_str(), mesh->triangles.size(), steps, last.tries, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    check(name + ": " + last.error + last.warning, last.error.empty() && last.warning.empty() && last.finished);
+    return last;
+}
+static FemPart coil(int k, double turns, double sense = 1) { FemPart q; q.winding = k; q.turns = turns; q.sense = sense; q.material.conductivity = 5.8e7; return q; }
+
+// What changes with time
+static void testTime() {
+    {
+        // A coil without iron: L and R in series
+        FemProblem p; p.axial = true; p.unit = 0.01; p.parts = {coil(0, 200)};
+        FemWinding w; w.open = false; w.volts = 5; w.ohms = 0.3; p.windings = {w};
+        p.frequency = 1e-3;
+        const auto s = solve("coil in time", p, {box(2, 3, -1, 1)});
+        const double L = s->inductance[0].real(), R = 0.3 + s->windings[0].resistance, tau = L / R;
+        p.frequency = 0;
+        double before = 0;
+        for (const int steps : {50, 100, 200}) {
+            const FemMovie m = move("coil and resistance", p, s->mesh, 4 * tau, steps);
+            double worst = 0;
+            for (size_t i = 1; i < m.times.size(); i++) worst = std::max(worst, std::fabs(m.amperes[0][i] * R / 5 - (1 - std::exp(-m.times[i] / tau))));
+            std::printf("   largest error %.3g\n", worst);
+            if (before > 0) check("second order", worst < before / 3);
+            check("coil and resistance", worst < 0.0015 * std::pow(50.0 / steps, 2) * 4);
+            before = worst;
+            check("its energy", m.frames.back()->energy, 0.5 * L * std::pow(m.amperes[0].back(), 2), 1e-3);
+            check("its voltage", m.volts[0].back(), 5 - 0.3 * m.amperes[0].back(), 1e-9);
+        }
+        // With a capacitor and almost without resistance, it oscillates. The source starts at 5 V
+        p.windings[0].ohms = 0; p.parts[0].material.conductivity = 1e13; p.windings[0].farads = 1e-5;
+        const double w0 = 1 / std::sqrt(L * 1e-5);
+        const FemMovie m = move("coil and capacitor", p, s->mesh, 4 * PI / w0, 800);
+        double worst = 0;
+        for (size_t i = 0; i < m.times.size(); i++) worst = std::max(worst, std::fabs(m.amperes[0][i] / (5 * w0 * 1e-5) - std::sin(w0 * m.times[i])));
+        check("coil and capacitor: " + std::to_string(worst), worst < 2e-3);
+        // A voltage that is a formula: a square one
+        p.windings[0].farads = 0; p.parts[0].material.conductivity = 5.8e7; p.windings[0].ohms = 0.3;
+        p.windings[0].voltsAt = [&](double t) { return std::fmod(t, tau / 5) < tau / 10 ? 10.0 : 0.0; };
+        const FemMovie q = move("square voltage", p, s->mesh, 8 * tau, 1600);
+        double mean = 0;
+        for (size_t i = 1201; i <= 1600; i++) mean += q.amperes[0][i] / 400;
+        check("square voltage", mean, 5 / R, 0.01);
+    }
+    {
+        // With one frequency, after some turns, it has to be the result of the complex numbers. With all the kinds of piece
+        FemProblem p; p.unit = 0.01; p.depth = 0.05; p.frequency = 50;
+        FemWinding a, b; a.open = b.open = false; a.volts = 20; a.ohms = 0.5; b.number = 2; b.ohms = 1;
+        p.windings = {a, b};
+        FemPart plate; plate.solid = true; plate.material.conductivity = 3.5e7;
+        FemPart bar = plate; bar.driven = true; bar.amperes = 300; bar.phase = 1; FemPart back = bar; back.amperes = -300;
+        p.parts = {iron(300), {}, coil(0, 100), coil(0, 100, -1), coil(1, 50), coil(1, 50, -1), plate, bar, back};
+        const std::vector<MeshRegion> shape = {box(-3, 3, -3, 3), box(-2, 2, -2, 2), box(-2, -1.2, -1.5, 1.5), box(-3.8, -3, -1.5, 1.5), box(1.2, 2, -1.5, 1.5), box(3, 3.8, -1.5, 1.5), box(-2.5, 2.5, 3.5, 4.2), disk(0, -4.5, 0.6), disk(2, -4.5, 0.6)};
+        const auto s = solve("all of it with a frequency", p, shape, 0.02, 1500);
+        const int turn = 120, turns = 12;
+        const FemMovie m = move("all of it in time", p, s->mesh, turns / 50.0, turns * turn, 24);
+        const auto phasor = [&](const std::vector<double>& v) { Complex sum(0); const size_t n = v.size() - 1; for (int i = 0; i < turn; i++) sum += v[n - i] * std::polar(2.0 / turn, -2 * PI * i * -1.0 / turn); return sum; };
+        for (int k = 0; k < 2; k++) {
+            const Complex now = phasor(m.amperes[k]), v = phasor(m.volts[k]), one = s->windings[k].amperes, two = s->windings[k].volts;
+            check("current " + std::to_string(k) + ": " + std::to_string(std::abs(now - one) / std::abs(one)), std::abs(now - one) < 4e-3 * std::abs(one));
+            check("voltage " + std::to_string(k) + ": " + std::to_string(std::abs(v - two) / std::abs(two)), std::abs(v - two) < 4e-3 * std::abs(two));
+        }
+        const auto last = m.at((int)m.frames.size() - 1);      // the angle is 0 again
+        for (const int k : {6, 7, 8}) check("a solid piece", std::fabs(last->parts[k].amperes.real() - s->parts[k].amperes.real()) < 0.01 * 300);
+        for (const int k : {7, 8}) check("voltage of a solid piece", std::fabs(last->parts[k].volts.real() - s->parts[k].volts.real()) < 5e-3 * std::abs(s->parts[k].volts));
+        for (const dvec2 q : {dvec2(0, 2.5), dvec2(1, -3.7), dvec2(-1, 3.8)}) { const auto f = field(*last, q), g = field(*s, q); check("field in time", std::hypot(f.x.real() - g.x.real(), f.y.real() - g.y.real()) < 0.01 * size(g)); }
+        for (const dvec2 q : {dvec2(0, 4.1), dvec2(0.4, -4.4)}) {
+            Complex v, r, w, none; FemSolution::Field f; int region;
+            last->at(q, v, f, region, &r); s->at(q, w, f, region);
+            check("current density", std::fabs(last->current(q, region, v, r).real() - s->current(q, region, w).real()) < 0.01 * std::abs(s->current(q, region, w)));
+        }
+    }
+    {
+        // A transformer that is connected when its voltage is 0. The iron saturates, and the current is much larger than the usual one
+        FemProblem p; p.unit = 0.01; p.depth = 0.05; p.frequency = 50;
+        FemWinding a; a.open = false; a.volts = 100; a.phase = -PI / 2; a.ohms = 0.2;
+        p.windings = {a};
+        p.parts = {iron(5000, 1.9), {}, coil(0, 300), coil(0, 300, -1)};
+        const std::vector<MeshRegion> shape = {box(-3, 3, -3, 3), box(-2, 2, -2, 2), box(-2, -1.4, -1.5, 1.5), box(-3.6, -3, -1.5, 1.5)};
+        const auto s = solve("transformer that is connected", p, shape, 0.02, 2500);
+        const FemMovie m = move("transformer that is connected", p, s->mesh, 0.06, 600);
+        const double R = 0.2 + m.frames[0]->windings[0].resistance;
+        double high = 0, given = 0, flux = 0;
+        for (size_t i = 0; i < m.times.size(); i++) high = std::max(high, m.amperes[0][i]);
+        const double h = 0.06 / 600;
+        size_t frame = 1;
+        double wrongEnergy = 0, wrongFlux = 0, most = 0, mostFlux = 0;
+        for (size_t i = 1; i < m.times.size(); i++) {
+            const auto v = [&](size_t k) { return 100 * std::sin(100 * PI * m.times[k]) - R * m.amperes[0][k]; };
+            given += h * (v(i) * m.amperes[0][i] + v(i - 1) * m.amperes[0][i - 1]) / 2;
+            flux += h * (v(i) + v(i - 1)) / 2;
+            if (frame < m.frames.size() && std::fabs(m.frames[frame]->time - m.times[i]) < h / 2) {
+                const auto& f = *m.frames[frame++];
+                wrongEnergy = std::max(wrongEnergy, std::fabs(f.energy - given)); most = std::max(most, given);
+                wrongFlux = std::max(wrongFlux, std::fabs((f.parts[2].linkage - f.parts[3].linkage).real() - flux)); mostFlux = std::max(mostFlux, std::fabs(flux));
+            }
+        }
+        std::printf("   highest current %.4g A, usual %.4g A, energy %.4g J (error %.2g), flux %.4g Wb (error %.2g)\n", high, std::abs(s->windings[0].amperes), most, wrongEnergy, mostFlux, wrongFlux);
+        check("the current of the connection", high > 10 * std::abs(s->windings[0].amperes));
+        check("the energy is the one of the source", wrongEnergy < 0.01 * most);
+        check("the flux is the integral of the voltage", wrongFlux < 0.003 * mostFlux);
+    }
+    {
+        // A small ball that is heated, and cooled by the air
+        FemProblem p; p.kind = FemProblem::Heat; p.axial = true; p.unit = 0.01; p.air = 20; p.exchange = 10;
+        FemPart ball; ball.watts = 2; ball.material.heat = 400; ball.material.capacity = 3.45e6; p.parts = {ball};
+        const auto s = solve("ball", p, {disk(0, 0, 1)}, 0.01);
+        const double h = 10 * 4 * PI * 1e-4, tau = 3.45e6 * 4 / 3 * PI * 1e-6 / h;
+        const FemMovie m = move("ball that is heated", p, s->mesh, 3 * tau, 150);
+        double worst = 0;
+        for (const auto& f : m.frames) worst = std::max(worst, std::fabs(f->parts[0].mean - 20 - 2 / h * (1 - std::exp(-f->time / tau))));
+        check("ball that is heated: " + std::to_string(worst), worst < 2e-3 * 2 / h);
+        // A bar that cools, with a Biot number of 1. Its first two terms, from the zeros of x J1 = J0
+        FemProblem q; q.kind = FemProblem::Heat; q.unit = 0.01; q.air = 20; q.exchange = 100;
+        FemPart bar; bar.material.heat = 1; bar.material.capacity = 2e6; bar.start = 100; q.parts = {bar};
+        FemProblem warm = q; warm.parts[0].watts = 100;         // so the triangles have something to follow
+        const auto r = solve("bar", warm, {disk(0, 0, 1)}, 0.003);
+        const double whole = 1e-4 * 2e6;           // seconds of a Fourier number of 1
+        const FemMovie c = move("bar that cools", q, r->mesh, whole, 400, 400);
+        const auto exact = [&](double fourier) {
+            double sum = 0;
+            for (const double guess : {1.2558, 4.0795, 7.1558}) {
+                double z = guess;
+                for (int i = 0; i < 20; i++) { const double f = z * std::cyl_bessel_j(1, z) - std::cyl_bessel_j(0, z), d = z * std::cyl_bessel_j(0, z) + std::cyl_bessel_j(1, z); z -= f / d; }
+                const double a = std::cyl_bessel_j(0, z), b = std::cyl_bessel_j(1, z);
+                sum += 2 / z * b / (a * a + b * b) * std::exp(-z * z * fourier);
+            }
+            return 20 + 80 * sum;
+        };
+        for (const double t : {0.1, 0.3, 1.0}) check("center of a bar that cools", value(*c.at(c.nearest(t * whole)), {0, 0}).real(), exact(t), 1e-3);
+    }
+}
+
+static int report() { std::printf("%d of %d checks passed\n", passed, total); return passed == total ? 0 : 1; }
+
+// With "time" or "still", only that part. They can run together
+int main(int argc, char** argv) {
+    const std::string only = argc > 1 ? argv[1] : "";
+    if (only != "still") testTime();
+    if (only == "time") return report();
     // ---- Magnetic
     {
         FemProblem p; p.unit = 0.01; p.parts = {current(100)};
@@ -324,6 +466,5 @@ int main() {
         const auto s = solve("space outside", p, {disk(2, 0.5, 0.5), disk(3, 2, 0.4), disk(1.5, -1.5, 0.6)});
         check("space outside " + std::to_string(kind) + ": " + std::to_string(jump(*s)), jump(*s) < 0.03);
     }
-    std::printf("%d of %d checks passed\n", passed, total);
-    return passed == total ? 0 : 1;
+    return report();
 }

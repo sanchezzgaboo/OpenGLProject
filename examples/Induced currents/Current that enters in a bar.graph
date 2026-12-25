@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# A constant current starts at t = 0 in a bar of copper of 2 cm, and returns in the other one. At first it is only at the surface, and it needs some milliseconds to use all the metal.
+Materials show=1 evolves=1 span=0.01
+color=0 current=1000 : max(|x + 2|, |y|) < 1
+color=1 current=-1000 : max(|x - 2|, |y|) < 1

@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# What happens at the first moments. The voltage is 0 when it is connected (a = -90), so the flux has to reach two times its usual value, the iron saturates, and the current is much larger than later. With a = 0 almost nothing happens.
+Materials depth=5 frequency=60 evolves=1
+color=0 at_of=sheets : max(|x|, |y|) < 3
+color=1 at_of=air : max(|x|, |y|) < 1.8
+color=2 at_winding=1 at_turns=200 at_feed=60 at_phase=a at_ohms=0.5 : -1.75 < x < -1.1 {|y| < 1.7}
+color=3 at_winding=-1 at_turns=200 : -3.7 < x < -3.05 {|y| < 1.7}
+color=4 : a = -90 {-90 <= a <= 90}

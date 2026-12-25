@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <sstream>
 
 using glm::dvec2;
@@ -16,7 +17,7 @@ const std::vector<NamedMaterial>& materialList() {
         m.mu = mu; m.saturation = saturation; m.conductivity = conductivity; m.epsilon = epsilon; m.heat = heat; m.remanence = {0, magnet}; m.warmer = warmer;
         return m;
     };
-    static const std::vector<NamedMaterial> all = {
+    static const std::vector<NamedMaterial> all = [&] { std::vector<NamedMaterial> list = {
         {"copper", "Copper", of(1, 0, 5.8e7, 1, 400, 0, 0.00393)},
         {"aluminium", "Aluminium", of(1, 0, 3.5e7, 1, 235, 0, 0.004)},
         {"iron", "Pure iron", of(5000, 2.15, 1.0e7, 1, 76, 0, 0.005)},
@@ -39,6 +40,16 @@ const std::vector<NamedMaterial>& materialList() {
         {"wool", "Mineral wool", of(1, 0, 0, 1.2, 0.04)},
         {"custom", "Your own values", of(1, 0, 0, 1, 1)},
     };
+    // Density by specific heat
+    static const std::map<std::string, double> capacity = {{"copper", 3.45e6}, {"aluminium", 2.42e6}, {"iron", 3.54e6}, {"steel", 3.8e6}, {"sheets", 3.5e6}, {"ferrite", 3.6e6}, {"stainless", 4e6}, {"neodymium", 3.4e6}, {"ceramic", 3.7e6}, {"alnico", 3.2e6},
+        {"superconductor", 3e6}, {"air", 1.2e3}, {"water", 4.18e6}, {"glass", 2.1e6}, {"fr4", 2e6}, {"teflon", 2.2e6}, {"plastic", 2.1e6}, {"ceramics", 3.4e6}, {"wood", 1e6}, {"wool", 8e4}, {"custom", 2e6}};
+    for (NamedMaterial& m : list) {
+        m.material.capacity = capacity.at(m.id);
+        // Sheets of 0.35 mm of a good quality: about 2.7 W/kg at 1.5 T and 50 Hz. Ferrite at 100 degrees: about 375 kW/m3 at 0.2 T and 100 kHz
+        if (!std::strcmp(m.id, "sheets")) { m.material.lossK = 35.3; m.material.lossF = 1.4; m.material.lossB = 2.2; }
+        if (!std::strcmp(m.id, "ferrite")) { m.material.lossK = 1.57; m.material.lossF = 1.46; m.material.lossB = 2.75; }
+    }
+    return list; }();
     return all;
 }
 const NamedMaterial& findMaterial(const std::string& id) {
@@ -51,8 +62,8 @@ std::string MaterialOptions::text() const {
     std::ostringstream out;
     const auto whole = [&](const char* name, int v, int usual) { if (v != usual) out << name << '=' << v << ' '; };
     whole("study", study, normal.study); whole("round", round, normal.round); whole("unit", unit, normal.unit); whole("show", show, normal.show);
-    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("flat", flat, normal.flat);
-    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}})
+    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("flat", flat, normal.flat); whole("evolves", evolves, normal.evolves); whole("plot", plot, normal.plot);
+    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}, {"span", span}, {"steps", steps}})
         if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); out << name << '=' << value << ' '; }
     return out.str();
 }
@@ -77,6 +88,10 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     else if (name == "arrives") arrives = text;
     else if (name == "direction") direction = text;
     else if (name == "flat") flat = whole != 0;
+    else if (name == "evolves") evolves = whole != 0;
+    else if (name == "plot") plot = std::clamp(whole, 0, 4);
+    else if (name == "span") span = text;
+    else if (name == "steps") steps = text;
 }
 
 std::string MaterialRequest::key() const {
@@ -84,6 +99,7 @@ std::string MaterialRequest::key() const {
     out.precision(17);
     const MaterialOptions& o = options;
     out << o.study << ' ' << o.round << ' ' << o.unit << ' ' << o.detail << ' ' << o.length << ' ' << o.hertz << ' ' << o.celsius << ' ' << o.exchange << ' ' << o.outside.x << ' ' << o.outside.y << ' ' << o.strength << ' ' << o.angle << ' ' << o.flat;
+    if (o.moves()) out << " t " << o.lapse << ' ' << o.parts;
     for (const MaterialPiece& p : pieces) { out << '\n' << p.id << ' ' << p.material << ' ' << p.content; for (const auto& [name, v] : p.amounts) out << ' ' << name << '=' << v; }
     return out.str();
 }
@@ -119,12 +135,20 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
         q.driven = given;
         q.phase = amount("phase", 0) * PI / 180;
         q.amperes = amount("current", 0) * q.turns;
+        const auto formula = [&](const char* name) -> std::function<double(double)> {
+            const auto it = piece.formulas.find(name);
+            if (it == piece.formulas.end() || !o.moves() || study != FemProblem::Magnetic || o.study != study) return nullptr;
+            return [tape = it->second](double t) { const double* in[] = {&t}; double re = 0, im = 0; return tape->run(in, 1, &re, tape->complex() ? &im : nullptr) && std::isfinite(re) ? re : 0; };
+        };
+        if (const auto f = formula("current")) q.amperesAt = [f, turns = q.turns](double t) { return f(t) * turns; };
+        q.start = amount("begins", NAN);
         q.solid = m.conductivity > 0 && !named.sheets && piece.amounts.count("turns") == 0;
         if (named.sheets) m.conductivity = 0;
         q.metal = m.conductivity > 1 || piece.material == "superconductor";
         q.floating = q.metal && amount("free", 0) != 0;
         q.volts = amount("volts", 0); q.charge = amount("charge", 0);
         q.watts = amount("watts", 0);
+        if (piece.material == "custom") m.capacity = std::max(amount("capacity", m.capacity), 1.0);
         q.fixed = piece.amounts.count("hot") != 0;
         q.temperature = amount("hot", 0);
         if (const int number = (int)std::lround(std::clamp(amount("winding", 0), -99.0, 99.0)); number && study == FemProblem::Magnetic) {
@@ -140,11 +164,67 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
                 w.volts += amount("feed", 0); w.ohms += std::max(amount("ohms", 0), 0.0);
                 if (piece.amounts.count("feed")) w.phase = amount("phase", 0) * PI / 180;
                 if (const double c = amount("farads", 0); c > 0) w.farads = c;
+                if (const auto f = formula("feed")) w.voltsAt = f;
+                if (const auto f = formula("ohms")) w.ohmsAt = f;
             }
         }
         p.parts.push_back(q);
     }
     return p;
+}
+
+// In time. First one result that does not move, to choose the triangles, and then all the steps with them
+static void evolve(const MaterialRequest& request, const MeshRequest& shape, const std::function<void(MaterialPicture)>& send) {
+    MaterialPicture picture;
+    picture.request = request;
+    const MaterialOptions& o = request.options;
+    const auto fail = [&](const std::string& error) { picture.error = error; picture.finished = true; send(picture); };
+    Mesher mesher(shape);
+    if (!mesher.error().empty()) return fail(mesher.error());
+    static const double errors[] = {0.05, 0.02, 0.007};
+    static const int most[] = {1500, 3500, 10000};
+    const bool heat = o.study == FemProblem::Heat;
+    const FemProblem problem = problemOf(request, o.study);
+    const bool formulas = std::any_of(request.pieces.begin(), request.pieces.end(), [](const MaterialPiece& p) { return !p.formulas.empty(); });
+    const double turns = heat ? 0 : o.hertz * o.lapse;
+    double steps = std::max(std::array<double, 3>{100, 200, 400}[o.detail] * (formulas ? 2 : 1), turns * std::array<double, 3>{24, 40, 80}[o.detail]);
+    if (o.parts >= 1) steps = std::round(o.parts);
+    if (steps > 20000) return fail("There are too many turns in this time. Use a shorter one");
+    if (steps < 8 * turns) return fail("These steps are too long for this frequency: there have to be 8 or more in each turn");
+    FemProblem first = problem;
+    if (!heat && !(first.frequency > 0)) first.frequency = 1 / o.lapse;
+    FemProblem currents = problemOf(request, FemProblem::Magnetic);
+    std::shared_ptr<FemSolution> field;
+    std::vector<double> given;
+    for (const FemPart& p : problem.parts) given.push_back(p.watts);
+    if (heat && std::any_of(currents.parts.begin(), currents.parts.end(), [](const FemPart& p) { return p.amperes != 0 || p.winding >= 0; })) {
+        field = solveFem(currents, mesher, errors[o.detail], most[o.detail]);
+        if (!field->error.empty()) return fail(field->error);
+        for (size_t i = 0; i < given.size(); i++) first.parts[i].watts = given[i] + field->parts[i].lost;
+    }
+    if (heat && std::all_of(first.parts.begin(), first.parts.end(), [](const FemPart& p) { return p.watts == 0 && !p.fixed; })) for (FemPart& p : first.parts) p.watts = 1;     // so there is something to follow
+    const auto s = solveFem(first, mesher, errors[o.detail], most[o.detail]);
+    if (!s->error.empty()) return fail(s->error);
+    const FemProblem cold = currents;
+    bool started = false;
+    const auto heats = [&](const std::vector<double>& degrees, std::vector<double>& watts) {
+        if (!field) { watts = given; if (started) return false; return started = true; }
+        bool changes = !started;
+        for (size_t i = 0; i < cold.parts.size(); i++) if (const double a = cold.parts[i].material.warmer; a > 0 && field->parts[i].lost > 0) {
+            const double next = cold.parts[i].material.conductivity / std::max(1 + a * (degrees[i] - 20), 0.05);
+            if (std::fabs(next / currents.parts[i].material.conductivity - 1) > 0.005) { currents.parts[i].material.conductivity = next; changes = true; }
+        }
+        if (!changes) return false;
+        started = true;
+        field = solveFem(currents, s->mesh);
+        for (size_t i = 0; i < given.size(); i++) watts[i] = given[i] + field->parts[i].lost;
+        return true;
+    };
+    moveFem(problem, s->mesh, o.lapse, (int)steps, 250, heat ? FemWatts(heats) : FemWatts(), [&](const FemMovie& m) {
+        picture.movie = std::make_shared<FemMovie>(m);
+        picture.solution = m.base; picture.magnetic = field; picture.error = m.error; picture.finished = m.finished;
+        send(picture);
+    });
 }
 
 void solveMaterials(const MaterialRequest& request, const std::function<void(MaterialPicture)>& send) {
@@ -192,6 +272,7 @@ void solveMaterials(const MaterialRequest& request, const std::function<void(Mat
         send(picture);
         return;
     }
+    if (o.moves()) { evolve(request, shape, send); return; }
     static const double errors[] = {0.03, 0.007, 0.0015};
     static const int most[] = {5000, 16000, 60000};
     Mesher mesher(shape);
@@ -363,13 +444,13 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
         if (moves) return std::hypot((f.x * turn).real(), (f.y * turn).real());
         return std::sqrt((std::norm(f.x) + std::norm(f.y) + std::abs(f.x * f.x + f.y * f.y)) / 2);
     };
-    const auto shown = [&](Complex value, const FemSolution::Field& f, const dvec2& place, int region) -> double {
+    const auto shown = [&](Complex value, const FemSolution::Field& f, const dvec2& place, int region, Complex rate = 0) -> double {
         if (show == 2 || (heat && region < 0)) return NOTHING;
         if (potential) return value.real();
         if (!current) return length(f);
         if (region < 0) return NOTHING;
-        const Complex j = s.current(place, region, value);
-        if (j == 0.0 && !(problem.parts[region].material.conductivity > 0 && problem.parts[region].solid && alternating) && !problem.parts[region].driven) return NOTHING;
+        const Complex j = s.current(place, region, value, rate);
+        if (j == 0.0 && !(problem.parts[region].material.conductivity > 0 && problem.parts[region].solid && (alternating || !s.rate.empty())) && !problem.parts[region].driven) return NOTHING;
         return !alternating ? j.real() : moves ? (j * turn).real() : std::abs(j);
     };
     out->center = mesh.center;
@@ -397,7 +478,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
         double v[6], l[6];
         for (int i = 0; i < 6; i++) {
             p[i] = mesh.points[e.v[i]];
-            v[i] = shown(s.value[e.v[i]], s.field[s.smooth[t * 6 + i]], p[i], e.region);
+            v[i] = shown(s.value[e.v[i]], s.field[s.smooth[t * 6 + i]], p[i], e.region, s.rate.empty() ? Complex(0) : s.rate[e.v[i]]);
             l[i] = lineOf(s.value[e.v[i]], p[i]);
             least = std::min(least, l[i]); largest = std::max(largest, l[i]);
         }

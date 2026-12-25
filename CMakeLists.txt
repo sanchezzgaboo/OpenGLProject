@@ -39,7 +39,7 @@ add_custom_command(OUTPUT ${EXAMPLES_HEADER}
     DEPENDS ${EXAMPLES} cmake/EmbedExamples.cmake)
 
 # The loops of the calculator, for any processor and for the ones with AVX2
-add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/colors.cpp src/shapes.cpp src/magnetic.cpp src/magnetic_kernel.cpp src/simulation.cpp src/antenna.cpp src/mesh.cpp src/fem.cpp src/waves.cpp src/materials.cpp src/quantum.cpp src/matrices.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
+add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/colors.cpp src/shapes.cpp src/magnetic.cpp src/magnetic_kernel.cpp src/simulation.cpp src/antenna.cpp src/mesh.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/materials.cpp src/quantum.cpp src/matrices.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
 target_include_directories(calculator PUBLIC include)
 find_package(Threads REQUIRED)
 target_link_libraries(calculator PUBLIC Threads::Threads glm::glm)
@@ -50,11 +50,11 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
     target_link_libraries(calculator PUBLIC $<TARGET_OBJECTS:kernels_avx2>)
     target_compile_options(kernels_avx2 PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/arch:AVX2,-mavx2;-mfma>)
 endif()
-set_source_files_properties(src/matrices.cpp src/fem.cpp src/waves.cpp src/quantum.cpp PROPERTIES INCLUDE_DIRECTORIES ${eigen_SOURCE_DIR} COMPILE_DEFINITIONS EIGEN_MPL2_ONLY)
+set_source_files_properties(src/matrices.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/quantum.cpp PROPERTIES INCLUDE_DIRECTORIES ${eigen_SOURCE_DIR} COMPILE_DEFINITIONS EIGEN_MPL2_ONLY)
 set_source_files_properties(src/kernels.cpp src/magnetic_kernel.cpp PROPERTIES COMPILE_OPTIONS $<IF:$<CXX_COMPILER_ID:MSVC>,/fp:fast,-O3>)
 if(MSVC)
     target_compile_options(calculator PRIVATE /utf-8)
-    set_property(SOURCE src/matrices.cpp src/fem.cpp src/waves.cpp src/quantum.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
+    set_property(SOURCE src/matrices.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/quantum.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
 
 set(IMGUI external/imgui)

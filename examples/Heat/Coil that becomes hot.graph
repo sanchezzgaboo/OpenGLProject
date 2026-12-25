@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A coil of copper with a core of iron, from the moment when its current starts. The copper becomes hot first, and the iron follows it.
+Materials study=2 round=1 evolves=1 span=1200
+color=0 current=I at_turns=200 : 1.2 < x < 2 {|y| < 2}
+color=1 at_of=plastic : 1 < x < 1.2 {|y| < 2.2}
+color=2 at_of=iron : x < 1 {|y| < 2.5}
+color=3 : I = 10 {0 <= I <= 12}

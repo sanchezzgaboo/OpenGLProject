@@ -99,6 +99,24 @@ int main(int argc, char** argv) {
         check(std::fabs(line - exact) < 1e-3 * exact, "impedance of a coaxial cable: " + std::to_string(line));
     }
 
+    {
+        // In time: a voltage that is a formula, and a hot wire that arrives to its last temperature
+        const auto p = solve({{"T = 0.001"}, {"2 < x < 3 {|y| < 1}", "at_winding=1", "at_turns=100", "at_feed={mod(t,T)<T/4:8,0}", "at_ohms=2"}}, {{"round", "1"}, {"evolves", "1"}, {"span", "0.02"}, {"steps", "2000"}, {"detail", "0"}});
+        check(p.movie && p.movie->finished && p.movie->times.size() == 2001 && p.movie->frames.size() == 251, "all the steps of a square voltage: " + p.error);
+        if (p.movie && p.movie->finished) {
+            double mean = 0;
+            for (int i = 1901; i <= 2000; i++) mean += p.movie->amperes[0][i] / 100;
+            const double r = 2 + p.movie->frames[0]->windings[0].resistance;
+            check(std::fabs(mean - 2 / r) < 0.01 * 2 / r, "mean current of a square voltage: " + std::to_string(mean) + ", expected " + std::to_string(2 / r));
+        }
+        const auto h = solve({{"x^2 + y^2 < 1", "current=30"}}, {{"study", "2"}, {"unit", "2"}, {"evolves", "1"}, {"span", "2000"}});
+        const auto end = solve({{"x^2 + y^2 < 1", "current=30"}}, {{"study", "2"}, {"unit", "2"}});
+        const double rise = end.solution->parts[0].mean - 20;
+        check(h.movie && h.movie->finished && std::fabs(h.movie->frames.back()->parts[0].mean - 20 - rise) < 0.01 * rise, "a hot wire in time arrives to the steady temperature: " + h.error);
+        const auto many = solve({{"x^2 + y^2 < 1", "current=30"}}, {{"evolves", "1"}, {"frequency", "1e6"}, {"span", "10"}});
+        check(!many.error.empty(), "too many turns are not calculated");
+    }
+
     // What a file keeps
     Graph g;
     g.add("a = 2"); g.add("y = a x");

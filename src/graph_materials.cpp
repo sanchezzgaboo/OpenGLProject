@@ -61,7 +61,10 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     mat.outside = {option(mat.outsideX, 0, -1e9, 1e9), option(mat.outsideY, 0, -1e9, 1e9)};
     mat.celsius = option(mat.air, 20, -273, 5000);
     mat.exchange = option(mat.cooling, 10, 1e-6, 1e7);
-    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads"};
+    const bool magnetic = mat.study == FemProblem::Magnetic;
+    mat.lapse = option(mat.span, magnetic ? mat.hertz > 0 ? 5 / mat.hertz : 0.1 : 3600, 1e-12, 1e12);
+    mat.parts = option(mat.steps, 0, 0, 20000);
+    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity"};
     for (Expression& e : expressions) {
         e.piece = nullptr;
         if (!e.inequality || !e.function) continue;
@@ -71,6 +74,24 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
         piece->material = findMaterial(of == e.start.end() ? "" : of->second).id;
         if (written(e.current)) piece->amounts["current"] = number(e.current);
         for (const std::string& name : names) if (const auto it = e.start.find(name); it != e.start.end() && written(it->second)) piece->amounts[name] = number(it->second);
+        // A formula with t
+        if (magnetic && mat.moves()) for (const char* name : {"current", "feed", "ohms"}) {
+            const auto it = piece->amounts.find(name);
+            if (it == piece->amounts.end()) continue;
+            try {
+                const NodePtr f = parseStatement(std::string(name) == "current" ? e.current : e.start[name], {}, options).lhs;
+                bool moves = false;
+                rewrite(f, [&](const NodePtr& n) -> NodePtr { moves = moves || (n->type == Node::Type::Variable && n->name == "t" && !constants.count("t")); return nullptr; });
+                if (!moves) continue;
+                const auto tape = Tape::build(f, constants, functions, {"t"});
+                if (!tape) continue;
+                double most = 0;
+                for (int i = 0; i <= 200; i++) { const double t = mat.lapse * i / 200, *in[] = {&t}; double re = 0, im = 0; if (tape->run(in, 1, &re, tape->complex() ? &im : nullptr) && std::isfinite(re)) most = std::max(most, std::fabs(re)); }
+                piece->formulas[name] = tape;
+                it->second = most;
+                piece->content += std::string(name) + "(t)=" + contentOf(f, constants, functions) + ";";
+            } catch (const std::exception&) {}
+        }
         for (const NodePtr& side : regionSides(e)) {
             const auto tape = Tape::build(side, constants, functions, {"x", "y"});
             if (!tape) { e.note = "This region is too complex for a piece"; piece = nullptr; break; }

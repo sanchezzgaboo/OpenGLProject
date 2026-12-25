@@ -251,6 +251,12 @@ private:
     void materialRow(Expression& e, float width);
     void materialResults(const Expression& e, float width);
     void materialLabels();
+    void materialGraph();                 // of what changes with time, over the bottom of the drawing
+    void timeBar(double total, float width);      // play, back to the start and the time
+    std::shared_ptr<const MaterialPicture> materialNow_;     // the last one, at the moment that is seen
+    std::string materialMovie_;           // the problem of the time that is seen
+    int materialFrame_ = -1;
+    double materialSpacing_ = 0;          // between the lines, equal in all the frames
     // A quantum particle, in ui_quantum.cpp
     QuantumSolver quantum_{solveQuantum};
     std::shared_ptr<const Painting> quantumPainting_;
