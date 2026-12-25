@@ -140,30 +140,8 @@ void UI::fieldPanel(float width) {
     };
     const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + 62 * scale_); };
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
-    label("Show");
-    if (choice("Lines", o.lines, "Lines that follow the field")) o.lines = !o.lines;
-    ImGui::SameLine(0, gap);
-    if (choice("Arrows", o.arrows, "The direction of the field")) o.arrows = !o.arrows;
-    ImGui::SameLine(0, gap);
-    if (choice("Strength", o.slice, "A plane with colors")) o.slice = !o.slice;
-
-    label("Plane");
-    static const char* const planes[] = {"xy", "xz", "yz"}, * const axes[] = {"z =", "y =", "x ="};
-    for (int i = 0; i < 3; i++) {
-        if (i) ImGui::SameLine(0, 2 * scale_);
-        if (choice(planes[i], o.plane == i, "Where the strength is, and where the lines start")) o.plane = i;
-    }
-    ImGui::SameLine(0, 2 * gap);
-    ImGui::TextDisabled("%s", axes[o.plane]);
-    ImGui::SameLine(0, gap);
-    textBox(0, "at", o.at, "0", std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, 90 * scale_), "Place of the plane. It can be the name of a slider");
-
-    label("Lines");
-    if (choice(o.space ? "Everywhere" : "From the plane", false, "Where the lines and the arrows start")) o.space = !o.space;
-    ImGui::SameLine(0, gap);
-    double density = o.density;
-    if (track("##density", density, 4, 30, std::clamp(width - ImGui::GetCursorPosX() - pad, 60 * scale_, 170 * scale_), std::to_string(o.density).c_str(), 26 * scale_)) { o.density = (int)std::lround(density); changed_ = true; }
-    tooltip("How many lines there are");
+    lookRows(o, width, 62 * scale_);
+    cutPanel(width);
 
     label("1 unit");
     static const char* const units[] = {"m", "cm", "mm"};
@@ -351,26 +329,10 @@ void UI::fieldLabels() {
     // The point of the plane under the mouse
     const ImGuiIO& io = ImGui::GetIO();
     const FieldOptions& o = picture->options;
-    if (!picture->field || !o.slice || io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x || picture->range != view3D.range) return;
-    const glm::dmat4 inverse = glm::inverse(glm::dmat4(view3D.matrix(area_, settings.fieldOfView)));
-    const auto point = [&](double depth) {
-        const glm::dvec4 p = inverse * glm::dvec4((io.MousePos.x - area_.x) / area_.width * 2 - 1, 1 - (io.MousePos.y - area_.y) / area_.height * 2, depth, 1);
-        return glm::dvec3(p) / p.w * view3D.range;
-    };
-    const glm::dvec3 from = point(-1), along = point(1) - from;
-    const int k = 2 - o.plane;                             // the coordinate that is constant
-    if (std::fabs(along[k]) < 1e-12) return;
-    const glm::dvec3 p = from + along * ((o.offset - from[k]) / along[k]);
-    for (int i = 0; i < 3; i++) if (!(std::fabs(p[i]) <= view3D.range * (1 + 1e-9))) return;
+    if (!picture->field || !o.slice || io.WantCaptureMouse || dragging_ || drawingCut_ || io.MousePos.x < area_.x || picture->range != view3D.range) return;
+    glm::dvec3 p;
+    if (!onPlane(o, p)) return;
     char place[120];
     std::snprintf(place, sizeof place, "(%.3g, %.3g, %.3g)", p.x, p.y, p.z);
-    const std::string first = "|B| = " + teslas(glm::length(picture->field->at(p)));
-    const float wide = std::max(ImGui::CalcTextSize(first.c_str()).x, ImGui::CalcTextSize(place).x), pad = 7 * scale_;
-    ImVec2 q = {io.MousePos.x + 16 * scale_, io.MousePos.y + 12 * scale_};
-    q.x = std::min(q.x, area_.x + area_.width - wide - 2 * pad);
-    q.y = std::min(q.y, bottomEdge() - 2 * line - 2 * pad);
-    ImDrawList* front = ImGui::GetForegroundDrawList();
-    front->AddRectFilled(q, {q.x + wide + 2 * pad, q.y + 2 * line + 2 * pad}, color(t.window, 0.94f), 5 * scale_);
-    front->AddText({q.x + pad, q.y + pad}, color(t.text), first.c_str());
-    front->AddText({q.x + pad, q.y + pad + line}, color(t.dimText), place);
+    mouseLabel({"|B| = " + teslas(glm::length(picture->field->at(p))), place});
 }

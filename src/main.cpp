@@ -99,6 +99,7 @@ struct App {
         renderer.fieldScale = ui.fieldScale();
         renderer.sheet = ui.sheet();
         renderer.block = ui.block();
+        renderer.model = ui.model();
         renderer.painting = ui.painting();
         renderer.paintingTurn = ui.paintingTurn();
         ImGui::Render();

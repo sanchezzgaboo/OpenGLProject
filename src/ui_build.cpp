@@ -1,0 +1,636 @@
+// The part of the interface where cores, coils and magnets are built with their sizes, and what is only for them in 3D
+#include "ui.h"
+#include "ui_tools.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+static const double PI = 3.14159265358979323846;
+static std::string written(double v) { char t[40]; std::snprintf(t, sizeof t, "%.4g", std::fabs(v) < 1e-12 ? 0.0 : v); return t; }
+static bool blank(const std::string& s) { return s.find_first_not_of(' ') == std::string::npos; }
+static bool isNumber(const std::string& s) { char* end = nullptr; std::strtod(s.c_str(), &end); return end != s.c_str() && std::string(end).find_first_not_of(' ') == std::string::npos; }
+
+static std::string nameOf(const Expression& e) {
+    if (!blank(e.text)) return e.text;
+    const BuildPart& p = *e.part;
+    const bool magnet = findMaterial(p.material).material.remanence != glm::dvec2(0);
+    return p.kind == BuildPart::Core ? "Core" : p.kind == BuildPart::Coil ? "Coil" : magnet ? "Magnet" : p.kind == BuildPart::Cylinder ? (p.hole > 0 ? "Ring" : "Cylinder") : "Block";
+}
+
+// ------------------------------------------------------------------ The list
+
+bool UI::writable(const Expression& e, const char* name) const {
+    const auto it = e.start.find(name);
+    if (it == e.start.end() || blank(it->second) || isNumber(it->second)) return true;
+    return std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& s) { return s.kind == Kind::Slider && s.name == it->second; });
+}
+
+void UI::write(Expression& e, const char* name, double v) {
+    std::string& text = e.start[name];
+    if (blank(text) || isNumber(text)) text = written(v);
+    else for (Expression& s : graph.expressions) if (s.kind == Kind::Slider && s.name == text) { s.playing = false; graph.setSlider(s, v); }
+    changed_ = true;
+}
+
+// Adds a part, or a whole device
+void UI::build(const std::string& what) {
+    const bool first = std::none_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.visible && e.piece; });
+    if (graph.expressions.size() == 1 && graph.expressions[0].blank()) graph.expressions.clear();
+    const auto add = [&](const char* part, const char* name, std::map<std::string, std::string> sizes) { return graph.addPart(part, name, sizes); };
+    MaterialOptions& o = graph.mat;
+    int last = 0;
+    if (what == "core") last = add("core", "", {});
+    else if (what == "block") last = add("block", "", {});
+    else if (what == "cylinder") last = add("cylinder", "", {});
+    else if (what == "magnet") last = add("block", "", {{"of", "neodymium"}, {"w", "2"}, {"h", "1"}});
+    else if (what == "coil") {
+        graph.analyze();
+        last = add("coil", "", {{"around", "round"}, {"turns", "100"}});
+        Expression& coil = graph.expressions[last];
+        coil.current = "1";
+        graph.fitCoil(coil);
+    } else if (what == "transformer") {
+        add("core", "Core", {{"shape", "window"}, {"w", "6"}, {"h", "6"}, {"leg", "1.2"}, {"depth", "2"}});
+        add("coil", "Primary", {{"w", "1.35"}, {"depth", "2.15"}, {"thick", "0.7"}, {"length", "3.2"}, {"x", "-2.4"}, {"winding", "1"}, {"turns", "200"}, {"feed", "17"}});
+        last = add("coil", "Secondary", {{"w", "1.35"}, {"depth", "2.15"}, {"thick", "0.7"}, {"length", "3.2"}, {"x", "2.4"}, {"winding", "2"}, {"turns", "100"}, {"ohms", "8"}});
+        o.frequency = "60";
+    } else if (what == "inductor") {
+        add("core", "Core", {{"shape", "e"}, {"of", "ferrite"}, {"w", "6"}, {"h", "5"}, {"leg", "1.6"}, {"depth", "1.6"}, {"gap", "0.1"}});
+        last = add("coil", "Coil", {{"w", "1.8"}, {"depth", "1.8"}, {"thick", "0.8"}, {"length", "3"}, {"turns", "60"}});
+        graph.expressions[last].current = "2";
+    } else if (what == "solenoid") {
+        add("cylinder", "Plunger", {{"of", "steel"}, {"radius", "0.6"}, {"length", "3"}, {"y", "1.6"}});
+        last = add("coil", "Solenoid", {{"around", "round"}, {"hole", "0.75"}, {"thick", "0.7"}, {"length", "3"}, {"turns", "300"}});
+        graph.expressions[last].current = "3";
+    } else if (what == "toroid") {
+        add("cylinder", "Ring", {{"of", "ferrite"}, {"axis", "z"}, {"hole", "2"}, {"radius", "3"}, {"length", "1"}});
+        last = add("coil", "Winding", {{"around", "ring"}, {"axis", "z"}, {"hole", "2"}, {"radius", "3"}, {"length", "1"}, {"thick", "0.3"}, {"turns", "40"}});
+        graph.expressions[last].current = "1";
+    }
+    if (first) { o.stage = MaterialOptions::Build; o.study = FemProblem::Magnetic; o.evolves = false; o.round = false; fitMaterials_ = true; }
+    activeId_ = graph.expressions[last].id;
+    focused_ = 0;
+    changed_ = true;
+}
+
+// Its shape and its sizes. What it is made of and its current are in materialRow
+void UI::partRow(Expression& e, float width) {
+    const float gap = 6 * scale_, left = ImGui::GetCursorPosX() + gap, right = left + width - gap;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8 * scale_, 4 * scale_});
+    bool fresh = true;
+    const auto place = [&](float all) {
+        if (fresh) { ImGui::SetCursorPosX(left); fresh = false; return; }
+        ImGui::SameLine(0, 1.6f * gap);
+        if (ImGui::GetCursorPosX() + all > right) { ImGui::NewLine(); ImGui::SetCursorPosX(left); }
+    };
+    const auto pick = [&](const char* name, std::vector<std::pair<const char*, const char*>> all, int now, const char* help) {
+        const float wide = ImGui::CalcTextSize(all[now].second).x + 16 * scale_;
+        place(wide);
+        if (ImGui::Button((std::string(all[now].second) + "##" + name).c_str())) ImGui::OpenPopup(name);
+        tooltip(help);
+        if (ImGui::BeginPopup(name)) {
+            for (int i = 0; i < (int)all.size(); i++) if (ImGui::MenuItem(all[i].second, nullptr, i == now)) { e.start[name] = all[i].first; changed_ = true; }
+            ImGui::EndPopup();
+        }
+    };
+    // The kinds are also read here, because a part that cannot be built does not have "part"
+    BuildPart p;
+    const auto word = [&](const char* name) { const auto it = e.start.find(name); return it == e.start.end() ? std::string() : it->second; };
+    p.kind = word("part") == "core" ? BuildPart::Core : word("part") == "cylinder" ? BuildPart::Cylinder : word("part") == "coil" ? BuildPart::Coil : BuildPart::Block;
+    p.shape = word("shape") == "e" ? BuildPart::E : word("shape") == "u" ? BuildPart::U : word("shape") == "pot" ? BuildPart::Pot : BuildPart::Window;
+    p.around = word("around") == "round" ? BuildPart::Round : word("around") == "ring" ? BuildPart::Ring : BuildPart::Square;
+    p.axis = word("axis") == "x" ? 0 : word("axis") == "z" ? 2 : 1;
+    if (p.kind == BuildPart::Core) pick("shape", {{"window", "One window"}, {"e", "Two windows (E)"}, {"u", "Open (U)"}, {"pot", "Pot"}}, p.shape, "Shape of the core. The pot is round, around the axis y");
+    if (p.kind == BuildPart::Coil) pick("around", {{"square", "Square"}, {"round", "Round"}, {"ring", "On a ring"}}, p.around, "What the wire goes around");
+    if (p.kind == BuildPart::Coil || p.kind == BuildPart::Cylinder) pick("axis", {{"x", "Axis x"}, {"y", "Axis y"}, {"z", "Axis z"}}, p.axis, "Direction of its axis");
+    if (p.kind == BuildPart::Coil) {
+        place(80 * scale_);
+        if (ImGui::Button("Fit to core")) { const std::string message = graph.fitCoil(e); fitNote_ = {e.id, message}; changed_ = true; }
+        tooltip("Its place and its sizes, to go around the first free leg of a core, or around a ring or a cylinder");
+    }
+    bool places = false;
+    for (const Dimension& d : dimensionsOf(p)) {
+        const bool position = !d.name[1];
+        if (position && !places) { places = true; ImGui::SetCursorPosX(left); fresh = true; }
+        else if (!position && d.name == dimensionsOf(p)[0].name) fresh = true;
+        const float box = 42 * scale_;
+        place(ImGui::CalcTextSize(d.label).x + box + gap);
+        ImGui::AlignTextToFramePadding();
+        if (position && d.name[0] == 'x') { ImGui::TextDisabled("Center"); ImGui::SameLine(0, gap); }
+        ImGui::TextDisabled("%s", d.label);
+        ImGui::SameLine(0, 0.6f * gap);
+        std::string& text = e.start[d.name];
+        textBox(e.id, d.name, text, d.usual, box, d.help, !blank(text) && !isNumber(text) && e.part == nullptr);
+    }
+    if (fitNote_.first == e.id && !fitNote_.second.empty()) { ImGui::SetCursorPosX(left); ImGui::PushTextWrapPos(right); ImGui::TextDisabled("%s", fitNote_.second.c_str()); ImGui::PopTextWrapPos(); }
+    ImGui::PopStyleVar();
+}
+
+// ------------------------------------------------------------------ The drawing in 2D
+
+void UI::fitParts() {
+    glm::dvec3 low(1e300), high(-1e300);
+    for (const Expression& e : graph.expressions) if (e.part && e.visible) { glm::dvec3 a, b; e.part->bounds(a, b); low = glm::min(low, a); high = glm::max(high, b); }
+    if (!(low.x < high.x)) return;
+    fitMaterials_ = false;
+    if (graph.is3D) {
+        const glm::dvec3 far = glm::max(glm::abs(low), glm::abs(high));
+        view3D.range = niceStep(1.2 * std::max({far.x, far.y, far.z}) / 10) * 10;
+        for (const double k : {1.0, 1.2, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0}) if (const double v = k * std::pow(10, std::floor(std::log10(1.2 * std::max({far.x, far.y, far.z})))); v >= 1.2 * std::max({far.x, far.y, far.z}) * 0.999) { view3D.range = v; break; }
+        return;
+    }
+    const glm::dvec2 size = glm::dvec2(high - low) * 1.35;
+    view2D.center = glm::dvec2(low + high) / 2.0;
+    view2D.unitsPerPixel = glm::dvec2(std::max(size.x / std::max(area_.width, 200), size.y / std::max(area_.height - 40, 200)));
+}
+
+// The sections of the parts. In the step of building they are solid, and later only what helps to recognize them is over the colors
+void UI::drawBuild() {
+    const Theme& t = theme_;
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    const int stage = graph.mat.stage;
+    list->PushClipRect({(float)area_.x, (float)area_.y}, {(float)(area_.x + area_.width), bottomEdge()});
+    const auto pixel = [&](const glm::dvec2& p) { const glm::dvec2 q = glm::clamp(view2D.toPixel(p, area_), -1e5, 1e5); return ImVec2((float)q.x, (float)q.y); };
+    if (stage != MaterialOptions::Field) if (const auto p = materialNow_; p && p->solution && p->error.empty()) {
+        // Each triangle with the color of its material
+        const Mesh& m = *p->solution->mesh;
+        const ImDrawListFlags flags = list->Flags;
+        list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+        std::vector<ImU32> inks;
+        for (const MaterialPiece& q : p->request.pieces) inks.push_back(color(materialColor(q.material), q.material == "air" ? 0.0f : stage == MaterialOptions::Elements ? 0.55f : 1.0f));
+        for (const auto& r : m.triangles) if (r.region >= 0 && (inks[r.region] >> 24)) list->AddTriangleFilled(pixel(m.points[r.v[0]]), pixel(m.points[r.v[1]]), pixel(m.points[r.v[2]]), inks[r.region]);
+        list->Flags = flags;
+        for (const Mesh::Border& b : m.borders) list->AddLine(pixel(m.points[b.side.a]), pixel(m.points[b.side.b]), color(t.text, 0.7f), 1.5f * scale_);
+    }
+    const bool solid = stage == MaterialOptions::Build;
+    const double unit = view2D.unitsPerPixel.x;
+    for (const bool core : {true, false}) for (const Expression& e : graph.expressions) {
+        if (!e.part || !e.visible || (e.part->kind == BuildPart::Core) != core) continue;
+        const NamedMaterial& m = findMaterial(e.part->material);
+        const glm::vec3 body = materialColor(e.part->material);
+        const ImU32 edge = color(glm::mix(body, t.dark ? glm::vec3(1) : glm::vec3(0), 0.45f)), empty = color(t.background());
+        const bool chosen = activeId_ == e.id;
+        for (const Section& s : e.sections) {
+            const ImVec2 a = pixel(s.center + glm::dvec2(-s.half.x, s.half.y)), b = pixel(s.center + glm::dvec2(s.half.x, -s.half.y)), c = pixel(s.center);
+            const float r0 = (float)(s.inner / unit), r1 = (float)(s.outer / unit), slot = (float)(s.slot / unit);
+            if (solid) {
+                const ImU32 fill = s.role == Section::Air ? empty : color(body);
+                if (!s.ring) { list->AddRectFilled(a, b, fill); if (!(s.role == Section::Air)) list->AddRect(a, b, edge, 0, 0, 1.5f * scale_); else list->AddRect(a, b, edge, 0, 0, 1.2f * scale_); }
+                else if (s.slot > 0) list->AddRectFilled({c.x + r0 - 1, c.y - slot / 2}, {c.x + r1 + 2, c.y + slot / 2}, empty);
+                else {
+                    if (r0 > 0.5f) { list->PathArcTo(c, (r0 + r1) / 2, 0, (float)(2 * PI), 90); list->PathStroke(fill, 0, r1 - r0); list->AddCircle(c, r0, edge, 90, 1.5f * scale_); }
+                    else list->AddCircleFilled(c, r1, fill, 90);
+                    list->AddCircle(c, r1, edge, 90, 1.5f * scale_);
+                }
+                if (s.role == Section::Body && !s.ring && m.sheets && s.half.x / unit < 4000) {       // the sheets
+                    list->PushClipRect(a, b, true);
+                    for (float x = a.x + 7 * scale_; x < b.x; x += 7 * scale_) list->AddLine({x, a.y}, {x, b.y}, color(glm::vec3(0), 0.10f), scale_);
+                    list->PopClipRect();
+                }
+            }
+            if (s.role == Section::Forward || s.role == Section::Back) {
+                // Its turns: a dot when the current comes, and a cross when it goes away. Negative currents change them
+                const double amount = e.piece ? [&] { const auto w = e.piece->amounts.find("current"); return w == e.piece->amounts.end() ? 1.0 : w->second; }() : 1.0;
+                const bool round = graph.mat.round && !graph.is3D, comes = (s.role == Section::Forward) == (amount >= 0) != round;
+                const ImU32 ink = solid ? color(glm::vec3(0.16f, 0.08f, 0.03f), 0.9f) : color(glm::vec3(1), 0.75f), back = solid ? color(glm::mix(body, glm::vec3(1), 0.35f)) : color(glm::vec3(0), 0.35f);
+                const auto wire = [&](ImVec2 p, float r) {
+                    list->AddCircleFilled(p, r, back); list->AddCircle(p, r, ink, 0, std::max(1.0f, 0.12f * r));
+                    if (comes) list->AddCircleFilled(p, 0.28f * r, ink);
+                    else { const float k = 0.5f * r; list->AddLine({p.x - k, p.y - k}, {p.x + k, p.y + k}, ink, std::max(1.0f, 0.14f * r)); list->AddLine({p.x - k, p.y + k}, {p.x + k, p.y - k}, ink, std::max(1.0f, 0.14f * r)); }
+                };
+                const int turns = std::clamp((int)std::lround(e.part->turns), 1, 400);
+                if (s.ring) {
+                    const float middle = (r0 + r1) / 2, r = std::min((r1 - r0) * 0.42f, 9 * scale_);
+                    const int n = std::min(turns, std::max(1, (int)(2 * PI * middle / (2.6f * r))));
+                    if (r > 1.5f) for (int k = 0; k < n; k++) { const double w = 2 * PI * k / n; wire({c.x + middle * (float)std::cos(w), c.y - middle * (float)std::sin(w)}, r); }
+                } else if (b.x - a.x > 5 && b.y - a.y > 5) {
+                    float cell = std::max(std::sqrt((b.x - a.x) * (b.y - a.y) / turns), 15 * scale_);
+                    cell = std::min({cell, b.x - a.x, b.y - a.y});
+                    const int nx = std::max(1, (int)((b.x - a.x) / cell)), ny = std::max(1, (int)((b.y - a.y) / cell));
+                    if (nx * ny < 3000) for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
+                        const ImVec2 p = {a.x + (b.x - a.x) * (i + 0.5f) / nx, a.y + (b.y - a.y) * (j + 0.5f) / ny};
+                        if (p.x > area_.x - cell && p.x < area_.x + area_.width + cell && p.y > area_.y - cell && p.y < bottomEdge() + cell) wire(p, 0.4f * cell);
+                    }
+                }
+            }
+            if (s.role == Section::Body && m.material.remanence != glm::dvec2(0) && e.piece) {          // north and south
+                const auto it = e.piece->amounts.find("angle");
+                const double w = (it != e.piece->amounts.end() && std::isfinite(it->second) ? it->second : std::isfinite(m.angle) ? m.angle : 90) * PI / 180;
+                const glm::dvec2 d(std::cos(w), std::sin(w)), half = s.ring ? glm::dvec2(s.outer) : s.half;
+                const double reach = 0.68 * std::min(half.x / std::max(std::fabs(d.x), 1e-9), half.y / std::max(std::fabs(d.y), 1e-9));
+                const ImVec2 n = pixel(s.center + d * reach), q = pixel(s.center - d * reach);
+                const ImU32 red = color(glm::vec3(0.80f, 0.16f, 0.16f)), blue = color(glm::vec3(0.13f, 0.32f, 0.72f));
+                const auto pole = [&](ImVec2 p, const char* name, ImU32 ink) { const ImVec2 z = ImGui::CalcTextSize(name); list->AddCircleFilled(p, 9 * scale_, ink); list->AddText({p.x - z.x / 2, p.y - z.y / 2}, IM_COL32_WHITE, name); };
+                if (std::hypot(n.x - q.x, n.y - q.y) > 22 * scale_) { list->AddLine(q, n, color(t.text, 0.6f), 1.5f * scale_); pole(q, "S", blue); pole(n, "N", red); }
+            }
+            if (chosen && solid && s.role != Section::Air) {
+                const ImU32 ink = color(t.palette[settings.accent]);
+                if (s.ring) { list->AddCircle(c, r1 + 2 * scale_, ink, 90, 2 * scale_); } else list->AddRect({a.x - 2 * scale_, a.y - 2 * scale_}, {b.x + 2 * scale_, b.y + 2 * scale_}, ink, 0, 0, 2 * scale_);
+            }
+        }
+        if (solid && !e.sections.empty()) {                                                    // its name, over its upper side
+            const Section& s = e.sections[0];
+            const std::string name = nameOf(e);
+            const ImVec2 size = ImGui::CalcTextSize(name.c_str()), top = pixel(s.center + glm::dvec2(0, s.ring ? s.outer : s.half.y));
+            const bool within = core || s.ring;
+            const ImVec2 p = {top.x - size.x / 2, within ? top.y + 6 * scale_ : top.y - size.y - 6 * scale_};
+            list->AddRectFilled({p.x - 4 * scale_, p.y - 2 * scale_}, {p.x + size.x + 4 * scale_, p.y + size.y + 2 * scale_}, color(t.panel, 0.85f), 4 * scale_);
+            list->AddText(p, color(t.text), name.c_str());
+        }
+    }
+    if (solid) for (const Handle& h : handlesNow_) {
+        const ImVec2 p = pixel(h.place);
+        list->AddCircleFilled(p, 6 * scale_, color(t.background()));
+        if (h.moves) list->AddCircleFilled(p, 4.6f * scale_, color(t.palette[settings.accent])); else list->AddCircle(p, 4.4f * scale_, color(t.palette[settings.accent]), 0, 1.5f * scale_);
+    }
+    list->PopClipRect();
+}
+
+// The points of the drawing that change a size. The ones of a part are only there while it is chosen
+std::vector<UI::Handle> UI::handlesOf(const Expression& e) {
+    std::vector<Handle> all;
+    const auto put = [&](glm::dvec2 place, std::vector<const char*> names, std::function<void(Expression&, glm::dvec2)> apply) {
+        Handle h{e.id, place, std::move(apply), true};
+        for (const char* n : names) h.moves = h.moves && writable(e, n);
+        all.push_back(std::move(h));
+    };
+    if (e.isCut() && e.cut && e.visible) {
+        put(glm::dvec2(e.cut->from), {"ax", "ay"}, [this](Expression& x, glm::dvec2 p) { write(x, "ax", p.x); write(x, "ay", p.y); });
+        put(glm::dvec2(e.cut->to), {"bx", "by"}, [this](Expression& x, glm::dvec2 p) { write(x, "bx", p.x); write(x, "by", p.y); });
+        return all;
+    }
+    if (!e.part || !e.visible || e.sections.empty()) return all;
+    const BuildPart b = *e.part;
+    const glm::dvec2 c(b.at);
+    // distance from the center, and what it means
+    const auto size = [&](int axis, double now, const char* name, std::function<double(double)> meaning) {
+        glm::dvec2 at = c;
+        at[axis] += now;
+        put(at, {name}, [this, axis, c, name, meaning](Expression& x, glm::dvec2 p) { const double v = meaning(std::fabs(p[axis] - c[axis])); if (v > 0) write(x, name, v); });
+    };
+    const auto twice = [](double v) { return 2 * v; };
+    const auto same = [](double v) { return v; };
+    if (b.kind == BuildPart::Core || b.kind == BuildPart::Block) {
+        size(0, b.width / 2, "w", twice); size(1, b.height / 2, "h", twice);
+        if (b.kind == BuildPart::Core) {
+            const bool two = b.shape == BuildPart::E || b.shape == BuildPart::Pot;
+            const double low = c.y - b.height * 0.25;
+            const double at = two ? c.x + b.leg / 2 : c.x - b.width / 2 + b.leg;
+            put({at, low}, {"leg"}, [this, two, c, b](Expression& x, glm::dvec2 p) { const double v = two ? 2 * (p.x - c.x) : p.x - c.x + b.width / 2; if (v > 0 && 2 * v < (two ? 2 : 1) * b.width) write(x, "leg", v); });
+            if (b.gap > 0) put({two ? c.x : c.x + (b.width - b.leg) / 2, c.y + b.gap / 2}, {"gap"}, [this, c](Expression& x, glm::dvec2 p) { write(x, "gap", 2 * std::max(p.y - c.y, 0.0)); });
+        }
+    } else if (b.kind == BuildPart::Cylinder) {
+        if (b.axis == 2) { size(0, b.radius, "radius", same); if (b.hole > 0) size(1, b.hole, "hole", same); }
+        else { size(1 - b.axis, b.radius, "radius", same); size(b.axis, b.length / 2, "length", twice); if (b.hole > 0) { glm::dvec2 at = c; at[1 - b.axis] -= b.hole; put(at, {"hole"}, [this, c, b](Expression& x, glm::dvec2 p) { write(x, "hole", std::fabs(p[1 - b.axis] - c[1 - b.axis])); }); } }
+    } else if (b.around == BuildPart::Ring) { size(0, b.radius, "radius", same); size(1, b.hole, "hole", same); }
+    else if (b.axis != 2) {
+        const int across = 1 - b.axis;
+        const bool round = b.around == BuildPart::Round;
+        const double inner = round ? b.hole : b.width / 2;
+        glm::dvec2 corner = c;
+        corner[across] += inner + b.thick / 2; corner[b.axis] += b.length / 2;
+        put(corner, {"length"}, [this, c, b](Expression& x, glm::dvec2 p) { write(x, "length", 2 * std::fabs(p[b.axis] - c[b.axis])); });
+        size(across, inner + b.thick, "thick", [inner](double v) { return v - inner; });
+        glm::dvec2 in = c;
+        in[across] += inner;
+        put(in, {round ? "hole" : "w"}, [this, c, across, round](Expression& x, glm::dvec2 p) { const double v = std::fabs(p[across] - c[across]); if (v > 0) write(x, round ? "hole" : "w", round ? v : 2 * v); });
+    }
+    return all;
+}
+
+// Moves the ends of the cuts and the parts with the mouse. True when it uses the mouse
+bool UI::moveParts() {
+    handlesNow_.clear();
+    const bool building = graph.materials && !graph.mat.space && graph.mat.stage == MaterialOptions::Build;
+    if (graph.is3D || !(graph.materials || graph.magnetic) || drawingCut_) { grabbedHandle_ = -1; movingPart_ = 0; return drawingCut_ != 0; }
+    for (const Expression& e : graph.expressions) if (e.isCut() || (building && e.part && e.id == activeId_)) for (Handle& h : handlesOf(e)) handlesNow_.push_back(std::move(h));
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool inside = !io.WantCaptureMouse && io.MousePos.x >= area_.x, down = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    const glm::dvec2 mouse(io.MousePos.x, io.MousePos.y);
+    const double step = niceStep(view2D.unitsPerPixel.x * 5 * scale_);
+    const auto snapped = [&](glm::dvec2 p) { return glm::round(p / step) * step; };
+    const auto expression = [&](int id) -> Expression* { for (Expression& e : graph.expressions) if (e.id == id) return &e; return nullptr; };
+    if (!down) { grabbedHandle_ = -1; movingPart_ = 0; }
+    if (grabbedHandle_ >= 0) {
+        if (grabbedHandle_ < (int)handlesNow_.size()) if (Expression* e = expression(handlesNow_[grabbedHandle_].id)) {
+            const Handle h = handlesNow_[grabbedHandle_];
+            if ((io.MouseDelta.x != 0 || io.MouseDelta.y != 0) && h.moves) h.apply(*e, snapped(view2D.toGraph(mouse, area_)));
+        }
+        return true;
+    }
+    if (movingPart_) {
+        const glm::dvec2 to = snapped(partStart_ + view2D.toGraph(mouse, area_) - grabbedAt_), by = to - partStart_ - partMoved_;
+        if (by != glm::dvec2(0)) {
+            partMoved_ += by;
+            for (const int id : movingWith_) if (Expression* e = expression(id); e && e->part) {
+                if (writable(*e, "x")) write(*e, "x", e->part->at.x + by.x);
+                if (writable(*e, "y")) write(*e, "y", e->part->at.y + by.y);
+            }
+        }
+        return true;
+    }
+    if (!inside) return false;
+    // The nearest handle, and if not the part that is over the others
+    int best = -1;
+    double distance = 11 * scale_;
+    for (int i = 0; i < (int)handlesNow_.size(); i++) if (const double d = glm::distance(view2D.toPixel(handlesNow_[i].place, area_), mouse); d < distance) { distance = d; best = i; }
+    if (best >= 0) {
+        ImGui::SetMouseCursor(handlesNow_[best].moves ? ImGuiMouseCursor_ResizeAll : ImGuiMouseCursor_NotAllowed);
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { grabbedHandle_ = best; return true; }
+        return false;
+    }
+    if (!building) return false;
+    const glm::dvec2 p = view2D.toGraph(mouse, area_);
+    const Expression* over = nullptr;
+    for (const bool core : {true, false}) for (const Expression& e : graph.expressions) if (e.part && e.visible && (e.part->kind == BuildPart::Core) == core) {
+        bool in = false;
+        for (const Section& s : e.sections) {
+            const glm::dvec2 q = p - s.center;
+            const bool here = s.ring ? s.slot > 0 ? q.x > 0 && std::fabs(q.y) < s.slot / 2 && glm::length(q) < s.outer : glm::length(q) >= s.inner && glm::length(q) <= s.outer : std::fabs(q.x) <= s.half.x && std::fabs(q.y) <= s.half.y;
+            if (here) in = s.role != Section::Air;
+        }
+        if (in) over = &e;
+    }
+    if (over) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        activeId_ = movingPart_ = over->id;
+        focused_ = 0;
+        partStart_ = glm::dvec2(over->part->at); partMoved_ = {0, 0}; grabbedAt_ = p;
+        movingWith_ = {over->id};
+        glm::dvec3 low, high;
+        over->part->bounds(low, high);
+        if (over->part->kind != BuildPart::Coil) for (const Expression& e : graph.expressions)          // the coils that are on it go with it
+            if (e.part && e.part->kind == BuildPart::Coil && glm::all(glm::greaterThanEqual(e.part->at, low)) && glm::all(glm::lessThanEqual(e.part->at, high))) movingWith_.push_back(e.id);
+        return true;
+    }
+    return false;
+}
+
+// ------------------------------------------------------------------ In 3D
+
+std::string SolidLook::key() const { char t[120]; std::snprintf(t, sizeof t, "%ld %.17g %.17g %d%d%d ", serial, range, options.offset, options.slice, options.lines, options.arrows); return t + options.text(); }
+static void lookAtSolid(const SolidLook& r, const std::function<void(SolidShown)>& send) { send({pictureOf(r.solution, r.options, r.range)}); }
+SolidLooks makeSolidLooks() { return SolidLooks(lookAtSolid); }
+
+// The bricks of the calculation, with the color of their material
+static void bricks(Model& model, const SolidSolution& s) {
+    const int nx = s.size[0] - 1, ny = s.size[1] - 1, nz = s.size[2] - 1;
+    const auto part = [&](int i, int j, int k) { return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : (int)s.part[((size_t)k * ny + j) * nx + i]; };
+    for (int k = 0; k < nz; k++) for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
+        const int own = part(i, j, k);
+        if (own < 0) continue;
+        const glm::vec3 ink = materialColor(s.request.parts[own].material);
+        for (int d = 0; d < 3; d++) for (const int side : {0, 1}) {
+            int q[] = {i, j, k};
+            q[d] += side ? 1 : -1;
+            if (part(q[0], q[1], q[2]) == own) continue;
+            const int c[] = {i, j, k}, u = (d + 1) % 3, v = (d + 2) % 3;
+            glm::vec3 corner[4], normal(0);
+            normal[d] = side ? 1.0f : -1.0f;
+            for (int m = 0; m < 4; m++) {
+                corner[m][d] = (float)s.lines[d][c[d] + side];
+                corner[m][u] = (float)s.lines[u][c[u] + (m == 1 || m == 2)];
+                corner[m][v] = (float)s.lines[v][c[v] + (m >= 2)];
+            }
+            const unsigned int first = (unsigned int)model.vertices.size();
+            for (const glm::vec3& p : corner) { model.vertices.push_back({p, normal, ink}); model.owner.push_back(own); }
+            for (const unsigned int m : {0u, 1u, 2u, 0u, 2u, 3u}) model.indices.push_back(first + m);
+            for (int m = 0; m < 4; m++) { model.edges.push_back(corner[m]); model.edges.push_back(corner[(m + 1) % 4]); }
+        }
+    }
+}
+
+void UI::askSolids() {
+    const MaterialOptions& o = graph.mat;
+    const MaterialRequest r = graph.pieces();
+    if (r.parts.empty()) { solids_.clear(); looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; solidSerial_ = 0; return; }
+    if (fitMaterials_) fitParts();
+    const bool build = o.stage == MaterialOptions::Build, field = o.stage == MaterialOptions::Field;
+    if (!build) solids_.ask(r);
+    if (solids_.receive()) { static long count = 0; solidSerial_ = ++count; }
+    const auto now = build ? nullptr : solids_.now();
+    const bool ready = now && now->solution && now->error.empty();
+    if (ready) {
+        const double high = niceAbove(now->solution->highest);
+        solidScale_.linear = true; solidScale_.low = 0;
+        if (high > solidScale_.high || high < 0.55 * solidScale_.high) solidScale_.high = high;
+        if (field) { looks_.ask({now->solution, o.look, view3D.range, solidSerial_}); looks_.receive(); }
+    }
+    // The parts
+    char look[200];
+    std::snprintf(look, sizeof look, "%d %d %d %d %.17g %ld %.17g ", o.stage, o.painted, o.open, o.look.plane, o.look.offset, ready ? solidSerial_ : 0L, solidScale_.high);
+    std::string key = look + r.key();
+    if (model_ && key == modelLook_) return;
+    modelLook_ = std::move(key);
+    const auto model = std::make_shared<Model>();
+    if (o.stage == MaterialOptions::Elements && ready) bricks(*model, *now->solution);
+    else {
+        double extent = 0;
+        for (const BuildPart& p : r.parts) { glm::dvec3 a, b; p.bounds(a, b); extent = std::max({extent, b.x - a.x, b.y - a.y, b.z - a.z}); }
+        const double size = extent / 40;
+        for (size_t i = 0; i < r.parts.size(); i++) {
+            const NamedMaterial& m = findMaterial(r.parts[i].material);
+            glm::dvec3 north(0);
+            if (m.material.remanence != glm::dvec2(0)) {
+                const auto it = r.pieces[i].amounts.find("angle");
+                const double w = (it != r.pieces[i].amounts.end() && std::isfinite(it->second) ? it->second : std::isfinite(m.angle) ? m.angle : 90) * PI / 180;
+                north = {std::cos(w), std::sin(w), 0};
+            }
+            addPart(*model, r.parts[i], (int)i, size, north);
+        }
+        if (field && o.painted && ready) {
+            // Of the field just under each face. The wires stay as copper
+            const SolidSolution& s = *now->solution;
+            parallelFor(((int)model->vertices.size() + 1023) / 1024, [&](int block) {
+                for (size_t i = (size_t)block * 1024; i < std::min(model->vertices.size(), (size_t)(block + 1) * 1024); i++) {
+                    Model::Vertex& v = model->vertices[i];
+                    if (r.parts[model->owner[i]].kind == BuildPart::Coil) continue;
+                    v.color = strengthColor(solidScale_.part(s.strength(glm::dvec3(v.place - v.normal * (float)(0.35 * size)))));
+                }
+            });
+        }
+    }
+    if (o.open && !build) { model->clip = glm::vec4(0); model->clip[2 - o.look.plane] = 1; model->clip.w = (float)o.look.offset; }
+    model_ = model;
+}
+
+// The whole field as a cloud of colors
+void UI::makeCloud() {
+    const auto p = fieldPicture();
+    const FieldScale& scale = fieldScale();
+    if (!p || !p->cloud || !p->options.volume || !(graph.magnetic ? graph.field : graph.mat.look).volume || scale.high <= 0) { fieldBlock_ = nullptr; cloudShown_ = nullptr; return; }
+    const FieldOptions& o = graph.magnetic ? graph.field : graph.mat.look;
+    const std::array<double, 7> look = {scale.low, scale.high, o.opacity, (double)o.slice, (double)o.plane, o.offset, view3D.range};
+    if (cloudShown_ == p->cloud && look == cloudLook_ && fieldBlock_) return;
+    cloudShown_ = p->cloud; cloudLook_ = look;
+    const auto b = std::make_shared<Block>();
+    b->size = p->depth;
+    b->high = (float)std::min(p->range / view3D.range, 1.0); b->low = -b->high;
+    b->grid = false;
+    b->haze = 0;
+    b->density = (float)(-14 * std::log(1 - 0.97 * std::clamp(o.opacity, 0.0, 1.0)));
+    for (int i = 0; i < 9; i++) b->colors[i] = strengthColor(i / 8.0);
+    if (o.slice) { b->normal = 2 - o.plane; b->at = (float)(o.offset / view3D.range); }
+    b->values.resize(p->cloud->size());
+    const double low = p->linear ? 0 : std::log10(scale.low), high = p->linear ? scale.high : std::log10(scale.high);
+    for (size_t i = 0; i < b->values.size(); i++) b->values[i] = (float)std::clamp(((*p->cloud)[i] - low) / (high - low), 0.0, 1.0);
+    fieldBlock_ = b;
+}
+
+// What is seen of the field in the space: for the wires, and for the parts in 3D
+void UI::lookRows(FieldOptions& o, float width, float after) {
+    const float pad = 10 * scale_, gap = 6 * scale_, small = 2 * scale_;
+    const ImVec4 accent = vec(theme_.palette[settings.accent], 0.45f);
+    const auto choice = [&](const char* name, bool selected, const char* help) {
+        if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
+        ImGui::PushID(row_);
+        const bool pressed = ImGui::Button(name);
+        ImGui::PopID();
+        if (selected) ImGui::PopStyleColor(2);
+        tooltip(help);
+        if (pressed) changed_ = true;
+        return pressed;
+    };
+    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + after); };
+    label("Show");
+    if (choice("Lines", o.lines, "Lines that follow the field")) o.lines = !o.lines;
+    ImGui::SameLine(0, gap);
+    if (choice("Arrows", o.arrows, "The direction of the field")) o.arrows = !o.arrows;
+    ImGui::SameLine(0, gap);
+    if (choice("Strength", o.slice, "A plane with colors")) o.slice = !o.slice;
+    label("Space");
+    if (choice("Whole field", o.volume, "The colors in all the space, that can be seen through. The strongest places hide more. With the plane, only what is in front of it")) o.volume = !o.volume;
+    if (o.volume) {
+        ImGui::SameLine(0, gap);
+        char text[20];
+        std::snprintf(text, sizeof text, "%.0f %%", 100 * o.opacity);
+        if (track("##opacity", o.opacity, 0.05, 1, std::clamp(width - ImGui::GetCursorPosX() - pad, 60 * scale_, 150 * scale_), text, 42 * scale_)) { o.opacity = std::round(o.opacity * 100) / 100; changed_ = true; }
+        tooltip("How much the colors hide what is behind them");
+    }
+
+    label("Plane");
+    static const char* const planes[] = {"xy", "xz", "yz"}, * const axes[] = {"z =", "y =", "x ="};
+    for (int i = 0; i < 3; i++) {
+        if (i) ImGui::SameLine(0, small);
+        if (choice(planes[i], o.plane == i, "Where the strength is, and where the lines start")) o.plane = i;
+    }
+    ImGui::SameLine(0, 2 * gap);
+    ImGui::TextDisabled("%s", axes[o.plane]);
+    ImGui::SameLine(0, gap);
+    textBox(0, "at", o.at, "0", std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, 90 * scale_), "Place of the plane. It can be the name of a slider");
+
+    label("Lines");
+    if (choice(o.space ? "Everywhere" : "From the plane", false, "Where the lines and the arrows start")) o.space = !o.space;
+    ImGui::SameLine(0, gap);
+    double density = o.density;
+    if (track("##density", density, 4, 30, std::clamp(width - ImGui::GetCursorPosX() - pad, 60 * scale_, 170 * scale_), std::to_string(o.density).c_str(), 26 * scale_)) { o.density = (int)std::lround(density); changed_ = true; }
+    tooltip("How many lines there are");
+}
+
+void UI::solidPanel(float width) {
+    const float pad = 10 * scale_;
+    const auto p = solids_.now();
+    ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 2 * scale_});
+    ImGui::PushTextWrapPos(width - pad);
+    if (p && !p->error.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(p->error.c_str()); ImGui::PopStyleColor(); }
+    else if (p && p->solution && model_) {
+        const SolidSolution& s = *p->solution;
+        const auto result = [&](const std::string& name, const char* help) { ImGui::SetCursorPosX(pad); ImGui::TextUnformatted(name.c_str()); tooltip(help); };
+        if (graph.mat.stage == MaterialOptions::Field) {
+            result((s.alternating() ? "Largest energy " : "Energy ") + withUnit(s.energy, "J", 4), "Of all the field, in the parts and in the air");
+            const size_t n = s.coils.size();
+            double gives = 0, load = 0;
+            for (size_t i = 0; i < n; i++) {
+                const SolidSolution::Coil& c = s.coils[i];
+                if (s.inductance.size() == n * n) for (size_t k = 0; k < i; k++) if (const double both = s.inductance[i * n + i] * s.inductance[k * n + k]; both > 0) {
+                    char t[40]; std::snprintf(t, sizeof t, "%.4g", s.inductance[i * n + k] / std::sqrt(both));
+                    result("Coupling of coils " + std::to_string(k + 1) + " and " + std::to_string(i + 1) + ": " + t, "1 when all the flux goes through both");
+                }
+                gives += std::max(c.gives, 0.0); if (c.gives <= 0) load += c.load;
+            }
+            if (gives > 0 && load > 0) { char t[20]; std::snprintf(t, sizeof t, "%.4g", 100 * load / (gives + s.core)); result("Efficiency " + std::string(t) + " %,  " + withUnit(load, "W", 4) + " of " + withUnit(gives + s.core, "W", 4), "Power of the loads, of the one that the sources give"); }
+            if (s.lost > 0) result("Heat of the wires " + withUnit(s.lost, "W", 4), "With their resistance");
+            if (s.core > 0) result("Core " + withUnit(s.core, "W", 4), "Of the sheets and the ferrites: an estimate for a sine");
+        }
+        if (!s.warning.empty()) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("%s", s.warning.c_str()); }
+        ImGui::SetCursorPosX(pad);
+        std::string more = s.finished ? "" : "...";
+        if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
+        ImGui::TextDisabled("%d bricks%s", (s.size[0] - 1) * (s.size[1] - 1) * (s.size[2] - 1), more.c_str());
+        tooltip("They are smaller near the parts. The change is from a calculation with fewer bricks, and it says how much more of them would change");
+        if (s.request.options.hertz > 0) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("Currents inside of the solid pieces are not in 3D yet"); tooltip("Only the ones of the coils. The cut in 2D has them"); }
+    } else if (graph.mat.stage != MaterialOptions::Build) ImGui::TextDisabled(model_ ? "Calculating..." : "Add a core or a coil. The regions with inequalities are only in 2D");
+    ImGui::PopTextWrapPos();
+}
+
+void UI::solidResults(const Expression& e, float width) {
+    const auto p = solids_.now();
+    if (!e.visible || !p || !p->solution || !p->error.empty() || graph.mat.stage != MaterialOptions::Field) { ImGui::Dummy({1, 1}); return; }
+    const SolidSolution& s = *p->solution;
+    const float left = ImGui::GetCursorPosX();
+    const auto result = [&](const std::string& name, const char* help) { ImGui::SetCursorPosX(left); ImGui::PushTextWrapPos(left + width); ImGui::TextUnformatted(name.c_str()); ImGui::PopTextWrapPos(); tooltip(help); };
+    const auto parts = [&](const glm::dvec3& v, const char* unit, double least) { std::string t = "("; for (int k = 0; k < 3; k++) t += (k ? ", " : "") + withUnit(std::fabs(v[k]) < least ? 0 : v[k], unit, 3); return t + ")"; };
+    if (e.kind == Kind::Point) {
+        const glm::dvec3 b = s.at(e.place);
+        result("|B| = " + withUnit(s.strength(e.place), "T", 4), "");
+        if (!s.alternating()) result(parts(b, "T", 1e-3 * glm::length(b)), "Its parts along x, y and z");
+        ImGui::Dummy({1, 4 * scale_});
+        return;
+    }
+    size_t i = 0;
+    while (i < s.request.parts.size() && s.request.parts[i].id != e.id) i++;
+    if (i == s.request.parts.size()) { ImGui::Dummy({1, 1}); return; }
+    const SolidSolution::Part& q = s.parts[i];
+    for (size_t k = 0; k < s.coils.size(); k++) {
+        const SolidSolution::Coil& c = s.coils[k];
+        if (std::find(c.parts.begin(), c.parts.end(), (int)i) == c.parts.end()) continue;
+        const auto show = [&](std::complex<double> v, const char* unit) {
+            if (!s.alternating()) return withUnit(v.real(), unit, 4);
+            char t[30]; std::snprintf(t, sizeof t, " at %.3g\xC2\xB0", std::arg(v) * 180 / PI);
+            return withUnit(std::abs(v), unit, 4) + t;
+        };
+        result("Coil " + std::to_string(k + 1) + ":  I = " + show(c.amperes, "A") + (s.alternating() ? ",  V = " + show(c.volts, "V") : ""), "Current of each turn, and the voltage at its ends");
+        const size_t n = s.coils.size();
+        std::string more = "R = " + withUnit(c.resistance, "ohm", 4);
+        if (s.inductance.size() == n * n) more = "L = " + withUnit(s.inductance[k * n + k], "H", 4) + ",  " + more;
+        else if (std::abs(c.amperes) > 0) more = "L = " + withUnit(std::abs(c.linkage) / std::abs(c.amperes), "H", 4) + ",  " + more;
+        result(more, "Its inductance with this iron, and the resistance of its wire without space between the turns");
+        if (c.load > 0) result("Load " + withUnit(c.load, "W", 4), "Power of its resistance R");
+    }
+    const double size = glm::length(q.force), least = 3e-4 * s.highest * s.highest / (8e-7 * PI) * std::pow(std::max(q.volume, 0.0), 2 / 3.0);
+    if (size > least) result("Force " + withUnit(size, "N", 3) + "  " + parts(q.force, "N", 0.01 * size), q.alone ? "Of the field on it, along x, y and z" : "It touches another one, so this force has an error");
+    if (q.body) {
+        result("|B| mean " + withUnit(q.mean, "T", 3) + ",  largest " + withUnit(q.highest, "T", 3), "The largest one is usually at a corner");
+        if (q.core > 0) result("Core " + withUnit(q.core, "W", 4), "Hysteresis and small currents inside of each sheet or grain, for a sine");
+    }
+    ImGui::Dummy({1, 4 * scale_});
+}
+
+// The colors, and the field under the mouse
+void UI::solidLabels() {
+    const auto p = solids_.now();
+    if (graph.mat.stage != MaterialOptions::Field || !p || !p->solution || !p->error.empty()) return;
+    const JobPtr job = solids_.job();
+    legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : "Magnetic field |B|", false, "0 T", withUnit(solidScale_.high / 2, "T", 3), withUnit(solidScale_.high, "T", 3));
+    const ImGuiIO& io = ImGui::GetIO();
+    glm::dvec3 place;
+    if (!graph.mat.look.slice || io.WantCaptureMouse || dragging_ || drawingCut_ || io.MousePos.x < area_.x || !onPlane(graph.mat.look, place)) return;
+    const int part = p->solution->partAt(place);
+    char where[160];
+    std::snprintf(where, sizeof where, "(%.3g, %.3g, %.3g)%s%s", place.x, place.y, place.z, part < 0 ? "" : "  ", part < 0 ? "" : findMaterial(p->solution->request.parts[part].material).name);
+    mouseLabel({"|B| = " + withUnit(p->solution->strength(place), "T", 4), where});
+}
+
+// Some lines next to the mouse. The last one is less important
+void UI::mouseLabel(const std::vector<std::string>& texts) {
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    float wide = 0;
+    for (const auto& x : texts) wide = std::max(wide, ImGui::CalcTextSize(x.c_str()).x);
+    const float pad = 7 * scale_, line = ImGui::GetTextLineHeight(), high = texts.size() * line + 2 * pad;
+    ImVec2 q = {std::min(mouse.x + 16 * scale_, area_.x + area_.width - wide - 2 * pad), std::min(mouse.y + 12 * scale_, bottomEdge() - high)};
+    ImDrawList* front = ImGui::GetForegroundDrawList();
+    front->AddRectFilled(q, {q.x + wide + 2 * pad, q.y + high}, color(theme_.window, 0.94f), 5 * scale_);
+    for (size_t i = 0; i < texts.size(); i++) front->AddText({q.x + pad, q.y + pad + i * line}, color(i + 1 < texts.size() ? theme_.text : theme_.dimText), texts[i].c_str());
+}

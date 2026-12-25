@@ -65,6 +65,12 @@ std::string MaterialOptions::text() const {
     whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("flat", flat, normal.flat); whole("evolves", evolves, normal.evolves); whole("plot", plot, normal.plot);
     for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}, {"span", span}, {"steps", steps}})
         if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); out << name << '=' << value << ' '; }
+    whole("stage", stage, normal.stage); whole("space", space, normal.space); whole("painted", painted, normal.painted); whole("open", open, normal.open);
+    // The ones of the drawing in 3D that are not the usual ones
+    const auto words = [](const FieldOptions& f) { std::vector<std::string> all; std::istringstream in(f.text()); for (std::string w; in >> w;) all.push_back(w); return all; };
+    const std::vector<std::string> usual = words(normal.look), now = words(look);
+    for (const std::string& w : now) if (std::find(usual.begin(), usual.end(), w) == usual.end()) out << "look_" << w << ' ';
+    for (const std::string& w : usual) if (const std::string name = w.substr(0, w.find('=') + 1); std::none_of(now.begin(), now.end(), [&](const std::string& q) { return q.rfind(name, 0) == 0; })) out << "look_" << name << (name == "plane=" ? "1" : "0") << ' ';
     return out.str();
 }
 
@@ -72,7 +78,12 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     const int whole = std::atoi(value.c_str());
     std::string text = value;
     std::replace(text.begin(), text.end(), '~', ' ');
-    if (name == "study") study = std::clamp(whole, 0, 3);
+    if (name.rfind("look_", 0) == 0) { look.set(name.substr(5), value); return; }
+    if (name == "stage") stage = std::clamp(whole, 0, 2);
+    else if (name == "space") space = whole != 0;
+    else if (name == "painted") painted = whole != 0;
+    else if (name == "open") open = whole != 0;
+    else if (name == "study") study = std::clamp(whole, 0, 3);
     else if (name == "round") round = whole != 0;
     else if (name == "unit") unit = std::clamp(whole, 0, 2);
     else if (name == "show") show = std::clamp(whole, 0, 2);
@@ -101,6 +112,7 @@ std::string MaterialRequest::key() const {
     out << o.study << ' ' << o.round << ' ' << o.unit << ' ' << o.detail << ' ' << o.length << ' ' << o.hertz << ' ' << o.celsius << ' ' << o.exchange << ' ' << o.outside.x << ' ' << o.outside.y << ' ' << o.strength << ' ' << o.angle << ' ' << o.flat;
     if (o.moves()) out << " t " << o.lapse << ' ' << o.parts;
     for (const MaterialPiece& p : pieces) { out << '\n' << p.id << ' ' << p.material << ' ' << p.content; for (const auto& [name, v] : p.amounts) out << ' ' << name << '=' << v; }
+    for (const BuildPart& p : parts) out << "\nin 3D " << p.kind << ' ' << p.shape << ' ' << p.around << ' ' << p.axis << ' ' << p.at.x << ' ' << p.at.y << ' ' << p.at.z << ' ' << p.width << ' ' << p.height << ' ' << p.depth << ' ' << p.leg << ' ' << p.gap << ' ' << p.radius << ' ' << p.hole << ' ' << p.length << ' ' << p.thick;
     return out.str();
 }
 

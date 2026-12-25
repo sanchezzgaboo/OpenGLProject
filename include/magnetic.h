@@ -4,6 +4,7 @@
 #include "background.h"
 #include "shapes.h"
 
+#include <functional>
 #include <map>
 #include <mutex>
 
@@ -44,6 +45,8 @@ struct FieldLine { Path points; std::vector<double> strength; bool closed = fals
 struct FieldOptions {
     bool lines = true, arrows = false, slice = true;
     bool space = false;                      // lines and arrows in all the box, and not only from the plane
+    bool volume = false;                     // the colors of all the space, that can be seen through
+    double opacity = 0.5;                    // of them
     int plane = 1;                           // xy, xz or yz
     std::string at;                          // place of the plane, that can have the names of other lines
     int density = 12;                        // lines that fit across the box
@@ -99,7 +102,11 @@ struct FieldPicture {
     FieldOptions options;
     double range = 5, low = 0, high = 0;         // low, high: of the colors that fit it, in teslas. Both 0: there is no field
     int size = 0;                                // points of each side of the plane
-    std::shared_ptr<const std::vector<float>> slice;           // log10 of the strength
+    std::shared_ptr<const std::vector<float>> slice;           // log10 of the strength, or the strength when it is linear
+    int depth = 0;                               // points of each side of the whole space
+    std::shared_ptr<const std::vector<float>> cloud;           // the same there, by x, y and z
+    bool linear = false;
+    std::function<glm::dvec3(const glm::dvec3&)> measure;      // the field at a place, or null
     std::shared_ptr<const std::vector<FieldLine>> lines;       // only their parts inside of the box
     std::vector<FieldArrow> arrows;
 };
@@ -111,6 +118,7 @@ FieldLimits limitsOf(const std::vector<FieldRequest>& requests);
 // and the same color is always the same strength. Without a slider, they change only when the field changes a lot
 struct FieldScale {
     double low = 0, high = 0;                    // in teslas
+    bool linear = false;                         // from 0 to high, without logarithms
     double part(double strength) const;          // its place in the colors, from 0 to 1
     // all: the limits of the range of the sliders, or null. moving: something is changing with the mouse. True while the colors change
     bool follow(const FieldPicture& picture, const FieldLimits* all, bool moving, double seconds);

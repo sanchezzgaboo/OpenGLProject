@@ -23,11 +23,12 @@ uniform sampler2D u_values;              // log10 of the strength
 uniform float u_size;                    // points of each side. The first and the last are on the edges
 uniform vec2 u_limits;                   // the same, of the first and the last color
 uniform float u_opacity;
+uniform float u_weak;                    // the same where the field is almost 0
 uniform vec3 u_colors[9];                // see strengthColor
 
 void main() {
     float value = texture(u_values, (0.5 + (0.5 + 0.5 * vPlace) * (u_size - 1.0)) / u_size).r;
     float x = 8.0 * clamp((value - u_limits.x) / (u_limits.y - u_limits.x), 0.0, 1.0);
     int i = min(int(x), 7);
-    FragColor = vec4(mix(u_colors[i], u_colors[i + 1], x - float(i)), u_opacity);
+    FragColor = vec4(mix(u_colors[i], u_colors[i + 1], x - float(i)), mix(u_weak, u_opacity, smoothstep(0.0, 1.2, x)));
 }

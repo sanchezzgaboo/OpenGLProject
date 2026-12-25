@@ -41,6 +41,8 @@ enum class Kind {
     Extremes,     // the maximums and minimums of lagrange(f, g = c)
     Evolution,    // u_t = ..., an equation that evolves in time
     Measure,      // calculated from the unknowns of the equations
+    Cut,          // a straight line where the field is measured. Its text is a formula to compare with
+    Part,         // a core, a block, a cylinder or a coil, see build.h. Its text is its name
     Loading       // it needs a long calculation, and Expression::job is doing it
 };
 
@@ -99,6 +101,15 @@ struct Expression {
     int order = 0;                       // of an equation, in time
     std::complex<double> volts = 1;      // of an antenna, or NAN. Its text is also current, and with probe it has no source
     double feed = -1;                    // place of its source. See AntennaWire
+    // What is written about these two is also in start: "part" or "cut", its sizes and its places
+    bool isPart() const { return start.count("part") != 0; }
+    bool isCut() const { return start.count("cut") != 0; }
+    bool blank() const { return text.empty() && !isPart() && !isCut(); }
+    std::shared_ptr<const BuildPart> part;
+    std::vector<Section> sections;       // of a part, with the plane of the drawing
+    std::vector<std::shared_ptr<const MaterialPiece>> more;    // the pieces of a part after the first one
+    struct Line { glm::dvec3 from{0}, to{0}; std::shared_ptr<const Tape> formula; std::string content; };   // formula: of x, y, z and s, the distance from its start
+    std::shared_ptr<const Line> cut;
     std::shared_ptr<const MaterialPiece> piece;   // of a region, see materials.h. What is written about it is in current and start
     double amperes = 1;                  // of a wire, or NAN when its text is wrong
     float opacity = 1, lineWidth = -1, fillOpacity = -1;   // -1: the ones of the settings
@@ -111,7 +122,7 @@ struct Expression {
     std::pair<NodePtr, NodePtr> sides;   // of a Crossing
     std::shared_ptr<const Shape> shape;  // Point, Curve and Patch
     glm::dvec3 place{0};                 // Point
-    bool drawn() const { return kind == Kind::Stem || kind == Kind::Evolution || kind == Kind::Measure || kind == Kind::Extremes || shape || (function && kind != Kind::Definition); }
+    bool drawn() const { return kind == Kind::Stem || kind == Kind::Evolution || kind == Kind::Measure || kind == Kind::Extremes || kind == Kind::Cut || kind == Kind::Part || shape || (function && kind != Kind::Definition); }
     std::string glsl;                    // functions and uniforms for the shaders, with F(x, y, z)
     std::set<std::string> uniforms;      // constants used by the code
     std::vector<std::vector<float>> tables;  // values calculated by the processor, see GLSL_LIBRARY
@@ -146,6 +157,11 @@ public:
     bool materials = false;              // the regions are pieces of a material
     MaterialOptions mat;
     MaterialRequest pieces() const;
+    int cutPart = 0;                     // what the graph of the cuts has: the strength, or the part along x, y or z
+    bool cutLog = false;
+    void addCut(const glm::dvec3& from, const glm::dvec3& to);
+    int addPart(const std::string& part, const std::string& name, const std::map<std::string, std::string>& sizes = {});    // returns its position
+    std::string fitCoil(Expression& coil);         // around a leg of a core, or a message
     bool quantum = false;                // a particle in the potential V
     QuantumOptions quant;
     bool wave = false;                   // a transmission line, with Z(x) and V(t)
@@ -204,8 +220,11 @@ private:
     void makeShape(Expression& e, Shape shape);
     void paintColor(Expression& e, const NodePtr& color);
     void applyStyles();
+    void analyzeCuts(const std::function<double(const std::string&)>& number);
+    void analyzeParts(const std::function<double(const std::string&)>& number);
     void analyzePieces(const std::function<double(const std::string&)>& number);   // in graph_materials.cpp
     void analyzeQuantum(const std::function<double(const std::string&)>& number);  // in graph_quantum.cpp
+    double partDepth_ = 0;               // of the largest core, for the drawing in 2D
     std::shared_ptr<const Tape> potential_;
     std::string potentialText_, quantumError_;
     void analyzeLine(const std::function<double(const std::string&)>& number);      // in graph_line.cpp

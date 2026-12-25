@@ -153,14 +153,14 @@ void UI::resetView() {
     keepView_ = false;
     fitted_ = 0;                                                    // with equations, all of the solution is shown
     if (graph.quantum || graph.wave) { fitMaterials_ = true; quantumFit_.clear(); }
-    if (graph.is3D) { view3D = View3D{}; if (graph.antenna) view3D.range = graph.ant.range; }
-    else if (graph.materials) { fitMaterials_ = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return !e.text.empty(); }); view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(8.0 / std::max(std::min(area_.width, area_.height), 200)); }
+    if (graph.is3D) { view3D = View3D{}; if (graph.antenna) view3D.range = graph.ant.range; if (graph.materials) fitMaterials_ = true; }
+    else if (graph.materials) { fitMaterials_ = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return !e.blank(); }); view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(8.0 / std::max(std::min(area_.width, area_.height), 200)); }
     else { view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(20.0 / std::max(std::min(area_.width, area_.height), 200)); }
 }
 
 void UI::setMode(int to) {
     if (mode() == to) return;
-    graph.is3D = to != Flat && to != Materials && to != Cable && (to != Quantum || graph.quant.space == QuantumOptions::Atom);
+    graph.is3D = to != Flat && (to != Materials || graph.mat.space) && to != Cable && (to != Quantum || graph.quant.space == QuantumOptions::Atom);
     graph.quantum = to == Quantum;
     graph.wave = to == Cable;
     if (to == Cable) { fitMaterials_ = true; lineHigh_ = 0; }
@@ -169,6 +169,7 @@ void UI::setMode(int to) {
     graph.simulate = to == Equations;
     graph.antenna = to == Antennas;
     graph.materials = to == Materials;
+    if (to == Materials && std::none_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return !e.blank(); })) graph.mat.stage = MaterialOptions::Build;
     if (to >= Magnetic) lastSimulation_ = to;
     simProblem_.clear();
     changed_ = true;
@@ -189,6 +190,7 @@ UI::Moment UI::moment() const {
     m.mat = graph.mat;
     m.quant = graph.quant;
     m.tl = graph.tl;
+    m.cutPart = graph.cutPart; m.cutLog = graph.cutLog;
     m.active = activeId_;
     for (const Expression& e : graph.expressions) {                // only what the user edits
         Expression c;
@@ -237,6 +239,7 @@ void UI::restore(const Moment& m) {
     graph.sim = m.sim;
     graph.ant = m.ant;
     graph.mat = m.mat;
+    graph.cutPart = m.cutPart; graph.cutLog = m.cutLog;
     graph.expressions = m.lines;
     if (m.document != document_) { document_ = settled_ = m.document; graph.notes = document().notes; }    // before it was opened
     now_ = m;
@@ -274,7 +277,7 @@ void UI::insert(const std::string& keys) {
     int index = -1;
     for (int i = 0; i < (int)graph.expressions.size(); i++)
         if (graph.expressions[i].id == activeId_) index = i;
-    if (index < 0) index = graph.add("");
+    if (index < 0 || graph.expressions[index].isPart()) index = graph.add("");
     Expression& e = graph.expressions[index];
     Field& f = field(e);
     keys[0] == '\\' ? f.math.insert(keys) : f.math.type(keys);
@@ -291,6 +294,7 @@ void UI::frame(double seconds) {
     const int top = menuOpen ? (int)std::ceil(ImGui::GetFrameHeight()) : 0;
     area_ = {(int)panelWidth, top, std::max((int)(size.x - panelWidth), 1), std::max((int)size.y - top, 1)};
     if (first) { resetView(); applyView(); }
+    view3D.upright = graph.materials;
     shortcuts();
     advanceTest();
 
@@ -316,17 +320,19 @@ void UI::frame(double seconds) {
     if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; sweep_ = {}; }
     if (graph.simulate) askEquations(seconds); else { simulator_.clear(); simSheet_ = nullptr; simBlock_ = nullptr; }
     if (graph.antenna) askAntenna(seconds); else { antennas_.clear(); antennaSheet_ = nullptr; }
-    if (graph.materials) askMaterials(seconds); else { materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; materialMovie_.clear(); materialHigh_ = 0; }
+    if (graph.materials) askMaterials(seconds); else { materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; materialMovie_.clear(); materialHigh_ = 0; solids_.clear(); looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; }
+    makeCloud();
     if (graph.wave) askLine(seconds); else { lines_.clear(); lineHigh_ = 0; }
     if (graph.quantum) askQuantum(seconds); else { quantum_.clear(); quantumPainting_ = nullptr; quantumBlock_ = nullptr; quantumFit_.clear(); }
     graph.is3D ? labels3D() : labels2D();
     if (settings.mesh && graph.magnetic && solver_.now() && solver_.now()->field) meshNodes(solver_.now()->field->nodes());
     if (settings.mesh && graph.antenna && antennas_.now()) meshNodes(antennas_.now()->nodes);
     if (graph.antenna) antennaLabels();
-    if (graph.materials) materialLabels();
+    if (graph.materials) graph.mat.space ? solidLabels() : materialLabels();
     if (graph.quantum) quantumLabels();
     if (graph.wave) drawLine();
     if (graph.magnetic) fieldLabels();
+    if (graph.magnetic || graph.materials) drawCuts(); else drawingCut_ = 0;
     if (graph.simulate) drawSimulation();
     if (menuOpen) menus();
     if (panelOpen) panel(panelWidth, (float)area_.y, (float)area_.height);
@@ -393,7 +399,7 @@ void UI::panel(float width, float top, float height) {
     // Like Desmos, a click on the empty part starts a new expression
     const ImVec2 rest = ImGui::GetContentRegionAvail();
     if (rest.y > 20 * scale_ && ImGui::InvisibleButton("##empty", {rest.x, rest.y - 4 * scale_})) {
-        if (!graph.expressions.back().text.empty()) graph.add("");
+        if (!graph.expressions.back().blank()) graph.add("");
         activeId_ = focusId_ = graph.expressions.back().id;
         changed_ = true;
     }
@@ -604,6 +610,7 @@ void UI::scaleAxes(glm::dvec2 mouse) {
 void UI::mouse() {
     const ImGuiIO& io = ImGui::GetIO();
     const bool inside = !io.WantCaptureMouse && io.MousePos.x >= area_.x;
+    if (moveParts()) { dragging_ = false; return; }
     // A point of the list moves instead of the graph
     if (inside && !graph.is3D && !io.KeyShift && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         double distance = 14 * scale_;
@@ -956,15 +963,17 @@ JobPtr UI::jobOf(const Expression& e) const {
 }
 
 bool UI::waiting() const {
-    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
+    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (materials_.job() || solids_.job())) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
 }
 
 void UI::labels3D() {
     const Theme& t = theme_;
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const glm::mat4 mvp = view3D.matrix(area_, settings.fieldOfView);
+    // With y up, the box is the same one with other names
+    const bool upright = view3D.upright;
     auto project = [&](glm::vec3 p) {
-        const glm::vec4 c = mvp * glm::vec4(p, 1);
+        const glm::vec4 c = mvp * glm::vec4(upright ? glm::vec3(p.x, p.z, -p.y) : p, 1);
         return ImVec2(area_.x + (c.x / c.w * 0.5f + 0.5f) * area_.width, area_.y + (0.5f - c.y / c.w * 0.5f) * area_.height);
     };
     const double step = niceStep(view3D.range / 2.5);
@@ -974,7 +983,8 @@ void UI::labels3D() {
     };
     if (!settings.numbers3D) return;
     // Numbers on the edges of the box that the surfaces do not cover
-    const glm::vec3 eye = view3D.eye();
+    glm::vec3 eye = view3D.eye();
+    if (upright) eye = {eye.x, -eye.z, eye.y};
     const float x = eye.x > 0 ? 1.0f : -1.0f, y = eye.y > 0 ? 1.0f : -1.0f, z = eye.z > 0 ? -1.0f : 1.0f;
     const float zx = project({x, -y, 0}).x < project({-x, y, 0}).x ? x : -x, zy = zx == x ? -y : y;
     for (int i = -(int)(view3D.range / step + 1e-6); i * step <= view3D.range * (1 + 1e-6); i++) {
@@ -982,12 +992,12 @@ void UI::labels3D() {
         const std::string s = shortNumber(i * step);
         if (std::fabs(c) > 0.93f) continue;
         centered({c, 1.1f * y, z}, s);
-        centered({1.1f * x, c, z}, s);
+        centered({1.1f * x, upright ? -c : c, z}, s);
         centered({1.07f * zx, 1.07f * zy, c}, s);
     }
     centered({0, 1.27f * y, z}, "x");
-    centered({1.27f * x, 0, z}, "y");
-    centered({1.07f * zx, 1.07f * zy, 1.07f}, "z");
+    centered({1.27f * x, 0, z}, upright ? "z" : "y");
+    centered({1.07f * zx, 1.07f * zy, 1.07f}, upright ? "y" : "z");
 }
 
 // Where the segments of the wires start and end

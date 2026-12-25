@@ -68,6 +68,33 @@ All of it is repeated in each mesh, while the triangles become smaller. The resi
 
 The losses of the core are `K f^F B^B` for each kg or m^3, with the largest B of each place. The numbers of each material can be changed.
 
+## In 3D
+
+`solid.cpp` calculates the magnetic field of the parts of `build.cpp`. It is another method, because the vector potential has three numbers in each point and needs special elements.
+
+- **Mesh**: bricks whose sides follow the faces of the parts, and that grow in the air until 2.6 times the size of the drawing. A brick that is cut by a round part has a mixture of both materials, from the part of it that each one fills.
+- **Unknown**: one number in each corner, the scalar potential W, with `H = T - grad(W)` and `div(mu H) = 0`. T is a field whose curl is the current of a coil. It is written directly for each coil, and it only exists in its hole and in its wire. The usual choice is the field of Biot and Savart, but inside of the iron that is a difference of two large numbers, and T avoids most of it.
+- **Iron**: the method of Newton, with a search along each step for the least energy. The curve of the materials is the same as in 2D.
+- **Equations**: conjugate gradients with an incomplete Cholesky factor. It starts with large bricks, and uses that result for the smaller ones.
+- **Force**: from the energy that changes when the part moves, with the bricks that surround it.
+- **Coils in a circuit**: the inductances of all of them, with the iron as it is, and then the equations of the circuits, as in 2D.
+
+What `tests_build` compares:
+
+| | Compared with | Error |
+|---|---|---|
+| Field in the center of a round coil | formula | 0.1 % |
+| Field at its end, and outside | formula, and the wires of Biot and Savart | 0.3 %, 3 % |
+| Ring of iron with a coil, inductance | formula | 0.4 % |
+| Core with a gap | magnetic circuit | 0.3 % |
+| Magnet, field on its axis | formula | 1 % |
+| Bar of iron that saturates in a coil, field and energy | the elements in 2D, around an axis | 2 % |
+| Core that is very deep | the elements in 2D | up to 8 %, partly because the field also leaves at the ends |
+| Voltages of a transformer | its turns and its leakage | 4 % |
+| Force of a coil on a bar | change of the energy | 11 to 13 % |
+
+The force is the weakest result, because it depends on the field at the corners of the iron, and there the bricks are never small enough. The end of the space is a wall, and not the exact outside of the 2D elements. There are no induced currents, that need another unknown inside of the metals.
+
 ## Tests
 
 In time, the tests check that the error falls as the square of the step, a coil with a capacitor, a square voltage, a sine against the result of one frequency, the energy and the flux when a transformer is connected, and a ball and a bar that change their temperature against exact solutions.

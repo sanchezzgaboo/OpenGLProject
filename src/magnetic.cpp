@@ -432,7 +432,7 @@ static double nice(double v, bool up) {
     return ten;
 }
 
-double FieldScale::part(double strength) const { return high > low && strength > 0 ? std::clamp(std::log(strength / low) / std::log(high / low), 0.0, 1.0) : 0; }
+double FieldScale::part(double strength) const { return linear ? high > 0 ? std::clamp(strength / high, 0.0, 1.0) : 0 : high > low && strength > 0 ? std::clamp(std::log(strength / low) / std::log(high / low), 0.0, 1.0) : 0; }
 
 void FieldScale::fit(FieldLimits l) {
     goalHigh_ = nice(l.high, true);
@@ -523,6 +523,7 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
     const auto exact = std::make_shared<MagneticField>(wires, unit, o.thickness);
     const MagneticField quick(wires, unit, o.thickness, 0.12);
     picture.field = exact;
+    if (exact->segments()) picture.measure = [exact](const dvec3& p) { return exact->at(p); };
 
     std::vector<WireGroup> groups;
     size_t many = 0;
@@ -616,6 +617,18 @@ void solveField(const FieldRequest& request, const std::function<void(FieldPictu
     } else picture.lines = std::make_shared<std::vector<FieldLine>>();
     send(picture);
     if (o.slice && start != complete && !request.moving) { plane(complete, false); send(picture); }
+    if (o.volume) for (const int size : {33, 65}) {
+        if (size > 33 && (request.moving || quick.segments() > 4000)) break;
+        std::vector<dvec3> places;
+        const auto at = [&](int i) { return range * (2.0 * i / (size - 1) - 1); };
+        for (int k = 0; k < size; k++) for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) places.push_back({at(i), at(j), at(k)});
+        const std::vector<dvec3> b = quick.at(places);
+        const auto cloud = std::make_shared<std::vector<float>>(b.size());
+        for (size_t i = 0; i < b.size(); i++) { const double l = glm::length(b[i]); (*cloud)[i] = (float)std::log10(std::isfinite(l) ? std::max(l, 1e-30) : 1e30); }
+        picture.cloud = cloud;
+        picture.depth = size;
+        send(picture);
+    }
     finish();
 }
 
@@ -646,6 +659,7 @@ bool FieldSolver::receive() {
     if (!next) return false;
     if (!next->lines && now_ && next->options.lines && now_->range == next->range) next->lines = now_->lines;
     if (next->values.empty() && now_) next->values = now_->values;
+    if (!next->cloud && now_ && next->options.volume && now_->range == next->range) { next->cloud = now_->cloud; next->depth = now_->depth; }
     now_ = next;
     return true;
 }
@@ -666,6 +680,7 @@ std::string FieldOptions::text() const {
     const auto put = [&](const char* name, const std::string& value, bool write) { if (write && !value.empty()) out += std::string(name) + "=" + value + " "; };
     const auto clean = [](std::string s) { for (char& c : s) if (c == ' ') c = '~'; return s; };
     put("lines", std::to_string(lines), lines != normal.lines); put("arrows", std::to_string(arrows), arrows != normal.arrows);
+    put("volume", std::to_string(volume), volume); { char t[30]; std::snprintf(t, sizeof t, "%.3g", opacity); put("opacity", t, opacity != normal.opacity); }
     put("slice", std::to_string(slice), slice != normal.slice); put("space", std::to_string(space), space != normal.space);
     put("plane", std::to_string(plane), plane != normal.plane); put("density", std::to_string(density), density != normal.density);
     put("unit", std::to_string(unit), unit != normal.unit); put("at", clean(at), true); put("radius", clean(radius), true);
@@ -686,6 +701,8 @@ void FieldOptions::set(const std::string& name, const std::string& value) {
     else if (name == "unit") unit = std::clamp(whole, 0, 2);
     else if (name == "at") at = text;
     else if (name == "radius") radius = text;
+    else if (name == "volume") volume = whole != 0;
+    else if (name == "opacity") opacity = std::clamp(std::atof(value.c_str()), 0.02, 1.0);
     if (name == "metal") metal = std::clamp(whole, 0, 1);
     else if (name == "temperature") temperature = text;
     else if (name == "frequency") frequency = text;

@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <set>
 
 // value is false where the result is not a number: {0 < y < 2} becomes 0 - y and y - 2, which are negative inside
 static bool conditionSides(const NodePtr& n, std::vector<NodePtr>& sides) {
@@ -40,17 +42,177 @@ std::vector<NodePtr> regionSides(const Expression& e) {
     return sides;
 }
 
+// ------------------------------------------------------------------ Parts and cuts
+
+int Graph::addPart(const std::string& part, const std::string& name, const std::map<std::string, std::string>& sizes) {
+    const int at = add(name);
+    Expression& e = expressions[at];
+    e.start = sizes;
+    e.start["part"] = part;
+    return at;
+}
+
+void Graph::addCut(const glm::dvec3& from, const glm::dvec3& to) {
+    Expression& e = expressions[add("")];
+    e.start["cut"] = "1";
+    static const char* const names[] = {"ax", "ay", "az", "bx", "by", "bz"};
+    for (int k = 0; k < 6; k++) { char t[40]; std::snprintf(t, sizeof t, "%.6g", k < 3 ? from[k] : to[k - 3]); e.start[names[k]] = t; }
+}
+
+void Graph::analyzeCuts(const std::function<double(const std::string&)>& number) {
+    std::set<std::string> names;
+    for (const auto& [name, f] : functions) names.insert(name);
+    for (Expression& e : expressions) {
+        e.cut = nullptr;
+        if (!e.isCut()) continue;
+        e.kind = Kind::Cut;
+        const auto line = std::make_shared<Expression::Line>();
+        for (int k = 0; k < 6; k++) {
+            static const char* const texts[] = {"ax", "ay", "az", "bx", "by", "bz"};
+            const auto it = e.start.find(texts[k]);
+            const double v = it == e.start.end() || it->second.find_first_not_of(' ') == std::string::npos ? 0 : number(it->second);
+            (k < 3 ? line->from : line->to)[k % 3] = v;
+        }
+        for (int k = 0; k < 3; k++) if (!std::isfinite(line->from[k] + line->to[k])) e.note = "Its ends must be numbers, or names of sliders";
+        if (e.note.empty() && line->from == line->to) e.note = "Its two ends are the same place";
+        if (!e.note.empty()) continue;
+        if (e.text.find_first_not_of(" \t") != std::string::npos) try {
+            const Statement s = parseStatement(e.text, names, options);
+            const NodePtr f = s.rhs ? s.rhs : s.lhs;
+            if (!f || !s.point.empty()) throw ExpressionError("Write a formula of x, y, z or s, the distance from its start");
+            Values values = constants;
+            values.emplace("mu_0", 4e-7 * 3.14159265358979323846);
+            std::set<std::string> used;
+            collectVariables(f, used, &functions);
+            for (const char* own : {"x", "y", "z", "s"}) used.erase(own);
+            for (const std::string& u : used) if (!values.count(u)) throw ExpressionError(u + " has no value. Write a line such as " + u + " = 1");
+            for (const char* own : {"x", "y", "z", "s"}) values.erase(own);
+            line->formula = Tape::build(f, values, functions, {"x", "y", "z", "s"});
+            if (!line->formula) throw ExpressionError("This formula is too complex to be compared");
+            line->content = contentOf(f, values, functions);
+        } catch (const ExpressionError& error) { e.note = error.what(); }
+        e.cut = line;
+    }
+}
+
+// Around the leg of a core that has the largest free length, and that does not have another coil
+std::string Graph::fitCoil(Expression& coil) {
+    const auto write = [](double v) { char t[40]; std::snprintf(t, sizeof t, "%.4g", v); return std::string(t); };
+    struct Leg { double x, y, width, depth, length, room, z; bool round; };
+    std::vector<Leg> legs;
+    for (const Expression& e : expressions) if (e.part && e.visible && e.id != coil.id) {
+        const BuildPart& p = *e.part;
+        if (p.kind == BuildPart::Core) {
+            const double plate = p.shape == BuildPart::Pot ? p.potPlate() : p.shape == BuildPart::E ? p.leg / 2 : p.leg, inner = p.height - 2 * plate;
+            const double wall = p.shape == BuildPart::Pot ? p.potWall() : p.shape == BuildPart::E ? p.leg / 2 : p.leg;
+            if (p.shape == BuildPart::E || p.shape == BuildPart::Pot) legs.push_back({p.at.x, p.at.y, p.leg, p.depth, inner, (p.width - p.leg) / 2 - wall, p.at.z, p.shape == BuildPart::Pot});
+            else for (const double side : {-1.0, 1.0}) legs.push_back({p.at.x + side * (p.width - p.leg) / 2, p.shape == BuildPart::U ? p.at.y + p.leg / 2 : p.at.y, p.leg, p.depth, p.shape == BuildPart::U ? p.height - p.leg : inner, (p.width - 2 * p.leg) / 2, p.at.z, false});
+        } else if (p.kind == BuildPart::Cylinder && p.axis == 1) legs.push_back({p.at.x, p.at.y, 2 * p.radius, 2 * p.radius, p.length, p.radius, p.at.z, true});
+        else if (p.kind == BuildPart::Cylinder && p.axis == 2 && p.hole > 0) {
+            coil.start["around"] = "ring"; coil.start["axis"] = "z"; coil.start["hole"] = write(p.hole); coil.start["radius"] = write(p.radius); coil.start["length"] = write(p.length);
+            coil.start["thick"] = write(std::min(0.2 * p.hole, 0.4 * (p.radius - p.hole)));
+            coil.start["x"] = write(p.at.x); coil.start["y"] = write(p.at.y); coil.start["z"] = write(p.at.z);
+            return "";
+        } else if (p.kind == BuildPart::Block) legs.push_back({p.at.x, p.at.y, p.width, p.depth, p.height, p.width / 2, p.at.z, false});
+    }
+    if (legs.empty()) return "There is no core to put it on. Add one first";
+    const Leg* best = nullptr;
+    double outer = 0;                                                            // of the coils that this leg already has
+    for (const Leg& l : legs) {
+        double here = 0;
+        for (const Expression& e : expressions) if (e.part && e.id != coil.id && e.part->kind == BuildPart::Coil && std::fabs(e.part->at.x - l.x) < l.width / 2 && std::fabs(e.part->at.y - l.y) < l.length / 2)
+            here = std::max(here, (e.part->around == BuildPart::Round ? e.part->hole : e.part->width / 2) + e.part->thick - l.width / 2);
+        if (!best || here < outer - 1e-9) { best = &l; outer = here; }
+    }
+    const Leg& l = *best;
+    const double gap = 0.06 * l.width, room = l.room - outer - 2 * gap;
+    if (room < 0.1 * gap) return "There is no space left around the legs of the core";
+    coil.start["axis"] = "y";
+    coil.start["around"] = l.round ? "round" : "square";
+    const double inside = l.width + 2 * (outer + gap);
+    if (l.round) coil.start["hole"] = write(inside / 2);
+    else { coil.start["w"] = write(inside); coil.start["depth"] = write(l.depth + 2 * (outer + gap)); }
+    coil.start["thick"] = write(std::min(room * 0.45, 0.8 * l.width));
+    coil.start["length"] = write(l.length * 0.9);
+    coil.start["x"] = write(l.x); coil.start["y"] = write(l.y); coil.start["z"] = write(l.z);
+    return "";
+}
+
+void Graph::analyzeParts(const std::function<double(const std::string&)>& number) {
+    const auto written = [](const std::string& s) { return s.find_first_not_of(' ') != std::string::npos; };
+    double depth = 0, blocks = 0;
+    for (Expression& e : expressions) {
+        e.part = nullptr; e.sections.clear();
+        if (!e.isPart()) continue;
+        e.kind = Kind::Part;
+        const auto word = [&](const char* name) { const auto it = e.start.find(name); return it == e.start.end() ? std::string() : it->second; };
+        BuildPart p;
+        p.id = e.id;
+        const std::string kind = word("part"), shape = word("shape"), around = word("around"), axis = word("axis");
+        p.kind = kind == "core" ? BuildPart::Core : kind == "cylinder" ? BuildPart::Cylinder : kind == "coil" ? BuildPart::Coil : BuildPart::Block;
+        p.shape = shape == "e" ? BuildPart::E : shape == "u" ? BuildPart::U : shape == "pot" ? BuildPart::Pot : BuildPart::Window;
+        p.around = around == "round" ? BuildPart::Round : around == "ring" ? BuildPart::Ring : BuildPart::Square;
+        p.axis = axis == "x" ? 0 : axis == "z" ? 2 : 1;
+        p.gap = 0;
+        const std::string of = word("of");
+        p.material = written(of) ? of : p.kind == BuildPart::Coil ? "copper" : p.kind == BuildPart::Core ? "sheets" : "steel";
+        for (const Dimension& d : dimensionsOf(p)) {
+            const std::string text = word(d.name);
+            const double v = written(text) ? number(text) : std::atof(d.usual);
+            const bool place = !d.name[1];
+            if (!std::isfinite(v) || (!place && v < 0)) { if (e.note.empty()) e.note = std::string(d.label) + (std::isfinite(v) ? " cannot be negative" : " must be a number, or a formula with sliders"); }
+            else dimension(p, d.name) = v;
+        }
+        if (written(word("turns"))) { const double t = number(word("turns")); if (t > 0) p.turns = t; } else p.turns = 100;
+        // What cannot be built
+        std::string wrong;
+        if (p.kind == BuildPart::Core) {
+            const bool two = p.shape == BuildPart::E || p.shape == BuildPart::Pot;
+            if (!(p.width > 0 && p.height > 0 && p.depth > 0 && p.leg > 0)) wrong = "Its sizes must be larger than 0";
+            else if (p.width <= 2 * p.leg || (two ? p.height <= p.leg : p.height <= (p.shape == BuildPart::U ? 1 : 2) * p.leg)) wrong = "There is no space for the wire: make it larger, or its legs thinner";
+            else if (p.gap >= p.height - (two ? p.leg : 2 * p.leg)) wrong = "The gap is as long as its leg";
+        } else if (p.kind == BuildPart::Block) { if (!(p.width > 0 && p.height > 0 && p.depth > 0)) wrong = "Its sizes must be larger than 0"; }
+        else if (p.kind == BuildPart::Cylinder) { if (!(p.radius > p.hole && p.length > 0)) wrong = p.length > 0 ? "The hole is larger than the cylinder" : "Its length must be larger than 0"; }
+        else if (!(p.thick > 0 && p.length > 0)) wrong = "Its sizes must be larger than 0";
+        else if (p.around == BuildPart::Ring ? !(p.radius > p.hole && p.hole > 0) : p.around == BuildPart::Round ? !(p.hole > 0) : !(p.width > 0 && p.depth > 0)) wrong = "Its hole must be larger than 0";
+        else if (p.around == BuildPart::Ring && p.thick > p.hole) wrong = "The wire does not fit in the hole of the ring";
+        if (!wrong.empty()) { e.note = wrong; continue; }
+        e.part = std::make_shared<BuildPart>(p);
+        const bool round = mat.round && mat.study != FemProblem::Wave;
+        if (!mat.space || !round) e.sections = sectionOf(p, round && !mat.space);
+        if (!mat.space && e.note.empty()) {
+            if (e.sections.empty()) e.note = p.kind == BuildPart::Coil && p.around == BuildPart::Ring ? "Its turns are not cut by this plane. Use the axis z, or 3D" : p.kind == BuildPart::Coil && p.axis == 2 ? "Its turns are in this plane, so they are only seen in 3D" : "The plane z = 0 does not cut it. It is seen in 3D";
+            else if (round && p.kind == BuildPart::Coil && p.axis != 1) e.note = "In a round drawing its axis must be y";
+        }
+        if (e.visible && p.kind == BuildPart::Core && p.shape != BuildPart::Pot) depth = std::max(depth, p.depth);
+        if (e.visible && p.kind == BuildPart::Block) blocks = std::max(blocks, p.depth);
+        if (e.visible && p.kind == BuildPart::Coil && p.around == BuildPart::Square && !depth) blocks = std::max(blocks, p.depth);
+    }
+    partDepth_ = depth > 0 ? depth : blocks;
+}
+
 MaterialRequest Graph::pieces() const {
     MaterialRequest r;
     r.options = mat;
-    for (const Expression& e : expressions) if (e.piece && e.visible) r.pieces.push_back(*e.piece);
+    if (mat.space) {
+        r.options.study = FemProblem::Magnetic; r.options.evolves = false; r.options.round = false;
+        for (const Expression& e : expressions) if (e.part && e.piece && e.visible) { r.pieces.push_back(*e.piece); r.parts.push_back(*e.part); }
+        return r;
+    }
+    // The windows of a core are air, so all the other parts go over it
+    for (const bool core : {true, false}) for (const Expression& e : expressions) if (e.part && e.piece && e.visible && !e.sections.empty() && (e.part->kind == BuildPart::Core) == core) {
+        r.pieces.push_back(*e.piece);
+        for (const auto& q : e.more) r.pieces.push_back(*q);
+    }
+    for (const Expression& e : expressions) if (e.piece && !e.part && e.visible) r.pieces.push_back(*e.piece);
     return r;
 }
 
 void Graph::analyzePieces(const std::function<double(const std::string&)>& number) {
     const auto written = [](const std::string& s) { return s.find_first_not_of(' ') != std::string::npos; };
     const auto option = [&](const std::string& text, double usual, double low, double high) { if (!written(text)) return usual; const double v = number(text); return std::isfinite(v) ? std::clamp(v, low, high) : usual; };
-    mat.length = option(mat.depth, 0, 0, 1e9);
+    mat.length = option(mat.depth, partDepth_, 0, 1e9);
+    mat.look.offset = option(mat.look.at, 0, -1e9, 1e9);
     mat.hertz = option(mat.frequency, 0, 0, 1e12);
     const bool wave = mat.study == FemProblem::Wave;
     if (wave && !(mat.hertz > 0)) mat.hertz = 1e9;
@@ -66,14 +228,19 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     mat.parts = option(mat.steps, 0, 0, 20000);
     static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity"};
     for (Expression& e : expressions) {
-        e.piece = nullptr;
-        if (!e.inequality || !e.function) continue;
+        e.piece = nullptr; e.more.clear();
+        if (!e.part && (!e.inequality || !e.function)) continue;
         auto piece = std::make_shared<MaterialPiece>();
         piece->id = e.id;
         const auto of = e.start.find("of");
-        piece->material = findMaterial(of == e.start.end() ? "" : of->second).id;
+        piece->material = findMaterial(e.part ? e.part->material : of == e.start.end() ? "" : of->second).id;
         if (written(e.current)) piece->amounts["current"] = number(e.current);
         for (const std::string& name : names) if (const auto it = e.start.find(name); it != e.start.end() && written(it->second)) piece->amounts[name] = number(it->second);
+        const bool coil = e.part && e.part->kind == BuildPart::Coil;
+        if (coil) {
+            piece->amounts["turns"] = e.part->turns;
+            if (!piece->amounts.count("winding") && !piece->amounts.count("current")) piece->amounts["current"] = 1;
+        }
         // A formula with t
         if (magnetic && mat.moves()) for (const char* name : {"current", "feed", "ohms"}) {
             const auto it = piece->amounts.find(name);
@@ -91,6 +258,38 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
                 it->second = most;
                 piece->content += std::string(name) + "(t)=" + contentOf(f, constants, functions) + ";";
             } catch (const std::exception&) {}
+        }
+        if (e.part) {
+            const auto cut = [&](MaterialPiece& q, const Section& s) {
+                for (const std::string& side : s.sides()) { q.sides.push_back(Tape::build(parseStatement(side, {}, options).lhs, {}, {}, {"x", "y"})); q.content += side + ";"; }
+            };
+            for (size_t k = 0; k < e.sections.size(); k++) {
+                const Section& s = e.sections[k];
+                if (k == 0) { cut(*piece, s); continue; }
+                const auto next = std::make_shared<MaterialPiece>();
+                next->id = e.id;
+                if (s.role == Section::Air) next->material = "air";
+                else {
+                    next->material = piece->material; next->amounts = piece->amounts;
+                    if (s.role == Section::Back) {             // the same current, that returns
+                        if (const auto it = next->amounts.find("winding"); it != next->amounts.end()) { it->second = -std::fabs(it->second); for (const char* name : {"feed", "ohms", "farads"}) next->amounts.erase(name); }
+                        else {
+                            next->amounts["current"] = -next->amounts["current"];
+                            if (const auto f = piece->formulas.find("current"); f != piece->formulas.end()) {
+                                const NodePtr back = makeNode(Node::Type::Negate, "", {parseStatement(e.current, {}, options).lhs});
+                                next->formulas["current"] = Tape::build(back, constants, functions, {"t"});
+                                next->content += "back";
+                            }
+                        }
+                    }
+                    if (s.role == Section::Body) for (const char* name : {"current", "watts"}) if (const auto it = next->amounts.find(name); it != next->amounts.end()) it->second = 0;
+                }
+                next->content += piece->content.substr(0, piece->sides.empty() ? 0 : std::string::npos);
+                cut(*next, s);
+                e.more.push_back(next);
+            }
+            e.piece = piece;
+            continue;
         }
         for (const NodePtr& side : regionSides(e)) {
             const auto tape = Tape::build(side, constants, functions, {"x", "y"});

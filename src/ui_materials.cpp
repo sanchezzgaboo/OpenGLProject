@@ -19,6 +19,14 @@ static std::string complexUnit(Complex z, const char* unit) {
 }
 
 void UI::askMaterials(double seconds) {
+    // The regions of inequalities need the mesh to be drawn, also while the parts are built
+    const bool regions = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.visible && e.piece && !e.part; });
+    if (graph.mat.space || (graph.mat.stage == MaterialOptions::Build && !regions)) {
+        painting_ = nullptr; materialNow_ = nullptr; materialFrame_ = -1;
+        if (graph.mat.space) { materials_.clear(); askSolids(); }
+        else if (fitMaterials_) fitParts();
+        return;
+    }
     const bool fresh = materials_.receive();
     const MaterialRequest r = graph.pieces();
     if (r.pieces.empty()) { materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; return; }
@@ -55,12 +63,15 @@ void UI::askMaterials(double seconds) {
         view2D.center = m.center + glm::dvec2(p->solution->problem.axial ? half * 0.8 : 0, below ? -0.25 * half : 0);
         view2D.unitsPerPixel = glm::dvec2(2 * half / std::max(std::min(area_.width, area_.height), 200));
     }
+    if (o.stage == MaterialOptions::Build) { painting_ = nullptr; return; }
     const bool moves = wave ? o.show == 0 : o.moving && p->solution->problem.frequency > 0 && (wave || o.study == FemProblem::Magnetic);
     if (moves) antennaPhase_ = simStill_ ? simTime_ * 2 * PI : std::fmod(antennaPhase_ + std::min(seconds, 0.1) * PI, 2 * PI);
-    const std::string look = std::to_string(o.show) + std::to_string(o.lines) + std::to_string(moves);
+    const bool mesh = o.stage == MaterialOptions::Elements;
+    const std::string look = std::to_string(mesh) + std::to_string(o.show) + std::to_string(o.lines) + std::to_string(moves);
     if (!fresh && !another && (wave || !moves) && look == paintingLook_ && painting_) return;
     paintingLook_ = look;
-    const auto next = paint(*p, o.show, o.lines, moves && !wave ? antennaPhase_ : NAN);
+    const auto next = paint(*p, mesh ? 2 : o.show, o.lines && !mesh, moves && !wave ? antennaPhase_ : NAN);
+    next->wire = mesh;
     if (p->movie) {
         if (next->spacing > 0) next->spacing = materialSpacing_;
         if (o.study == FemProblem::Heat && o.show == 0) {         // the limits of all the time
@@ -100,14 +111,58 @@ void UI::materialsPanel(float width) {
     const auto after = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
     const bool magnetic = o.study == FemProblem::Magnetic, electric = o.study == FemProblem::Electric, heat = o.study == FemProblem::Heat, wave = o.study == FemProblem::Wave;
+    const float small = 2 * scale_;
+    const bool space = o.space, building = o.stage == MaterialOptions::Build, elements = o.stage == MaterialOptions::Elements, results = o.stage == MaterialOptions::Field;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
-    label("Study");
+    label("View");
+    if (choice("2D cut", !o.space, "The cut of the parts at z = 0. It has all the studies, and the currents that are induced in the metals") && o.space) { o.space = graph.is3D = false; fitMaterials_ = true; }
+    ImGui::SameLine(0, small);
+    if (choice("3D", o.space, "The whole parts, with their depth. Only the magnetic field of the coils and magnets") && !o.space) {
+        o.space = graph.is3D = true; fitMaterials_ = true;
+    }
+    label("Step");
+    static const char* const steps[] = {"1 Build", "2 Mesh", "3 Field"}, * const doing[] = {"Put the cores, the coils and the magnets, and write their sizes. Nothing is calculated yet",
+        "The space is divided in small pieces, that are smaller where the field changes more", "The field that these parts have, and what can be measured in it"};
+    for (int i = 0; i < 3; i++) {
+        if (i) ImGui::SameLine(0, small);
+        if (choice(steps[i], o.stage == i, doing[i])) o.stage = i;
+    }
+    ImGui::SetCursorPosX(pad);
+    ImGui::PushTextWrapPos(width - pad);
+    static const char* const now[2][3] = {{"Add parts and write their sizes. Drag a part to move it, and its blue points to change it.", "Each triangle has a simple formula for the field. All of them together are the finite elements (FEM).", "The field that satisfies the equations in all the triangles at the same time."},
+        {"Add parts and write their sizes. In the 2D cut they can also be moved with the mouse.", "The parts and the air are divided in bricks. The field is calculated at their corners.", "The field that satisfies the equations in all the bricks at the same time."}};
+    ImGui::TextDisabled("%s", now[space][o.stage]);
+    ImGui::PopTextWrapPos();
+    if (building) {
+        label("Add");
+        static const char* const parts[][3] = {{"Core", "core", "Iron with a window for the wire: closed, E, U or a pot"}, {"Coil", "coil", "Turns of wire. It goes to the first free leg of a core"}, {"Magnet", "magnet", "A block of neodymium"},
+            {"Block", "block", "A block of any material"}, {"Cylinder", "cylinder", "A bar or a ring of any material"}};
+        for (int i = 0; i < 5; i++) {
+            if (i) ImGui::SameLine(0, small);
+            if (i && ImGui::GetCursorPosX() + ImGui::CalcTextSize(parts[i][0]).x + 16 * scale_ > width - pad) { ImGui::NewLine(); label(""); }
+            if (choice(parts[i][0], false, parts[i][2])) build(parts[i][1]);
+        }
+        label("");
+        if (ImGui::Button("Ready-made...")) ImGui::OpenPopup("readymade");
+        tooltip("All the parts of a device, that can be changed later");
+        if (ImGui::BeginPopup("readymade")) {
+            for (const auto& [name, id] : {std::pair<const char*, const char*>{"Transformer", "transformer"}, {"Inductor with a gap", "inductor"}, {"Solenoid with a plunger", "solenoid"}, {"Toroid", "toroid"}}) if (ImGui::MenuItem(name)) build(id);
+            ImGui::EndPopup();
+        }
+    }
+    if (!space && !elements) label("Study");
     static const char* const studies[] = {"Magnetic", "Electric", "Heat", "Waves"}, * const about[] = {"The field of currents and magnets, with iron that saturates and currents that are induced", "The field of metals with a voltage, and of insulators", "The temperature, with the heat of the currents of the magnetic study", "Light or radio waves of one frequency, with their reflections, in metals and insulators"};
-    for (int i = 0; i < 4; i++) {
+    if (!space && !elements) for (int i = 0; i < 4; i++) {
         if (i) ImGui::SameLine(0, 2 * scale_);
         if (choice(studies[i], o.study == i, about[i])) { o.study = i; o.show = 0; }
     }
 
+    if (elements) {}
+    else if (space) {
+        label("1 unit");
+        static const char* const lengths[] = {"m", "cm", "mm"};
+        for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(lengths[i], o.unit == i, "Length of 1 in the drawing")) o.unit = i; }
+    } else {
     label("Shape");
     if (!wave && choice("Long", !o.round, "The drawing is a cut, and it is the same along z")) o.round = false;
     if (!wave) ImGui::SameLine(0, 2 * scale_);
@@ -118,10 +173,11 @@ void UI::materialsPanel(float width) {
     if (choice(units[o.unit], false, "Length of 1 in the graph. Click to change it")) o.unit = (o.unit + 1) % 3;
     if (!o.round && !wave) {
         word("Depth");
-        textBox(0, "depth", o.depth, "1 m", rest(60), "Length along z, in units of the graph. If it is empty, the results are for each metre");
+        textBox(0, "depth", o.depth, o.length > 0 && o.depth.empty() ? text("%.4g", o.length).c_str() : "1 m", rest(60), "Length along z, in units of the graph. If it is empty, it is the one of the largest core, and without a core the results are for each metre");
+    }
     }
 
-    if (wave) {
+    if (wave && results) {
         label("Frequency");
         textBox(0, "frequency", o.frequency, "1e9", rest(70), "In Hz. The wave has 30 cm at 1e9. It can be the name of a slider");
         after("Hz");
@@ -136,14 +192,14 @@ void UI::materialsPanel(float width) {
         ImGui::SameLine(0, 2 * scale_);
         if (choice("In the plane", o.flat, "The electric field is in the plane and the magnetic one goes in and out of the screen. The currents of the pieces are then small loops, in volts")) o.flat = true;
     }
-    if (magnetic || heat) {
+    if ((magnetic || heat) && results) {
         label("Frequency");
         textBox(0, "frequency", o.frequency, "0", rest(70), "Of all the currents, in Hz. The values are the largest ones of each turn. It can be the name of a slider");
         after("Hz");
-        if (magnetic && o.hertz > 0 && !o.evolves) ImGui::SameLine(0, gap);
-        if (magnetic && o.hertz > 0 && !o.evolves && choice("Moving", o.moving, "The field at each moment, very slowly. If not, the largest one at each place")) o.moving = !o.moving;
+        if (magnetic && o.hertz > 0 && !o.evolves && !space) ImGui::SameLine(0, gap);
+        if (magnetic && o.hertz > 0 && !o.evolves && !space && choice("Moving", o.moving, "The field at each moment, very slowly. If not, the largest one at each place")) o.moving = !o.moving;
     }
-    if (magnetic || heat) {
+    if ((magnetic || heat) && results && !space) {
         label("Time");
         if (choice("Steady", !o.evolves, magnetic ? "One result: the one of a constant current, or of one frequency" : "The temperature after a very long time")) o.evolves = false;
         ImGui::SameLine(0, 2 * scale_);
@@ -157,7 +213,7 @@ void UI::materialsPanel(float width) {
             textBox(0, "steps", o.steps, "auto", rest(44), "Number of steps. More of them are slower and more precise");
         }
     }
-    if (o.moves()) {
+    if (o.moves() && results && !space) {
         timeBar(materialNow_ && materialNow_->movie ? materialNow_->movie->seconds : o.lapse, width);
         label("Graph");
         static const char* const curves[] = {"Current", "Voltage", "Energy", "Force"}, * const what[] = {"Of each winding and of each piece with a current", "At the ends of each winding", "Of all the field", "On each piece of iron or magnet"};
@@ -167,7 +223,8 @@ void UI::materialsPanel(float width) {
             if (choice(magnetic ? curves[i] : "Temperature", on, magnetic ? what[i] : "The mean one of each piece")) o.plot = on ? 0 : i + 1;
         }
     }
-    if (magnetic || electric) {
+    if (space || !results) {}
+    else if (magnetic || electric) {
         label("Outside");
         if (!o.round) { textBox(0, "outsidex", o.outsideX, "0", 60 * scale_, "Field that already existed, along x"); ImGui::SameLine(0, gap); }
         textBox(0, "outsidey", o.outsideY, "0", 60 * scale_, "Field that already existed, along y");
@@ -179,6 +236,21 @@ void UI::materialsPanel(float width) {
         textBox(0, "cooling", o.cooling, "10", rest(50), "Watts that each square metre of surface loses for each degree. About 5 to 10 in still air, 25 to 100 with a fan, and more than 500 in water");
     }
 
+    if (results && space) {
+        lookRows(o.look, width, 72 * scale_);
+        label("Parts");
+        if (choice("Field", o.painted, "The iron and the magnets have the color of the field that they have inside. If not, the one of their material")) o.painted = !o.painted;
+        ImGui::SameLine(0, small);
+        if (choice("Cut open", o.open, "The side of the plane that is nearer to you is not seen")) o.open = !o.open;
+    } else if (space && elements) {
+        label("Parts");
+        if (choice("Cut open", o.open, "The side of the plane that is nearer to you is not seen")) o.open = !o.open;
+        word("at");
+        static const char* const planes[] = {"z", "y", "x"};
+        for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(planes[i], o.look.plane == i, "The axis that goes through the plane")) o.look.plane = i; }
+        word("=");
+        textBox(0, "at", o.look.at, "0", rest(60), "Place of the plane. It can be the name of a slider");
+    } else if (results) {
     label("Show");
     static const char* const shown[4][2] = {{"|B|", "Current"}, {"|E|", "Voltage"}, {"Temperature", "Heat flow"}, {"Wave", "Strength"}};
     for (int i = 0; i < 2; i++) {
@@ -189,15 +261,21 @@ void UI::materialsPanel(float width) {
     if (choice(wave ? "Pattern" : "Lines", o.lines, wave ? "Power that goes away in each direction, without the wave that arrives. Around the pieces" : magnetic ? "Lines that follow the field. It is stronger where they are nearer" : electric ? "Lines with the same voltage" : "Lines with the same temperature")) o.lines = !o.lines;
     ImGui::SameLine(0, gap);
     if (choice("Mesh", settings.mesh, "The triangles of the calculation (Ctrl + M)")) { settings.mesh = !settings.mesh; saveSettings_ = true; }
+    }
+    if (results) cutPanel(width);
+    if (!building) {
     label("Detail");
     static const char* const details[] = {"Quick", "Normal", "Fine"};
     for (int i = 0; i < 3; i++) {
         if (i) ImGui::SameLine(0, 2 * scale_);
-        if (choice(details[i], o.detail == i, "The triangles become smaller where the field changes more, until the error is small")) o.detail = i;
+        if (choice(details[i], o.detail == i, space ? "More bricks are slower and more precise" : "The triangles become smaller where the field changes more, until the error is small")) o.detail = i;
+    }
     }
 
     // The results
     const auto p = materialNow_;
+    if (space) solidPanel(width);
+    if (space || building) { ImGui::PopStyleVar(); ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_); ImGui::Separator(); return; }
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 2 * scale_});
     ImGui::PushTextWrapPos(width - pad);
     if (p && !p->error.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(p->error.c_str()); ImGui::PopStyleColor(); }
@@ -206,7 +284,8 @@ void UI::materialsPanel(float width) {
         const FemProblem& f = s.problem;
         const std::string per = f.axial || p->request.options.length > 0 ? "" : "/m";
         const auto result = [&](const std::string& name, const std::string& help) { ImGui::SetCursorPosX(pad); ImGui::TextUnformatted(name.c_str()); tooltip(help.c_str()); };
-        if (magnetic) {
+        if (elements) {}
+        else if (magnetic) {
             result((f.frequency > 0 ? "Mean energy " : "Energy ") + withUnit(s.energy, ("J" + per).c_str(), 4), "Of all the field, without end");
             // Inductance, when there is only one current
             double amperes = 0;
@@ -272,7 +351,7 @@ void UI::materialsPanel(float width) {
         if (!p->movie) tooltip("Of the field. The forces, the energy and the inductance have a smaller one");
     } else {
         const bool any = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.piece && e.visible; });
-        ImGui::TextDisabled(any ? "Calculating..." : "Write a region, such as 1 < x < 3 {0 < y < 2}. There are more in Examples.");
+        ImGui::TextDisabled(any ? "Calculating..." : "Add a part in the step 1, or write a region such as 1 < x < 3 {0 < y < 2}. There are more in Examples.");
     }
     ImGui::PopTextWrapPos();
     ImGui::PopStyleVar();
@@ -321,7 +400,7 @@ void UI::materialRow(Expression& e, float width) {
         box("remanence", e.start["remanence"], "Br", "T", custom ? "0" : text("%.3g", glm::length(f.remanence)).c_str(), 40, "Remanence: field that the magnet has inside when it is closed on itself");
         box("angle", e.start["angle"], "at", "\xC2\xB0", "90", 40, o.round ? "Direction of its north: 90 is up and -90 is down" : "Direction of its north: 0 is to the right and 90 is up");
     }
-    const bool wire = f.mu < 1.5 && f.remanence == glm::dvec2(0);
+    const bool wire = f.mu < 1.5 && f.remanence == glm::dvec2(0) && (!e.part || e.part->kind == BuildPart::Coil || !o.space);
     if ((magnetic || heat) && conducts && std::string(m.id) != "superconductor" && (wire || !e.current.empty())) {
         const std::string number = e.start.count("winding") ? e.start["winding"] : "";
         const bool winding = number.find_first_not_of(' ') != std::string::npos, returns = winding && number.find('-') != std::string::npos;
@@ -331,7 +410,7 @@ void UI::materialRow(Expression& e, float width) {
         tooltip(winding ? "It is a coil in a circuit, and its current is calculated. Click to write its current" : "Its current is known. Click to join it to a circuit, with a voltage or a load, as in a transformer");
         if (winding) {
             box("winding", e.start["winding"], "", "", "1", 30, "Number of the coil. All the pieces with the same number are joined in series. With a minus sign the wires come back, so 1 and -1 are the two sides of a coil");
-            box("turns", e.start["turns"], "x", "turns", "1", 40, "Wires in this piece");
+            box("turns", e.start["turns"], "x", "turns", e.part ? "100" : "1", 40, "Wires in this piece");
             if (!returns) {
                 const bool feeds = e.piece->amounts.count("feed") != 0, some = feeds || e.piece->amounts.count("ohms") != 0;
                 box("feed", e.start["feed"], "V", "V", "none", 50, o.evolves ? "Voltage of a source: the largest one of each turn, or a formula with t. For 120 V of a wall it is 170. If it is empty there is no source" : "Voltage of a source, the largest one of each turn. For 120 V of a wall it is 170. If it is empty there is no source");
@@ -339,9 +418,9 @@ void UI::materialRow(Expression& e, float width) {
                 box("ohms", e.start["ohms"], "R", "ohm", feeds ? "0" : "open", 50, feeds ? "In series with the source. The one of the wire is added" : "The load. If it is empty nothing is connected, and there is only a voltage. With 0 it is a short circuit");
                 if (some && o.hertz > 0) box("farads", e.start["farads"], "C", "F", "none", 50, "A capacitor in series");
             }
-        } else box("current", e.current, "I", "A", "0", 60, "Current, towards you when it is positive. If the drawing is round, it goes into the screen at the right side of the axis, and its field goes up.\nWith a frequency it is the largest one. It can be the name of a slider");
+        } else box("current", e.current, "I", "A", e.part ? "1" : "0", 60, "Current, towards you when it is positive. If the drawing is round, it goes into the screen at the right side of the axis, and its field goes up.\nWith a frequency it is the largest one. It can be the name of a slider");
         if (!winding && o.hertz > 0 && !e.current.empty()) box("phase", e.start["phase"], "at", "\xC2\xB0", "0", 40, "Phase of this current. Three of them with 0, 120 and 240 make a field that turns");
-        if (!winding) box("turns", e.start["turns"], "x", "turns", "1", 40, "Wires in this piece, each one with this current. If it is empty the piece is solid, and an alternating current is not uniform in it");
+        if (!winding) box("turns", e.start["turns"], "x", "turns", e.part ? "100" : "1", 40, "Wires in this piece, each one with this current. If it is empty the piece is solid, and an alternating current is not uniform in it");
     }
     if (wave) {
         box("current", e.current, o.flat ? "V" : "I", o.flat ? "V" : "A", "none", 60, o.flat ? "A source: a small loop of current. Then its material does not count" : "A source: the current of a wire, towards you. Then its material does not count");
@@ -365,7 +444,7 @@ void UI::materialRow(Expression& e, float width) {
 
 void UI::materialResults(const Expression& e, float width) {
     const auto p = materialNow_;
-    if (!e.visible || !p || !p->error.empty() || !p->solution || p->request.options.study != graph.mat.study) { ImGui::Dummy({1, 1}); return; }
+    if (!e.visible || graph.mat.stage != MaterialOptions::Field || !p || !p->error.empty() || !p->solution || p->request.options.study != graph.mat.study) { ImGui::Dummy({1, 1}); return; }
     const FemSolution& s = *p->solution;
     const FemProblem& f = s.problem;
     const bool magnetic = f.kind == FemProblem::Magnetic, electric = f.kind == FemProblem::Electric, wave = f.kind == FemProblem::Wave, alternating = f.frequency > 0;
@@ -396,6 +475,8 @@ void UI::materialResults(const Expression& e, float width) {
     if (s.mesh->empty[i]) { ImGui::TextDisabled("Nothing of it is seen, or it is under others"); ImGui::Dummy({1, 4 * scale_}); return; }
     const FemSolution::Part& q = s.parts[i];
     const FemPart& given = f.parts[i];
+    double lost = 0;                             // the two sides of a coil, and both of a ring
+    for (size_t k = 0; k < s.parts.size(); k++) if (p->request.pieces[k].id == e.id) lost += s.parts[k].lost;
     const std::string per = f.axial || p->request.options.length > 0 ? "" : "/m";
     const auto force = [&](const glm::dvec2& v, const char* name, const std::string& help) {
         const std::string unit = "N" + per;
@@ -410,7 +491,7 @@ void UI::materialResults(const Expression& e, float width) {
         if (soft) {
             if (glm::length(q.force) > scale) force(q.force, "Force", q.alone ? "Of the field on this piece" : "Of the field on this piece and on the ones that touch it, together");
             if (!f.axial && std::fabs(q.torque) > std::max(scale, 0.01 * glm::length(q.force)) * std::sqrt(q.area)) result("Torque " + withUnit(q.torque, ("N m" + per).c_str(), 4), "Around the origin. Positive is to the left");
-        } else if (coil || q.lost > 0) if (glm::length(q.push) > scale * 0.3) force(q.push, "Force", "Of the field on its current");
+        } else if (coil || lost > 0) if (glm::length(q.push) > scale * 0.3) force(q.push, "Force", "Of the field on its current");
         if (given.winding >= 0 && given.winding < (int)s.windings.size()) {
             const auto& w = s.windings[given.winding];
             const FemWinding& c = f.windings[given.winding];
@@ -428,14 +509,14 @@ void UI::materialResults(const Expression& e, float width) {
             const double a = given.amperes / given.turns;
             result("Flux " + complexUnit(q.linkage, "Wb") + ",  flux/I " + withUnit((q.linkage / std::polar(1.0, alternating ? given.phase : 0)).real() / a, "H", 4), "Through all its turns. Divided by the current it is the inductance, when there are no other currents or magnets");
         }
-        if (q.lost > 0) result("Heat " + withUnit(q.lost, ("W" + per).c_str(), 4) + (given.driven && given.amperes != 0 && !alternating ? ",  R " + withUnit(q.lost / std::pow(given.amperes / given.turns, 2), ("ohm" + per).c_str(), 4) : ""), "Without space between the wires, at 20 degrees");
+        if (lost > 0) result("Heat " + withUnit(lost, ("W" + per).c_str(), 4) + (given.driven && given.amperes != 0 && !alternating ? ",  R " + withUnit(lost / std::pow(given.amperes / given.turns, 2), ("ohm" + per).c_str(), 4) : ""), "Without space between the wires, at 20 degrees");
         if (soft) result("|B| mean " + withUnit(q.mean, "T", 3) + ",  largest " + withUnit(q.highest, "T", 3), "The largest one is usually at a corner, where it would grow without end with smaller triangles");
     } else if (wave) {
         if (given.driven && std::abs(given.amperes) > 0) {
             const Complex z = -q.linkage / std::polar(given.amperes, given.phase) * (f.flat ? 1 / (376.730313668 * 376.730313668) : 1.0);
             result(std::string(f.flat ? "Y" : "Z") + " = " + withUnit(z.real() * (f.flat ? 376.730313668 : 1), f.flat ? "S/m" : "ohm/m", 4) + (z.imag() < 0 ? " - j " : " + j ") + withUnit(std::fabs(z.imag()) * (f.flat ? 376.730313668 : 1), f.flat ? "S/m" : "ohm/m", 4), "What it needs for each metre of depth, divided by its current. The real part is the power that it gives, also because of the other pieces");
         } else {
-            if (q.lost > 0) result("Absorbs " + withUnit(q.lost, "W/m", 4), "");
+            if (lost > 0) result("Absorbs " + withUnit(lost, "W/m", 4), "");
             result(reflects(given.material) ? "It reflects everything" : (f.flat ? "|E| largest " : "|E| largest ") + withUnit(q.highest, "V/m", 3), "");
         }
     } else if (electric) {
@@ -453,7 +534,7 @@ void UI::materialResults(const Expression& e, float width) {
 // The colors, and the field under the mouse
 void UI::materialLabels() {
     const auto p = materialNow_;
-    if (!painting_ || !p || !p->solution) return;
+    if (graph.mat.stage != MaterialOptions::Field || !painting_ || !p || !p->solution) { drawBuild(); return; }
     // The border of each piece
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     list->PushClipRect({(float)area_.x, (float)area_.y}, {(float)(area_.x + area_.width), bottomEdge()});
@@ -485,6 +566,7 @@ void UI::materialLabels() {
         list->AddPolyline(points.data(), (int)points.size(), ink, 0, 2 * dpi_);
     }
     list->PopClipRect();
+    if (f.kind == FemProblem::Magnetic) drawBuild();
     static const char* const names[4][2] = {{"Magnetic field |B|", "Current density J"}, {"Electric field |E|", "Voltage"}, {"Temperature", "Heat flow"}, {"Electric field E", "Largest |E|"}}, * const units[4][2] = {{"T", "A/m\xC2\xB2"}, {"V/m", "V"}, {"", "W/m\xC2\xB2"}, {"V/m", "V/m"}};
     const char* title = o.show < 2 ? f.kind == FemProblem::Wave && f.flat ? o.show ? "Largest 377 |H|" : "Magnetic field 377 H" : names[f.kind][o.show] : "";
     materialGraph();
@@ -493,7 +575,7 @@ void UI::materialLabels() {
     if (o.show < 2) legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.8 ? "Calculating..." : title, painting_->both, value(painting_->low, 3), value((painting_->low + painting_->high) / 2, 3), value(painting_->high, 3));
 
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantCaptureMouse || dragging_ || movingPoint_ || io.MousePos.x < area_.x || io.MousePos.y < area_.y) return;
+    if (io.WantCaptureMouse || dragging_ || drawingCut_ || movingPoint_ || io.MousePos.x < area_.x || io.MousePos.y < area_.y) return;
     const glm::dvec2 place = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_);
     if (f.axial && place.x < 0) return;
     Complex v;
@@ -516,16 +598,7 @@ void UI::materialLabels() {
     char where[120];
     std::snprintf(where, sizeof where, "(%.4g, %.4g)%s%s", place.x, place.y, region < 0 ? "" : "  ", region < 0 ? "" : findMaterial(p->request.pieces[region].material).name);
     texts.push_back(where);
-    const Theme& t = theme_;
-    float wide = 0;
-    for (const auto& x : texts) wide = std::max(wide, ImGui::CalcTextSize(x.c_str()).x);
-    const float pad = 7 * scale_, line = ImGui::GetTextLineHeight(), high = texts.size() * line + 2 * pad;
-    ImVec2 q = {io.MousePos.x + 16 * scale_, io.MousePos.y + 12 * scale_};
-    q.x = std::min(q.x, area_.x + area_.width - wide - 2 * pad);
-    q.y = std::min(q.y, bottomEdge() - high);
-    ImDrawList* front = ImGui::GetForegroundDrawList();
-    front->AddRectFilled(q, {q.x + wide + 2 * pad, q.y + high}, color(t.window, 0.94f), 5 * scale_);
-    for (size_t i = 0; i < texts.size(); i++) front->AddText({q.x + pad, q.y + pad + i * line}, color(i + 1 < texts.size() ? t.text : t.dimText), texts[i].c_str());
+    mouseLabel(texts);
 }
 
 // Lines against time, with the place of the moment that is seen

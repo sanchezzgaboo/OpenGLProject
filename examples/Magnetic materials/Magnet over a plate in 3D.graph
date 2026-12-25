@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A block of neodymium that is attracted by a plate of steel. Change the distance d, and look at the force.
+Materials space=1
+color=0 at_part=block at_of=neodymium at_w=2 at_h=1 at_depth=2 at_y=1+d : Magnet
+color=1 at_part=block at_of=steel at_w=6 at_h=1 at_depth=6 : Plate
+color=2 min=0.05 max=2 : d = 0.5

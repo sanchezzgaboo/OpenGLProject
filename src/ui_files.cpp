@@ -25,7 +25,7 @@ bool UI::modified() const {
     if (settled_ != document_) return false;                       // it has just been opened
     if (d.example) return written(graph, Graph::Lines) != d.lines; // moving its sliders is not a change
     if (written(graph, Graph::Still) == d.saved) return false;
-    return !d.path.empty() || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return !e.text.empty(); });
+    return !d.path.empty() || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return !e.blank(); });
 }
 
 std::string UI::title() const {

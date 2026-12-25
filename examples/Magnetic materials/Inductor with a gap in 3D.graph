@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Almost all the energy is in the air of the gap. The cut goes up through the central leg: the field H is much larger in the gap, but B is almost the same. With a larger gap the inductance falls.
+Materials space=1
+color=0 at_part=core at_shape=e at_of=ferrite at_w=6 at_h=5 at_leg=1.6 at_depth=1.6 at_gap=g : Core
+color=1 current=2 at_part=coil at_w=1.8 at_depth=1.8 at_thick=0.8 at_length=3 at_turns=60 : Coil
+color=2 at_cut=1 at_ay=-4 at_by=4 : 
+color=3 min=0.02 max=0.5 : g = 0.1

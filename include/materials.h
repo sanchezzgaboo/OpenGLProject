@@ -1,7 +1,9 @@
 #ifndef MATERIALS_H
 #define MATERIALS_H
 
+#include "build.h"
 #include "fem.h"
+#include "magnetic.h"
 #include "newest.h"
 #include "tape.h"
 
@@ -33,6 +35,12 @@ struct MaterialOptions {
     int plot = 1;
     double lapse = 0, parts = 0;                 // calculated from those two
     bool moves() const { return evolves && (study == FemProblem::Magnetic || study == FemProblem::Heat); }
+    // The steps of the work: what is built, its elements, and the field. In 3D the parts are seen as "look" says
+    enum Stage { Build, Elements, Field };
+    int stage = Field;
+    bool space = false;                          // in 3D
+    bool painted = true, open = true;            // the parts have the color of the field, and they are cut by the plane
+    FieldOptions look = [] { FieldOptions f; f.plane = 0; f.lines = true; return f; }();
     // Calculated from the texts. depth: 0 when it is not written, then the results are for each metre
     double strength = 0, angle = 0;              // of that wave, in radians
     double length = 0, hertz = 0, celsius = 20, exchange = 10;
@@ -54,6 +62,7 @@ struct MaterialPiece {
 struct MaterialRequest {
     MaterialOptions options;
     std::vector<MaterialPiece> pieces;
+    std::vector<BuildPart> parts;                // in 3D: the body of each piece
     std::string key() const;
 };
 struct MaterialPicture {
@@ -78,6 +87,7 @@ struct Painting {
     glm::dvec2 center{0};                        // the places are from here
     std::vector<Vertex> vertices;
     std::vector<glm::vec2> mesh;                 // pairs
+    bool wire = false;                           // it is always seen
     struct Border { std::vector<glm::dvec2> points; int piece; };
     std::vector<Border> borders;                 // in the graph, of the piece that is over the other one
     double low = 0, high = 1;                    // values of the first and the last color

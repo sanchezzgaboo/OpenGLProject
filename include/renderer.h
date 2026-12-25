@@ -1,6 +1,7 @@
 #ifndef RENDERER_H
 #define RENDERER_H
 
+#include "build.h"
 #include "dashes.h"
 #include "graph.h"
 #include "theme.h"
@@ -27,6 +28,7 @@ struct View2D {
 struct View3D {
     double yaw = -60, pitch = 25;                  // degrees
     double range = 5;                              // the cube shows from -range to range
+    bool upright = false;                          // y goes up, as in the drawings in 2D, and z comes to the viewer
 
     glm::vec3 eye() const;
     glm::mat4 matrix(const Viewport& v, float fieldOfView) const;  // from the cube [-1, 1] to the screen
@@ -55,6 +57,7 @@ struct Block {
     bool both = false;
     float density = 1, haze = 0.1f;                // haze: where the value is 0
     glm::vec3 colors[9];
+    bool grid = true;                              // the mesh is seen on its faces, when it is on
     int normal = -1;                               // of the plane that is also seen: x, y or z
     float at = 0;
 };
@@ -76,6 +79,8 @@ public:
     FieldScale fieldScale;                         // its colors
     std::shared_ptr<const Sheet> sheet;            // of the equations in time, or null
     std::shared_ptr<const Block> block;            // the same, in the whole space
+
+    std::shared_ptr<const Model> model;            // the parts in 3D, or null
 
     glm::dvec2 paintingTurn{1, 0};                // of a wave: cos and sin of its phase, or the parts of two states
     std::shared_ptr<const Painting> painting;      // of the materials in 2D, or null
@@ -150,7 +155,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; std::shared_ptr<const Painting> painting; glm::dvec2 turn{1, 0}; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; std::shared_ptr<const Painting> painting; glm::dvec2 turn{1, 0}; std::shared_ptr<const Model> model; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id
@@ -187,6 +192,9 @@ private:
     void drawField(const View3D& view, const glm::mat4& mvp, const Viewport& v, float scale, const Settings& settings, bool plane);
     void drawCurrent(const Expression& e, const std::vector<Path>& paths, const glm::mat4& mvp, float range, const Viewport& v, float width, glm::vec3 color, const View3D& view, double radius);
     void drawBlock(const View3D& view, const glm::mat4& mvp, const Settings& settings, const Theme& t);
+    unsigned int model_ = 0, modelVao_ = 0, modelVbo_ = 0, modelEbo_ = 0;
+    std::shared_ptr<const Model> modelShown_;
+    void drawModel(const View3D& view, const glm::mat4& mvp, const Theme& t);
     void drawSheetMesh(const Sheet& sheet, const glm::mat4& mvp, const Theme& t);
     void copyMesh(Traced& t, const PatchMesh& mesh);
     void createMesh(int size);

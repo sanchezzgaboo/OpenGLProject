@@ -165,6 +165,21 @@ void UI::icon(ImDrawList* list, const Expression& e, float x, float y) {
         }
         return;
     }
+    if (e.kind == Kind::Cut) {
+        const ImVec2 a = {c.x - 0.52f * r, c.y + 0.3f * r}, b = {c.x + 0.52f * r, c.y - 0.3f * r};
+        list->AddLine(a, b, ink, thick);
+        for (const ImVec2& p : {a, b}) list->AddCircleFilled(p, 0.2f * r, ink);
+        return;
+    }
+    if (e.kind == Kind::Part) {
+        const std::string part = e.start.at("part");
+        const float k = 0.48f * r;
+        if (part == "coil") for (const float x : {-1.0f, 0.0f, 1.0f}) list->AddEllipse({c.x + x * 0.62f * k, c.y}, {0.42f * k, 0.95f * k}, ink, 0.25f, 0, 1.4f * scale_);
+        else if (part == "core") list->AddRect({c.x - k, c.y - k}, {c.x + k, c.y + k}, ink, 0, 0, 3.2f * scale_);
+        else if (part == "cylinder") list->AddCircle(c, 0.9f * k, ink, 0, 2.4f * scale_);
+        else list->AddRectFilled({c.x - k, c.y - 0.7f * k}, {c.x + k, c.y + 0.7f * k}, ink);
+        return;
+    }
     if (e.kind == Kind::Point || e.kind == Kind::Extremes) { list->AddCircleFilled(c, 0.34f * r, ink); return; }
     if (e.kind == Kind::Field) {
         const ImVec2 a = {c.x - 0.5f * r, c.y + 0.5f * r}, b = {c.x + 0.5f * r, c.y - 0.5f * r};
@@ -433,7 +448,11 @@ bool UI::row(int index, float width) {
     // The row is as high as its formula
     MathView view = mathView();
     view.limits = focused_ == e.id;
-    Field& f = field(e);
+    // The name of a part is only a text
+    const bool part = e.isPart();
+    static Field none;
+    Field& f = part ? none : field(e);
+    if (part && focusId_ == e.id) { activeId_ = e.id; focusId_ = 0; }
     view.layout(f.math, formulaSize());
     const float up = f.math.root().ascent + 13 * scale_, down = f.math.root().descent + 11 * scale_, line = up + down;
     const float baseline = std::round(start.y + up), middle = baseline - 5 * scale_;
@@ -486,15 +505,24 @@ bool UI::row(int index, float width) {
     const ImVec2 origin = {start.x + side + 6 * scale_, baseline};
     const float visible = width - side - close - 12 * scale_;
     ImGui::SetCursorScreenPos({start.x + side, start.y});
-    ImGui::InvisibleButton("##formula", {width - side - close, line});
-    const bool hovered = ImGui::IsItemHovered();
+    if (part) {
+        static const std::map<std::string, const char*> usual = {{"core", "Core"}, {"coil", "Coil"}, {"cylinder", "Cylinder"}, {"block", "Block"}};
+        const auto name = usual.find(e.start["part"]);
+        ImGui::SetCursorScreenPos({start.x + side, middle - ImGui::GetFrameHeight() / 2 - scale_});
+        const float room = width - side - close;
+        textBox(e.id, "name", e.text, name == usual.end() ? "Part" : name->second, room - 8 * scale_, "Its name. It is only for you");
+        if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::GetIO().MousePos.y >= start.y && ImGui::GetIO().MousePos.y < start.y + line) activeId_ = e.id;
+        ImGui::SetCursorScreenPos({start.x + side, start.y});
+        ImGui::Dummy({1, line});
+    } else ImGui::InvisibleButton("##formula", {width - side - close, line});
+    const bool hovered = !part && ImGui::IsItemHovered();
     if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !hovered && focused_ == e.id) focused_ = 0;
     // The key that moved here from another row must not be read again in this one
     const bool reads = focused_ == e.id;
     if (focusId_ == e.id) { focused_ = activeId_ = e.id; focusId_ = 0; caretTime_ = ImGui::GetTime(); ImGui::ClearActiveID(); ImGui::SetScrollHereY(0.5f); }
     if (caretId_ == e.id) { f.math.end(); caretId_ = 0; }
-    if (ImGui::IsItemActive()) {
+    if (!part && ImGui::IsItemActive()) {
         const ImVec2 mouse = ImGui::GetIO().MousePos;
         const MathCursor c = MathView::hit(f.math, {mouse.x - origin.x + f.scroll, mouse.y - origin.y});
         if (ImGui::IsItemActivated()) { focused_ = activeId_ = e.id; f.math.setCursor(c, ImGui::GetIO().KeyShift); caretTime_ = ImGui::GetTime(); }
@@ -526,7 +554,7 @@ bool UI::row(int index, float width) {
     list->PushClipRect({start.x + side, start.y}, {start.x + width - close, start.y + line}, true);
     view.drawSelection(list, f.math, position, active ? ImGui::GetColorU32(ImGuiCol_TextSelectedBg) : 0);
     view.draw(list, f.math, position);
-    if (f.math.empty() && index == 0 && graph.expressions.size() == 1) {
+    if (f.math.empty() && index == 0 && graph.expressions.size() == 1 && e.blank()) {
         MathField example(graph.wave ? (graph.tl.evolves ? "V(t) = \\left\\{t<2:1,0\\right\\}" : "Z(x) = 50") : graph.quantum ? (graph.quant.space == QuantumOptions::Atom ? "V(r) = -\\frac{1}{r}" : graph.quant.space == QuantumOptions::Plane ? "V(x, y) = \\frac{x^2+y^2}{2}" : "V(x) = \\frac{x^2}{2}") : graph.materials ? "1<x<3\\left\\{0<y<2\\right\\}" : graph.simulate ? "u_t = 0.1u_{xx}" : graph.antenna ? "(0, 0, t)" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
         view.layout(example, formulaSize());
         view.draw(list, example, {position.x + 4 * scale_, position.y}, 0.35f);
@@ -659,7 +687,13 @@ bool UI::row(int index, float width) {
         ImGui::SetCursorPosX(side + 9 * scale_);
         antennaResults(e, width - side - 24 * scale_);
     }
-    if (graph.materials && (e.piece || (e.kind == Kind::Point && e.shape && e.shape->flat()))) {
+    if (e.isCut() && (graph.magnetic || graph.materials)) { ImGui::SetCursorPosX(side); cutRow(e, width - side - 12 * scale_); }
+    if (graph.materials && part) { ImGui::SetCursorPosX(side); partRow(e, width - side - 12 * scale_); }
+    if (graph.materials && graph.mat.space && (e.part || (e.kind == Kind::Point && e.shape && !e.shape->flat()))) {
+        if (e.piece) { ImGui::SetCursorPosX(side); materialRow(e, width - side - 12 * scale_); }
+        ImGui::SetCursorPosX(side + 9 * scale_);
+        solidResults(e, width - side - 24 * scale_);
+    } else if (graph.materials && (e.piece || (e.kind == Kind::Point && e.shape && e.shape->flat()))) {
         if (e.piece) { ImGui::SetCursorPosX(side); materialRow(e, width - side - 12 * scale_); }
         ImGui::SetCursorPosX(side + 9 * scale_);
         materialResults(e, width - side - 24 * scale_);
@@ -677,7 +711,10 @@ bool UI::row(int index, float width) {
     if (!e.note.empty()) {
         ImGui::SetCursorPosX(side + 9 * scale_);
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - side - 24 * scale_);
+        const bool wrong = part && !e.part;                 // a size that is not possible
+        if (wrong) ImGui::PushStyleColor(ImGuiCol_TextDisabled, vec(theme_.error));
         ImGui::TextDisabled("%s", e.note.c_str());
+        if (wrong) ImGui::PopStyleColor();
         ImGui::PopTextWrapPos();
         ImGui::Dummy({1, 4 * scale_});
     }

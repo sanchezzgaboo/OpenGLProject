@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# On the axis of a ring the formula is short: mu_0 I a^2 / (2 (a^2 + z^2)^(3/2)). The 100 is because the drawing is in centimetres. The second cut is parallel to the axis, and it needs the elliptic integrals.
+Magnetic
+color=0 current=a : (3cos(t), 3sin(t), 0)
+color=1 at_cut=1 at_az=-5 at_bz=5 : 100mu_0*a*3^2/(2(3^2+z^2)^(3/2))
+color=2 at_cut=1 at_ax=2 at_bx=2 at_az=-5 at_bz=5 : 
+color=3 min=0 max=10 : a = 2

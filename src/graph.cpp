@@ -216,6 +216,7 @@ void Graph::wait() {
 void Graph::analyze() {
     if (quantum) is3D = quant.space == QuantumOptions::Atom;
     if (wave) is3D = false;
+    if (materials) is3D = mat.space;
     if (!simulate) { request = nullptr; analyzeLines(); return; }
     // The equations decide if the drawing has 3D, which changes the other lines
     const bool before = is3D;
@@ -237,7 +238,7 @@ void Graph::analyzeLines() {
     for (Expression& e : expressions) {
         std::string name;
         std::vector<std::string> params;
-        if (functionHeader(e.text, name, params, options)) names.insert(name);
+        if (!e.isPart() && !e.isCut() && functionHeader(e.text, name, params, options)) names.insert(name);
     }
 
     options.deltaIsLetter = std::any_of(expressions.begin(), expressions.end(), [](const Expression& e) {
@@ -255,7 +256,7 @@ void Graph::analyzeLines() {
         Expression& e = expressions[i];
         e.error.clear(); e.missing.clear(); e.name.clear(); e.function = nullptr; e.shape = nullptr;
         e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.impulses.clear(); e.note.clear(); e.tape = e.exact = nullptr; e.period = 0; e.prepared = false; e.limited = false; e.terms = 0; e.slow = nullptr; e.content.clear(); e.job = nullptr; e.solution.clear(); e.tint.reset(); e.shades.clear(); e.paint.clear(); e.strict = false; e.unsolved = false; e.value = {}; e.result = false; e.arrows.clear(); e.rows = 0; e.cells.clear(); e.numbers.clear(); e.integer = false; e.inequality = 0; e.kind = Kind::Error;
-        if (e.text.find_first_not_of(" \t") == std::string::npos) { e.kind = Kind::Empty; continue; }
+        if (e.isPart() || e.isCut() || e.text.find_first_not_of(" \t") == std::string::npos) { e.kind = Kind::Empty; continue; }
         try {
             Statement& s = statements[i];
             s = parseStatement(e.text, names, options);
@@ -1075,7 +1076,8 @@ void Graph::applyStyles() {
     if (wave) analyzeLine([&](const std::string& text) { return (double)numberExactly(text); });
     if (quantum) analyzeQuantum([&](const std::string& text) { return (double)numberExactly(text); });
     for (Expression& e : expressions) e.piece = nullptr;
-    if (materials) analyzePieces([&](const std::string& text) { return (double)numberExactly(text); });
+    analyzeCuts(numberExactly);
+    if (materials) { analyzeParts(numberExactly); analyzePieces(numberExactly); }
     for (Expression& e : expressions) {
         if (e.kind == Kind::Color) continue;
         if (magnetic && e.kind == Kind::Curve)
@@ -1349,6 +1351,8 @@ void Graph::write(std::ostream& file, Written what) const {
     file << "OpenGLGrapher 3\n";
     if (what == Everything) { std::istringstream in(notes); for (std::string line; std::getline(in, line);) file << "# " << line << '\n'; }
     file << (wave ? "Line " + tl.text() : quantum ? "Quantum " + quant.text() : simulate ? "Equations " + sim.text() : materials ? "Materials " + mat.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D");
+    if (cutPart) file << " cutpart=" << cutPart;
+    if (cutLog) file << " cutlog=1";
     if (what == Everything && !view.empty()) file << " view=" << view;
     file << '\n';
     file.precision(17);
@@ -1429,6 +1433,7 @@ bool Graph::read(std::istream& file) {
     antenna = line.rfind("Antenna", 0) == 0;
     materials = line.rfind("Materials", 0) == 0;
     mat = MaterialOptions{};
+    cutPart = 0; cutLog = false;
     quantum = line.rfind("Quantum", 0) == 0;
     quant = QuantumOptions{};
     wave = line.rfind("Line", 0) == 0;
@@ -1442,6 +1447,8 @@ bool Graph::read(std::istream& file) {
         std::istringstream in(line);
         for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) {
             if (word.rfind("view=", 0) == 0) view = word.substr(5);
+            else if (word.rfind("cutpart=", 0) == 0) cutPart = std::clamp(std::atoi(word.c_str() + 8), 0, 3);
+            else if (word.rfind("cutlog=", 0) == 0) cutLog = word[7] == '1';
             else if (wave) tl.set(word.substr(0, equal), word.substr(equal + 1));
             else if (quantum) quant.set(word.substr(0, equal), word.substr(equal + 1));
             else if (materials) mat.set(word.substr(0, equal), word.substr(equal + 1));

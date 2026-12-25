@@ -1,0 +1,52 @@
+#ifndef SOLID_H
+#define SOLID_H
+
+#include "magnetic.h"
+#include "materials.h"
+
+// Magnetic field of the parts of build.h, in 3D, with finite elements. The elements are bricks of eight points, whose sides follow
+// the faces of the parts, and their integrals use the corners. The unknown is the scalar potential: H = T - grad(W), where T is the
+// known vector potential of the current of each coil, that only exists in its hole and in its wire. So the currents are exact around
+// any closed path, and there is only one unknown for each point. See docs/FEM.md
+struct SolidSolution {
+    std::vector<double> lines[3];                // of the grid, in the unit of the graph
+    int size[3] = {};                            // of them
+    std::vector<float> h[3], hi[3];              // A/m at the sides of the bricks. hi: the other part of an alternating field, or empty
+    std::vector<float> mu[3];                    // of each brick, in H/m, for each direction
+    std::vector<float> own[3];                   // remanence of each brick, or empty
+    std::vector<short> part;                     // of each brick, or -1
+    MaterialRequest request;
+    FemProblem problem;                          // the same parts, with their materials and circuits
+    std::string error, warning;
+    struct Part { double volume = 0, mean = 0, highest = 0, core = 0; glm::dvec3 force{0}; bool alone = true, body = false; };
+    std::vector<Part> parts;                     // of the request
+    // A coil, or several that are joined in series
+    struct Coil { int winding = -1; std::vector<int> parts; std::complex<double> amperes = 0, volts = 0, linkage = 0; double resistance = 0, load = 0, gives = 0; };
+    std::vector<Coil> coils;
+    std::vector<double> inductance;              // of them, by rows
+    double energy = 0, core = 0, lost = 0, highest = 0;       // the energy is the largest one of each turn
+    double change = NAN;                         // of the energy, from the calculation with larger bricks
+    int unknowns = 0, steps = 0, rounds = 0;     // rounds: of the iron
+    bool finished = false;
+
+    bool alternating() const { return !hi[0].empty(); }
+    // In teslas. The place is in the unit of the graph. of an alternating field: at the moment of its largest energy
+    glm::dvec3 at(const glm::dvec3& p) const;
+    double strength(const glm::dvec3& p) const;  // the largest one of each turn
+    int partAt(const glm::dvec3& p) const;       // or -1
+    glm::dvec3 low() const { return {lines[0].front(), lines[1].front(), lines[2].front()}; }
+    glm::dvec3 high() const { return {lines[0].back(), lines[1].back(), lines[2].back()}; }
+
+private:
+    void both(const glm::dvec3& p, glm::dvec3& re, glm::dvec3& im) const;
+};
+struct SolidPicture { std::shared_ptr<const SolidSolution> solution; std::string error; };
+
+SolidSolution solveSolid(const MaterialRequest& request, int bricks);
+void solveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);       // from larger bricks to smaller ones
+using SolidSolver = Newest<MaterialRequest, SolidPicture>;
+
+// The slice, the lines, the arrows and the whole field, for the same drawing as the field of the wires
+std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolution>& solution, const FieldOptions& options, double range);
+
+#endif // SOLID_H

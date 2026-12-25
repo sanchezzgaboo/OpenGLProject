@@ -38,15 +38,21 @@ glm::dvec2 View2D::toPixel(glm::dvec2 g, const Viewport& v) const {
     return {(g.x - center.x) / unitsPerPixel.x + v.x + v.width * 0.5, (center.y - g.y) / unitsPerPixel.y + v.y + v.height * 0.5};
 }
 
-glm::vec3 View3D::eye() const {
-    const double a = glm::radians(yaw), b = glm::radians(pitch);
+static glm::vec3 turnedEye(const View3D& v) {
+    const double a = glm::radians(v.yaw), b = glm::radians(v.pitch);
     return glm::vec3(glm::dvec3(std::cos(b) * std::cos(a), std::cos(b) * std::sin(a), std::sin(b)) * 5.0);
+}
+
+glm::vec3 View3D::eye() const {
+    const glm::vec3 e = turnedEye(*this);
+    return upright ? glm::vec3(e.x, e.z, -e.y) : e;
 }
 glm::mat4 View3D::matrix(const Viewport& v, float fieldOfView) const {
     const float aspect = (float)v.width / (float)std::max(v.height, 1);
     // In a narrow window the angle grows, so the cube always fits
     const float fov = 2 * std::atan(std::tan(glm::radians(fieldOfView * 0.5f)) / std::min(aspect, 1.0f));
-    return glm::perspective(fov, aspect, 0.5f, 40.0f) * glm::lookAt(eye(), glm::vec3(0), glm::vec3(0, 0, 1));
+    const glm::mat4 turn = upright ? glm::mat4(glm::vec4(1, 0, 0, 0), glm::vec4(0, 0, 1, 0), glm::vec4(0, -1, 0, 0), glm::vec4(0, 0, 0, 1)) : glm::mat4(1);
+    return glm::perspective(fov, aspect, 0.5f, 40.0f) * glm::lookAt(turnedEye(*this), glm::vec3(0), glm::vec3(0, 0, 1)) * turn;
 }
 
 // The shader with its functions, and with the color of the expression: one, or a map
@@ -95,6 +101,13 @@ bool Renderer::create(std::string& error) {
     if (!slice_) return false;
     volume_ = CreateShader(ParseShader(SHADER_Volume), error);
     if (!volume_) return false;
+    model_ = CreateShader(ParseShader(SHADER_Model), error);
+    if (!model_) return false;
+    glGenVertexArrays(1, &modelVao_); glGenBuffers(1, &modelVbo_); glGenBuffers(1, &modelEbo_);
+    glBindVertexArray(modelVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, modelVbo_);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, modelEbo_);
+    for (int i = 0; i < 3; i++) { glVertexAttribPointer(i, 3, GL_FLOAT, GL_FALSE, sizeof(Model::Vertex), (void*)(i * sizeof(glm::vec3))); glEnableVertexAttribArray(i); }
     painting_ = CreateShader(ParseShader(SHADER_Painting), error);
     if (!painting_) return false;
     glGenVertexArrays(1, &paintingVao_); glGenBuffers(1, &paintingVbo_);
@@ -554,7 +567,7 @@ unsigned long long contentKey(const Graph& graph, const Expression& e, double ra
 bool Renderer::same(const Shown& now) {
     static_assert(std::is_trivially_copyable_v<Settings>, "Settings are compared by their bytes");
     const bool equal = ready_ && now.version == last_.version && now.is3D == last_.is3D && now.width == last_.width && now.height == last_.height &&
-                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && now.painting == last_.painting && now.turn == last_.turn && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
+                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && now.model == last_.model && now.painting == last_.painting && now.turn == last_.turn && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
     if (!equal) { last_ = now; std::memcpy(&last_.settings, &now.settings, sizeof(Settings)); }
     return equal;
 }
@@ -617,7 +630,7 @@ std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewpor
 
 std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
     if (receive()) ready_ = false;
-    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings, graph.magnetic ? field : nullptr, graph.magnetic ? fieldScale.low : 0, graph.magnetic ? fieldScale.high : 0, sheet, block})) {
+    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings, field, field ? fieldScale.low : 0, field ? fieldScale.high : 0, sheet, block, nullptr, {1, 0}, model})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(smooth_, v.width, v.height, 4);
@@ -665,7 +678,7 @@ void Renderer::drawPainting(const View2D& view, const Viewport& v, float scale, 
     set(painting_, "u_line", t.dark ? glm::vec3(1) : glm::vec3(0.05f, 0.05f, 0.1f));
     glBindVertexArray(paintingVao_);
     GLCall(glDrawArrays(GL_TRIANGLES, 0, (int)p.vertices.size()));
-    if (!settings.mesh || p.mesh.empty()) return;
+    if (!(settings.mesh || p.wire) || p.mesh.empty()) return;
     glUseProgram(basic_);
     glm::mat4 m(1);
     const glm::vec2 offset = glm::vec2(p.center - view.center) / half;
@@ -1286,7 +1299,7 @@ void Renderer::drawCurrent(const Expression& e, const std::vector<Path>& paths, 
 void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewport& v, float scale, const Settings& settings, bool plane) {
     const FieldPicture& f = *field;
     const Theme t = currentTheme(settings);
-    if (fieldScale.high <= 0 || f.range != view.range) return;
+    if (fieldScale.high <= 0 || (f.range != view.range && !f.linear)) return;
     const float range = (float)view.range;
     if (plane) {
         if (!f.options.slice || !f.slice || std::fabs(f.options.offset) > view.range) return;
@@ -1299,14 +1312,15 @@ void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewpor
         }
         glUseProgram(slice_);
         set(slice_, "u_MVP", mvp);
-        const glm::dvec3 o = f.options.place(0, 0), a = f.options.place(1, 0) - o, b = f.options.place(0, 1) - o;
+        const glm::dvec3 o = f.options.place(0, 0), a = (f.options.place(1, 0) - o) * (f.range / view.range), b = (f.options.place(0, 1) - o) * (f.range / view.range);
         set(slice_, "u_center", glm::vec3(o / view.range));
         set(slice_, "u_right", glm::vec3(a));
         set(slice_, "u_up", glm::vec3(b));
         set(slice_, "u_values", 0);
         set(slice_, "u_size", (float)f.size);
-        set(slice_, "u_limits", glm::vec2(std::log10(fieldScale.low), std::log10(fieldScale.high)));
-        set(slice_, "u_opacity", 0.8f);
+        set(slice_, "u_limits", f.linear ? glm::vec2(0, fieldScale.high) : glm::vec2(std::log10(fieldScale.low), std::log10(fieldScale.high)));
+        set(slice_, "u_opacity", f.linear ? 0.94f : 0.8f);
+        set(slice_, "u_weak", f.linear ? 0.22f : 0.8f);
         glm::vec3 colors[9];
         for (int i = 0; i < 9; i++) colors[i] = strengthColor(i / 8.0);
         glUniform3fv(glGetUniformLocation(slice_, "u_colors"), 9, &colors[0].x);
@@ -1529,7 +1543,8 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     }
 
     drawCrossings(graph, mvp, view.range, v, scale, settings, false);
-    if (graph.magnetic && field) for (const bool plane : {false, true}) drawField(view, mvp, v, scale, settings, plane);
+    if (model) drawModel(view, mvp, t);
+    if (field) for (const bool plane : {false, true}) drawField(view, mvp, v, scale, settings, plane);
 
     for (const Sheet* part = sheet.get(); part; part = part->next.get()) {
         const int n = part->size, rows = part->rows ? part->rows : n;
@@ -1570,7 +1585,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             lines.insert(lines.end(), {p.x, p.y, p.z, color.r, color.g, color.b, alpha});
     };
     // They would go through the colors
-    if (settings.floorGrid && !block && (!sheet || sheet->floor)) for (int i = -(int)(range / step * 1.0001f); i * step <= range * 1.0001f; i++) {
+    if (settings.floorGrid && !block && !model && (!sheet || sheet->floor)) for (int i = -(int)(range / step * 1.0001f); i * step <= range * 1.0001f; i++) {
         const float c = i * step / range;
         if (i == 0) continue;
         line({c, -1, 0}, {c, 1, 0}, t.majorGrid(), 0.8f);
@@ -1597,6 +1612,42 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     GLCall(glDrawArrays(GL_LINES, (int)thin, (int)(lines.size() / 7 - thin)));
     if (block) drawBlock(view, mvp, settings, t);
     glDisable(GL_DEPTH_TEST);
+}
+
+// The parts, without the side of the plane that is nearer to the eye when they are cut
+void Renderer::drawModel(const View3D& view, const glm::mat4& mvp, const Theme& t) {
+    const Model& m = *model;
+    glBindVertexArray(modelVao_);
+    if (modelShown_ != model) {
+        std::vector<Model::Vertex> all = m.vertices;
+        for (const glm::vec3& p : m.edges) all.push_back({p, glm::vec3(0), t.dark ? glm::vec3(0.06f) : glm::vec3(0.12f)});
+        glBindBuffer(GL_ARRAY_BUFFER, modelVbo_);
+        glBufferData(GL_ARRAY_BUFFER, all.size() * sizeof(Model::Vertex), all.data(), GL_DYNAMIC_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.indices.size() * sizeof(unsigned int), m.indices.data(), GL_DYNAMIC_DRAW);
+        modelShown_ = model;
+    }
+    glUseProgram(model_);
+    set(model_, "u_MVP", mvp);
+    set(model_, "u_scale", (float)(1 / view.range));
+    set(model_, "u_eye", view.eye());
+    glm::vec4 clip = m.clip;
+    clip.w /= (float)view.range;
+    if (glm::dot(glm::vec3(clip), view.eye()) < clip.w) clip = -clip;
+    glUniform4fv(glGetUniformLocation(model_, "u_clip"), 1, &clip.x);
+    const auto faces = [&] { GLCall(glDrawElements(GL_TRIANGLES, (int)m.indices.size(), GL_UNSIGNED_INT, nullptr)); };
+    set(model_, "u_nearer", 0.0f);
+    set(model_, "u_opacity", m.opacity);
+    if (m.opacity < 1) {
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        faces();
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthFunc(GL_LEQUAL);
+        faces();
+        glDepthFunc(GL_LESS);
+    } else faces();
+    set(model_, "u_nearer", 0.0008f);
+    set(model_, "u_opacity", 0.75f);
+    GLCall(glDrawArrays(GL_LINES, (int)m.vertices.size(), (int)m.edges.size()));
 }
 
 // The lines between the points of a sheet, a little nearer than it
@@ -1636,7 +1687,7 @@ void Renderer::drawBlock(const View3D& view, const glm::mat4& mvp, const Setting
         for (int k = 0; k < 3; k++) for (const float side : {b.low, b.high}) {
             if ((side == b.high ? eye[k] > side : eye[k] < side) != front) continue;
             const int u = (k + 1) % 3, v = (k + 2) % 3;
-            for (int i = 0; i < b.size; i += settings.mesh ? 1 : b.size - 1) for (const auto& [x, y] : {std::pair<int, int>{u, v}, {v, u}}) {
+            for (int i = 0; i < b.size; i += settings.mesh && b.grid ? 1 : b.size - 1) for (const auto& [x, y] : {std::pair<int, int>{u, v}, {v, u}}) {
                 glm::vec3 from(side), to(side);
                 from[x] = to[x] = b.low + (b.high - b.low) * i / (b.size - 1);
                 from[y] = b.low; to[y] = b.high;

@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Step 1 is what is built: a core of iron sheets and two coils. A dot is a wire whose current comes to you, and a cross one that goes away. Drag the parts, or write their sizes. Then go to the step 2 to see the mesh, and to the step 3 to see the field.
+Materials frequency=60 stage=0
+color=0 at_part=core at_shape=window at_w=6 at_h=6 at_leg=1.2 at_depth=2 : Core
+color=1 at_part=coil at_w=1.35 at_depth=2.15 at_thick=0.7 at_length=3.2 at_x=-2.4 at_winding=1 at_turns=200 at_feed=17 : Primary
+color=2 at_part=coil at_w=1.35 at_depth=2.15 at_thick=0.7 at_length=3.2 at_x=2.4 at_winding=2 at_turns=N at_ohms=8 : Secondary
+color=3 min=20 max=400 step=1 : N = 100

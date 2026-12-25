@@ -6,7 +6,9 @@
 #include "monitor.h"
 #include "points.h"
 #include "renderer.h"
+#include "solid.h"
 
+#include <array>
 #include <deque>
 #include <map>
 #include <optional>
@@ -15,6 +17,12 @@
 
 struct ImFont;
 struct ImDrawList;
+
+// What is drawn of a field in 3D
+struct SolidLook { std::shared_ptr<const SolidSolution> solution; FieldOptions options; double range = 5; long serial = 0; std::string key() const; };
+struct SolidShown { std::shared_ptr<const FieldPicture> picture; };
+using SolidLooks = Newest<SolidLook, SolidShown>;
+SolidLooks makeSolidLooks();
 
 // Interface: list of expressions, switch between 2D and 3D, and mouse on the graph.
 // All positions are in window units; main converts them to framebuffer pixels.
@@ -29,12 +37,16 @@ public:
     bool panelOpen = true, menuOpen = true;
     std::map<int, JobPtr> jobs;           // of the renderer, by the id of the expression
     std::string shaderError;              // of the last frame
-    std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
-    const FieldScale& fieldScale() const { return scale3D_; }
+    std::shared_ptr<const FieldPicture> fieldPicture() const {
+        if (graph.materials) return graph.mat.space && graph.mat.stage == MaterialOptions::Field && looks_.now() ? looks_.now()->picture : nullptr;
+        return graph.magnetic ? solver_.now() : nullptr;
+    }
+    const FieldScale& fieldScale() const { return graph.materials ? solidScale_ : scale3D_; }
+    std::shared_ptr<const Model> model() const { return graph.materials && graph.mat.space ? model_ : nullptr; }
     std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : graph.antenna ? antennaSheet_ : nullptr; }
     glm::dvec2 paintingTurn() const { return graph.quantum ? quantumTurn_ : glm::dvec2(std::cos(antennaPhase_), std::sin(antennaPhase_)); }
     std::shared_ptr<const Painting> painting() const { return graph.materials ? painting_ : graph.quantum ? quantumPainting_ : nullptr; }
-    std::shared_ptr<const Block> block() const { return graph.simulate ? simBlock_ : graph.quantum ? quantumBlock_ : nullptr; }
+    std::shared_ptr<const Block> block() const { return graph.simulate ? simBlock_ : graph.quantum ? quantumBlock_ : fieldBlock_; }
     void stopAt(double time) { simTime_ = time; simPlaying_ = false; simStill_ = true; }    // of the equations, for the images
 
     void loadFonts();
@@ -45,7 +57,7 @@ public:
     void frameDone(double milliseconds, double graphics, bool busy);     // work of the processor and of the graphics card. busy: a calculation continues
     bool testing() const { return test_.running; }
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()); }
+    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (solids_.job() || looks_.job())) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
@@ -140,7 +152,7 @@ private:
     } sweep_;
     struct Edge { char text[300] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
-    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; QuantumOptions quant; LineOptions tl; int active = 0; std::vector<int> place; };
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; QuantumOptions quant; LineOptions tl; int cutPart = 0; bool cutLog = false; int active = 0; std::vector<int> place; };
     std::vector<Moment> undo_, redo_;
     Moment now_;
     Moment moment() const;
@@ -270,6 +282,52 @@ private:
     void materialResults(const Expression& e, float width);
     void materialLabels();
     void materialGraph();                 // of what changes with time, over the bottom of the drawing
+    void solidPanel(float width);         // the same in 3D, in ui_build.cpp
+    void solidResults(const Expression& e, float width);
+    void solidLabels();
+    // The parts that are built, in ui_build.cpp
+    SolidSolver solids_{solveSolids};
+    SolidLooks looks_ = makeSolidLooks();
+    long solidSerial_ = 0;                // of the solution
+    FieldScale solidScale_;
+    std::shared_ptr<const Model> model_;
+    std::string modelLook_;
+    std::shared_ptr<const Block> fieldBlock_;                // the whole field, also of the wires
+    std::shared_ptr<const std::vector<float>> cloudShown_;
+    std::array<double, 7> cloudLook_{};
+    std::pair<int, std::string> fitNote_;                    // of the last coil that was fitted
+    struct Handle { int id; glm::dvec2 place; std::function<void(Expression&, glm::dvec2)> apply; bool moves; };
+    std::vector<Handle> handlesNow_;
+    int grabbedHandle_ = -1, movingPart_ = 0;                // with the mouse
+    std::vector<int> movingWith_;                            // that one, and the coils that are on it
+    glm::dvec2 partStart_{0}, partMoved_{0}, grabbedAt_{0};
+    bool writable(const Expression& e, const char* name) const;
+    void write(Expression& e, const char* name, double v);
+    void build(const std::string& what);
+    void partRow(Expression& e, float width);
+    void fitParts();
+    void drawBuild();
+    std::vector<Handle> handlesOf(const Expression& e);
+    bool moveParts();
+    void askSolids();
+    void makeCloud();
+    void lookRows(FieldOptions& o, float width, float after);
+    void mouseLabel(const std::vector<std::string>& texts);
+    // The straight cuts, in ui_cuts.cpp
+    struct CutCurve { std::string look; glm::dvec3 from{0}, to{0}; std::vector<double> value, formula; };
+    std::map<int, CutCurve> cuts_;        // by the id of the expression
+    int drawingCut_ = 0;                  // 1: it waits for the mouse. 2: its start is already there
+    glm::dvec3 cutStart_{0}, cutEnd_{0};
+    double cutHover_ = NAN;
+    float cutTop_ = 0;
+    bool measures() const;                // there is a field to measure
+    std::vector<const char*> cutNames(const char*& unit) const;
+    std::vector<double> measure(const std::vector<glm::dvec3>& places, int part) const;
+    glm::dvec2 projected(const glm::dvec3& p) const;
+    bool onPlane(const FieldOptions& o, glm::dvec3& place) const;
+    void cutPanel(float width);
+    void cutRow(Expression& e, float width);
+    void drawCuts();
     void timeBar(double total, float width);      // play, back to the start and the time
     std::shared_ptr<const MaterialPicture> materialNow_;     // the last one, at the moment that is seen
     std::string materialMovie_;           // the problem of the time that is seen

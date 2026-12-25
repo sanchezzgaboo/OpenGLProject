@@ -1,5 +1,7 @@
 // The files: every example must open without errors, and saving a list and opening it again must give the same one
 #include "graph.h"
+#include "solid.h"
+#include "tape.h"
 
 #include <cmath>
 #include <cstdio>
@@ -40,7 +42,13 @@ int main(int argc, char** argv) {
             check(e.error.empty(), name + ": " + e.text + ": " + e.error);
             check(e.kind != Kind::Empty, name + ": " + e.text + " does nothing");
         }
-        if (g.materials) {
+        if (g.materials && g.mat.space) {
+            SolidPicture last;
+            check(g.is3D, name + " is in 3D");
+            solveSolids(g.pieces(), [&](SolidPicture p) { last = std::move(p); });
+            check(last.solution && last.solution->finished && last.error.empty() && last.solution->highest > 0, name + " has a field: " + last.error);
+            if (last.solution) for (const auto& part : last.solution->parts) check(part.volume > 0, name + ": all its parts have bricks");
+        } else if (g.materials) {
             MaterialPicture last;
             solveMaterials(g.pieces(), [&](MaterialPicture p) { last = std::move(p); });
             check(last.solution && last.finished && last.error.empty(), name + " has a field: " + last.error);
@@ -69,6 +77,63 @@ int main(int argc, char** argv) {
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
     for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+
+    // Parts with their sizes, and straight cuts
+    {
+        Graph g;
+        g.materials = true;
+        const int core = g.addPart("core", "Core", {});
+        const int first = g.addPart("coil", "", {{"turns", "50"}});
+        check(g.expressions[first].isPart() && !g.expressions[first].blank(), "a part without a name is not an empty line");
+        g.analyze();
+        check(g.fitCoil(g.expressions[first]).empty(), "a coil goes on the core");
+        g.analyze();
+        const int second = g.addPart("coil", "", {{"turns", "50"}});
+        g.analyze();
+        check(g.fitCoil(g.expressions[second]).empty(), "another one too");
+        g.analyze();
+        check(g.expressions[core].part && g.expressions[first].part && g.expressions[second].part && std::fabs(g.expressions[first].part->at.x + g.expressions[second].part->at.x) < 1e-9 && g.expressions[first].part->at.x != 0, "each one on its leg");
+        const MaterialRequest flat = g.pieces();
+        int coils = 0;
+        for (const auto& p : flat.pieces) coils += p.id == g.expressions[first].id;
+        check(coils == 2, "the cut of a coil has two sides");
+        MaterialPicture last;
+        solveMaterials(flat, [&](MaterialPicture p) { last = std::move(p); });
+        check(last.solution && last.error.empty() && std::abs(last.solution->net) < 1e-9, "its currents go and come back " + last.error);
+        g.mat.space = true;
+        check(g.pieces().parts.size() == 3, "the same parts in 3D");
+        // A size with a slider, and one that is wrong
+        g.expressions[core].start["w"] = "2q";
+        g.analyze();
+        check(!g.expressions[core].note.empty() && !g.expressions[core].part, "a size without a value has an error");
+        g.add("q = 4");
+        g.analyze(); g.analyze();
+        check(g.expressions[core].note.empty() && g.expressions[core].part && g.expressions[core].part->width == 8, "a size with a slider: " + g.expressions[core].note);
+        g.expressions[core].start["leg"] = "5";
+        g.analyze();
+        check(!g.expressions[core].note.empty() && !g.expressions[core].part, "a leg that does not fit in the core");
+    }
+    {
+        Graph g;
+        g.is3D = g.magnetic = true;
+        g.addCut({-2, 0, 0}, {4, 0, 0});
+        Expression& cut = g.expressions.back();
+        cut.text = "mu_0 (x^2 + s)";
+        g.analyze();
+        check(cut.isCut() && cut.cut && cut.cut->formula && cut.error.empty(), "a cut with a formula: " + cut.error);
+        if (cut.cut && cut.cut->formula) {
+            const double x = 3, zero = 0, s = 5;
+            const double* in[] = {&x, &zero, &zero, &s};
+            double re = 0, im = 0;
+            check(cut.cut->formula->run(in, 1, &re, &im) && std::fabs(re - 14 * 4e-7 * 3.14159265358979) < 1e-9 * re + 1e-14, "the value of its formula: " + std::to_string(re * 1e6));
+        }
+        cut.start["bx"] = "-2";
+        g.analyze();
+        check(!cut.error.empty() || !cut.note.empty(), "a cut without length");
+        std::istringstream in(text(g));
+        Graph again;
+        check(again.read(in) && again.expressions.back().isCut() && text(again) == text(g), "a cut opens again");
+    }
 
     // The regions of the materials
     const auto solve = [](std::vector<std::vector<std::string>> lines, const std::vector<std::pair<std::string, std::string>>& options) {
