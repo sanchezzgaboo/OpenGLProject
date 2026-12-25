@@ -86,13 +86,15 @@ void UI::antennaPanel(float width) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8 * scale_, 4 * scale_});
     const auto choice = [&](const char* name, bool selected, const char* help) {
         if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
+        ImGui::PushID(row_);                       // two rows can have the same word
         const bool pressed = ImGui::Button(name);
+        ImGui::PopID();
         if (selected) ImGui::PopStyleColor(2);
         tooltip(help);
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* t) { ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(pad + 72 * scale_); };
+    const auto label = [&](const char* t) { if (*t) row_ = t; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(pad + 72 * scale_); };
     const auto word = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::TextDisabled("%s", t); ImGui::SameLine(0, gap); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);

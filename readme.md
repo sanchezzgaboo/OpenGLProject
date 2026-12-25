@@ -247,6 +247,7 @@ The numbers can be complex, such as `[1, j; -j, 2]`, and they can have sliders a
 | `extrema(x^4 + y^4 - 4x y)` | Maximums, minimums and saddle points |
 
 - In 3D, the curve where two surfaces cross is drawn. This can be turned off in Settings, 3D graph.
+- To see only that curve, make them equal: `2x = (x^2 - y^2)/a` is the line where `z = 2x` and `z = (x^2 - y^2)/a` cross, and `f(x, y) = g(x, y)` also works. The button **Line** under it changes to the surface with all the points where both sides are equal. Equations such as `y = x^2` and `x^2 + y^2 = 9` are always surfaces.
 - Restrictions can also be inequalities: `lagrange(x^2 + 2y^2, x^2 + y^2 <= 1)`.
 - The direction of a flux depends on the order of the parameters of the surface. In a closed surface with `oiint` it is always to the outside.
 
@@ -374,7 +375,7 @@ The part **Magnetic field** of **Simulate** is the 3D view, where the curves are
 
 It uses the law of Biot and Savart, and not finite elements (FEM). For wires in air this is the more exact option: there is no mesh, and the space has no end. The limits are:
 
-- Below each wire are its **resistance** and, when it is closed, its **inductance**. With other closed wires there are also their mutual inductance `M` and their coupling `k`. Point at them to see the heat, the flux and the time L/R. The panel has the metal, its temperature and the frequency, which uses only the skin of the wire when it is high.
+- Below each wire are its **resistance** and, when it is closed, its **inductance**. With other closed wires there are also their mutual inductance `M` and their coupling `k`. Point at them to see the heat, the flux and the time L/R. The panel has the metal, its temperature and a frequency. The frequency only changes the resistance and the inductance, because a fast current uses only the skin of the wire. The field is the one of the written currents at one moment, and it does not oscillate. To see it move, write a current such as `5cos(a)` and play the slider `a`.
 - There are no magnetic materials. A coil with an iron core needs finite elements, and here it is calculated as if the core was air. The [road to materials, waves and antennas](docs/ROADMAP.md) is a proposal to add them.
 - The wires are thin compared with their curves. The section below has the error when they are not.
 - The currents are constant, or change slowly. A slider can move them, but there are no induced currents and no waves. The equations of the other part have waves, but not these wires.

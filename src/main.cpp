@@ -74,6 +74,8 @@ struct App {
         ui.jobs = renderer.jobs();
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
+        // Two things under the mouse with the same name, in the last image
+        if (capturing && ImGui::GetCurrentContext()->HoveredIdPreviousFrameItemCount > 1) std::cout << "Repeated name at " << ImGui::GetIO().MousePos.x << " " << ImGui::GetIO().MousePos.y << std::endl;
         ImGui::NewFrame();
         ui.frame(seconds);
         renderer.field = ui.fieldPicture();
@@ -364,6 +366,7 @@ int main(int count, char** given) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ImGui::GetIO().ConfigDebugHighlightIdConflicts = false;      // a message for programmers. The captures write it instead
     ImGui::GetIO().IniFilename = nullptr;
     app.ui.loadFonts();
     ImGui_ImplGlfw_InitForOpenGL(app.window, true);

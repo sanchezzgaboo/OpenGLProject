@@ -101,6 +101,7 @@ private:
     float grab_ = 0;                      // from its upper side to the mouse. Also of a slider, from its circle
     bool held_ = false, pressing_ = false, picking_ = false;   // the left side of a line, and the picker of colors is visible
     bool changed_ = true, saveRequest_ = false, dragging_ = false;
+    const char* row_ = "";                // of the options that are being drawn, for the names of its buttons
     double lastEdit_ = -1;                // when the text changed, in seconds
     // Ctrl + Z and Ctrl + Y: the whole list after each change. One that is still happening, such as a drag, waits until it ends
     static constexpr double PAUSE = 0.6;  // seconds without typing that end a change

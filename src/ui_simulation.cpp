@@ -248,6 +248,7 @@ void UI::makeBlock(const Simulation& s) {
 void UI::simulationSwitch(float width) {
     const float pad = 10 * scale_, wide = (width - 2 * pad - 4 * scale_) / 3;
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 4 * scale_});
+    ImGui::PushID("parts");
     for (const int m : {Equations, Magnetic, Antennas, Materials, Quantum, Cable}) {
         if (m == Materials) ImGui::SetCursorPosX(pad);
         else if (m != Equations) ImGui::SameLine(0, 2 * scale_);
@@ -258,6 +259,7 @@ void UI::simulationSwitch(float width) {
         if (selected) ImGui::PopStyleColor(2);
         tooltip(m == Cable ? "A transmission line: standing waves, pulses that return, and the chart of Smith" : m == Quantum ? "A particle in a potential V: its energies, its functions, atoms, and packets that go through barriers" : m == Materials ? "The regions are pieces of iron, copper, magnets... Magnetic and electric fields and heat, with finite elements" : m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
     }
+    ImGui::PopID();
 }
 
 void UI::simulationPanel(float width) {
@@ -269,13 +271,15 @@ void UI::simulationPanel(float width) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8 * scale_, 4 * scale_});
     const auto choice = [&](const char* name, bool selected, const char* help) {
         if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
+        ImGui::PushID(row_);                       // two rows can have the same word
         const bool pressed = ImGui::Button(name);
+        ImGui::PopID();
         if (selected) ImGui::PopStyleColor(2);
         tooltip(help);
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* text) { ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + LABEL * scale_); };
+    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + LABEL * scale_); };
     const auto word = [&](const char* text) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(0, gap); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_);

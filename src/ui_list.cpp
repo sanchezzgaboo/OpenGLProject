@@ -609,7 +609,7 @@ bool UI::row(int index, float width) {
                     return true;
                 }
             }
-        } else if (!active || ImGui::GetTime() - lastEdit_ > 0.8) {   // not while a formula is being written
+        } else if ((!active && e.domain.empty()) || ImGui::GetTime() - lastEdit_ > 0.8) {   // not while a formula is being written
             ImGui::PushStyleColor(ImGuiCol_Text, vec(t.error));
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - side - 12 * scale_);
             ImGui::TextUnformatted(e.error.c_str());
@@ -619,6 +619,15 @@ bool UI::row(int index, float width) {
         ImGui::Dummy({1, 4 * scale_});
     }
     if (e.shape && e.kind != Kind::Field) for (int i = 0; i < (int)e.shape->parameters.size(); i++) { ImGui::SetCursorPosX(side); domainRow(e, i, width - side - 12 * scale_); }
+    if (e.kind == Kind::Crossing || (e.wall && e.kind == Kind::Implicit3D)) {
+        ImGui::SetCursorPosX(side + 9 * scale_);
+        if (ImGui::Button(e.wall ? "Surface" : "Line")) { e.wall = !e.wall; changed_ = true; }
+        tooltip(e.wall ? "All the points where both sides are equal, for any z.\nClick to see only the line where the two surfaces cross" : "The line where the two surfaces cross.\nClick to see all the points where both sides are equal, for any z");
+        ImGui::SameLine(0, 6 * scale_);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled(e.wall ? "for any z" : "where both surfaces cross");
+        ImGui::Dummy({1, 4 * scale_});
+    }
     if (graph.magnetic && (e.kind == Kind::Curve || e.kind == Kind::Point) && e.shape && !e.shape->flat()) {
         if (e.kind == Kind::Curve) { ImGui::SetCursorPosX(side); wireRow(e, width - side - 12 * scale_); }
         ImGui::SetCursorPosX(side + 9 * scale_);
@@ -744,6 +753,7 @@ void UI::domainRow(Expression& e, int parameter, float width) {
             (i ? limits.second : limits.first) = d.text[i];
             if (limits.first.empty() && limits.second.empty()) e.domain.erase(id);
             changed_ = true;
+            lastEdit_ = ImGui::GetTime();
         }
         ImGui::PopItemFlag();
         ImGui::PopStyleColor(3);

@@ -269,6 +269,19 @@ void Graph::analyzeLines() {
                 if (definedBy.count(s.defines) || !points.insert(s.defines).second) throw ExpressionError(s.defines + " is already defined in another line");
                 e.name = s.defines;
             } else if (!s.defines.empty()) {
+                // f(x, y) = g(x, y), when another line says what f is, is where both are equal
+                const auto equation = [&](size_t k) {
+                    const Statement& t = statements[k];
+                    bool other = false;
+                    const std::function<void(const NodePtr&)> look = [&](const NodePtr& n) { other = other || (n->type == Node::Type::UserCall && n->name != t.defines && std::find(names.begin(), names.end(), n->name) != names.end()); for (const NodePtr& c : n->args) if (c) look(c); };
+                    if (is3D && !t.params.empty() && std::all_of(t.params.begin(), t.params.end(), [](const std::string& p) { return p == "x" || p == "y"; })) look(t.lhs);
+                    return other;
+                };
+                const auto change = [&](size_t k) { Statement& t = statements[k]; t.rhs = t.lhs; t.lhs = callOf(t.defines, t.params); t.relation = "="; t.defines.clear(); t.params.clear(); expressions[k].name.clear(); };
+                if (const auto first = definedBy.find(s.defines); first != definedBy.end()) {
+                    if (equation(i)) { change(i); continue; }
+                    if (equation(first->second)) { change(first->second); definedBy.erase(first); }
+                }
                 if (points.count(s.defines) || !definedBy.emplace(s.defines, i).second)
                     throw ExpressionError(s.defines + " is already defined in another line");
                 e.name = s.defines;
@@ -771,6 +784,9 @@ void Graph::makeShape(Expression& e, Shape shape) {
 
     const auto limit = [&](const NodePtr& n) {
         Budget budget(QUICK);
+        std::set<std::string> letters;
+        collectVariables(n, letters, &functions);
+        for (const std::string& l : letters) if (!constants.count(l)) throw ExpressionError("No value for " + l + " in the limits");
         const Value v = compute(n, constants, functions);
         if (v.im != 0 || std::isnan(v.re)) throw ExpressionError("The limits must be real numbers");
         return v.re;
@@ -800,6 +816,7 @@ void Graph::makeShape(Expression& e, Shape shape) {
         NodePtr low, high;
         for (const NodePtr& part : shape.parts) readLimits(part, p.name, low, high);
         if (half == (int)i && !low && !high) { p.high = turn / 2; if (p.line > 0) p.line = turn / 24; }
+        e.shape = std::make_shared<Shape>(shape);                  // so the limits can be corrected, also when they are half written
         try {
             const auto written = e.domain.find(p.name);
             const auto read = [&](const std::string& text, NodePtr& n) {
@@ -817,7 +834,6 @@ void Graph::makeShape(Expression& e, Shape shape) {
             if (low) { p.low = limit(low); p.lowEdge = p.low == -INFINITY ? Edge::MinusReach : Edge::Number; }
             if (high) { p.high = limit(high); p.highEdge = p.high == INFINITY ? Edge::Reach : Edge::Number; }
         } catch (const TooHeavy&) { throw ExpressionError("The limits take too long to calculate"); }
-        e.shape = std::make_shared<Shape>(shape);                  // so the limits can be corrected
         if (p.lowEdge == Edge::Number && p.highEdge == Edge::Number && !(p.low < p.high)) throw ExpressionError("The first limit must be smaller than the last one");
         char text[80];
         std::snprintf(text, sizeof text, "%d %.17g %d %.17g ", p.lowEdge, p.low, p.highEdge, p.high);
@@ -902,7 +918,10 @@ void Graph::interpret(Expression& e, const Statement& s) {
         return isVariable(a, name) && !uses(b, name);
     };
     if (is3D) {
+        const auto flat = [&](const NodePtr& n) { return uses(n, "x") || uses(n, "y"); };
         if (isolated("z")) { e.kind = Kind::Surface; e.function = b; }
+        // Two heights that are equal. y = x^2 and x^2 + y^2 = 9 are still surfaces
+        else if (s.relation == "=" && !z && !e.wall && flat(a) && flat(b) && !isolated("x") && !isolated("y")) { e.kind = Kind::Crossing; e.sides = {a, b}; e.function = minus(a, b); }
         else { e.kind = Kind::Implicit3D; e.function = minus(a, b); }
     } else if (z) {
         e.error = only3D;
@@ -912,6 +931,7 @@ void Graph::interpret(Expression& e, const Statement& s) {
 }
 
 void Graph::generate(Expression& e) {
+    if (e.kind == Kind::Crossing) return;                          // the processor finds it
     const Kind kind = e.kind;
     const bool implicit = kind == Kind::Implicit || kind == Kind::Implicit3D;
     char id[120];
@@ -1306,6 +1326,7 @@ void Graph::write(std::ostream& file, Written what) const {
         if (s.custom >= 0) file << "custom=" << s.custom << ' ';
         text("current", e.current);
         if (e.probe) file << "probe=1 ";
+        if (e.wall) file << "wall=1 ";
         for (auto [name, value] : e.start) if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); file << "at_" << name << '=' << value << ' '; }
         text("opacity", s.opacity); text("width", s.width); text("fillopacity", s.fillOpacity); text("colorname", s.colorName);
         for (const auto& [name, limits] : e.domain) { text(("from_" + name).c_str(), limits.first); text(("to_" + name).c_str(), limits.second); }
@@ -1331,6 +1352,7 @@ void Graph::setProperty(Expression& e, const std::string& name, const std::strin
     else if (name == "custom") s.custom = whole;
     else if (name == "current") e.current = value;
     else if (name == "probe") e.probe = whole != 0;
+    else if (name == "wall") e.wall = whole != 0;
     else if (name.rfind("at_", 0) == 0) { std::string& t = e.start[name.substr(3)]; t = value; std::replace(t.begin(), t.end(), '~', ' '); }
     else if (name == "opacity") s.opacity = value;
     else if (name == "width") s.width = value;

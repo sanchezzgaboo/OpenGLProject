@@ -130,13 +130,15 @@ void UI::fieldPanel(float width) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8 * scale_, 4 * scale_});
     const auto choice = [&](const char* name, bool selected, const char* help) {
         if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
+        ImGui::PushID(row_);                       // two rows can have the same word
         const bool pressed = ImGui::Button(name);
+        ImGui::PopID();
         if (selected) ImGui::PopStyleColor(2);
         tooltip(help);
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* text) { ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + 62 * scale_); };
+    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + 62 * scale_); };
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
     label("Show");
     if (choice("Lines", o.lines, "Lines that follow the field")) o.lines = !o.lines;
@@ -180,10 +182,12 @@ void UI::fieldPanel(float width) {
     textBox(0, "temperature", o.temperature, "20", 36 * scale_, "Temperature of the wires, in degrees Celsius");
     ImGui::SameLine(0, gap);
     ImGui::TextDisabled("\xC2\xB0""C");
-    ImGui::SameLine(0, 2 * gap);
-    textBox(0, "hertz", o.frequency, "0", 60 * scale_, "Frequency of the currents, only for the resistance and the inductance. A high one uses only the skin of the wire.\nThe current of each wire is then its effective value (RMS)");
+    label("R, L at");
+    textBox(0, "hertz", o.frequency, "0", 60 * scale_, "It only changes the resistance and the inductance of the wires: with a high frequency the current only uses their skin.\nThe field is the one of the currents that are written, at one moment, and it does not oscillate.\nTo see it move, write a current such as 5cos(a) and play the slider a");
     ImGui::SameLine(0, gap);
-    ImGui::TextDisabled("Hz");
+    if (o.hertz > 0) ImGui::TextDisabled("Hz, skin of %s", withUnit(1 / std::sqrt(3.14159265358979323846 * o.hertz * 4e-7 * 3.14159265358979323846 * o.conductivity()), "m", 3).c_str());
+    else ImGui::TextDisabled("Hz, a constant current");
+    tooltip("At this depth the current is already 37 % of the one at the surface. If it is larger than the radius, the frequency changes almost nothing");
     ImGui::PopStyleVar();
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_);
     ImGui::Separator();
@@ -253,6 +257,7 @@ void UI::measureRow(const Expression& e, float width) {
                 const std::string per = w->second.endless ? "/m" : "";
                 std::string line = "R = " + withUnit(c.resistance, ("ohm" + per).c_str(), 4);
                 if (std::isfinite(c.inductance)) line += "   L = " + withUnit(c.inductance, "H", 4);
+                if (graph.field.hertz > 0) line += "   at " + withUnit(graph.field.hertz, "Hz", 4);
                 ImGui::TextUnformatted(line.c_str());
                 const double loss = c.resistance * e.amperes * e.amperes;
                 std::string help = "Heat: " + withUnit(loss, ("W" + per).c_str(), 4);

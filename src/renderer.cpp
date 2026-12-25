@@ -1163,55 +1163,69 @@ static void drawColored(unsigned int program, unsigned int vao, unsigned int vbo
 
 // The curves where the visible surfaces cross. The part that is behind something is weaker
 void Renderer::drawCrossings(const Graph& graph, const glm::mat4& mvp, double range, const Viewport& v, float scale, const Settings& settings, bool search) {
-    if (!settings.crossings) return;
+    struct Side { Kind kind; NodePtr function; std::shared_ptr<const Shape> shape; std::shared_ptr<const LongFunction> slow; };
+    const auto describe = [&](const Side& s) { return std::to_string((int)s.kind) + (s.kind == Kind::Patch ? s.shape->content : contentOf(s.function, graph.constants, graph.functions)); };
+    // line: with the id of the result
+    const auto find = [&](Expression& line, const Side& a, const Side& b, const std::string& name) {
+        Shape shape;
+        shape.content = "crossing";                      // the same for all, so after a slow one it always uses a Job
+        line.shape = std::make_shared<Shape>(shape);
+        trace(line, name + placeText({range}), [first = a, second = b, range, constants = graph.constants, functions = graph.functions](const std::function<void(Drawing)>& send) {
+            const auto prepare = [&](const Side& s) {
+                CrossingSurface c;
+                if (s.kind == Kind::Patch) c.shape = s.shape;
+                else if (s.kind == Kind::Surface) c.height = s.slow ? s.slow : LongFunction::build(s.function, constants, functions, {"x", "y"}, 0);
+                else c.level = s.slow ? s.slow : LongFunction::build(s.function, constants, functions, {"x", "y", "z"}, -1);
+                return c;
+            };
+            Drawing d;
+            try { d.paths = crossingCurves(prepare(first), prepare(second), range); } catch (const ExpressionError&) {}
+            send(std::move(d));
+        });
+    };
+    const auto draw = [&](Expression& line, float width, glm::vec3 color) {
+        const auto found = traced_.find(line.id);
+        if (found == traced_.end() || !found->second.now || found->second.now->paths.empty()) return;
+        glDepthMask(GL_FALSE);
+        const float opacity = line.opacity;
+        for (const bool behind : {true, false}) {
+            line.opacity = behind ? 0.28f * opacity : opacity;
+            glDepthFunc(behind ? GL_GREATER : GL_LESS);
+            drawPaths3D(graph, line, found->second.now->paths, mvp, (float)range, v, width, color);
+        }
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+    };
+
     std::vector<const Expression*> surfaces;
-    for (const Expression& item : graph.expressions) {
+    if (settings.crossings) for (const Expression& item : graph.expressions) {
         const Expression* e = last(item);
         if (!e || !item.visible || item.opacity <= 0 || !(e->kind == Kind::Surface || e->kind == Kind::Implicit3D || e->kind == Kind::Patch)) continue;
         if (e->slow && e->kind == Kind::Implicit3D && e->slow->terms() > 200) continue;
         surfaces.push_back(e);
         if (surfaces.size() == 8) break;
     }
-    if (surfaces.size() < 2) return;
-    const auto describe = [&](const Expression& e) { return std::to_string((int)e.kind) + (e.kind == Kind::Patch ? e.shape->content : contentOf(e.function, graph.constants, graph.functions)); };
+    std::vector<Side> sides;
     std::vector<std::string> names;
-    if (search) for (const Expression* e : surfaces) names.push_back(describe(*e));
+    for (const Expression* e : surfaces) { sides.push_back({e->kind, e->function, e->shape, e->slow}); if (search) names.push_back(describe(sides.back())); }
     for (size_t i = 0; i < surfaces.size(); i++) for (size_t j = i + 1; j < surfaces.size(); j++) {
         const Expression &a = *surfaces[i], &b = *surfaces[j];
         Expression line;
         line.id = -(std::min(a.id, b.id) * 30011 + std::max(a.id, b.id));
+        if (search) find(line, sides[i], sides[j], names[i] + "&" + names[j]);
+        else draw(line, settings.lineWidth * 1.15f * scale, currentTheme(settings).text);
+    }
+    // The ones of the list, such as 2x = x^2 - y^2. They are over the others, that can be in the same place
+    for (const Expression& item : graph.expressions) {
+        const Expression* e = last(item);
+        const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
+        if (!e || e->kind != Kind::Crossing || !item.visible || item.opacity <= 0 || !item.style.lines || width <= 0) continue;
+        Expression line = item;
         if (search) {
-            Shape shape;
-            shape.content = "crossing";                  // the same for all, so after a slow one it always uses a Job
-            line.shape = std::make_shared<Shape>(shape);
-            struct Side { Kind kind; NodePtr function; std::shared_ptr<const Shape> shape; std::shared_ptr<const LongFunction> slow; };
-            const Side sides[2] = {{a.kind, a.function, a.shape, a.slow}, {b.kind, b.function, b.shape, b.slow}};
-            trace(line, names[i] + "&" + names[j] + placeText({range}), [first = sides[0], second = sides[1], range, constants = graph.constants, functions = graph.functions](const std::function<void(Drawing)>& send) {
-                const auto prepare = [&](const Side& s) {
-                    CrossingSurface c;
-                    if (s.kind == Kind::Patch) c.shape = s.shape;
-                    else if (s.kind == Kind::Surface) c.height = s.slow ? s.slow : LongFunction::build(s.function, constants, functions, {"x", "y"}, 0);
-                    else c.level = s.slow ? s.slow : LongFunction::build(s.function, constants, functions, {"x", "y", "z"}, -1);
-                    return c;
-                };
-                Drawing d;
-                try { d.paths = crossingCurves(prepare(first), prepare(second), range); } catch (const ExpressionError&) {}
-                send(std::move(d));
-            });
-            continue;
-        }
-        const auto found = traced_.find(line.id);
-        if (found == traced_.end() || !found->second.now || found->second.now->paths.empty()) continue;
-        const float width = settings.lineWidth * 1.15f * scale;
-        const glm::vec3 color = currentTheme(settings).text;
-        glDepthMask(GL_FALSE);
-        for (const bool behind : {true, false}) {
-            line.opacity = behind ? 0.28f : 1;
-            glDepthFunc(behind ? GL_GREATER : GL_LESS);
-            drawPaths3D(graph, line, found->second.now->paths, mvp, (float)range, v, width, color);
-        }
-        glDepthFunc(GL_LESS);
-        glDepthMask(GL_TRUE);
+            shown_[item.id] = *e;
+            const Side a = {Kind::Surface, e->sides.first, nullptr, nullptr}, b = {Kind::Surface, e->sides.second, nullptr, nullptr};
+            find(line, a, b, describe(a) + "=" + describe(b));
+        } else draw(line, 1.4f * width, colorOf(item, currentTheme(settings)));
     }
 }
 
@@ -1421,7 +1435,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             }
             continue;
         }
-        if (ready && ready->shape && !ready->shape->flat() && item.visible && item.opacity > 0 && (item.opacity < 1) == transparent) {
+        if (ready && ready->kind != Kind::Error && ready->shape && !ready->shape->flat() && item.visible && item.opacity > 0 && (item.opacity < 1) == transparent) {
             shown_[item.id] = *ready;
             const Sight sight = {glm::dvec3(-view.range), glm::dvec3(view.range), glm::dvec3(view.range / 400), view.range * (ready->kind == Kind::Curve ? 1 : std::sqrt(2.0))};
             const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;

@@ -35,6 +35,7 @@ enum class Kind {
     Surface,      // z = f(x, y)
     Implicit3D,   // F(x, y, z) = 0
     Patch,        // surface with two parameters
+    Crossing,     // f(x, y) = g(x, y) in 3D: the line where z = f and z = g cross. See Expression::sides
     Field,        // a vector for each point, or one arrow
     Matrix,       // a matrix, or a list of numbers. Expression::solution has its values
     Extremes,     // the maximums and minimums of lagrange(f, g = c)
@@ -72,6 +73,7 @@ struct Expression {
     double exactValue = 0;               // of the animation, because the text is rounded
     std::string current;                 // of a wire, in amperes. It can use the names of other lines. Empty: 1
     bool probe = false;                  // the curve is not a wire: it measures the field
+    bool wall = false;                   // of f(x, y) = g(x, y) in 3D: all the points where it is true, and not only the line
     std::map<std::string, std::string> start;   // of an equation: start0, start1... at t = 0, left and right at the ends, leftedge and rightedge
 
     // Written by Graph::analyze
@@ -106,6 +108,7 @@ struct Expression {
     bool strict = false;                 // < or >: its border is not part of it
     int inequality = 0;                  // -1: fill where F < 0, 1: where F > 0
     NodePtr function;                    // f or F, see Kind
+    std::pair<NodePtr, NodePtr> sides;   // of a Crossing
     std::shared_ptr<const Shape> shape;  // Point, Curve and Patch
     glm::dvec3 place{0};                 // Point
     bool drawn() const { return kind == Kind::Stem || kind == Kind::Evolution || kind == Kind::Measure || kind == Kind::Extremes || shape || (function && kind != Kind::Definition); }

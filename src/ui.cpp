@@ -192,7 +192,7 @@ UI::Moment UI::moment() const {
     m.active = activeId_;
     for (const Expression& e : graph.expressions) {                // only what the user edits
         Expression c;
-        c.id = e.id; c.text = e.text; c.color = e.color; c.visible = e.visible; c.style = e.style; c.domain = e.domain; c.current = e.current; c.probe = e.probe; c.start = e.start;
+        c.id = e.id; c.text = e.text; c.color = e.color; c.visible = e.visible; c.style = e.style; c.domain = e.domain; c.current = e.current; c.probe = e.probe; c.wall = e.wall; c.start = e.start;
         c.sliderMin = e.sliderMin; c.sliderMax = e.sliderMax; c.step = e.step; c.animation = e.animation; c.speed = e.speed;
         m.lines.push_back(std::move(c));
     }

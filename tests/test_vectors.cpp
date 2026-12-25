@@ -125,6 +125,26 @@ static void crossing(const std::string& first, const std::string& second, double
     }
 }
 
+// f(x, y) = g(x, y): the line where both surfaces cross
+static void equal(const std::vector<std::string>& texts, double length) {
+    const Graph g = graphOf(texts, true);
+    const Expression& e = g.expressions.back();
+    if (e.kind != Kind::Crossing) { passed(false, texts, "not a line " + e.error); return; }
+    const auto build = [&](const NodePtr& n) { CrossingSurface s; s.height = LongFunction::build(n, g.constants, g.functions, {"x", "y"}, 0); return s; };
+    const CrossingSurface s[2] = {build(e.sides.first), build(e.sides.second)};
+    double total = 0, worst = 0;
+    for (const Path& p : crossingCurves(s[0], s[1], 5)) for (size_t i = 0; i < p.size(); i++) {
+        if (i) total += glm::distance(p[i], p[i - 1]);
+        if (i && i + 1 < p.size()) for (const CrossingSurface& one : s) {
+            const double* place[] = {&p[i].x, &p[i].y, &p[i].z};
+            double v;
+            one.height->run(place, 1, &v);
+            worst = std::max(worst, std::fabs(v - p[i].z));
+        }
+    }
+    passed((length ? std::fabs(total - length) < 0.002 * length : total > 1) && worst < 1e-6, texts, "length " + std::to_string(total) + ", error " + std::to_string(worst));
+}
+
 int main(int count, char** arguments) {
     if (count > 1) {
         std::ifstream file(arguments[1]);
@@ -140,6 +160,9 @@ int main(int count, char** arguments) {
     }
     using List = std::vector<std::string>;
     const double PI = 3.14159265358979323846;
+    equal({"x^2 + y^2 = 2x"}, 10.540735);                        // an ellipse on the plane z = 2x
+    equal({"a = 8.5", "2x = (x^2-y^2)/a"}, 0);
+    equal({"f(x,y) = 2x", "g(x,y) = x^2+y^2", "f(x,y) = g(x,y)"}, 10.540735);
     // Vectors
     number({"dot((1,2,3),(4,5,6))"}, 32); number({"(1,2)*(3,4)"}, 11); number({"a=(1,2,2)", "norm(a)"}, 3); number({"a=(1,2,2)", "|a|"}, 3); number({"a=(3,4)", "a.x a.y"}, 12);
     cells({"cross((1,2,3),(4,5,6))"}, {-3, 6, -3}, true); cells({"(1,0,0)\\times(0,1,0)"}, {0, 0, 1}, true); cells({"unit((3,4))"}, {0.6, 0.8}); cells({"a=(1,2)", "b=(3,5)", "2a-b"}, {-1, -1});

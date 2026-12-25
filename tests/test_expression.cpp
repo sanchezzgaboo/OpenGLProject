@@ -689,6 +689,16 @@ static void testShapes() {
     expect(g.expressions[3].text == "p=\\left(-1,0.26\\right)", g.expressions[3].text);
     g.expressions[0].domain["t"] = {"2", "1"}; g.analyze();
     expect(g.expressions[0].kind == Kind::Error && g.expressions[0].shape, "wrong limits can be corrected");
+    // Limits of a wire, also when they are half written
+    for (const bool magnetic : {false, true}) for (const auto& [text, high] : std::vector<std::pair<std::string, double>>{{"4pi", 4 * PI}, {"4 pi", 4 * PI}, {"4\\pi", 4 * PI}, {"4\xCF\x80", 4 * PI}, {"4*pi", 4 * PI}, {"4PI", NAN}, {"pi4", 4 * PI}, {"4p", NAN}, {"4j", NAN}, {"4+", NAN}}) {
+        Graph w;
+        w.is3D = true; w.magnetic = magnetic;
+        w.add("(cos(t), sin(t), 0.1t)"); w.add("A = 1"); w.expressions[0].domain["t"] = {"0", text}; w.analyze();
+        const Expression& wire = w.expressions[0];
+        expect(wire.shape && !wire.shape->parameters.empty(), "the limits stay on the screen with " + text);
+        if (std::isnan(high)) expect(wire.kind == Kind::Error, text + " is not a limit");
+        else expect(wire.kind == Kind::Curve && std::fabs(wire.shape->parameters[0].high - high) < 1e-12, "limit " + text + ": " + wire.error);
+    }
     g.options.degrees = true; g.expressions[0].text = "r = 2"; g.analyze();
     expect(g.expressions[0].shape && g.expressions[0].shape->parameters[0].high == 360, "degrees");
     // Lines: near the curve, and cut in the jumps
@@ -826,6 +836,20 @@ int main() {
     kind({"b = 2a", "a = 3"}, Kind::Constant);
     kind({"z = x+y"}, Kind::Error);       kind({"z = x+y"}, Kind::Surface, true);
     kind({"x*y"}, Kind::Error);           kind({"x*y"}, Kind::Surface, true);
+    // Two heights that are equal are a line, and the others are surfaces
+    kind({"2x = (x^2-y^2)/a", "a = 8.5"}, Kind::Crossing, true);   kind({"2x = (x^2-y^2)/8"}, Kind::Implicit);
+    kind({"x^2+y^2=9"}, Kind::Implicit3D, true);          kind({"x = y^2"}, Kind::Implicit3D, true);    kind({"2x < x^2-y^2"}, Kind::Error, true);
+    kind({"f(x,y) = g(x,y)", "f(x,y) = 2x", "g(x,y) = x^2-y^2"}, Kind::Crossing, true);
+    kind({"f(x,y) = 2x", "g(x,y) = x^2-y^2", "f(x,y) = g(x,y)"}, Kind::Crossing, true, 2);
+    kind({"f(x,y) = 2x", "f(x,y) = 3x"}, Kind::Error, true, 1);     kind({"f(x,y) = g(x,y) + 1", "g(x,y) = x y"}, Kind::Surface, true);
+    {
+        Graph g;
+        g.is3D = true; g.add("2x = x^2-y^2"); g.expressions[0].wall = true; g.analyze();
+        expect(g.expressions[0].kind == Kind::Implicit3D && g.save("test_wall.txt"), "all the points of an equation");
+        Graph h;
+        expect(h.load("test_wall.txt") && h.expressions[0].wall, "load an equation as a surface");
+        std::remove("test_wall.txt");
+    }
     kind({"x^2+y^2+z^2=9"}, Kind::Implicit3D, true);      kind({"y = x^2"}, Kind::Implicit3D, true);
     kind({"f(x) = x^2"}, Kind::CurveY);   kind({"f(x,y) = xy"}, Kind::Surface, true);
     kind({"f(x,y) = xy"}, Kind::Definition);
