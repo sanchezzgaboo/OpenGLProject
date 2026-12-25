@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A pulse goes along a cable that is damaged between 6 and 6.3 m. What returns, and when, says where the problem is. The end is well joined.
+Line evolves=1 ohms=50 length=10 span=110
+color=0 : V(t) = e^(-((t - 8)/2)^2)
+color=1 : Z(x) = {6 < x < 6.3: F, 50}
+color=2 : F = 15 {5 <= F <= 200}

@@ -56,7 +56,22 @@ With a voltage the current is not known before the field. For one frequency the 
 
 All of it is repeated in each mesh, while the triangles become smaller. The resistance of a coil is the one of its area full of wire: real ones have space between the wires, so theirs is larger.
 
+## Steps in time
+
+`sigma dA/dt + curl(H) = J`, and `density * capacity * dT/dt = div(k grad T) + losses`. Both have the same form, so they use the same steps.
+
+- The formula is BDF2: the derivative comes from three moments. It is of second order and stable for any step. The first step is a backward Euler.
+- With iron, each step is solved with Newton, from the last solution.
+- The current of each coil and of each solid conductor is one more unknown. They are few, so they are eliminated with a small matrix.
+- A formula with `t` is the mean of 32 places of each step. If not, a square wave has a mean that is not 0, and the flux grows without end.
+- The mesh does not change with time. It is chosen before, with one result at one frequency.
+
+The losses of the core are `K f^F B^B` for each kg or m^3, with the largest B of each place. The numbers of each material can be changed.
+
 ## Tests
+
+In time, the tests check that the error falls as the square of the step, a coil with a capacitor, a square voltage, a sine against the result of one frequency, the energy and the flux when a transformer is connected, and a ball and a bar that change their temperature against exact solutions.
+
 
 `tests_mesh` and `tests_fem` compare with exact solutions: a wire, a coaxial cable, two wires, a cylinder and a sphere of iron in a uniform field, also saturated, a sphere that is a magnet, rings (elliptic integrals), skin effect (Bessel functions), shields, capacitors, spheres, and wires with heat.
 

@@ -248,15 +248,15 @@ void UI::makeBlock(const Simulation& s) {
 void UI::simulationSwitch(float width) {
     const float pad = 10 * scale_, wide = (width - 2 * pad - 4 * scale_) / 3;
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 4 * scale_});
-    for (const int m : {Equations, Magnetic, Antennas, Materials, Quantum}) {
+    for (const int m : {Equations, Magnetic, Antennas, Materials, Quantum, Cable}) {
         if (m == Materials) ImGui::SetCursorPosX(pad);
         else if (m != Equations) ImGui::SameLine(0, 2 * scale_);
         const bool selected = mode() == m;
         const ImVec4 accent = vec(theme_.palette[settings.accent], 0.45f);
         if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
-        if (ImGui::Button(m == Quantum ? "Quantum" : m == Materials ? "Materials" : m == Antennas ? "Antennas" : m == Magnetic ? "Wires" : "Equations", {wide, 0})) setMode(m);
+        if (ImGui::Button(m == Cable ? "Lines" : m == Quantum ? "Quantum" : m == Materials ? "Materials" : m == Antennas ? "Antennas" : m == Magnetic ? "Wires" : "Equations", {wide, 0})) setMode(m);
         if (selected) ImGui::PopStyleColor(2);
-        tooltip(m == Quantum ? "A particle in a potential V: its energies, its functions, atoms, and packets that go through barriers" : m == Materials ? "The regions are pieces of iron, copper, magnets... Magnetic and electric fields and heat, with finite elements" : m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
+        tooltip(m == Cable ? "A transmission line: standing waves, pulses that return, and the chart of Smith" : m == Quantum ? "A particle in a potential V: its energies, its functions, atoms, and packets that go through barriers" : m == Materials ? "The regions are pieces of iron, copper, magnets... Magnetic and electric fields and heat, with finite elements" : m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
     }
 }
 

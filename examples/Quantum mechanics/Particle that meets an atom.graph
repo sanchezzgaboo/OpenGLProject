@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# A small round hill of potential sends it in all the directions, with circles that are waves. Move U: when it is negative, the hill is a hole.
+Quantum space=1 packet=1 low=-25 high=25 place=-10 width=3 speed=2 time=11
+color=0 : V(x,y) = U e^(-(x^2+y^2)/2)
+color=1 : U = 6 {-10 <= U <= 10}

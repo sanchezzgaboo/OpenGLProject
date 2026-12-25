@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# A short piece of cable at the right place cancels what returns. Move d and s until the end of the curve is at the center of the chart. It happens when both are 0.301 m.
+Line ohms=100 length=2.5 stub=1 place=d piece=s
+color=0 : d = 0.2 {0 <= d <= 1}
+color=1 : s = 0.1 {0.01 <= s <= 0.98}

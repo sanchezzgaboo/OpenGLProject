@@ -49,7 +49,12 @@ int main(int argc, char** argv) {
         if (g.quantum) {
             QuantumPicture last;
             solveQuantum(g.particle(), [&](QuantumPicture p) { last = std::move(p); });
-            check(last.error.empty() && g.quantumError().empty() && !last.states.empty(), name + " has states: " + last.error + g.quantumError());
+            check(last.error.empty() && g.quantumError().empty() && (!last.states.empty() || last.film.size() > 100), name + " has states: " + last.error + g.quantumError());
+        }
+        if (g.wave) {
+            LinePicture last;
+            solveLine(g.cable(), [&](LinePicture p) { last = std::move(p); });
+            check(last.error.empty() && g.lineError().empty() && (last.volts.size() > 1 || last.frames.size() > 1), name + " has waves: " + last.error + g.lineError());
         }
         if (g.simulate) check(g.request != nullptr, name + " has equations");
         // The same after writing it and reading it
@@ -63,7 +68,7 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
     // The regions of the materials
     const auto solve = [](std::vector<std::vector<std::string>> lines, const std::vector<std::pair<std::string, std::string>>& options) {

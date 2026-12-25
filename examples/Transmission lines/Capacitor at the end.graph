@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# At the first moment a capacitor is as a short circuit, and later as an open one. So what returns changes its sign.
+Line evolves=1 parallel=1 ohms=10^9 farads=C length=1 volts=2 span=40
+color=0 : C = 60 {5 <= C <= 200}

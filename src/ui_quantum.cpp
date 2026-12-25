@@ -38,6 +38,23 @@ void UI::askQuantum(double seconds) {
     quantum_.ask(graph.particle());
     const auto p = quantum_.now();
     const QuantumOptions& o = graph.quant;
+    if (o.space == QuantumOptions::Plane && o.packet) {                // a film
+        quantumPainting_ = nullptr; quantumBlock_ = nullptr;
+        quantumMoves_ = false;
+        if (!p || !p->error.empty() || p->film.empty()) return;
+        const double last = p->film.back()->time;
+        if (quantumStart_ != p->request.key()) { quantumStart_ = p->request.key(); if (!simStill_) simTime_ = 0; }
+        // Ten seconds in all. While it is still calculated, it waits at the last frame
+        if (simPlaying_) { simTime_ += std::min(seconds, 0.1) * (o.seconds > 0 ? o.seconds : p->total / 10); if (simTime_ > p->total) simTime_ = 0; }
+        simTime_ = std::clamp(simTime_, 0.0, simPlaying_ ? std::max(last, 1e-300) : p->total);
+        if (fitMaterials_ && p->request.key() == graph.particle().key()) {
+            fitMaterials_ = false;
+            const double size = o.to - o.from;
+            view2D.center = {(o.from + o.to) / 2 + 0.09 * size, (o.from + o.to) / 2};
+            view2D.unitsPerPixel = glm::dvec2(std::max(1.08 * size / std::max((double)(bottomEdge() - area_.y), 200.0), 1.3 * size / std::max(area_.width, 200)));
+        }
+        return;
+    }
     if (!p || !p->error.empty() || p->states.empty() || p->request.options.space != o.space) { quantumPainting_ = nullptr; quantumBlock_ = nullptr; return; }
     const auto [a, b] = quantumChosen(*p);
     const bool packet = o.space == QuantumOptions::Line && o.packet && !p->parts.empty();
@@ -157,7 +174,7 @@ void UI::quantumPanel(float width) {
     const auto label = [&](const char* t) { ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(pad + 72 * scale_); };
     const auto word = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(0, gap); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
-    const bool line = o.space == QuantumOptions::Line, atom = o.space == QuantumOptions::Atom, packet = line && o.packet;
+    const bool line = o.space == QuantumOptions::Line, atom = o.space == QuantumOptions::Atom, packet = !atom && o.packet, film = packet && !line;
     const char* const energy = o.nano ? "eV" : "Eh", * const length = o.nano ? "nm" : "a0", * const time = o.nano ? "fs" : "";
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
     label("Space");
@@ -179,20 +196,31 @@ void UI::quantumPanel(float width) {
         label("Protons");
         textBox(0, "charge", o.charge, "1", rest(55), "Charge of the nucleus, with only one electron. It does not count when there is a line V(r)");
     }
-    if (line) {
+    if (!atom) {
         label("Look at");
         if (choice("States", !o.packet, "The energies that it can have, and the function of each one")) { o.packet = false; fitMaterials_ = true; }
         ImGui::SameLine(0, 2 * scale_);
-        if (choice("Packet", o.packet, "A particle that starts at some place, and moves")) { o.packet = true; o.show = 1; fitMaterials_ = true; }
+        if (choice("Packet", o.packet, "A particle that starts at some place, and moves")) { o.packet = true; if (line) o.show = 1; else { o.show = 0; simPlaying_ = true; simStill_ = false; quantumStart_.clear(); } fitMaterials_ = true; }
     }
     if (packet) {
         label("Starts at");
-        textBox(0, "place", o.place, text("%.3g", o.x0).c_str(), 50 * scale_, "Center of the packet");
+        textBox(0, "place", o.place, text("%.3g", o.x0).c_str(), 50 * scale_, film ? "x of the center of the packet" : "Center of the packet");
+        if (film) { word(","); textBox(0, "placey", o.placeY, text("%.3g", o.y0).c_str(), 50 * scale_, "y of the center of the packet"); }
         word("width");
         textBox(0, "width", o.width, text("%.3g", o.sigma).c_str(), rest(50), "Its standard deviation. With a small one its speed is less known, so it grows faster");
         label("Moves");
         textBox(0, "speed", o.speed, "0", 50 * scale_, "k, the radians of its phase for each unit of length. Its speed is hbar k / m. Positive is to the right");
+        if (film) { word(","); textBox(0, "speedy", o.speedY, "0", 50 * scale_, "The same, along y"); }
         ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled(o.nano ? "rad/nm" : "rad/a0");
+        if (film) {
+            const auto now = quantum_.now();
+            const double whole = now && now->total > 0 ? now->total : 1;
+            label("Time");
+            textBox(0, "time", o.time, text("%.3g", whole).c_str(), 50 * scale_, "How long it is followed");
+            if (o.nano) word("fs, screen"); else word("screen at x");
+            textBox(0, "screen", o.detector, text("%.3g", o.screen).c_str(), rest(50), "x of a line that counts where the particle arrives. The curve at the right of the space is what it has seen");
+            timeBar(whole, width);
+        }
     } else {
         label("States");
         std::string count = o.count ? std::to_string(o.count) : "";
@@ -215,7 +243,14 @@ void UI::quantumPanel(float width) {
     ImGui::PushTextWrapPos(width - pad);
     const std::string problem = !graph.quantumError().empty() ? graph.quantumError() : p ? p->error : "";
     if (!problem.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(problem.c_str()); ImGui::PopStyleColor(); }
-    else if (p && p->request.options.space == o.space && !p->states.empty()) {
+    else if (film && p && !p->film.empty()) {
+        const auto& f = quantumFrame(*p);
+        const auto result = [&](const std::string& name, const char* help) { ImGui::SetCursorPosX(pad); ImGui::TextUnformatted(name.c_str()); tooltip(help); };
+        result("Energy " + text("%.4g", p->mean) + " " + energy, "Its mean, that does not change");
+        result("Place (" + text("%.3f", f.x) + ", " + text("%.3f", f.y) + ") " + length, "The mean");
+        result("Right of 0: " + text("%.2f", 100 * f.right) + " %", "Probability of finding it at x > 0. With a barrier at 0 it is the part that went through");
+        if (quantum_.job()) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("Calculating the rest..."); }
+    } else if (p && p->request.options.space == o.space && !film && !p->states.empty()) {
         const auto result = [&](const std::string& name, const std::string& help) { ImGui::SetCursorPosX(pad); ImGui::TextUnformatted(name.c_str()); tooltip(help.c_str()); };
         if (packet && !p->parts.empty()) {
             const auto u = p->packet(quantumTime_);
@@ -286,10 +321,62 @@ void UI::quantumPanel(float width) {
     ImGui::Separator();
 }
 
+const QuantumPicture::Frame& UI::quantumFrame(const QuantumPicture& p) const {
+    return *p.film[std::clamp((int)std::lround(simTime_ / std::max(p.total, 1e-300) * 200), 0, (int)p.film.size() - 1)];
+}
+
+// A packet in a square: its phase is the color, and its size how strong the color is
+void UI::drawPacket(const QuantumPicture& p) {
+    const QuantumOptions& o = p.request.options;
+    const auto& f = quantumFrame(p);
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    list->PushClipRect({(float)area_.x, (float)area_.y}, {(float)(area_.x + area_.width), bottomEdge()});
+    const auto at = [&](double x, double y) { const glm::dvec2 q = glm::clamp(view2D.toPixel({x, y}, area_), -1e5, 1e5); return ImVec2((float)q.x, (float)q.y); };
+    const int n = p.side;
+    const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
+    const glm::vec3 stone = theme_.dimText;
+    const float most = (float)std::max(f.high, 1e-30);
+    list->PrimReserve((n - 1) * (n - 1) * 6, n * n);
+    const unsigned int first = list->_VtxCurrentIdx;
+    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
+        const size_t k = (size_t)j * n + i;
+        const std::complex<float> u = f.values[k];
+        const float part = std::min(std::abs(u) / most, 1.0f), shown = graph.quant.show ? std::sqrt(part) * 0.95f : part, under = 0.55f * p.cover[k];
+        const glm::vec3 c = graph.quant.show ? strengthColor(part * part) : phaseColor(std::arg(u));
+        const float all = 1 - (1 - shown) * (1 - under);
+        const glm::vec3 mixed = all > 1e-4f ? (c * shown + stone * under * (1 - shown)) / all : c;
+        list->PrimWriteVtx(at(p.from + i * p.apart, p.from + j * p.apart), white, color(mixed, all));
+    }
+    for (int j = 0; j + 1 < n; j++) for (int i = 0; i + 1 < n; i++) {
+        const unsigned int k = first + (unsigned)(j * n + i);
+        for (const unsigned int v : {k, k + 1, k + n + 1, k, k + n + 1, k + n}) list->PrimWriteIdx((ImDrawIdx)v);
+    }
+    const ImVec2 a = at(o.from, o.to), b = at(o.to, o.from);
+    list->AddRect(a, b, color(theme_.text, 0.6f), 0, 0, 1.5f * dpi_);
+    // The screen, and what it has seen until now
+    list->AddLine(at(o.screen, o.from), at(o.screen, o.to), color(theme_.text, 0.45f), dpi_);
+    float high = 0;
+    for (const float v : p.film.back()->marks) high = std::max(high, v);
+    if (high > 0) {
+        std::vector<ImVec2> points;
+        for (size_t i = 0; i < f.marks.size(); i++) points.push_back(at(o.to + (0.02 + 0.15 * f.marks[i] / high) * (o.to - o.from), o.from + (i + 1) * p.step));
+        list->AddPolyline(points.data(), (int)points.size(), color(theme_.palette[settings.accent]), 0, 2 * dpi_);
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    const glm::dvec2 place = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_);
+    if (!io.WantCaptureMouse && !dragging_ && place.x > o.from && place.x < o.to && place.y > o.from && place.y < o.to) {
+        const int i = std::clamp((int)std::lround((place.x - p.from) / p.apart), 0, n - 1), j = std::clamp((int)std::lround((place.y - p.from) / p.apart), 0, n - 1);
+        const std::complex<float> u = f.values[(size_t)j * n + i];
+        ImGui::SetTooltip("Probability %.3g for each square %s\nPhase %.0f degrees", std::norm(u), graph.quant.nano ? "nm" : "a0", std::arg(u) * 180 / PI);
+    }
+    list->PopClipRect();
+}
+
 // The functions over their energies, the walls and the potential
 void UI::quantumLabels() {
     const auto p = quantum_.now();
     const QuantumOptions& o = graph.quant;
+    if (p && p->error.empty() && !p->film.empty() && o.space == QuantumOptions::Plane && o.packet) { drawPacket(*p); return; }
     if (!p || !p->error.empty() || p->states.empty() || p->request.options.space != o.space) return;
     const QuantumOptions& used = p->request.options;
     const char* const energy = o.nano ? " eV" : " Eh";

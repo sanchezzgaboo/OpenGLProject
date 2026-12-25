@@ -26,7 +26,7 @@ if errorlevel 1 (
 )
 echo.
 echo [2/4] Building...
-cmake --build build-windows --config Release --target OpenGLGrapher tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_quantum tests_examples --parallel -- /v:minimal /nologo
+cmake --build build-windows --config Release --target OpenGLGrapher tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_examples --parallel -- /v:minimal /nologo
 if errorlevel 1 goto failed
 echo.
 echo [3/4] Testing...
@@ -47,6 +47,8 @@ if errorlevel 1 goto failed
 build-windows\Release\tests_fem.exe
 if errorlevel 1 goto failed
 build-windows\Release\tests_waves.exe
+if errorlevel 1 goto failed
+build-windows\Release\tests_line.exe
 if errorlevel 1 goto failed
 build-windows\Release\tests_quantum.exe
 if errorlevel 1 goto failed

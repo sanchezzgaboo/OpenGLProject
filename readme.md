@@ -62,7 +62,8 @@ The examples are files too, in the folder [examples](examples), with one folder 
 | Functions | Heat | Induced currents | Laplace |
 | Linear algebra | Magnetic materials | Magnetism | Mechanics |
 | Optics | Probability | Quantum mechanics | Signals |
-| Special functions | Surfaces | Vector calculus | Waves |
+| Special functions | Surfaces | Transmission lines | Vector calculus |
+| Waves | | | |
 
 A new file or folder there appears in the menu the next time that the program starts. **Examples**, **Open their folder** shows where it is. Saving an example asks for another name, so the original does not change.
 
@@ -479,9 +480,26 @@ Instead of a current, a piece of wire can be a **Winding**: press the button *Cu
 
 *A transformer with a load, a wireless charger with a capacitor in each coil, and the field of three phases. All of them are in Examples.*
 
-The voltages and currents are the largest ones of each turn, so 120 V of a wall are 170 V here. With a frequency the iron does not saturate in the calculation, and its own losses are not included: a real transformer has a lower efficiency. The program tells it when the iron would saturate.
+The voltages and currents are the largest ones of each turn, so 120 V of a wall are 170 V here. With a frequency the iron does not saturate in the calculation, and the program tells it when it would. For that, use **In time**.
+
+The losses of the core are estimated from the largest field with the formula of Steinmetz, only at one frequency and only for sheets of steel and ferrite. They are added to the losses of the copper in the efficiency.
 
 The tests compare a cable that has a source with its formula (inductance 0.01%, current 0.1%), and check the resonance, the law of Faraday and that the power of the source is the one of the loads and the losses (0.1%).
+
+### In time
+
+The button **In time** follows the magnetic field or the heat from the start, with an animation and a graph of the currents, voltages, energy, force or temperature.
+
+![Fields and heat in time](docs/time.png)
+
+*A transformer when it is connected, with its first peaks of current, and the current that enters in a bar from its surface.*
+
+- The iron saturates at each moment, and the metals have induced currents.
+- The current of a piece, and the V and R of a coil, can be formulas with `t`, such as `170 sin(2 pi 60 t)` or a square wave.
+- The heat has a temperature for the start, and each material its heat capacity.
+- The steps are of second order, and all of them have the same length. More steps give a better result and need more time. A case with iron that saturates can need 10 to 20 seconds, and it shows what it already has.
+
+There is no hysteresis and no magnetism that remains, so the first peak of a real transformer can be larger.
 
 ### Waves
 
@@ -500,8 +518,8 @@ The study **Waves** has light or radio waves of one frequency, with their reflec
 Limits of all the studies:
 
 - Only drawings in a plane or around an axis. There are no materials in 3D.
-- With a frequency the iron does not saturate, and there is no hysteresis, so the losses of a core of sheets are not included.
-- The heat is the final one, not how it arrives there. There is no radiation of heat.
+- With a frequency the iron does not saturate. There is no hysteresis, and in time the losses of the core are not included.
+- There is no radiation of heat.
 - The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
 - It has not been compared with FEMM.
 
@@ -516,6 +534,7 @@ The part **Quantum** solves the equation of Schrodinger for one particle. The li
 - **Line**: the levels of energy, with their functions drawn over the potential. Click a level to see only that one, and Shift + click to add another one: they beat.
 - **Packet**: a particle that starts at some place with some speed. It reflects, goes through barriers and spreads, and its phase is a color. The panel has its place, its momentum, and the probability on each side.
 - **Plane**: `V(x, y) = ...` in a square, for rings, dots and rooms of any shape.
+- **Packet in a plane**: two slits, barriers, rings. The color is the phase, and a screen counts where the particle arrives.
 - **Atom**: the orbitals of an electron as a cloud. `V(r) = ...` changes the attraction, and a mixture of two orbitals shows the charge that moves when an atom sends light.
 - The units are the atomic ones, or nm, eV and fs. The mass can be another one, such as 0.067 in gallium arsenide.
 
@@ -526,8 +545,38 @@ The part **Quantum** solves the equation of Schrodinger for one particle. The li
 | Two wells, a triangle and other potentials with a formula | formulas | less than 0.00001 |
 | Oscillator in a plane, first 10 levels | formulas | 0.0003 |
 | Reflection of a packet at a step | formula | 0.002 |
+| Packet in a plane that goes through a barrier | the one of a line | less than 0.01 |
+| Probability of a packet in a plane, at the end | 1 | less than 0.0000000001 |
 
-A packet is a sum of states, so it does not have an error that grows with time. There are walls at the two ends: a packet that arrives there returns, and the levels over a well of finite height depend on where the ends are. There is only one particle, without spin and without magnetic field.
+![Packets in a plane](docs/packets.png)
+
+*A packet that goes through two slits, and another one that meets a small hill.*
+
+In a line, a packet is a sum of states, so it does not have an error that grows with time. There are walls at the two ends: a packet that arrives there returns, and the levels over a well of finite height depend on where the ends are. In a plane it goes step by step, and where the potential is more than 20 times the energy there is a wall. There is only one particle, without spin and without magnetic field.
+
+## Transmission lines
+
+The part **Lines** has a source with its resistance, a cable or a track, and a load with R, L and C. `Z(x) = ...` is the impedance along the line, so it can have several pieces or change slowly.
+
+![Transmission lines](docs/lines.png)
+
+*A stub that joins two impedances, and a pulse that finds a damaged place in a cable.*
+
+- **One frequency**: the standing waves, the impedance that the source sees, the SWR, the power that returns and the one that arrives. With the chart of Smith, and a sweep of frequencies.
+- **In time**: `V(t) = ...` is the source, with t in ns. Without it, it is a step. The pulses go, return and change where the impedance changes.
+- **Stub**: another piece of line, open or in short circuit, at any place.
+- Point at the line, at the chart or at the sweep to see the values there.
+
+| Case | Compared with | Difference allowed |
+|---|---|---|
+| Impedance at the source, with and without losses | formula | less than 0.0000001% |
+| Matching with a quarter of a wave | formula | 0.1% |
+| Matching with a stub | formula | 0.8% |
+| Bounces of a step | formula | less than 0.0000001% |
+| Coil or capacitor at the end | formula | 1% |
+| In time, after the start | the result of one frequency | 0.3% |
+
+The losses and the speed are the same at all the frequencies. A real cable loses more at high frequencies, so its pulses also change their shape.
 
 ## Colors and styles
 
@@ -810,10 +859,12 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Electromagnetic waves in 2D, of one frequency
 - [ ] Electromagnetic waves in 3D ([road](docs/ROADMAP.md#waves-and-antennas))
 - [x] States of energy, packets and the atom of hydrogen
-- [ ] Quantum packets in 2D ([road](docs/ROADMAP.md#quantum-physics))
+- [x] Quantum packets in 2D
 - [x] Magnetic materials, induced currents, capacitors and heat, with finite elements
 - [x] Transformers: coils joined with a circuit, of one frequency
-- [ ] Transformers that saturate when they are connected, and materials in 3D ([road](docs/ROADMAP.md))
+- [x] Iron that saturates and heat, in time
+- [x] Transmission lines
+- [ ] Materials in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
 - [ ] Tables of data
 - [x] Save and open different files, and examples by topic
 - [x] Cubes with colors inside, and the mesh of the simulations

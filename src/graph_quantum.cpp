@@ -24,6 +24,10 @@ void Graph::analyzeQuantum(const std::function<double(const std::string&)>& numb
     o.x0 = option(o.place, o.from + 0.3 * size, -1e9, 1e9);
     o.sigma = option(o.width, 0.05 * size, 1e-9, 1e9);
     o.wave = option(o.speed, 0, -1e9, 1e9);
+    o.y0 = option(o.placeY, (o.from + o.to) / 2, -1e9, 1e9);
+    o.waveY = option(o.speedY, 0, -1e9, 1e9);
+    o.span = option(o.time, 0, 0, 1e12);
+    o.screen = option(o.detector, o.from + 0.8 * size, o.from, o.to);
     o.seconds = option(o.rate, 0, 0, 1e12);
     potential_ = nullptr;
     potentialText_.clear();

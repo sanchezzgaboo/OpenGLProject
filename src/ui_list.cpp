@@ -506,7 +506,7 @@ bool UI::row(int index, float width) {
     view.drawSelection(list, f.math, position, active ? ImGui::GetColorU32(ImGuiCol_TextSelectedBg) : 0);
     view.draw(list, f.math, position);
     if (f.math.empty() && index == 0 && graph.expressions.size() == 1) {
-        MathField example(graph.quantum ? (graph.quant.space == QuantumOptions::Atom ? "V(r) = -\\frac{1}{r}" : graph.quant.space == QuantumOptions::Plane ? "V(x, y) = \\frac{x^2+y^2}{2}" : "V(x) = \\frac{x^2}{2}") : graph.materials ? "1<x<3\\left\\{0<y<2\\right\\}" : graph.simulate ? "u_t = 0.1u_{xx}" : graph.antenna ? "(0, 0, t)" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
+        MathField example(graph.wave ? (graph.tl.evolves ? "V(t) = \\left\\{t<2:1,0\\right\\}" : "Z(x) = 50") : graph.quantum ? (graph.quant.space == QuantumOptions::Atom ? "V(r) = -\\frac{1}{r}" : graph.quant.space == QuantumOptions::Plane ? "V(x, y) = \\frac{x^2+y^2}{2}" : "V(x) = \\frac{x^2}{2}") : graph.materials ? "1<x<3\\left\\{0<y<2\\right\\}" : graph.simulate ? "u_t = 0.1u_{xx}" : graph.antenna ? "(0, 0, t)" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2");
         view.layout(example, formulaSize());
         view.draw(list, example, {position.x + 4 * scale_, position.y}, 0.35f);
     }

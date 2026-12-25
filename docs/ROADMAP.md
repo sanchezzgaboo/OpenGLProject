@@ -4,20 +4,22 @@ The order is chosen so that each stage is useful alone, and so that each one has
 
 ## What already exists
 
-The button **Simulate** has four parts:
+The button **Simulate** has six parts:
 
 - **Equations**: any ordinary or partial differential equation that evolves in time, written as in a book, in 1D, 2D or 3D. Pendulums, heat, waves, the equations of Maxwell in 1D and the one of Schrodinger are examples. The space is a grid with the same distance between all its points, inside of a line, a square or a cube. A cube is drawn translucent, with colors in all its volume, and the points of the calculation can be shown (**View**, **Mesh of the calculation**). 
 - **Antennas**: thin wires with sources (method of moments). Impedance, gain, field and waves, with a perfect ground.
 - **Magnetic field**: the field of thin wires in air (law of Biot and Savart), with their resistance and inductance. It is very precise for wires, but it cannot have iron, induced currents or heat.
-- **Materials**: iron, magnets, conductors and insulators in a plane or around an axis, with finite elements. Fields, force, inductance, capacitance, induced currents at one frequency, and heat. [How it works](FEM.md).
+- **Materials**: iron, magnets, conductors and insulators in a plane or around an axis, with finite elements. Fields, force, inductance, capacitance, induced currents, coils in a circuit and heat, at one frequency or in time. [How it works](FEM.md).
+- **Quantum**: states and packets in a line and in a plane, and atoms.
+- **Lines**: transmission lines, at one frequency or in time.
 
-Stages 1, 2, 3, W1, Q1 and Q3 are done, and also 4 and 5 without time (one frequency, and the final heat). The rest is a proposal. There are three roads from here, and they do not need to be finished in order:
+Stages 1 to 6, W1, W3, Q1, Q2 and Q3 are done, and W2 for one frequency. What is left is a proposal, and it is mostly 3D:
 
 | Road | First step | Why first |
 |---|---|---|
-| [Materials, heat and transformers](#summary) | 4 and 5 in time, then 6 | The mesh and the materials exist |
-| [Waves and antennas](#waves-and-antennas) | W3. Transmission lines | They are small, and they join circuits with waves |
-| [Quantum physics](#quantum-physics) | Q2. Packets in 2D | The states in 1D, in 2D and of an atom are done |
+| [Materials, heat and transformers](#summary) | 7. Materials in 3D | It is the only stage left, and the largest one |
+| [Waves and antennas](#waves-and-antennas) | W2 for pulses, then W4 | The 3D one uses the same method |
+| [Quantum physics](#quantum-physics) | A magnetic field, or two particles | The three stages are done |
 
 # Materials, heat and transformers
 
@@ -30,9 +32,9 @@ These need equations in all the space, and a mesh that follows the shapes.
 | 1. Wires as components (done) | Resistance, inductance, losses and coupling of any wire | Integrals over pairs of segments | Small |
 | 2. Mesh and linear materials, 2D (done) | Iron cores, gaps, magnets, force | Finite elements for the vector potential | Large |
 | 3. Iron that saturates (done) | Real B-H curves | Method of Newton | Medium |
-| 4. Diffusion (done for one frequency) | Skin effect, induced currents, shields | Complex numbers, and steps in time | Medium |
-| 5. Heat (done, the final temperature) | Temperature of wires and cores | Equation of heat, coupled with the losses | Medium |
-| 6. Transformers (done for one frequency) | Voltages, load, inrush current, efficiency | Circuits coupled with the field | Medium |
+| 4. Diffusion (done) | Skin effect, induced currents, shields | Complex numbers, and steps in time | Medium |
+| 5. Heat (done) | Temperature of wires and cores | Equation of heat, coupled with the losses | Medium |
+| 6. Transformers (done) | Voltages, load, inrush current, efficiency | Circuits coupled with the field | Medium |
 | 7. 3D | Any shape with materials | Edge elements | Very large |
 
 Stage 1 gives the numbers that stage 6 needs to be checked.
@@ -81,7 +83,9 @@ The curves are formulas with two numbers, the permeability and the saturation, a
 
 Compare with: FEMM with the same curve, and later TEAM problem 13 (3D nonlinear magnetostatic) when stage 7 exists.
 
-## 4. Diffusion of the field (done for one frequency)
+## 4. Diffusion of the field (done)
+
+In time it uses steps of second order. What follows is the plan as it was.
 
 In a conductor the field enters slowly: `sigma dA/dt + curl(1/mu curl A) = J`. It is the same kind of equation as the one of heat, so the program for one serves for the other.
 
@@ -93,7 +97,9 @@ Compare with: the skin effect of a round wire (Bessel), and a field that enters 
 
 At 50 Hz the skin depth of copper is 9.3 mm. In iron with a relative permeability of 1000 and a conductivity of 2e6 S/m it is 1.6 mm. That is why cores are made of thin sheets, and why a mesh for solid iron has to be fine at its surface.
 
-## 5. Heat (done, the final temperature)
+## 5. Heat (done)
+
+The final temperature, or how it arrives there. Radiation is not included, and it was not compared with TEAM problem 36.
 
 `density * capacity * dT/dt = div(k grad T) + losses`, with the same mesh.
 
@@ -104,9 +110,9 @@ At 50 Hz the skin depth of copper is 9.3 mm. In iron with a relative permeabilit
 
 Compare with: a round wire with uniform current, where the center is hotter than the surface by `J^2 a^2 / (4 sigma k)`, and TEAM problem 36 (induction heating).
 
-## 6. Transformers (done for one frequency)
+## 6. Transformers (done)
 
-What is left is the iron that saturates in time, with the current when it is connected, and the losses of the core.
+The current when it is connected is in the part of time. The losses of the core are an estimate at one frequency. Hysteresis, the magnetism that remains and the comparisons with FEMM and with a real transformer are not done.
 
 - **Windings**: regions with a number of turns, instead of each wire.
 - **Circuit**: `v = R i + d(flux linkage)/dt` for each winding, solved together with the field. So the input is a voltage, as in a real transformer, and not a current.
@@ -133,7 +139,7 @@ Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collecti
 |---|---|---|---|
 | W1. Antennas made of wires (done) | Current, impedance, pattern and gain of dipoles, loops, Yagis and helices | Method of moments | Medium |
 | W2. Waves in 2D (done for one frequency) | Pulses, reflection, diffraction, slits, waveguides, lenses | FDTD of Yee, and borders that absorb | Medium |
-| W3. Transmission lines | Reflections, standing waves, matching, chart of Smith | Equations of the telegrapher | Small |
+| W3. Transmission lines (done) | Reflections, standing waves, matching, chart of Smith | Equations of the telegrapher | Small |
 | W4. Waves in 3D | Patch antennas, horns, dielectrics | FDTD in 3D, and the far field from the near one | Large |
 
 ## What can already be tried
@@ -174,7 +180,9 @@ The tab keeps all the unknowns at the same points. That is good for heat, but fo
 
 Compare with: Fresnel at a flat surface, the modes and the cut frequency of a waveguide, two slits, and the scattering of a cylinder (series of Bessel functions, which the program already has).
 
-## W3. Transmission lines
+## W3. Transmission lines (done)
+
+They are in the part **Lines**. At one frequency each piece uses its exact formula, and in time the waves move exactly one cell in each step (method of Bergeron), so they keep their shape. Losses that change with the frequency are not included. What follows is the plan as it was.
 
 `v_x = -L i_t - R i`, `i_x = -C v_t - G v`. It can already be written in the tab, but the ends need a generator and a load, which are conditions that join v and i. With them: reflection coefficient, standing waves, matching with a stub, and a chart of Smith.
 
@@ -193,7 +201,7 @@ Compare with: W1 for a dipole, and the resonances of a metallic box, which are e
 | Stage | What can be done with it | New mathematics | Size |
 |---|---|---|---|
 | Q1. States of energy in 1D and 2D (done) | Wells, oscillator, double well, bands | Eigenvalues of a sparse matrix | Small |
-| Q2. Complex unknowns | Schrodinger written in one line, packets in 2D | Steps that keep the probability | Medium |
+| Q2. Complex unknowns (done in the part **Quantum**) | Schrodinger written in one line, packets in 2D | Steps that keep the probability | Medium |
 | Q3. Atom of hydrogen (done) | Orbitals and transitions | Radial equation, spherical harmonics | Medium |
 
 They are in the part **Quantum**, and what follows is the plan as it was. The example "Packet against a barrier" also does the tunnel effect in 1D, with the real part and the imaginary one as two equations.
@@ -204,7 +212,9 @@ A potential V(x) as a line of the list, and the program shows its levels, and th
 
 Compare with: the infinite well `n^2 pi^2 / 2`, the oscillator `n + 1/2`, and the atom of hydrogen without angular momentum, `-1 / (2 n^2)`, in atomic units.
 
-## Q2. Complex unknowns
+## Q2. Complex unknowns (done in the part Quantum)
+
+Packets in a plane have steps that are a product: the phase of the potential, and a formula of Pade along x and along y. Each one keeps the probability. Writing `j u_t = ...` as a line of the equations is not done. What follows is the plan as it was.
 
 - `j u_t = -u_xx / 2 + V(x) u` in one line, with the phase as a color.
 - A step that keeps the probability exactly, such as the one of Crank and Nicolson or the split one with a Fourier transform. The methods of today lose a very small part of it.

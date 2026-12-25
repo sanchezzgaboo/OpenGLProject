@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# One particle goes through both slits and meets itself. The curve at the right counts where it arrives: there are places where it never does. Close one slit with d = 0.
+Quantum space=1 packet=1 low=-30 high=30 place=-12 width=4 speed=4 time=11 screen=24
+color=0 : V(x,y) = {|x| < 0.4: {||y| - d| < 0.5: 0, 10^6}, 0}
+color=1 : d = 2 {0 <= d <= 5}

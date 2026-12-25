@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The impedance goes slowly from 50 ohm to R. It works from one frequency up to all the higher ones, and not only at one. Compare it with the quarter of a wave.
+Line ohms=R length=1.5 low=20 high=500 frequency=200
+color=0 : Z(x) = 50 (R/50)^(x/1.5)
+color=1 : R = 200 {10 <= R <= 500}

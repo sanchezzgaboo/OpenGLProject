@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# A piece of line with a quarter of a wave joins 50 ohm with another resistance, R, when its impedance is sqrt(50 R). But only at one frequency: look at the sweep.
+Line ohms=R length=1.5 low=20 high=500
+color=0 : Z(x) = {x < 1.5 - 0.4946: 50, sqrt(50 R)}
+color=1 : R = 200 {10 <= R <= 500}

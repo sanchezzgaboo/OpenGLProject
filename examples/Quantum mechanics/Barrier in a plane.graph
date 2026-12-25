@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The packet has about the energy of the barrier, and arrives at an angle. A part goes through and the other one returns, as in a mirror.
+Quantum space=1 packet=1 low=-30 high=30 place=-12 placey=-8 width=3 speed=1.6 speedy=1 time=16
+color=0 : V(x,y) = {|x| < 0.5: U, 0}
+color=1 : U = 1.3 {0 <= U <= 5}

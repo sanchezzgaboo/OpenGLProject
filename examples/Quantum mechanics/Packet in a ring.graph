@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# It goes around the ring in both directions, and its two parts meet at the other side. V is the depth of the ring.
+Quantum space=1 packet=1 low=-10 high=10 place=6 width=0.8 time=30 screen=-6
+color=0 : V(x,y) = 3(sqrt(x^2+y^2) - 6)^2

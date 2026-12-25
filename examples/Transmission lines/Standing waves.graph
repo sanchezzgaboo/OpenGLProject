@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# A cable of 50 ohm with another load, R. The part that returns is added to the one that goes, and the voltage has fixed places with large and small values. With R = 50 they disappear.
+Line ohms=R length=4
+color=0 : Z(x) = 50
+color=1 : R = 150 {0 <= R <= 500}

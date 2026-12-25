@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# The source has 10 ohm and is connected at t = 0. The voltage at the end goes up and down until all the bounces disappear, as in the fast signals of a circuit board.
+Line evolves=1 source=10 ohms=1000 length=0.3 factor=0.5 volts=3.3 span=30
+color=0 : Z(x) = 50

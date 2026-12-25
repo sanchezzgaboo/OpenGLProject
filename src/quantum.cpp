@@ -24,7 +24,8 @@ std::string QuantumOptions::text() const {
     whole("space", space, normal.space); whole("nano", nano, normal.nano); whole("show", show, normal.show); whole("count", count, normal.count);
     whole("state", state, normal.state); whole("mix", mix, normal.mix); whole("m", m, normal.m); whole("mixm", mixM, normal.mixM); whole("packet", packet, normal.packet);
     if (opacity != normal.opacity) out << "opacity=" << opacity << ' ';
-    for (auto [name, value] : {std::pair<const char*, std::string>{"mass", mass}, {"low", low}, {"high", high}, {"place", place}, {"width", width}, {"speed", speed}, {"rate", rate}, {"charge", charge}})
+    for (auto [name, value] : {std::pair<const char*, std::string>{"mass", mass}, {"low", low}, {"high", high}, {"place", place}, {"width", width}, {"speed", speed}, {"rate", rate}, {"charge", charge},
+                               {"placey", placeY}, {"speedy", speedY}, {"time", time}, {"screen", detector}})
         if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); out << name << '=' << value << ' '; }
     return out.str();
 }
@@ -51,6 +52,10 @@ void QuantumOptions::set(const std::string& name, const std::string& value) {
     else if (name == "speed") speed = text;
     else if (name == "rate") rate = text;
     else if (name == "charge") charge = text;
+    else if (name == "placey") placeY = text;
+    else if (name == "speedy") speedY = text;
+    else if (name == "time") time = text;
+    else if (name == "screen") detector = text;
 }
 
 std::string QuantumRequest::key() const {
@@ -59,6 +64,7 @@ std::string QuantumRequest::key() const {
     const QuantumOptions& o = options;
     out << o.space << ' ' << o.nano << ' ' << o.count << ' ' << o.packet << ' ' << o.heavy << ' ' << o.from << ' ' << o.to << ' ' << o.protons << ' ' << o.reach << ' ';
     if (o.packet) out << o.x0 << ' ' << o.sigma << ' ' << o.wave << ' ';
+    if (o.packet && o.space == QuantumOptions::Plane) out << o.y0 << ' ' << o.waveY << ' ' << o.span << ' ' << o.screen << ' ';
     out << content;
     return out.str();
 }
@@ -336,6 +342,7 @@ void solveQuantum(const QuantumRequest& request, const std::function<void(Quantu
     const QuantumOptions& o = request.options;
     if (!(o.to > o.from) && o.space != QuantumOptions::Atom) p.error = "The end has to be larger than the start";
     else if (o.space == QuantumOptions::Line) solveLine(p);
+    else if (o.space == QuantumOptions::Plane && o.packet) solvePacket(p, send);
     else if (o.space == QuantumOptions::Plane) solvePlane(p);
     else solveAtom(p);
     send(std::move(p));

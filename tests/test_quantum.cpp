@@ -149,6 +149,53 @@ int main() {
         check("oscillator in 3D", h.states[0].energy, 1.5, 1e-7);
         check("oscillator in 3D, l = 1", h.states[1].energy, 2.5, 1e-6);
     }
+    // A packet in a square, step by step
+    {
+        o = {}; o.space = QuantumOptions::Plane; o.packet = true; o.from = -20; o.to = 20; o.x0 = -6; o.y0 = -3; o.sigma = 1.5; o.wave = 2.5; o.waveY = 1; o.span = 4;
+        const auto p = solve("free packet in a square", "", o);
+        const auto& f = *p.film.back();
+        check("frames", (double)p.film.size(), 201, 0);
+        check("probability", f.sum, 1, 1e-10);
+        check("place x", f.x, 4, 4e-3);
+        check("place y", f.y, 1, 2e-3);
+        // u = s / a exp(-(r - r0 - k t)^2 / (4 s a) + j k (r - r0) - j k^2 t / 2), with a = s + j t / (2 s)
+        double worst = 0;
+        const Complex a(1.5, 4 / 3.0);
+        for (int j = 0; j < p.side; j++) for (int i = 0; i < p.side; i++) {
+            const double x = p.from + i * p.apart + 6, y = p.from + j * p.apart + 3;
+            const Complex u = 1.5 / a / std::sqrt(2 * PI * 2.25) * std::exp(-((x - 10) * (x - 10) + (y - 4) * (y - 4)) / (4 * 1.5 * a) + Complex(0, 2.5 * x + y - 0.5 * 7.25 * 4));
+            worst = std::max(worst, std::abs(Complex(f.values[(size_t)j * p.side + i]) - u));
+        }
+        check("free packet", worst / f.high, 0, 0.02);
+        // An oscillator: after a turn it is the same, with the phase of its lowest energy, -1
+        o = {}; o.space = QuantumOptions::Plane; o.packet = true; o.from = -8; o.to = 8; o.x0 = -3; o.sigma = std::sqrt(0.5); o.waveY = 1.5; o.span = 2 * PI;
+        const auto q = solve("oscillator in a square", "(x^2 + y^2)/2", o, {"x", "y"});
+        worst = 0;
+        for (size_t i = 0; i < q.film[0]->values.size(); i++) worst = std::max(worst, (double)std::abs(q.film.back()->values[i] - q.film[0]->values[i]));
+        check("a turn", worst / q.film[0]->high, 0, 0.03);
+        check("a quarter of a turn", q.film[50]->y, 1.5, 3e-3);
+        check("its energy", q.mean, 0.5 * (9 + 2.25) + 1, 2e-3);
+        check("probability with a potential", q.film.back()->sum, 1, 1e-10);
+        // A barrier that only depends on x is the one of a line, that was found with its states
+        o = {}; o.packet = true; o.from = -30; o.to = 30; o.x0 = -10; o.sigma = 2; o.wave = 1.5; o.span = 12;
+        const auto line = solve("barrier in a line", "{abs(x) < 0.5: 1.5, 0}", o);
+        o.space = QuantumOptions::Plane;
+        const auto square = solve("barrier in a square", "{abs(x) < 0.5: 1.5, 0}", o, {"x", "y"});
+        const auto u = line.packet(12);
+        double right = 0;
+        for (int i = 0; i < line.size; i++) if (line.from + i * line.step > 0) right += std::norm(u[i]) * line.step;
+        check("goes through the barrier", square.film.back()->right, right, 0.01);
+        check("some of it", right > 0.1 && right < 0.9, 1, 0);
+        // Two slits: the first maximum is where the difference of the paths is a wave
+        o = {}; o.space = QuantumOptions::Plane; o.packet = true; o.from = -30; o.to = 30; o.x0 = -10; o.sigma = 4; o.wave = 4; o.span = 11; o.screen = 22;
+        const auto two = solve("two slits", "{abs(x) < 0.4: {abs(abs(y) - 2) < 0.5: 0, 10^6}, 0}", o, {"x", "y"});
+        const auto& marks = two.film.back()->marks;
+        const auto near = [&](double from, double to, double sign) { int best = -1; for (int i = 0; i < (int)marks.size(); i++) if (const double y = two.from + (i + 1) * two.step; y > from && y < to && (best < 0 || sign * marks[i] > sign * marks[best])) best = i; return two.from + (best + 1) * two.step; };
+        const double sine = 2 * PI / 4 / 4, far = 22;
+        check("first maximum of two slits", near(5, 14, 1), far * sine / std::sqrt(1 - sine * sine), 0.6);
+        check("the center has a maximum", near(-2, 2, 1), 0, 0.3);
+        check("probability with walls", two.film.back()->sum, 1, 1e-10);
+    }
     // The harmonics are different, and each one has 1
     for (int l = 0; l < 4; l++) for (int m = -l; m <= l; m++) for (int k = 0; k <= l; k++) for (int n = -k; n <= k; n++) {
         double sum = 0;

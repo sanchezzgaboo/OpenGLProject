@@ -345,8 +345,8 @@ void UI::menus() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
-        static const char* const modes[] = {"2D graph", "3D graph", "Magnetic field of wires", "Equations in time", "Antennas", "Materials (finite elements)", "Quantum particle"};
-        for (const int m : {Flat, Space, Equations, Magnetic, Antennas, Materials, Quantum}) if (ImGui::MenuItem(modes[m], nullptr, mode() == m)) setMode(m);
+        static const char* const modes[] = {"2D graph", "3D graph", "Magnetic field of wires", "Equations in time", "Antennas", "Materials (finite elements)", "Quantum particle", "Transmission line"};
+        for (const int m : {Flat, Space, Equations, Magnetic, Antennas, Materials, Quantum, Cable}) if (ImGui::MenuItem(modes[m], nullptr, mode() == m)) setMode(m);
         ImGui::Separator();
         const auto option = [&](const char* name, bool& value, const char* keys = nullptr) { if (ImGui::MenuItem(name, keys, value)) { value = !value; saveSettings_ = true; } };
         option("Mesh of the calculation", settings.mesh, "Ctrl+M");
@@ -464,7 +464,10 @@ void UI::helpWindow() {
             {"Round", "The shape turns around the y axis, for coils and pots. Only x > 0 is used"}, {"Turns", "A coil of many wires, without induced currents"}, {"(1, 2)", "The field at a point"}, {"Waves", "Light or radio waves of one frequency. A piece with a current is a source"}}},
         {"Quantum particle", {
             {"V(x) = x^2/2", "The potential along a line. Outside of its limits there is a wall"}, {"V(x) = {|x| < 1: 0, 5}", "A well. The levels and their functions are drawn over it"}, {"V(x, y) = x^2 + 2y^2", "In a plane"},
-            {"V(r) = -1/r", "An atom. Without this line it is the one of the nucleus"}, {"Click a level", "See only that state"}, {"Shift + click", "Add another state: they beat"}, {"Packet", "A particle that moves, meets barriers and spreads"}}},
+            {"V(r) = -1/r", "An atom. Without this line it is the one of the nucleus"}, {"Click a level", "See only that state"}, {"Shift + click", "Add another state: they beat"}, {"In a plane, Packet", "The color is the phase. The curve at the right counts where it arrives"}, {"Packet", "A particle that moves, meets barriers and spreads"}}},
+        {"Transmission lines", {
+            {"Z(x) = 75", "Impedance of the line, in ohms, from the source at x = 0 to the load"}, {"Z(x) = {x < 1: 50, 75}", "Two pieces of line, one after the other"}, {"Z(x) = 50 (R/50)^(x/3)", "One that changes slowly joins two impedances in many frequencies"},
+            {"V(t) = {t < 2: 1, 0}", "In time: a pulse of 2 ns. Without this line it is a step"}, {"Stub", "Another piece of line that is open or in short circuit at its end"}, {"Point at the line", "The impedance that is seen from there"}}},
         {"Transforms and residues", {
             {"F(s) = laplace(f)", "The transform of a line f(t). Also laplace(sin(3t))"}, {"y = invlaplace(1/(s^2+1))", "Its inverse, for t > 0"}, {"laplace(f(x), x, p)", "With other letters: from x to p"},
             {"fourier(f), invfourier(F)", "From t to w with e^(-jwt), and back"}, {"residue(e^z/z^3, z = 0)", "The residue at a pole"},

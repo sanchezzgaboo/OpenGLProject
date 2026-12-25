@@ -9,6 +9,7 @@
 #include "impulses.h"
 #include "antenna.h"
 #include "materials.h"
+#include "line.h"
 #include "quantum.h"
 #include "tape.h"
 #include "theme.h"
@@ -144,6 +145,10 @@ public:
     MaterialRequest pieces() const;
     bool quantum = false;                // a particle in the potential V
     QuantumOptions quant;
+    bool wave = false;                   // a transmission line, with Z(x) and V(t)
+    LineOptions tl;
+    LineRequest cable() const;
+    const std::string& lineError() const { return lineError_; }
     QuantumRequest particle() const;
     const std::string& quantumError() const { return quantumError_; }
     bool simulate = false;               // some lines are equations that evolve in time. Then analyze() decides is3D
@@ -200,6 +205,9 @@ private:
     void analyzeQuantum(const std::function<double(const std::string&)>& number);  // in graph_quantum.cpp
     std::shared_ptr<const Tape> potential_;
     std::string potentialText_, quantumError_;
+    void analyzeLine(const std::function<double(const std::string&)>& number);      // in graph_line.cpp
+    std::shared_ptr<const Tape> lineOhms_, lineVolts_;
+    std::string lineText_, lineError_;
     void takeImpulses(Expression& e);
     void calculateStems(Expression& e, const NodePtr& loop);
 
