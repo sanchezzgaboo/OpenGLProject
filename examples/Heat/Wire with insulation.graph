@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Under some thickness, d, the insulation makes the wire cooler, because it has more surface. The copper of a hot wire has more resistance.
+Materials study=2 unit=2
+color=0 at_of=plastic : x^2 + y^2 < (1 + d)^2
+color=1 current=I : x^2 + y^2 < 1
+color=2 : d = 0.8 {0.05 <= d <= 20}
+color=3 : I = 30 {0 <= I <= 60}

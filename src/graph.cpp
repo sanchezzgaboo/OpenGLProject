@@ -991,15 +991,34 @@ void Graph::paintColor(Expression& e, const NodePtr& color) {
     catch (const TooManyTerms&) { throw ExpressionError("This color has too many terms"); }
 }
 
+// 3e7 in a box is a number, although in a line it is 3 e 7
+static bool plainNumber(const std::string& text, double& v) {
+    if (text.find_first_not_of("0123456789.eE+- ") != std::string::npos || text.find_first_of("0123456789") == std::string::npos) return false;
+    const char* start = text.c_str();
+    char* end = nullptr;
+    v = std::strtod(start, &end);
+    while (*end == ' ') end++;
+    return end != start && !*end;
+}
+
 // Colors and numbers of the styles
 void Graph::applyStyles() {
     const auto number = [&](const std::string& text, float otherwise, float low, float high) {
         if (text.find_first_not_of(' ') == std::string::npos) return otherwise;
+        if (double v; plainNumber(text, v)) return std::clamp((float)v, low, high);
         try {
             Budget budget(QUICK / 20);
             const Value v = compute(parseStatement(text, {}, options).lhs, constants, functions);
             return std::isfinite(v.re) ? std::clamp((float)v.re, low, high) : otherwise;
         } catch (const std::exception&) { return otherwise; } catch (const TooHeavy&) { return otherwise; }
+    };
+    const auto numberExactly = [&](const std::string& text) -> double {
+        if (double v; plainNumber(text, v)) return v;
+        try {
+            Budget budget(QUICK / 20);
+            const Value v = compute(parseStatement(text, {}, options).lhs, constants, functions);
+            return v.im == 0 ? v.re : NAN;
+        } catch (const std::exception&) { return NAN; } catch (const TooHeavy&) { return NAN; }
     };
     field.offset = number(field.at, 0, -1e9f, 1e9f);
     field.thickness = number(field.radius, (float)FieldOptions().thickness, 1e-9f, 1e9f);
@@ -1013,6 +1032,8 @@ void Graph::applyStyles() {
         ant.to = number(ant.high, (float)(ant.megahertz * 1.5), 1e-6f, 1e7f);
         ant.offset = number(ant.at, 0, -1e9f, 1e9f);
     }
+    for (Expression& e : expressions) e.piece = nullptr;
+    if (materials) analyzePieces([&](const std::string& text) { return (double)numberExactly(text); });
     for (Expression& e : expressions) {
         if (e.kind == Kind::Color) continue;
         if (magnetic && e.kind == Kind::Curve)
@@ -1256,7 +1277,7 @@ bool Graph::save(const std::string& path) const {
 void Graph::write(std::ostream& file, Written what) const {
     file << "OpenGLGrapher 3\n";
     if (what == Everything) { std::istringstream in(notes); for (std::string line; std::getline(in, line);) file << "# " << line << '\n'; }
-    file << (simulate ? "Equations " + sim.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D");
+    file << (simulate ? "Equations " + sim.text() : materials ? "Materials " + mat.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D");
     if (what == Everything && !view.empty()) file << " view=" << view;
     file << '\n';
     file.precision(17);
@@ -1333,6 +1354,8 @@ bool Graph::read(std::istream& file) {
     view.clear();
     magnetic = line.rfind("Magnetic", 0) == 0;
     antenna = line.rfind("Antenna", 0) == 0;
+    materials = line.rfind("Materials", 0) == 0;
+    mat = MaterialOptions{};
     is3D = magnetic || antenna || line.rfind("3D", 0) == 0;
     simulate = line.rfind("Equations", 0) == 0;
     field = FieldOptions{};
@@ -1342,6 +1365,7 @@ bool Graph::read(std::istream& file) {
         std::istringstream in(line);
         for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) {
             if (word.rfind("view=", 0) == 0) view = word.substr(5);
+            else if (materials) mat.set(word.substr(0, equal), word.substr(equal + 1));
             else if (antenna) ant.set(word.substr(0, equal), word.substr(equal + 1));
             else if (magnetic) field.set(word.substr(0, equal), word.substr(equal + 1));
             else if (simulate) sim.set(word.substr(0, equal), word.substr(equal + 1));

@@ -84,6 +84,10 @@ struct FemSolution {
     // Values at a place of the mesh. False when it is outside
     bool at(const glm::dvec2& place, Complex& value, Field& field, int& region) const;
     Complex current(const glm::dvec2& place, int region, Complex value) const;      // A/m2
+    // The same outside of the mesh. Heat does not leave the solids
+    void outside(const glm::dvec2& place, Complex& value, Field& field) const;
+    std::vector<Complex> far;                    // the part of each function that vanishes far away
+    double net = 0;                              // current that leaves through the circle
 
     std::vector<int> cells, first;               // triangles near each place, for at()
     int side = 0;

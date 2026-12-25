@@ -44,6 +44,19 @@ static std::shared_ptr<FemSolution> solve(const std::string& name, FemProblem p,
 }
 static double size(const FemSolution::Field& f) { return std::sqrt(std::norm(f.x) + std::norm(f.y)); }
 static FemSolution::Field field(const FemSolution& s, dvec2 p) { Complex v; FemSolution::Field f{0, 0}; int r; if (!s.at(p, v, f, r)) std::printf("nothing at %g %g\n", p.x, p.y); return f; }
+static double jump(const FemSolution& s) {      // between the mesh and the space outside
+    double worst = 0, most = 0;
+    for (int i = 0; i < 24; i++) {
+        const double a = s.problem.axial ? PI * (i + 0.5) / 24 - PI / 2 : 2 * PI * i / 24;
+        const dvec2 p = s.mesh->center + dvec2(std::cos(a), std::sin(a)) * s.mesh->radius * 0.9995;
+        Complex v;
+        FemSolution::Field g;
+        s.outside(p, v, g);
+        const auto f = field(s, p);
+        worst = std::max(worst, std::sqrt(std::norm(f.x - g.x) + std::norm(f.y - g.y))); most = std::max(most, size(g));
+    }
+    return worst / most;
+}
 static Complex value(const FemSolution& s, dvec2 p) { Complex v = NAN; FemSolution::Field f; int r; s.at(p, v, f, r); return v; }
 static FemPart current(double i, double turns = 1) { FemPart q; q.amperes = i; q.driven = true; q.turns = turns; return q; }
 static FemPart iron(double mu, double saturation = 0) { FemPart q; q.material.mu = mu; q.material.saturation = saturation; return q; }
@@ -224,6 +237,12 @@ int main() {
         const auto s = solve("pipe with insulation", p, {disk(0, 0, 4), disk(0, 0, 2)});
         const double q = 70 / (std::log(2.0) / (2 * PI * 0.04) + 1 / (8 * 2 * PI * 0.04));
         check("pipe with insulation", s->parts[0].coldest, 20 + q / (8 * 2 * PI * 0.04), 1e-3);
+    }
+    for (int kind = 0; kind < 4; kind++) {       // the field continues outside
+        FemProblem p; p.axial = kind & 1; p.unit = 0.01; p.kind = kind > 1 ? FemProblem::Electric : FemProblem::Magnetic; p.outside = kind == 3 ? dvec2(0, 5) : kind == 2 ? dvec2(3, 4) : kind ? dvec2(0, 1e-3) : dvec2(1e-3, 2e-3);
+        p.parts = {kind > 1 ? metal(3) : current(500), kind > 1 ? metal(-1) : current(300), iron(100)};
+        const auto s = solve("space outside", p, {disk(2, 0.5, 0.5), disk(3, 2, 0.4), disk(1.5, -1.5, 0.6)});
+        check("space outside " + std::to_string(kind) + ": " + std::to_string(jump(*s)), jump(*s) < 0.03);
     }
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;

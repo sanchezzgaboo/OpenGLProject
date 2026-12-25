@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# The voltages of a line of three phases at one moment, over the ground. Move t.
+Materials study=1 unit=0 show=1
+color=0 at_volts=100000cos(t) : (x + 4)^2 + (y - 10)^2 < 0.05
+color=1 at_volts=100000cos(t-2pi/3) : x^2 + (y - 10)^2 < 0.05
+color=2 at_volts=100000cos(t+2pi/3) : (x - 4)^2 + (y - 10)^2 < 0.05
+color=3 : |x| < 30 {-1 < y < 0}
+color=4 : (0, 1.5)
+color=5 animation=1 playing=1 speed=0.4 : t = 0 {0 <= t <= 6.283}

@@ -8,6 +8,7 @@
 #include "symbolic.h"
 #include "impulses.h"
 #include "antenna.h"
+#include "materials.h"
 #include "tape.h"
 #include "theme.h"
 #include "vectors.h"
@@ -94,6 +95,7 @@ struct Expression {
     int order = 0;                       // of an equation, in time
     std::complex<double> volts = 1;      // of an antenna, or NAN. Its text is also current, and with probe it has no source
     double feed = -1;                    // place of its source. See AntennaWire
+    std::shared_ptr<const MaterialPiece> piece;   // of a region, see materials.h. What is written about it is in current and start
     double amperes = 1;                  // of a wire, or NAN when its text is wrong
     float opacity = 1, lineWidth = -1, fillOpacity = -1;   // -1: the ones of the settings
     std::optional<glm::vec3> tint;       // color that is not in the palette. Of a Color: its value
@@ -126,6 +128,8 @@ struct Expression {
 inline glm::vec3 colorOf(const Expression& e, const Theme& t) { return e.tint ? *e.tint : t.palette[e.color]; }
 inline int dashOf(const Expression& e) { return e.style.dash ? e.style.dash : e.strict ? Style::Dashed : Style::Solid; }
 
+std::vector<NodePtr> regionSides(const Expression& e);    // functions that are negative inside of a region
+
 class Graph {
 public:
     std::vector<Expression> expressions;
@@ -134,6 +138,9 @@ public:
     FieldOptions field;
     bool antenna = false;                // also is3D: the curves are the wires of an antenna
     AntennaOptions ant;
+    bool materials = false;              // the regions are pieces of a material
+    MaterialOptions mat;
+    MaterialRequest pieces() const;
     bool simulate = false;               // some lines are equations that evolve in time. Then analyze() decides is3D
     SimulationOptions sim;
     std::shared_ptr<const SimulationRequest> request;   // of the equations, or null when they are not complete
@@ -184,6 +191,7 @@ private:
     void makeShape(Expression& e, Shape shape);
     void paintColor(Expression& e, const NodePtr& color);
     void applyStyles();
+    void analyzePieces(const std::function<double(const std::string&)>& number);   // in graph_materials.cpp
     void takeImpulses(Expression& e);
     void calculateStems(Expression& e, const NodePtr& loop);
 

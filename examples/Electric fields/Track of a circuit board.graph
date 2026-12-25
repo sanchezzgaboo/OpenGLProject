@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A track over a ground plane is a line: w is its width. With 1.7 mm it has 50 ohm.
+Materials study=1 unit=2
+color=0 at_of=fr4 : |x| < 6 {-0.9 < y < 0}
+color=1 : |x| < 6 {-1 < y < -0.9}
+color=2 at_volts=1 : |x| < w/2 {0 < y < 0.04}
+color=3 : w = 1.7 {0.2 <= w <= 6}

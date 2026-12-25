@@ -1,0 +1,97 @@
+#ifndef MATERIALS_H
+#define MATERIALS_H
+
+#include "background.h"
+#include "fem.h"
+#include "tape.h"
+
+#include <mutex>
+
+// The part of the program where the regions of the plane, such as 1 < x < 3 {0 < y < 2}, are pieces of a material. See fem.h
+
+struct NamedMaterial {
+    const char *id, *name;
+    FemMaterial material;
+    bool sheets = false;                         // laminated: without induced currents
+    double angle = NAN;                          // of a magnet, in degrees
+};
+const std::vector<NamedMaterial>& materialList();
+const NamedMaterial& findMaterial(const std::string& id);    // copper when it does not exist
+
+struct MaterialOptions {
+    int study = FemProblem::Magnetic;            // see FemProblem::Kind
+    bool round = false;                          // the shape turns around the axis y
+    int unit = 1;                                // m, cm or mm
+    int show = 0;                                // strength of the field, the other one of each study, or nothing
+    bool lines = true, moving = false;
+    int detail = 1;                              // 0: quick, 2: fine
+    std::string depth, frequency, outsideX, outsideY, air, cooling;
+    // Calculated from the texts. depth: 0 when it is not written, then the results are for each metre
+    double length = 0, hertz = 0, celsius = 20, exchange = 10;
+    glm::dvec2 outside{0};
+
+    std::string text() const;
+    void set(const std::string& name, const std::string& value);
+};
+
+// A region of the list
+struct MaterialPiece {
+    int id = 0;
+    std::string content;                         // equal only when the shape is equal
+    std::vector<std::shared_ptr<const Tape>> sides;      // it is where all of them are negative
+    std::string material;
+    std::map<std::string, double> amounts;       // of what is written in its boxes
+};
+struct MaterialRequest {
+    MaterialOptions options;
+    std::vector<MaterialPiece> pieces;
+    std::string key() const;
+};
+struct MaterialPicture {
+    MaterialRequest request;
+    std::string error;
+    std::shared_ptr<const FemSolution> solution;         // what is seen
+    std::shared_ptr<const FemSolution> magnetic;         // of the currents that heat it
+    double empty = 0;                                    // energy without the insulators, for the impedance of a line. 0: not known
+    bool finished = false;                               // if not, the mesh is still changing
+    int pieceOf(int id) const { for (size_t i = 0; i < request.pieces.size(); i++) if (request.pieces[i].id == id) return (int)i; return -1; }
+};
+
+FemProblem problemOf(const MaterialRequest& request, int study);
+void solveMaterials(const MaterialRequest& request, const std::function<void(MaterialPicture)>& send);
+
+class MaterialSolver {                           // as AntennaSolver
+public:
+    ~MaterialSolver() { clear(); }
+    void ask(const MaterialRequest& request);
+    bool receive();
+    void clear();
+    const std::shared_ptr<const MaterialPicture>& now() const { return now_; }
+    JobPtr job() const { return job_ && !job_->done() ? job_ : nullptr; }
+
+private:
+    struct Channel { std::mutex mutex; std::shared_ptr<MaterialPicture> next; std::atomic<bool> useful{false}; };
+    std::string wanted_;
+    JobPtr job_;
+    std::shared_ptr<Channel> channel_;
+    std::shared_ptr<const MaterialPicture> now_;
+};
+
+// What the graphics card draws, see Painting.shader. Each triangle has the values of its corners and of the middles of its sides
+struct Painting {
+    struct Vertex { glm::vec2 place, inside; glm::vec3 value[2], line[2]; };
+    glm::dvec2 center{0};                        // the places are from here
+    std::vector<Vertex> vertices;
+    std::vector<glm::vec2> mesh;                 // pairs
+    struct Border { std::vector<glm::dvec2> points; int piece; };
+    std::vector<Border> borders;                 // in the graph, of the piece that is over the other one
+    double low = 0, high = 1;                    // values of the first and the last color
+    bool both = false;                           // the colors have two sides
+    bool mean = false;                           // the values cannot be negative
+    double spacing = 0;                          // between the lines. 0: without them
+};
+// phase: of the alternating fields, or NAN for the largest value
+std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool lines, double phase);
+double niceAbove(double v);                      // 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 by a power of 10
+
+#endif // MATERIALS_H

@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A chip gives P watts. The fins have more surface to lose them. h is the cooling of the air.
+Materials study=2 depth=5 cooling=h
+color=0 at_of=aluminium : |x| < 3 {0 < y < 0.4}
+color=1 at_of=aluminium : |x| < 3 {0.4 <= y < 2.5} {cos(2pi x/0.75) > 0.5}
+color=2 at_of=ceramics at_watts=P : |x| < 0.7 {-0.3 < y < 0}
+color=3 : P = 15 {0 <= P <= 60}
+color=4 : h = 25 {5 <= h <= 100}

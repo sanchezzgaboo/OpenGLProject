@@ -30,6 +30,7 @@ public:
     std::shared_ptr<const FieldPicture> fieldPicture() const { return graph.magnetic ? solver_.now() : nullptr; }
     const FieldScale& fieldScale() const { return scale3D_; }
     std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : graph.antenna ? antennaSheet_ : nullptr; }
+    std::shared_ptr<const Painting> painting() const { return graph.materials ? painting_ : nullptr; }
     std::shared_ptr<const Block> block() const { return graph.simulate ? simBlock_ : nullptr; }
     void stopAt(double time) { simTime_ = time; simPlaying_ = false; simStill_ = true; }    // of the equations, for the images
 
@@ -39,13 +40,13 @@ public:
     Viewport graphArea() const { return area_; }
     bool animating() const;
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()); }
+    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && materials_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
 
-    enum Mode { Flat, Space, Magnetic, Equations, Antennas };
-    int mode() const { return graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
+    enum Mode { Flat, Space, Magnetic, Equations, Antennas, Materials };
+    int mode() const { return graph.materials ? Materials : graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
     void setMode(int mode);
 
     // The files, in ui_files.cpp
@@ -120,7 +121,7 @@ private:
     } sweep_;
     struct Edge { char text[300] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
-    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; int active = 0; std::vector<int> place; };
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; int active = 0; std::vector<int> place; };
     std::vector<Moment> undo_, redo_;
     Moment now_;
     Moment moment() const;
@@ -237,6 +238,19 @@ private:
     void antennaRow(Expression& e, float width);
     void antennaResults(const Expression& e, float width);
     void antennaLabels();
+    // Pieces of a material, in ui_materials.cpp
+    MaterialSolver materials_;
+    std::shared_ptr<const Painting> painting_;
+    std::string paintingLook_;
+    bool fitMaterials_ = false;           // the view will show all the pieces
+    double materialHigh_ = 0;             // of the colors
+    std::string materialKind_;            // what they are
+    void askMaterials(double seconds);
+    void materialsPanel(float width);
+    void materialRow(Expression& e, float width);
+    void materialResults(const Expression& e, float width);
+    void materialLabels();
+    float legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high);    // returns where the next one goes
     void fieldLabels();                   // the colors, and the field under the mouse
     bool textBox(int id, const char* name, std::string& text, const char* hint, float width, const char* help, bool wrong = false);
     void insert(const std::string& keys);

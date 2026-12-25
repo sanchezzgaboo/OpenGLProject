@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# The two coils cancel each other. What is left between them is the leakage field.
+Materials
+color=0 at_of=sheets : max(|x|, |y|) < 3
+color=1 at_of=air : max(||x| - 1.5|, |y| - 1) < 1
+color=2 current=5 at_turns=100 : 0.6 < x < 1.2 {|y| < 1.7}
+color=3 current=-5 at_turns=100 : -1.2 < x < -0.6 {|y| < 1.7}
+color=4 current=-5 at_turns=100 : 1.5 < x < 2.1 {|y| < 1.7}
+color=5 current=5 at_turns=100 : -2.1 < x < -1.5 {|y| < 1.7}

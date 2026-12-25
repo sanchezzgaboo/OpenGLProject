@@ -131,7 +131,7 @@ UI::Field& UI::field(const Expression& e) {
 }
 
 bool UI::animating() const {
-    return dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    return dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == 0 && !simStill_ && painting_) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
 }
 
 bool UI::typing() const { return lastEdit_ >= 0 && ImGui::GetTime() - lastEdit_ < 0.2; }
@@ -153,15 +153,17 @@ void UI::resetView() {
     keepView_ = false;
     fitted_ = 0;                                                    // with equations, all of the solution is shown
     if (graph.is3D) { view3D = View3D{}; if (graph.antenna) view3D.range = graph.ant.range; }
+    else if (graph.materials) { fitMaterials_ = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return !e.text.empty(); }); view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(8.0 / std::max(std::min(area_.width, area_.height), 200)); }
     else { view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(20.0 / std::max(std::min(area_.width, area_.height), 200)); }
 }
 
 void UI::setMode(int to) {
     if (mode() == to) return;
-    graph.is3D = to != Flat;
+    graph.is3D = to != Flat && to != Materials;
     graph.magnetic = to == Magnetic;
     graph.simulate = to == Equations;
     graph.antenna = to == Antennas;
+    graph.materials = to == Materials;
     if (to >= Magnetic) lastSimulation_ = to;
     simProblem_.clear();
     changed_ = true;
@@ -179,6 +181,7 @@ UI::Moment UI::moment() const {
     m.field = graph.field;
     m.sim = graph.sim;
     m.ant = graph.ant;
+    m.mat = graph.mat;
     m.active = activeId_;
     for (const Expression& e : graph.expressions) {                // only what the user edits
         Expression c;
@@ -222,6 +225,7 @@ void UI::restore(const Moment& m) {
     graph.field = m.field;
     graph.sim = m.sim;
     graph.ant = m.ant;
+    graph.mat = m.mat;
     graph.expressions = m.lines;
     if (m.document != document_) { document_ = settled_ = m.document; graph.notes = document().notes; }    // before it was opened
     now_ = m;
@@ -300,10 +304,12 @@ void UI::frame(double seconds) {
     if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; sweep_ = {}; }
     if (graph.simulate) askEquations(seconds); else { simulator_.clear(); simSheet_ = nullptr; simBlock_ = nullptr; }
     if (graph.antenna) askAntenna(seconds); else { antennas_.clear(); antennaSheet_ = nullptr; }
+    if (graph.materials) askMaterials(seconds); else { materials_.clear(); painting_ = nullptr; materialHigh_ = 0; }
     graph.is3D ? labels3D() : labels2D();
     if (settings.mesh && graph.magnetic && solver_.now() && solver_.now()->field) meshNodes(solver_.now()->field->nodes());
     if (settings.mesh && graph.antenna && antennas_.now()) meshNodes(antennas_.now()->nodes);
     if (graph.antenna) antennaLabels();
+    if (graph.materials) materialLabels();
     if (graph.magnetic) fieldLabels();
     if (graph.simulate) drawSimulation();
     if (menuOpen) menus();
@@ -360,8 +366,8 @@ void UI::panel(float width, float top, float height) {
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     // In a short window the options move with the list, so there is always space for it
-    const bool simulating = mode() >= Magnetic, together = height < (graph.antenna ? 640 : 440) * scale_;
-    const auto options = [&](float wide) { if (graph.antenna) antennaPanel(wide); else if (graph.simulate) simulationPanel(wide); else fieldPanel(wide); };
+    const bool simulating = mode() >= Magnetic, together = height < (graph.antenna || graph.materials ? 640 : 440) * scale_;
+    const auto options = [&](float wide) { if (graph.materials) materialsPanel(wide); else if (graph.antenna) antennaPanel(wide); else if (graph.simulate) simulationPanel(wide); else fieldPanel(wide); };
     if (simulating) { ImGui::PopStyleVar(); simulationSwitch(width); if (!together) options(width); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0}); }
     ImGui::BeginChild("##list", {width - 5 * scale_, height - ImGui::GetCursorPosY()});
     ImGui::PopStyleVar();
@@ -707,7 +713,7 @@ void UI::labels2D() {
     list->PopClipRect();
 
     // Coordinates of the curve under the mouse
-    interestingPoints();
+    if (!graph.materials) interestingPoints();
     points2D();
     if (!settings.trace || overPoint_) return;
     if (io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x) return;
@@ -932,7 +938,7 @@ JobPtr UI::jobOf(const Expression& e) const {
 }
 
 bool UI::waiting() const {
-    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
+    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && materials_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
 }
 
 void UI::labels3D() {

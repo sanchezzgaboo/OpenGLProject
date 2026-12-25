@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# At a high frequency the current goes only near the surface, and the resistance is larger. The wire has a radius of 1 mm.
+Materials unit=2 frequency=f show=1
+color=0 current=1 : x^2 + y^2 < 1
+color=1 : f = 50000 {0 <= f <= 200000}

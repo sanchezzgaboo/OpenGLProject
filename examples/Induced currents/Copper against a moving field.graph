@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A field of 50 Hz tries to go through a pipe of copper. d is its wall. The field inside is smaller and late.
+Materials frequency=f outsidex=0.001
+color=0 : 25 - 10d + d^2 < x^2 + y^2 < 25
+color=1 : (0, 0)
+color=2 : d = 0.5 {0.1 <= d <= 3}
+color=3 : f = 50 {0 <= f <= 2000}

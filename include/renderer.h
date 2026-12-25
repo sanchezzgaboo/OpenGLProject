@@ -77,6 +77,8 @@ public:
     std::shared_ptr<const Sheet> sheet;            // of the equations in time, or null
     std::shared_ptr<const Block> block;            // the same, in the whole space
 
+    std::shared_ptr<const Painting> painting;      // of the materials in 2D, or null
+
     std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
 
     // The finished image is kept, so a frame where nothing changed only copies it.
@@ -128,6 +130,9 @@ private:
     unsigned int volume_ = 0, blockTexture_ = 0, meshLinesVao_ = 0, meshLinesVbo_ = 0, meshLinesEbo_ = 0;
     int meshColumns_ = 0, meshRows_ = 0;           // of the lines that meshLinesEbo_ has
     std::shared_ptr<const Block> blockShown_;
+    unsigned int painting_ = 0, paintingVao_ = 0, paintingVbo_ = 0, paintingColors_ = 0, paintingMesh_ = 0, paintingLines_ = 0;
+    std::shared_ptr<const Painting> paintingShown_;
+    void drawPainting(const View2D& view, const Viewport& v, float scale, const Settings& settings, const Theme& t);
     unsigned int patch_ = 0, path_ = 0, pathVao_ = 0, pathVbo_ = 0;
     std::map<int, std::vector<DashAnchor>> anchors_, newAnchors_;   // by id of the expression
     unsigned int dash_ = 0, mask_ = 0, maskTexture_ = 0, dashVao_ = 0, dashVbo_ = 0, grid2D_ = 0;   // see Dash.shader
@@ -143,7 +148,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; std::shared_ptr<const Painting> painting; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id

@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# With more current the field stops growing, and the inductance goes down.
+Materials
+color=0 at_of=iron : max(|x|, |y|) < 3
+color=1 at_of=air : max(|x|, |y|) < 2
+color=2 current=I at_turns=100 : -2 < x < -1.6 {|y| < 1.5}
+color=3 current=-I at_turns=100 : -3.4 < x < -3 {|y| < 1.5}
+color=4 : (2.5, 0)
+color=5 : I = 4 {0 <= I <= 100}

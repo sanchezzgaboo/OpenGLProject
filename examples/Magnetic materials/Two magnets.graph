@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# a turns the second one. The force changes its direction, and there is also a torque.
+Materials
+color=0 at_of=neodymium at_angle=0 : |x + 1.3| < 0.8 {|y| < 0.4}
+color=1 at_of=neodymium at_angle=a : |x - 1.3| < 0.8 {|y| < 0.4}
+color=2 step=5 : a = 0 {-180 <= a <= 180}

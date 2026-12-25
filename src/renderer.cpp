@@ -66,6 +66,8 @@ static std::string complete(const char* base, const std::string& functions, cons
 
 static const char* const NOTHING = "float F(float x, float y, float z) { return 0.0; }\n";
 
+glm::vec3 signedColor(double part);        // in ui_simulation.cpp
+
 struct PathVertex { glm::vec4 place; glm::vec3 point, side; };    // see Path.shader
 
 bool Renderer::create(std::string& error) {
@@ -93,6 +95,22 @@ bool Renderer::create(std::string& error) {
     if (!slice_) return false;
     volume_ = CreateShader(ParseShader(SHADER_Volume), error);
     if (!volume_) return false;
+    painting_ = CreateShader(ParseShader(SHADER_Painting), error);
+    if (!painting_) return false;
+    glGenVertexArrays(1, &paintingVao_); glGenBuffers(1, &paintingVbo_);
+    glBindVertexArray(paintingVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, paintingVbo_);
+    static_assert(sizeof(Painting::Vertex) == 16 * sizeof(float), "it is copied to the graphics card");
+    for (int i = 0, from = 0; i < 6; i++) { const int n = i < 2 ? 2 : 3; glVertexAttribPointer(i, n, GL_FLOAT, GL_FALSE, sizeof(Painting::Vertex), (void*)(from * sizeof(float))); glEnableVertexAttribArray(i); from += n; }
+    glGenVertexArrays(1, &paintingLines_); glGenBuffers(1, &paintingMesh_);
+    glBindVertexArray(paintingLines_);
+    glBindBuffer(GL_ARRAY_BUFFER, paintingMesh_);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glEnableVertexAttribArray(0);
+    glGenTextures(1, &paintingColors_);
+    glBindTexture(GL_TEXTURE_2D, paintingColors_);
+    for (const unsigned int side : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, side, GL_CLAMP_TO_EDGE);
+    for (const unsigned int filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, filter, GL_LINEAR);
     // With this extension the driver compiles in other threads, and the program can ask if it finished
     int extensions = 0;
     glGetIntegerv(GL_NUM_EXTENSIONS, &extensions);
@@ -199,6 +217,9 @@ void Renderer::createMesh(int N) {
 }
 
 void Renderer::destroy() {
+    glDeleteProgram(painting_); glDeleteTextures(1, &paintingColors_);
+    for (unsigned int* b : {&paintingVbo_, &paintingMesh_}) glDeleteBuffers(1, b);
+    for (unsigned int* a : {&paintingVao_, &paintingLines_}) glDeleteVertexArrays(1, a);
     for (auto& [source, p] : programs_) glDeleteProgram(p.id);
     programs_.clear();
     for (auto& [id, s] : slow_) { if (s.job) s.job->cancel(); glDeleteTextures(1, &s.texture); }
@@ -533,7 +554,7 @@ unsigned long long contentKey(const Graph& graph, const Expression& e, double ra
 bool Renderer::same(const Shown& now) {
     static_assert(std::is_trivially_copyable_v<Settings>, "Settings are compared by their bytes");
     const bool equal = ready_ && now.version == last_.version && now.is3D == last_.is3D && now.width == last_.width && now.height == last_.height &&
-                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
+                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && now.painting == last_.painting && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
     if (!equal) { last_ = now; std::memcpy(&last_.settings, &now.settings, sizeof(Settings)); }
     return equal;
 }
@@ -582,7 +603,7 @@ void Renderer::setValues(unsigned int program, const Graph& graph, const Express
 
 std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
     if (receive()) ready_ = false;
-    if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y}, v.width, v.height, scale, settings})) {
+    if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y}, v.width, v.height, scale, settings, nullptr, 0, 0, nullptr, nullptr, painting})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(image_, v.width, v.height, 0);
@@ -609,6 +630,49 @@ std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewpor
     }
     show(v, windowHeight);
     return error_;
+}
+
+// The finite elements, their lines and their mesh
+void Renderer::drawPainting(const View2D& view, const Viewport& v, float scale, const Settings& settings, const Theme& t) {
+    const Painting& p = *painting;
+    if (paintingShown_ != painting) {
+        if (!paintingShown_ || paintingShown_->both != p.both) {
+            unsigned char colors[256 * 4];
+            for (int i = 0; i < 256; i++) { const glm::vec3 c = p.both ? signedColor(i / 255.0) : strengthColor(i / 255.0); for (int k = 0; k < 4; k++) colors[i * 4 + k] = k < 3 ? (unsigned char)std::lround(c[k] * 255) : 255; }
+            glBindTexture(GL_TEXTURE_2D, paintingColors_);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, colors);
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, paintingVbo_);
+        glBufferData(GL_ARRAY_BUFFER, p.vertices.size() * sizeof(Painting::Vertex), p.vertices.data(), GL_DYNAMIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, paintingMesh_);
+        glBufferData(GL_ARRAY_BUFFER, p.mesh.size() * sizeof(glm::vec2), p.mesh.data(), GL_DYNAMIC_DRAW);
+        paintingShown_ = painting;
+    }
+    const glm::vec2 half = glm::dvec2(v.width, v.height) * 0.5 * view.unitsPerPixel;
+    glUseProgram(painting_);
+    glBindTexture(GL_TEXTURE_2D, paintingColors_);
+    set(painting_, "u_offset", glm::vec2(p.center - view.center));
+    set(painting_, "u_halfSize", half);
+    set(painting_, "u_colors", 0);
+    set(painting_, "u_low", (float)p.low);
+    set(painting_, "u_high", (float)p.high);
+    set(painting_, "u_mean", (int)p.mean);
+    set(painting_, "u_spacing", (float)p.spacing);
+    set(painting_, "u_width", 1.1f * scale);
+    set(painting_, "u_opacity", 0.92f);
+    set(painting_, "u_line", t.dark ? glm::vec3(1) : glm::vec3(0.05f, 0.05f, 0.1f));
+    glBindVertexArray(paintingVao_);
+    GLCall(glDrawArrays(GL_TRIANGLES, 0, (int)p.vertices.size()));
+    if (!settings.mesh || p.mesh.empty()) return;
+    glUseProgram(basic_);
+    glm::mat4 m(1);
+    const glm::vec2 offset = glm::vec2(p.center - view.center) / half;
+    m[0][0] = 1 / half.x; m[1][1] = 1 / half.y; m[3][0] = offset.x; m[3][1] = offset.y;
+    set(basic_, "u_MVP", m);
+    const glm::vec3 c = t.dark ? glm::vec3(1) : glm::vec3(0);
+    glVertexAttrib4f(1, c.r, c.g, c.b, 0.28f);
+    glBindVertexArray(paintingLines_);
+    GLCall(glDrawArrays(GL_LINES, 0, (int)p.mesh.size()));
 }
 
 void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v, float scale, const Settings& settings) {
@@ -642,6 +706,8 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
     set(grid_, "u_majorColor", t.majorGrid());
     set(grid_, "u_axisColor", t.axis());
     GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+    if (painting) drawPainting(view, v, scale, settings, t);
+    glBindVertexArray(quadVao_);
 
     for (const Expression& item : graph.expressions) {
         const Expression* ready = last(item);
@@ -697,7 +763,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             continue;
         }
         const bool curve = ready && (ready->kind == Kind::CurveY || ready->kind == Kind::CurveX || ready->kind == Kind::Implicit);
-        if (!curve || !item.visible) continue;
+        if (!curve || !item.visible || (painting && item.piece)) continue;
         const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
         const float fill = !item.style.fill ? 0 : item.fillOpacity < 0 ? settings.regionOpacity : item.fillOpacity;
         const bool line = item.style.lines && item.opacity > 0 && width > 0, dashed = line && dashOf(item) != Style::Solid;

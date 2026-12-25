@@ -326,6 +326,10 @@ template <class T> struct Solver {
         }
     }
 
+    double alone(const dvec2& q) const {         // potential of the field that already existed
+        return magnetic ? axial ? p.outside.y * q.x / 2 : p.outside.x * q.y - p.outside.y * q.x : axial ? -p.outside.y * q.y : -glm::dot(p.outside, q);
+    }
+
     void prepare() {
         std::vector<std::pair<int, int>> places;
         for (size_t t = 0; t < mesh.triangles.size(); t++) if (active[t]) {
@@ -639,6 +643,19 @@ template <class T> struct Solver {
             const int r = mesh.triangles[t].region;
             FemSolution::Part none, &sum = q ? out.parts[r] : none;
             const FemMaterial air, &m = q ? q->material : air;
+            if (magnetic && eddy(q)) {           // a current that changes inside of the triangle: it is larger than the skin depth
+                Complex mean(0);
+                double squares = 0, area = 0, volume = 0;
+                for (int k = 0; k < 7; k++) {
+                    const Spot& s = spots[(size_t)t * 7 + k];
+                    Complex a(0);
+                    for (int i = 0; i < 6; i++) a += s.n[i] * Complex(x[mesh.triangles[t].v[i]]);
+                    const Complex j = m.conductivity * (sum.volts * (axial ? 1 / (2 * PI * s.p.x) : 1 / p.depth) - Complex(0, omega) * a);
+                    mean += j * s.w; squares += std::norm(j) * s.w; area += s.w; volume += size[(size_t)t * 7 + k];
+                }
+                const double e = 0.02 * MU0 * m.mu * area * std::max(squares / area - std::norm(mean / area), 0.0) * volume;
+                sumWrong += e; out.wrong[t] += e;
+            }
             for (int k = 0; k < 7; k++) {
                 const Spot& s = spots[(size_t)t * 7 + k];
                 const double w = size[(size_t)t * 7 + k];
@@ -688,6 +705,15 @@ template <class T> struct Solver {
         out.error2 = sumWrong / std::max(all, 1e-300);
         for (const auto& f : out.field) out.highest = std::max(out.highest, strength(f));
         if (axial) for (auto& q : out.parts) q.push.x = 0;
+        // For the places outside of the mesh
+        for (size_t h = 0; h < harmonics.size(); h++) {
+            const double R = mesh.radius * p.unit, k = axial ? magnetic ? h + 1 : h : (h + 1) / 2;
+            const double size = axial ? 2 * PI * R * R * (magnetic ? 2 * k * (k + 1) : 2) / (2 * k + 1) : (h ? PI : 2 * PI) * R * p.depth;
+            Complex c(0);
+            for (size_t i = 0; i < rimPoints.size(); i++) c += harmonics[h].b[i] * (Complex(x[rimPoints[i]]) - alone(points[rimPoints[i]] - mesh.center * p.unit));
+            out.far.push_back(c / size);
+        }
+        if (magnetic && !axial) for (size_t r = 0; r < p.parts.size(); r++) if (!mesh.empty[r]) out.net += p.parts[r].amperes;
         if (electric) charges();
         if (heat) for (int t = 0; t < count; t++) if (const int r = mesh.triangles[t].region; r >= 0) for (const int v : mesh.triangles[t].v) { out.parts[r].coldest = std::min(out.parts[r].coldest, re(x[v])); out.parts[r].hottest = std::max(out.parts[r].hottest, re(x[v])); }
         if (heat) { for (int r = 0; r < (int)p.parts.size(); r++) out.parts[r].mean = 0; for (int t = 0; t < count; t++) if (active[t]) for (int k = 0; k < 7; k++) { double v = 0; for (int i = 0; i < 6; i++) v += spots[(size_t)t * 7 + k].n[i] * re(x[mesh.triangles[t].v[i]]); const int r = mesh.triangles[t].region; out.parts[r].mean += v * size[(size_t)t * 7 + k] / volumes[r]; } }
@@ -801,6 +827,46 @@ bool FemSolution::at(const dvec2& place, Complex& v, Field& f, int& region) cons
     return true;
 }
 
+void FemSolution::outside(const dvec2& place, Complex& v, Field& f) const {
+    v = 0; f = {0, 0};
+    const bool magnetic = problem.kind == FemProblem::Magnetic;
+    if (problem.kind == FemProblem::Heat || far.empty()) { v = problem.air; return; }
+    const double R = mesh->radius * problem.unit;
+    const auto potential = [&](const dvec2& q) {
+        const double r = std::max(glm::length(q), 1e-300), s = R / r;
+        const dvec2& o = problem.outside;
+        const int count = (int)far.size();
+        Complex sum(0);
+        if (!problem.axial) {
+            sum = magnetic ? o.x * q.y - o.y * q.x - MU0 * net / (2 * PI) * std::log(r / R) : -glm::dot(o, q);
+            sum += far[0];
+            const Complex turn(q.x / r * s, q.y / r * s);
+            Complex now = turn;
+            for (int k = 1; 2 * k < count; k++, now *= turn) sum += far[2 * k - 1] * now.real() + far[2 * k] * now.imag();
+            return sum;
+        }
+        const double c = q.y / r, sine = q.x / r;
+        double before = magnetic ? 0 : 1, now = magnetic ? sine : c, part = magnetic ? s * s : s * s;
+        if (magnetic) {
+            sum = o.y * q.x / 2;
+            for (int k = 1; k <= count; k++, part *= s) { sum += far[k - 1] * now * part; const double next = ((2 * k + 1) * c * now - (k + 1) * before) / k; before = now; now = next; }
+        } else {
+            sum = -o.y * q.y + far[0] * s;
+            for (int k = 1; k < count; k++, part *= s) { sum += far[k] * now * part; const double next = ((2 * k + 1) * c * now - k * before) / (k + 1); before = now; now = next; }
+        }
+        return sum;
+    };
+    const dvec2 q = (place - mesh->center) * problem.unit;
+    const double h = 1e-5 * glm::length(q);
+    v = potential(q);
+    const Complex dy = (potential(q + dvec2(0, h)) - potential(q - dvec2(0, h))) / (2 * h);
+    const bool axis = problem.axial && q.x < h;
+    const Complex dx = axis ? magnetic ? potential(dvec2(h, q.y)) / h : Complex(0) : (potential(q + dvec2(h, 0)) - potential(q - dvec2(h, 0))) / (2 * h);
+    if (!magnetic) f = {-dx, -dy};
+    else if (problem.axial) f = {-dy, axis ? 2.0 * dx : dx + v / q.x};
+    else f = {dy, -dx};
+}
+
 Complex FemSolution::current(const dvec2& place, int region, Complex a) const {
     if (region < 0 || problem.kind != FemProblem::Magnetic) return 0;
     const FemPart& q = problem.parts[region];
@@ -822,7 +888,7 @@ std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, Mesher& mesher,
     for (int pass = 0;; pass++) {
         const auto mesh = std::make_shared<Mesh>(mesher.mesh());
         auto s = solveFem(problem, mesh);
-        if (!s->error.empty() || std::sqrt(s->error2) < error || (int)mesh->triangles.size() > 0.8 * most || pass > 12) return s;
+        if (!s->error.empty() || std::sqrt(s->error2) < error || (int)mesh->triangles.size() > 0.8 * most || pass > 24) return s;
         if (each) each(s);
         // The triangles with most of the error
         std::vector<int> order(s->wrong.size());
@@ -832,7 +898,7 @@ std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, Mesher& mesher,
         double sum = 0;
         const double whole = std::accumulate(s->wrong.begin(), s->wrong.end(), 0.0);
         const size_t limit = std::min(order.size() * 2 / 5, (size_t)std::max(most - (int)order.size(), 0) / 2);
-        for (size_t k = 0; k < limit && sum < 0.8 * whole; k++) { chosen[order[k]] = 1; sum += s->wrong[order[k]]; }
+        for (size_t k = 0; k < limit && sum < 0.85 * whole; k++) { chosen[order[k]] = 1; sum += s->wrong[order[k]]; }
         const size_t before = order.size();
         mesher.refine(chosen);
         if (mesher.mesh().triangles.size() <= before) return s;

@@ -215,18 +215,19 @@ void UI::makeBlock(const Simulation& s) {
 
 // ------------------------------------------------------------------ The options
 
-// Equations, magnetic field or antennas
+// Equations, magnetic field, antennas or materials
 void UI::simulationSwitch(float width) {
-    const float pad = 10 * scale_, wide = (width - 2 * pad - 4 * scale_) / 3;
+    const float pad = 10 * scale_, wide = (width - 2 * pad - 2 * scale_) / 2;
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 4 * scale_});
-    for (const int m : {Equations, Magnetic, Antennas}) {
-        if (m != Equations) ImGui::SameLine(0, 2 * scale_);
+    for (const int m : {Equations, Magnetic, Antennas, Materials}) {
+        if (m == Magnetic || m == Materials) ImGui::SameLine(0, 2 * scale_);
+        else if (m == Antennas) ImGui::SetCursorPosX(pad);
         const bool selected = mode() == m;
         const ImVec4 accent = vec(theme_.palette[settings.accent], 0.45f);
         if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
-        if (ImGui::Button(m == Antennas ? "Antennas" : m == Magnetic ? wide > 104 * scale_ ? "Magnetic field" : "Magnetic" : "Equations", {wide, 0})) setMode(m);
+        if (ImGui::Button(m == Materials ? "Materials" : m == Antennas ? "Antennas" : m == Magnetic ? "Wires" : "Equations", {wide, 0})) setMode(m);
         if (selected) ImGui::PopStyleColor(2);
-        tooltip(m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
+        tooltip(m == Materials ? "The regions are pieces of iron, copper, magnets... Magnetic and electric fields and heat, with finite elements" : m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
     }
 }
 

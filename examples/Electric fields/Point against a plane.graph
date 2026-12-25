@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The field is largest at the point: this is why the spark starts there. r is its radius.
+Materials study=1 round=1 unit=2
+color=0 at_volts=5000 : max(sqrt(x^2 + max(1 + r - y, 0)^2) - r, y - 6) < 0
+color=1 : x < 6 {-0.5 < y < 0}
+color=2 : (0, 0.99)
+color=3 : r = 0.3 {0.05 <= r <= 1.5}

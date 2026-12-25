@@ -1,6 +1,7 @@
 // The files: every example must open without errors, and saving a list and opening it again must give the same one
 #include "graph.h"
 
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -39,6 +40,12 @@ int main(int argc, char** argv) {
             check(e.error.empty(), name + ": " + e.text + ": " + e.error);
             check(e.kind != Kind::Empty, name + ": " + e.text + " does nothing");
         }
+        if (g.materials) {
+            MaterialPicture last;
+            solveMaterials(g.pieces(), [&](MaterialPicture p) { last = std::move(p); });
+            check(last.solution && last.finished && last.error.empty(), name + " has a field: " + last.error);
+            if (last.solution) for (const char seen : last.solution->mesh->empty) check(!seen, name + ": all its pieces are seen");
+        }
         if (g.simulate) check(g.request != nullptr, name + " has equations");
         // The same after writing it and reading it
         const std::string before = text(g);
@@ -51,7 +58,41 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+
+    // The regions of the materials
+    const auto solve = [](std::vector<std::vector<std::string>> lines, const std::vector<std::pair<std::string, std::string>>& options) {
+        Graph g;
+        g.materials = true;
+        for (const auto& [name, value] : options) g.mat.set(name, value);
+        for (const auto& l : lines) {
+            Expression& e = g.expressions[g.add(l[0])];
+            for (size_t i = 1; i < l.size(); i++) Graph::setProperty(e, l[i].substr(0, l[i].find('=')), l[i].substr(l[i].find('=') + 1));
+        }
+        g.analyze(); g.wait(); g.analyze();
+        MaterialPicture last;
+        solveMaterials(g.pieces(), [&](MaterialPicture p) { last = std::move(p); });
+        return last;
+    };
+    for (const auto& [region, area] : std::vector<std::pair<std::string, double>>{{"1 < x < 3 {0 < y < 2}", 4}, {"3 >= x > 1 {0 < y < 2}", 4}, {"|x| < 1 {|y| < 2} {y > x}", 4}, {"y < 4 - x^2 {y > 0}", 32 / 3.0}, {"x > y^2 {x < 4}", 32 / 3.0},
+            {"r < 2", 4 * 3.14159265358979}, {"1 < x^2 + y^2 < 4", 3 * 3.14159265358979}, {"0 < y < x < 2", 2}, {"max(|x|, |y|) < 1", 4}, {"1 < x < 3 < 5 {0 < y <= 2}", 4}, {"min(max(|x|, |y|), max(|x - 3|, |y|)) < 1", 8}}) {
+        const auto p = solve({{region}}, {{"study", "2"}, {"unit", "0"}});
+        const double a = p.solution ? p.solution->parts[0].area : NAN;
+        check(std::fabs(a - area) < 1e-4 * area, "area of " + region + ": " + std::to_string(a) + ", expected " + std::to_string(area) + " " + p.error);
+    }
+    {
+        const auto p = solve({{"a = 2"}, {"x^2 + y^2 < 1", "current=3 a", "at_turns=10"}}, {{"unit", "1"}});
+        check(p.solution && std::fabs(p.solution->net - 60) < 1e-9, "a current with a slider and turns");
+        const auto q = solve({{"x^2 + y^2 < 1", "current=1e3", "at_of=custom", "at_conductivity=5.8e7", "at_mu=2.5e0"}}, {{"unit", "1"}});
+        check(q.solution && std::fabs(q.solution->net - 1000) < 1e-9 && q.solution->problem.parts[0].material.mu == 2.5 && q.solution->problem.parts[0].material.conductivity == 5.8e7, "numbers such as 5.8e7 in a box");
+        // Its own losses: J^2 / sigma, and the surface temperature. The copper is hot, so its resistance grows
+        const auto h = solve({{"x^2 + y^2 < 1", "current=30"}}, {{"study", "2"}, {"unit", "2"}});
+        const double t = h.solution->parts[0].mean, r = (1 + 0.00393 * (t - 20)) / (5.8e7 * 3.14159265358979e-6), rise = 900 * r / (10 * 2 * 3.14159265358979 * 0.001);
+        check(std::fabs(t - 20 - rise) < 1e-3 * rise, "a hot wire has more resistance: " + std::to_string(t - 20) + ", expected " + std::to_string(rise));
+        const auto z = solve({{"x^2 + y^2 < 9", "at_volts=0"}, {"x^2 + y^2 < 4", "at_of=plastic"}, {"x^2 + y^2 < 0.36", "at_volts=1"}}, {{"study", "1"}, {"unit", "2"}});
+        const double line = 1 / (299792458.0 * 2 * std::sqrt(z.solution->energy * z.empty)), exact = 59.9585 * std::log(2 / 0.6) / std::sqrt(2.3);
+        check(std::fabs(line - exact) < 1e-3 * exact, "impedance of a coaxial cable: " + std::to_string(line));
+    }
 
     // What a file keeps
     Graph g;

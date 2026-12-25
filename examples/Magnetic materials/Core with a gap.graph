@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# Most of the energy is in the gap, although it is small. Move g: the inductance is almost 1/g.
+Materials
+color=0 at_of=sheets : max(|x|, |y|) < 3
+color=1 at_of=air : max(|x|, |y|) < 2
+color=2 at_of=air : 2 < x < 3 {|y| < g/2}
+color=3 current=I at_turns=100 : -2 < x < -1.6 {|y| < 1.5}
+color=4 current=-I at_turns=100 : -3.4 < x < -3 {|y| < 1.5}
+color=5 : (2.5, 0)
+color=6 : g = 0.1 {0.02 <= g <= 1}
+color=0 : I = 5 {0 <= I <= 20}

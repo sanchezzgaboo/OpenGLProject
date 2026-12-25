@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# d is the distance. The force between them grows quickly when it is small.
+Materials
+color=0 at_of=neodymium : |x| < 1 {0 < y < 1}
+color=1 at_of=steel : |x| < 1.5 {-d - 0.7 < y < -d}
+color=2 : d = 0.5 {0.05 <= d <= 2}

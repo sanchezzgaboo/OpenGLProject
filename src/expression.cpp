@@ -1194,6 +1194,28 @@ Statement parseStatement(const std::string& text, const std::set<std::string>& f
         s.lhs = parser.sum();
         for (const char* r : {"=", "<=", ">=", "<", ">"})
             if (parser.accept(r)) { s.relation = r; s.rhs = parser.sum(); break; }
+        // 1 < x < 3 {0 < y < 2}: the region where the largest of 1 - x and x - 3 is negative
+        if (const size_t length = s.relation.size(); length && s.relation[0] != '=') {
+            const char way = s.relation[0];
+            const auto minus = [&](const NodePtr& a, const NodePtr& b) { return way == '<' ? binary('-', a, b) : binary('-', b, a); };
+            NodePtr last = s.rhs, whole, limits;
+            bool strict = length == 1;
+            for (bool more = true; more;) {
+                more = false;
+                for (const char* r : {"<=", ">=", "<", ">"}) if (r[0] == way && parser.accept(r)) {
+                    if (!whole) whole = minus(s.lhs, s.rhs);
+                    NodePtr next = parser.sum();
+                    strict = strict && !r[1];
+                    // The restrictions of the last one are of all of it
+                    while (next->type == Node::Type::Binary && next->op == '*' && next->args[1]->type == Node::Type::Choose) { limits = limits ? binary('*', limits, next->args[1]) : next->args[1]; next = next->args[0]; }
+                    whole = makeCall(findBuiltin("max"), {whole, minus(last, next)});
+                    last = next;
+                    more = true;
+                    break;
+                }
+            }
+            if (whole) { s.lhs = limits ? binary('*', whole, limits) : whole; s.rhs = number(0); s.relation = strict ? "<" : "<="; }
+        }
         if (s.relation == "=" && s.lhs->type == Node::Type::Variable && !isReserved(s.lhs->name)) {
             s.defines = s.lhs->name;
             s.lhs = s.rhs;

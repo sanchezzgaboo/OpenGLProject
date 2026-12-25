@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A flat coil under a pan of steel. The drawing turns around the y axis. The heat of the pan is under its line.
+Materials round=1 frequency=20000 show=1
+color=0 at_of=steel : x < 8 {0.6 < y < 0.9}
+color=1 at_turns=20 current=20 : 2 < x < 7 {0 < y < 0.3}
+color=2 at_of=ferrite : 1.5 < x < 7.5 {-0.6 < y < -0.1}

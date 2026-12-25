@@ -141,6 +141,7 @@ void UI::applyView() {
     if (count == 3 && v[2] > 0) { view3D.yaw = v[0]; view3D.pitch = std::clamp(v[1], -89.0, 89.0); view3D.range = std::clamp(v[2], 1e-3, 1e6); }
     else if (count == 4 && v[2] > 0 && v[3] > 0) { view2D.center = {v[0], v[1]}; const double y = v[2] / std::min(area_.width, area_.height); view2D.unitsPerPixel = {y * v[3], y}; }
     else return;
+    fitMaterials_ = false;
     keepView_ = graph.simulate;
     graph.view.clear();
 }
@@ -343,8 +344,8 @@ void UI::menus() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
-        static const char* const modes[] = {"2D graph", "3D graph", "Magnetic field", "Equations in time", "Antennas"};
-        for (const int m : {Flat, Space, Equations, Magnetic, Antennas}) if (ImGui::MenuItem(modes[m], nullptr, mode() == m)) setMode(m);
+        static const char* const modes[] = {"2D graph", "3D graph", "Magnetic field of wires", "Equations in time", "Antennas", "Materials (finite elements)"};
+        for (const int m : {Flat, Space, Equations, Magnetic, Antennas, Materials}) if (ImGui::MenuItem(modes[m], nullptr, mode() == m)) setMode(m);
         ImGui::Separator();
         const auto option = [&](const char* name, bool& value, const char* keys = nullptr) { if (ImGui::MenuItem(name, keys, value)) { value = !value; saveSettings_ = true; } };
         option("Mesh of the calculation", settings.mesh, "Ctrl+M");
@@ -411,7 +412,7 @@ void UI::menus() {
             ImGui::SetCursorPosY((ImGui::GetWindowHeight() - ImGui::GetFrameHeight()) / 2);
             if (ImGui::Button(m == Magnetic ? "Simulate" : m == Space ? "3D" : "2D", {m == Magnetic ? wide : narrow, 0}) && !(m == Magnetic && selected)) setMode(m == Magnetic ? lastSimulation_ : m);
             ImGui::PopStyleColor(selected ? 3 : 1);
-            if (m == Magnetic) tooltip("Differential equations that evolve in time, the magnetic field of wires, and antennas");
+            if (m == Magnetic) tooltip("Differential equations that evolve in time, the magnetic field of wires, antennas, and pieces of a material");
         }
         ImGui::PopStyleVar(2);
     } else right = full;
@@ -457,6 +458,9 @@ void UI::helpWindow() {
         {"Antennas", {
             {"(0, 0, t) {-2.5 < t < 2.5}", "A wire, with a source in its middle"}, {"Source, then No source", "A wire that only reflects, as in a Yagi"}, {"V = e^(-j pi/2)", "A source that is behind the others"},
             {"Wires that touch", "They are joined there"}, {"(10, 0, 0)", "The field at a point"}}},
+        {"Materials", {
+            {"1 < x < 3 {0 < y < 2}", "A piece. Below it are its material and its current"}, {"x^2 + y^2 < 4", "Any region: a circle, a gear, y < sin(x) {|x| < 3}"}, {"A line below another one", "It is over the first one, so air can make a hole"},
+            {"Round", "The shape turns around the y axis, for coils and pots. Only x > 0 is used"}, {"Turns", "A coil of many wires, without induced currents"}, {"(1, 2)", "The field at a point"}}},
         {"Transforms and residues", {
             {"F(s) = laplace(f)", "The transform of a line f(t). Also laplace(sin(3t))"}, {"y = invlaplace(1/(s^2+1))", "Its inverse, for t > 0"}, {"laplace(f(x), x, p)", "With other letters: from x to p"},
             {"fourier(f), invfourier(F)", "From t to w with e^(-jwt), and back"}, {"residue(e^z/z^3, z = 0)", "The residue at a pole"},
@@ -505,7 +509,7 @@ void UI::helpWindow() {
     ImGui::PushTextWrapPos(0);
     if (helpPage_ == count) {
         ImGui::TextUnformatted("OpenGL Grapher " GRAPHER_VERSION);
-        ImGui::TextDisabled("Graphs in 2D and 3D, calculus, transforms, equations in time, magnetic fields and antennas.");
+        ImGui::TextDisabled("Graphs in 2D and 3D, calculus, transforms, equations in time, magnetic fields, antennas and finite elements.");
         ImGui::Dummy({1, 8 * scale_});
         ImGui::TextDisabled("It is made with OpenGL, GLFW, Dear ImGui, GLM, Eigen and glad. The file THIRD_PARTY.txt has their licenses.");
     } else if (ImGui::BeginTable("rows", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) {

@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# A cut of a motor of direct current. The torque is under the rotor. a turns it, and the current changes its side as with brushes.
+Materials unit=1 depth=4
+color=0 at_of=steel : x^2 + y^2 < 3.3^2
+color=1 at_of=air : x^2 + y^2 < 2.75^2
+color=2 at_of=ceramic at_angle=0 : 2.1^2 < x^2 + y^2 < 2.75^2 {|y| < 1.7}
+color=3 at_of=sheets : x^2 + y^2 < 1.95^2
+color=4 current=I at_turns=20 : 1.35^2 < x^2 + y^2 < 1.85^2 {cos(8(arctan(y, x) - a)) > 0.3} {x > 0}
+color=5 current=-I at_turns=20 : 1.35^2 < x^2 + y^2 < 1.85^2 {cos(8(arctan(y, x) - a)) > 0.3} {x < 0}
+color=6 : I = 5 {-20 <= I <= 20}
+color=0 : a = 0.39 {0 <= a <= 0.785}
