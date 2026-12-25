@@ -284,13 +284,19 @@ static bool positive(Ex e) {
 }
 
 // n^(p/q) as a number and roots of primes, so sqrt(12) is 2 sqrt(3)
+static Rational wholePower(Rational base, int64_t exponent) {
+    if (std::abs(exponent) > 200) throw AlgebraError("large power");
+    Rational r = 1;
+    for (int64_t i = 0; i < std::abs(exponent); i++) r = r * base;
+    return exponent < 0 ? ONE / r : r;
+}
+static Ex exactPower(Rational base, Rational exponent);
 static Ex numberPower(Rational base, Rational exponent) {
-    if (exponent.integer()) {
-        if (std::abs(exponent.n) > 200) throw AlgebraError("large power");
-        Rational r = 1;
-        for (int64_t i = 0; i < std::abs(exponent.n); i++) r = r * base;
-        return num(exponent.n < 0 ? ONE / r : r);
-    }
+    try { return exactPower(base, exponent); } catch (const AlgebraError&) {}
+    return make(Form::Power, {num(base), num(exponent)});                 // too many digits: it stays as it was written
+}
+static Ex exactPower(Rational base, Rational exponent) {
+    if (exponent.integer()) return num(wholePower(base, exponent.n));
     auto keep = [](Ex b, Rational p) { return make(Form::Power, {b, num(p)}); };
     if (base.n < 0) {
         if (exponent.d == 2) return mul({power(unitJ(), num(exponent.n)), numberPower(-base, exponent)});
@@ -302,7 +308,7 @@ static Ex numberPower(Rational base, Rational exponent) {
         auto one = [&](int64_t prime, int64_t count) {
             const Rational p = Rational(count * sign) * exponent;
             const int64_t whole = (int64_t)std::floor(p.value());
-            outside = outside * numberPower(prime, whole)->number;
+            outside = outside * wholePower(prime, whole);
             if (const Rational rest = p - Rational(whole); rest != 0) out.push_back(keep(num(prime), rest));
         };
         for (int64_t prime = 2; prime * prime <= value && prime < 2000; prime++) {
@@ -366,7 +372,7 @@ Ex power(Ex b, Ex p) {
     }
     if (b->form == Form::Power) {
         const Ex inner = b->args[1];
-        if (integer || positive(b->args[0])) return power(b->args[0], mul({inner, p}));
+        if (integer || (positive(b->args[0]) && !inner->unit)) return power(b->args[0], mul({inner, p}));
         // sqrt(x^2) = |x|
         if (inner->isNumber() && inner->number.integer() && inner->number.n % 2 == 0 && p->isNumber() && !b->unit)
             return power(call("abs", {b->args[0]}), mul({inner, p}));
@@ -532,7 +538,7 @@ Ex call(std::string f, std::vector<Ex> args) {
             factor(a->number.n, 1); factor(a->number.d, -1);
             return add(terms);
         }
-        if (a->form == Form::Power && positive(a->args[0]) && !a->args[0]->isCall("abs")) return mul({a->args[1], ln(a->args[0])});
+        if (a->form == Form::Power && positive(a->args[0]) && !a->args[1]->unit && !a->args[0]->isCall("abs")) return mul({a->args[1], ln(a->args[0])});
         if (a->form == Form::Product && std::all_of(a->args.begin(), a->args.end(), positive) && std::none_of(a->args.begin(), a->args.end(), [](Ex x) { return (x->form == Form::Power ? x->args[0] : x)->isCall("abs"); })) { std::vector<Ex> t; for (Ex x : a->args) t.push_back(ln(x)); return add(t); }
     }
     if (f == "atan" || f == "asin" || f == "acos") {

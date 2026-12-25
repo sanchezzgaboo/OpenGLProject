@@ -2,12 +2,16 @@
 // (KERNELS_AVX2), which do four operations at a time. It must not include C++ headers with
 // functions, because the linker could use their AVX2 version in an old processor.
 #include <math.h>
+#include <string.h>
 
 #ifdef KERNELS_AVX2
 #define KERNEL kernelAvx2
 #else
 #define KERNEL kernelBasic
 #endif
+
+// NaN. This file is compiled without them, so a[i] != a[i] would be always false
+static inline bool none(double v) { unsigned long long bits; memcpy(&bits, &v, sizeof bits); return (bits & 0x7FFFFFFFFFFFFFFFull) > 0x7FF0000000000000ull; }
 
 // The numbers are the ones of Tape::Op
 bool KERNEL(int op, const double* first, const double* second, double* result, int n) {
@@ -22,8 +26,8 @@ bool KERNEL(int op, const double* first, const double* second, double* result, i
     case 5: EACH(a[i] * b[i]);
     case 6: EACH(a[i] / b[i]);
     case 7: EACH(pow(a[i], b[i]));
-    case 8: EACH(b[i] < a[i] ? b[i] : a[i]);
-    case 9: EACH(a[i] < b[i] ? b[i] : a[i]);
+    case 8: EACH(none(a[i]) ? a[i] : none(b[i]) || b[i] < a[i] ? b[i] : a[i]);
+    case 9: EACH(none(a[i]) ? a[i] : none(b[i]) || a[i] < b[i] ? b[i] : a[i]);
     case 10: EACH(a[i] - b[i] * floor(a[i] / b[i]));
     case 11: EACH(atan2(a[i], b[i]));
     case 12: EACH(sqrt(a[i] * a[i] + b[i] * b[i]));
@@ -44,7 +48,7 @@ bool KERNEL(int op, const double* first, const double* second, double* result, i
     case 27: EACH(floor(a[i]));
     case 28: EACH(ceil(a[i]));
     case 29: EACH(floor(a[i] + 0.5));
-    case 30: EACH((double)((a[i] > 0) - (a[i] < 0)));
+    case 30: EACH(none(a[i]) ? a[i] : (double)((a[i] > 0) - (a[i] < 0)));
     case 32: EACH((double)(a[i] < b[i]));
     case 33: EACH((double)(a[i] <= b[i]));
     case 34: EACH((double)(a[i] == b[i]));

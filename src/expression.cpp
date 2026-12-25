@@ -27,12 +27,12 @@ struct Builtin {
     const char* glsl;
     int minArgs, maxArgs;
     double (*real)(double);                    // null: see twoValues
-    const char* glslComplex = nullptr;         // null: it does not accept complex numbers
+    const char* glslComplex = nullptr;         // null: only the processor can do it with complex numbers, or nobody
     Complex (*complex)(const Complex&) = nullptr;
     bool realResult = false;                   // also with a complex value
 };
 
-double sign(double a) { return (a > 0) - (a < 0); }
+double sign(double a) { return std::isnan(a) ? a : (a > 0) - (a < 0); }
 
 // The sum of 0 changes -0 to 0: without it, sqrt(-4) could be -2j
 Complex positiveZero(const Complex& a) { return {a.real() + 0.0, a.imag() + 0.0}; }
@@ -40,6 +40,8 @@ Complex root(const Complex& a) { return std::sqrt(positiveZero(a)); }
 Complex logarithm(const Complex& a) { return std::log(positiveZero(a)); }
 Complex timesJ(const Complex& a) { return {-a.imag(), a.real()}; }
 Complex arcsine(const Complex& a) {
+    if (a.imag() > 0 || (a.imag() == 0 && a.real() < 0)) return -arcsine(-a);    // so the sum has no cancellation
+    if (std::abs(a) > 1e150) { const Complex r = logarithm(timesJ(a)) + std::log(2.0); return {r.imag(), -r.real()}; }
     const Complex r = logarithm(timesJ(a) + root(1.0 - a * a));
     return {r.imag(), -r.real()};
 }
@@ -195,7 +197,14 @@ double bessel(char kind, double n, double x) {
     const bool whole = n == std::floor(n), odd = std::fmod(std::fabs(n), 2) == 1;
     double sign = 1;
     if (n < 0) {
-        if (kind != 'K' && !whole) return NOT_A_NUMBER;
+        if (kind != 'K' && !whole) {                      // from the two functions of the positive order
+            if (x < 0) return NOT_A_NUMBER;
+            const double v = -n, r = std::fmod(v, 2), half = r == 0.5 || r == 1.5, s = half ? (r == 0.5 ? 1 : -1) : std::sin(PI * r), c = half ? 0 : std::cos(PI * r);
+            if (x == 0) return kind == 'Y' ? (half ? 0 : -c * INFINITY) : s * INFINITY;
+            if (kind == 'I') return bessel('I', v, x) + 2 / PI * s * bessel('K', v, x);
+            const double first = bessel('J', v, x), second = bessel('Y', v, x);
+            return kind == 'J' ? c * first - (s == 0 ? 0 : s * second) : s * first + (c == 0 ? 0 : c * second);
+        }
         if (odd && (kind == 'J' || kind == 'Y')) sign = -sign;
         n = -n;
     }
@@ -221,6 +230,32 @@ double completePi(double n, double k) {
     const double q = (1 - k) * (1 + k);
     return n >= 1 || q <= 0 ? NOT_A_NUMBER : completeK(k) + n / 3 * carlsonJ(0, q, 1, 1 - n);
 }
+
+// The function of Faddeeva, e^(-z^2) erfc(-j z), above the real axis: rational series of J. A. C. Weideman, "Computation of the
+// complex error function", SIAM J. Numer. Anal. 31, 1994
+Complex faddeeva(const Complex& z) {
+    static const int N = 40, M = 2 * N;
+    static const double L = std::sqrt(N / std::sqrt(2.0));
+    static const std::vector<double> c = [] {
+        std::vector<double> all(N);
+        for (int n = 1; n <= N; n++) for (int k = -M + 1; k < M; k++) { const double angle = k * PI / M, t = L * std::tan(angle / 2); all[n - 1] += std::exp(-t * t) * (L * L + t * t) * std::cos(n * angle) / (2 * M); }
+        return all;
+    }();
+    const Complex below = L - timesJ(z), q = (L + timesJ(z)) / below;
+    Complex sum = 0;
+    for (int n = N; n-- > 0;) sum = sum * q + c[n];
+    return (2.0 * sum / below + 1 / std::sqrt(PI)) / below;
+}
+Complex complexErf(const Complex& z) {
+    if (z.real() < 0) return -complexErf(-z);
+    if (std::abs(z) < 1.5) {
+        Complex term = z, sum = z;
+        for (int n = 1; n < 40; n++) { term *= -z * z / (double)n; sum += term / (2.0 * n + 1); }
+        return sum * 2.0 / std::sqrt(PI);
+    }
+    return 1.0 - std::exp(-z * z) * faddeeva(timesJ(z));
+}
+Complex complexErfcx(const Complex& z) { return z.real() < 0 ? 2.0 * std::exp(z * z) - faddeeva(timesJ(-z)) : faddeeva(timesJ(z)); }
 
 #define REAL [](double a) -> double
 #define COMPLEX [](const Complex& a) -> Complex
@@ -254,9 +289,9 @@ const Builtin BUILTINS[] = {
     // Elliptic integrals. k is the modulus: ellipK(k) = int_0^(pi/2) 1/sqrt(1 - k^2 sin(t)^2) dt
     {"ellipK", "m_ellipK", 1, 1, completeK}, {"ellipE", "m_ellipE", 1, 2, REAL { return completeE(a); }},
     {"ellipF", "m_ellipF", 2, 2, nullptr}, {"ellipPi", "m_ellipPi", 2, 2, nullptr},
-    {"erf", "m_erf", 1, 1, REAL { return std::erf(a); }},
-    {"erfi", "m_erfi", 1, 1, imaginaryErf},
-    {"erfcx", "m_erfcx", 1, 1, scaledErf},
+    {"erf", "m_erf", 1, 1, REAL { return std::erf(a); }, nullptr, complexErf},
+    {"erfi", "m_erfi", 1, 1, imaginaryErf, nullptr, COMPLEX { const Complex r = complexErf(timesJ(a)); return {r.imag(), -r.real()}; }},
+    {"erfcx", "m_erfcx", 1, 1, scaledErf, nullptr, complexErfcx},
     {"Si", "m_Si", 1, 1, REAL { double s, c; sineCosineIntegral(a, s, c); return s; }},     // int_0^x sin(t)/t dt
     {"Ci", "m_Ci", 1, 1, REAL { if (a < 0) return NOT_A_NUMBER; double s, c; sineCosineIntegral(a, s, c); return c; }},
     {"Ei", "m_Ei", 1, 1, exponentialIntegral},
@@ -1348,6 +1383,7 @@ double onlyReal(const Value& v, const std::string& error) {
 
 double twoValues(const char* name, double a, double b) {
     const std::string f = name;
+    if ((f == "min" || f == "max") && std::isnan(b)) return b;
     if (f == "min") return std::min(a, b);
     if (f == "max") return std::max(a, b);
     if (f == "mod") return a - b * std::floor(a / b);
@@ -2658,6 +2694,7 @@ private:
             const bool arc = n.name == "asin" || n.name == "arcsin" || n.name == "acos" || n.name == "arccos";
             if (arc || (root && !notNegative(n.args[0], locals))) return {b.glslComplex + ("(vec2(" + first.text + ", 0.0))"), Partial, first.terms};
         }
+        if (!b.glslComplex && b.complex && first.type == Full) throw NeedsProcessor(n.name + " of a complex number cannot be used in an equation in 3D nor in a color");
         if (!b.glslComplex) return {b.glsl + ("(" + onlyReal(first, n.name).text + ")"), Real, first.terms};
         return {(first.complex() ? b.glslComplex : b.glsl) + ("(" + first.text + ")"), b.realResult ? Real : first.type, first.terms};
     }
@@ -3108,8 +3145,10 @@ vec2 c_csc(vec2 a) { return c_div(vec2(1.0, 0.0), c_sin(a)); }
 vec2 c_cot(vec2 a) { return c_div(c_cos(a), c_sin(a)); }
 vec2 c_asin(vec2 a) {
     if (a.y == 0.0 && abs(a.x) <= 1.0) return vec2(asin(a.x), 0.0);
+    float side = a.y > 0.0 || (a.y == 0.0 && a.x < 0.0) ? -1.0 : 1.0;    // so the sum has no cancellation
+    a *= side;
     vec2 r = c_ln(vec2(-a.y, a.x) + c_sqrt(vec2(1.0, 0.0) - c_square(a)));
-    return vec2(r.y, -r.x);
+    return side * vec2(r.y, -r.x);
 }
 vec2 c_acos(vec2 a) { return a.y == 0.0 && abs(a.x) <= 1.0 ? vec2(acos(a.x), 0.0) : vec2(1.570796327, 0.0) - c_asin(a); }
 vec2 c_atan(vec2 a) {

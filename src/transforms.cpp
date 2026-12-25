@@ -443,6 +443,11 @@ private:
         }
         const Ex g = others[0];
         Ex w, phase;
+        if (others.size() == 1 && !n.integer() && n.value() > -1 && (g->isCall("sin") || g->isCall("cos")) && lineOf(g->args[0], t_, w, phase)) {
+            // The parts of n!/(s - jw)^(n + 1), written so they are also right to the left of the singularities
+            const Ex above = num(n + Rational(1)), angle = plus(times(above, call("atan", {over(w, S)})), phase);
+            return mul({c, factorial(n), power(S, negative(above)), power(plus(num(1), over(times(w, w), times(S, S))), num((n + Rational(1)) * Rational(-1, 2))), call(g->name, {angle})});
+        }
         if (others.size() == 1 && n.integer() && n.n >= 0 && n.n <= MOST) {
             if ((g->isCall("sin") || g->isCall("cos")) && lineOf(g->args[0], t_, w, phase)) {
                 // n!/(s - jw)^(n + 1), whose parts are the ones of the cosine and the sine
@@ -588,6 +593,11 @@ Ex Laplace::known(Ex term, const std::string& s, Ex T) {
         else others.push_back(p);
     }
     const Ex c = mul(constant);
+    // The integral of a transform without a formula: it already has the function inside
+    if (others.size() == 1 && n == Rational(0) && others[0]->form == Form::Loop && others[0]->op == 'S' && others[0]->args[0]->is(0) && others[0]->args[1] == infinity()) {
+        const Ex tau = symbol(others[0]->name), f = neat(expand(times(others[0]->args[2], exponential(times(S, tau)))));
+        if (!has(f, s)) return times(c, substitute(f, tau, T));
+    }
     if (others.empty()) return n.value() < 0 ? mul({c, power(T, num(-n - Rational(1))), power(factorial(-n - Rational(1)), num(-1))}) : nullptr;
     // (s + a) everywhere is e^(-at) with s
     for (Ex p : others) {
