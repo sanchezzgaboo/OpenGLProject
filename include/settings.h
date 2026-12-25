@@ -48,6 +48,7 @@ struct Settings {
     // Program
     bool vsync = true;
     bool restore = true;         // open the last list
+    bool performance = false;    // window with the speed and what the program uses
 
     bool set(const std::string& name, const std::string& value);   // false if the name does not exist
     bool save(const std::string& path) const;

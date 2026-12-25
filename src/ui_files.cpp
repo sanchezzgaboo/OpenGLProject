@@ -290,6 +290,7 @@ void UI::shortcuts() {
     else if (pressed(ImGuiMod_Ctrl | ImGuiKey_S)) save(false);
     else if (pressed(ImGuiMod_Ctrl | ImGuiKey_Comma)) settingsOpen = !settingsOpen;
     else if (pressed(ImGuiMod_Ctrl | ImGuiKey_M)) { settings.mesh = !settings.mesh; saveSettings_ = true; }
+    else if (pressed(ImGuiMod_Ctrl | ImGuiKey_P)) { settings.performance = !settings.performance; saveSettings_ = true; }
     else if (pressed(ImGuiKey_F1)) helpOpen = !helpOpen;
 }
 
@@ -358,6 +359,7 @@ void UI::menus() {
         if (ImGui::MenuItem("Back to the start")) resetView();
         ImGui::Separator();
         ImGui::MenuItem("List of expressions", nullptr, &panelOpen);
+        option("Performance", settings.performance, "Ctrl+P");
         if (ImGui::BeginMenu("Theme")) {
             for (int i = 0; i < THEME_COUNT; i++) if (ImGui::MenuItem(THEME_NAMES[i], nullptr, settings.theme == i)) { settings.theme = i; settingChanged(); }
             ImGui::EndMenu();
@@ -484,7 +486,7 @@ void UI::helpWindow() {
             {"Click its icon", "Show or hide it"}, {"Hold its icon, or right click it", "Color, opacity, width, dashes"}, {"Drag its icon", "Move it to another place"},
             {"Click a limit of a slider", "Change its limits and its step"}, {"C = rgb(86, 101, 179)", "A color. Also hsv, okhsv, oklab, oklch"}, {"C = hsv(40 x, 1, 1)", "A color that changes with x"}}},
         {"Mouse and keyboard", {{"Drag", "Move in 2D, turn in 3D"}, {"Shift + drag an axis", "Change the scale of that axis"}, {"Shift + drag", "Change both scales"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}, {"Click a curve", "Select it, to see its points of interest"}, {"Click a point", "Keep its coordinates"},
-            {"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + N, O, S", "New, open and save"}, {"Ctrl + M", "Show the mesh of the calculation"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}}},
+            {"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + P", "Speed, and use of the computer"}, {"Ctrl + N, O, S", "New, open and save"}, {"Ctrl + M", "Show the mesh of the calculation"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}}},
     };
     static const char* const ABOUT = "About";
     const int count = (int)pages.size();

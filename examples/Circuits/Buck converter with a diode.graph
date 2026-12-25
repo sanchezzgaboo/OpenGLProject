@@ -1,0 +1,14 @@
+OpenGLGrapher 3
+# With a diode in place of the lower switch the current cannot go back. Raise R: the current reaches 0 in each period, and v is more than D V. Time in ms, f in kHz, L in mH, C in mF.
+Equations time=5
+color=0 at_start0=0 : i_L' = {s_w > 0: \frac{V - v}{L}, i_L > 0: \frac{-v_d - v}{L}, 0}
+color=1 at_start0=0 : v' = \frac{i_L - \frac{v}{R}}{C}
+color=2 hidden=1 : s_w = {mod(t, T) < D T: 1, 0}
+color=3 : v_d = 0.4 {0 <= v_d <= 1}
+color=4 : R = 4 {1 <= R <= 100}
+color=5 : D = 0.5 {0.05 <= D <= 0.95}
+color=0 : f = 20 {5 <= f <= 100}
+color=1 : V = 24 {5 <= V <= 48}
+color=2 : L = 0.1 {0.02 <= L <= 0.5}
+color=3 : C = 0.1 {0.02 <= C <= 0.5}
+: T = 1/f

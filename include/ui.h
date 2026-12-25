@@ -3,9 +3,11 @@
 
 #include "files.h"
 #include "math_view.h"
+#include "monitor.h"
 #include "points.h"
 #include "renderer.h"
 
+#include <deque>
 #include <map>
 #include <optional>
 #include <string>
@@ -40,6 +42,8 @@ public:
     void frame(double seconds);           // between ImGui::NewFrame and ImGui::Render
     Viewport graphArea() const { return area_; }
     bool animating() const;
+    void frameDone(double milliseconds, double graphics, bool busy);     // work of the processor and of the graphics card. busy: a calculation continues
+    bool testing() const { return test_.running; }
     bool waiting() const;                 // some wheel is turning
     bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()); }
     bool typing() const;                  // the text changed a moment ago
@@ -65,6 +69,19 @@ public:
     bool takeFilesRequest() { const bool request = filesChanged_; filesChanged_ = false; return request; }
 
 private:
+    // Performance, in ui_performance.cpp
+    static constexpr double TEST_SECONDS = 4;
+    struct Frame { double time, milliseconds, graphics; };
+    struct Test { bool running = false, moved = false; int slider = 0, step = 0, skip = 0; std::string text; double start = 0, asked = 0, last = 0; std::vector<double> frames, curves; } test_;
+    struct TestResult { std::string name; double rate = 0, slowest = 0, curve = NAN; };
+    std::deque<Frame> frames_;
+    std::vector<TestResult> results_;
+    Monitor monitor_;
+    void startTest();
+    void advanceTest();
+    void performanceWindow();
+    std::string name_() const;
+
     Viewport area_;                       // under the menus and at the right side of the list
     float bottomEdge() const { return (float)(area_.y + area_.height); }
     Theme theme_ = baseTheme(0);

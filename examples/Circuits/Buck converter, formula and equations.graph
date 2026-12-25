@@ -1,0 +1,19 @@
+OpenGLGrapher 3
+# The wide lines are the formula of the inverse Laplace transform. The thin ones solve the differential equations. Time in ms, f in kHz, L in mH, C in mF.
+Equations time=3
+color=0 opacity=0.35 width=7 : v_a = v_f(t)
+color=2 opacity=0.35 width=7 : i_a = i_f(t)
+color=1 at_start0=0 : v' = \frac{i_L - \frac{v}{R}}{C}
+color=3 at_start0=0 : i_L' = \frac{V s_w - v}{L}
+color=4 hidden=1 : s_w = {mod(t, T) < D T: 1, 0}
+color=0 hidden=1 : v_f(t) = invlaplace(\frac{V H(s) (1 - e^{-D T s})}{s (1 - e^{-T s})})
+color=2 hidden=1 : i_f(t) = invlaplace(\frac{V H(s) (1 - e^{-D T s})}{s Z(s) (1 - e^{-T s})})
+color=5 hidden=1 : H(s) = \frac{Z(s)}{Z(s) + L s}
+color=5 hidden=1 : Z(s) = \frac{R}{1 + R C s}
+color=0 : D = 0.5 {0.05 <= D <= 0.95}
+color=1 : f = 20 {5 <= f <= 100}
+color=2 : V = 24 {5 <= V <= 48}
+color=3 : L = 0.1 {0.02 <= L <= 0.5}
+color=4 : C = 0.1 {0.02 <= C <= 0.5}
+color=5 : R = 4 {1 <= R <= 20}
+: T = 1/f

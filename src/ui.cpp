@@ -131,7 +131,7 @@ UI::Field& UI::field(const Expression& e) {
 }
 
 bool UI::animating() const {
-    return dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && materialNow_ && materialNow_->movie && simPlaying_) || (graph.materials && !graph.mat.moves() && (graph.mat.study == FemProblem::Wave ? graph.mat.show == 0 : graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == FemProblem::Magnetic) && !simStill_ && painting_) || (graph.wave && simPlaying_ && !simStill_ && lines_.now()) || (graph.quantum && graph.quant.packet && graph.quant.space == QuantumOptions::Plane && simPlaying_ && !simStill_ && quantum_.now()) || (graph.quantum && quantumMoves_ && !quantumPause_ && !simStill_ && quantum_.now()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    return test_.running || dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && materialNow_ && materialNow_->movie && simPlaying_) || (graph.materials && !graph.mat.moves() && (graph.mat.study == FemProblem::Wave ? graph.mat.show == 0 : graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == FemProblem::Magnetic) && !simStill_ && painting_) || (graph.wave && simPlaying_ && !simStill_ && lines_.now()) || (graph.quantum && graph.quant.packet && graph.quant.space == QuantumOptions::Plane && simPlaying_ && !simStill_ && quantum_.now()) || (graph.quantum && quantumMoves_ && !quantumPause_ && !simStill_ && quantum_.now()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
 }
 
 bool UI::typing() const { return lastEdit_ >= 0 && ImGui::GetTime() - lastEdit_ < 0.2; }
@@ -292,6 +292,7 @@ void UI::frame(double seconds) {
     area_ = {(int)panelWidth, top, std::max((int)(size.x - panelWidth), 1), std::max((int)size.y - top, 1)};
     if (first) { resetView(); applyView(); }
     shortcuts();
+    advanceTest();
 
     const MathOptions &a = settings.math, &b = graph.options;
     if (a.alsoI != b.alsoI || a.degrees != b.degrees || a.complexAs != b.complexAs || a.maxTerms != b.maxTerms || a.exact != b.exact || a.formulas != b.formulas) changed_ = true;
@@ -332,6 +333,7 @@ void UI::frame(double seconds) {
     toolbar();
     if (settingsOpen) settingsWindow();
     if (helpOpen) helpWindow();
+    performanceWindow();
     questions();
     remember(false);
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }
@@ -924,11 +926,12 @@ void UI::interestingPoints() {
 
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     list->PushClipRect({(float)area_.x, (float)area_.y}, {(float)(area_.x + area_.width), bottomEdge()});
+    const float size = points_.points().size() > 50 ? 0.45f * scale_ : scale_;      // many of them would hide the curve, such as with a ripple
     for (const InterestingPoint& p : points_.points()) {
         const glm::dvec2 c = view2D.toPixel({p.x, p.y}, area_);
         const ImVec2 at = {(float)c.x, (float)c.y};
-        list->AddCircleFilled(at, 4.6f * scale_, color(theme_.background()));
-        list->AddCircleFilled(at, 3.6f * scale_, color(glm::mix(theme_.numbers(), theme_.background(), 0.15f)));
+        if (size == scale_) list->AddCircleFilled(at, 4.6f * size, color(theme_.background()));
+        list->AddCircleFilled(at, 3.6f * size, color(glm::mix(theme_.numbers(), theme_.background(), 0.15f)));
     }
     // While a slider moves, the coordinates follow their point
     for (glm::dvec2& pin : pinned_) {

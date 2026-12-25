@@ -21,7 +21,7 @@ static void eachSetting(S& s, F f) {
     f("zoomSpeed", s.zoomSpeed); f("turnSpeed", s.turnSpeed); f("invertWheel", s.invertWheel);
     f("alsoI", s.math.alsoI); f("degrees", s.math.degrees); f("complexAs", s.math.complexAs); f("maxTerms", s.math.maxTerms); f("exact", s.math.exact); f("formulas", s.math.formulas);
     f("digits", s.digits); f("polar", s.polar); f("sliderMin", s.sliderMin); f("sliderMax", s.sliderMax); f("sweepTime", s.sweepTime);
-    f("vsync", s.vsync); f("restore", s.restore);
+    f("vsync", s.vsync); f("restore", s.restore); f("performance", s.performance);
 }
 
 bool Settings::set(const std::string& name, const std::string& value) {

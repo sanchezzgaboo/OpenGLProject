@@ -1,3 +1,4 @@
+#include "series.h"
 #include "graph.h"
 
 #include <numeric>
@@ -229,6 +230,7 @@ void Graph::analyzeLines() {
     usesReach_ = false;
     constants.clear();
     functions.clear();
+    addSeries(functions);
 
     // 1. Names of the functions, needed to know if a(x) is a function or a product
     std::set<std::string> names;
@@ -308,10 +310,14 @@ void Graph::analyzeLines() {
             functions[s.defines] = {s.params, s.lhs};
             definedBy.emplace(s.defines, i);
         } else if (s.rhs && s.relation == "=" && s.lhs->type == Node::Type::Variable && s.lhs->name == "y") {
+            std::vector<std::string> inside;           // in invlaplace(H(s) laplace(u(t))) the second one is a function of the s of the first one
             const std::function<NodePtr(const NodePtr&)> change = [&](const NodePtr& n) -> NodePtr {
-                if (!open(n)) return nullptr;
+                if (!open(n) || std::count(inside.begin(), inside.end(), n->args[0]->name)) return nullptr;
                 auto copy = std::make_shared<Node>(*n);
-                copy->args[0] = variable("x"); copy->args[2] = rewrite(n->args[2], change);
+                copy->args[0] = variable("x");
+                inside.push_back(n->name);
+                copy->args[2] = rewrite(n->args[2], change);
+                inside.pop_back();
                 return copy;
             };
             s.rhs = rewrite(s.rhs, change);
@@ -623,9 +629,15 @@ void Graph::analyzeLines() {
 
     // 5. The limits of the sums are integers, so their sliders move from one to the next
     std::set<std::string> counters;
+    // In floor(x/T) the period T is not an integer
+    const std::function<void(const NodePtr&)> count = [&](const NodePtr& n) {
+        if (n->type == Node::Type::Call && (n->name == "floor" || n->name == "ceil" || n->name == "round")) return;
+        if (n->type == Node::Type::Variable) counters.insert(n->name);
+        for (const NodePtr& a : n->args) count(a);
+    };
     std::function<void(const NodePtr&)> findLimits = [&](const NodePtr& n) {
         if (!n) return;
-        if (n->type == Node::Type::Loop && n->op != 'S') { collectVariables(n->args[0], counters); collectVariables(n->args[1], counters); }
+        if (n->type == Node::Type::Loop && n->op != 'S') { count(n->args[0]); count(n->args[1]); }
         for (const NodePtr& a : n->args) findLimits(a);
     };
     for (Statement& s : statements) for (const NodePtr* side : sidesOf(s)) findLimits(*side);
@@ -934,6 +946,12 @@ void Graph::generate(Expression& e) {
     if (e.kind == Kind::Crossing) return;                          // the processor finds it
     const Kind kind = e.kind;
     const bool implicit = kind == Kind::Implicit || kind == Kind::Implicit3D;
+    // Sums that are geometric series, and formulas with many decimals, such as the ones of a filter of order 3
+    if (options.formulas) {
+        const NodePtr closed = withoutSeries(e.function, constants, functions);
+        const std::function<bool(const NodePtr&)> decimals = [&](const NodePtr& n) { return n->type == Node::Type::Number ? std::fabs(n->value * 1e8 - std::round(n->value * 1e8)) > 1e-3 : std::any_of(n->args.begin(), n->args.end(), decimals); };
+        if (closed != e.function || (!constants.empty() && decimals(closed))) e.function = withConstants(closed, "0k" + std::to_string(std::abs(e.id)) + "_", functions, constants);
+    }
     char id[120];
     std::snprintf(id, sizeof id, "graph %d %d %d %d %d", (int)kind, options.complexAs, options.maxTerms, options.degrees, options.alsoI);
     const std::string name = id;

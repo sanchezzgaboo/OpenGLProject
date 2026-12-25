@@ -70,6 +70,7 @@ public:
     Ex intern(Term t);
     std::unordered_map<uint64_t, Ex> derivatives;      // by the position of both
     Values values;                                     // of the sliders
+    std::set<std::string> fixed;                      // the answer is only for the values that these names have
     std::map<Ex, int> assumed;                         // signs that were used, so the answer is only for them
 
 private:
@@ -111,6 +112,7 @@ Ex together(Ex e);                                     // a sum of fractions as 
 Ex differentiate(Ex e, const std::string& name);
 Ex differentiateJumps(Ex e, const std::string& name);     // the same, but the one of a jump is a delta and not 0
 const Values& valuesNow();                             // of the sliders
+void onlyNow(const std::string& name);              // the answer is only for its value
 size_t sizeOf(Ex e);                                   // number of pieces, to choose the shortest of two
 int signOf(Ex e);                                      // -1, 1, or 0 when it is not known or not real. It is an assumption
 std::string termText(Ex e);                            // LaTeX

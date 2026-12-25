@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -52,7 +53,73 @@ struct Case {
     void tell(const char* name) const { std::printf("%-34s %-32s %6ld steps %7ld evaluations %6.3f s\n", name, s->method(), s->steps(), s->evaluations(), seconds); }
 };
 
+// A buck converter in three ways: the formula of the inverse Laplace transform, the differential equations, and QSPICE,
+// whose results are in tests/data (see benchmarks/spice/buck.py). f in kHz, L and M in mH, C in mF, time in ms
+static void buck(const char* name, const std::vector<std::string>& values, double withSpice, bool inductive = false) {
+    std::vector<std::string> lines = {
+        "v_a = v_f(t)", "i_a = i_f(t)",
+        std::string("at_start0=0 : v' = (i_L - ") + (inductive ? "i_M" : "v/R") + ")/C",
+        "at_start0=0 : i_L' = (V s_w - v - r i_L)/L",
+        "s_w = {mod(t, T) < D T: 1, 0}",
+        "v_f(t) = invlaplace(V H(s) (1 - e^{-D T s})/(s (1 - e^{-T s})))",
+        "i_f(t) = invlaplace(V H(s)/Z(s) (1 - e^{-D T s})/(s (1 - e^{-T s})))",
+        "H(s) = Z(s)/(Z(s) + r + L s)", inductive ? "Z(s) = (R + M s)/(1 + (R + M s) C s)" : "Z(s) = R/(1 + R C s)", "T = 1/f"};
+    if (inductive) lines.push_back("at_start0=0 : i_M' = (v - R i_M)/M");
+    lines.insert(lines.end(), values.begin(), values.end());
+    Case c(lines, "time=5");
+    const std::string title = std::string("buck, ") + name;
+    if (!c.ok(title)) return;
+    const auto series = [&](const char* n) { for (size_t i = 0; i < c.s->series.size(); i++) if (c.s->series[i].name == n) return (int)i; return 0; };
+    const int v = series("v"), i = series("i_L"), va = series("v_a"), ia = series("i_a");
+    double equations[2] = {}, spice[2] = {}, squares[2] = {}, size[2] = {};
+    for (int k = 0; k < c.s->count; k++) {
+        const float* f = c.s->frame(k, 0);
+        const double d[2] = {std::fabs((double)f[v] - f[va]), std::fabs((double)f[i] - f[ia])};
+        for (int q = 0; q < 2; q++) { equations[q] = std::max(equations[q], std::isfinite(d[q]) ? d[q] : 1e9); size[q] = std::max(size[q], std::fabs((double)f[q ? i : v])); }
+    }
+    std::ifstream file(std::string(TEST_DATA) + "/buck_" + name + ".csv");
+    int count = 0;
+    const NodePtr formula[2] = {c.s->request.measures[0].parts[0], c.s->request.measures[1].parts[0]};
+    for (std::string line; std::getline(file, line); count++) {
+        double t = 0, x[2] = {};
+        std::sscanf(line.c_str(), "%lf,%lf,%lf", &t, &x[0], &x[1]);
+        Values at = c.s->request.constants;
+        at["t"] = t;
+        for (int q = 0; q < 2; q++) { const double d = std::fabs(evaluate(formula[q], at, c.s->request.functions) - x[q]); spice[q] = std::max(spice[q], std::isfinite(d) ? d : 1e9); squares[q] += d * d; }
+    }
+    std::printf("buck %-10s largest difference with the formula: equations %.1e V, %.1e A; QSPICE %.1e V, %.1e A (%.4f %% and %.4f %% of the largest value)\n",
+                name, equations[0], equations[1], spice[0], spice[1], 100 * spice[0] / size[0], 100 * spice[1] / size[1]);
+    check(title + ": the results of QSPICE", count == 400);
+    for (int q = 0; q < 2; q++) {
+        check(title + (q ? ": current of the equations" : ": voltage of the equations"), equations[q], 0, 1e-5 * size[q]);
+        if (withSpice > 0) check(title + (q ? ": current of QSPICE" : ": voltage of QSPICE"), spice[q], 0, withSpice * size[q]);
+    }
+}
+
 int main() {
+    // ---------------------------------------------------------- Buck converters
+    buck("resistor", {"V=24", "D=0.5", "f=20", "L=0.1", "C=0.1", "R=4", "r=0"}, 1e-3);
+    buck("low_duty", {"V=12", "D=0.275", "f=10", "L=0.22", "C=0.047", "R=1.5", "r=0"}, 1e-3);
+    buck("inductive", {"V=24", "D=0.4", "f=20", "L=0.1", "C=0.1", "R=4", "M=0.5", "r=0"}, 1e-3, true);
+    buck("losses", {"V=24", "D=0.5", "f=20", "L=0.1", "C=0.1", "R=4", "r=0.15"}, 1e-3);
+    buck("diode", {"V=24", "D=0.5", "f=20", "L=0.1", "C=0.1", "R=4", "r=0"}, 0);        // the formula lets the current go back, and a diode does not
+    {   // The equations can have the diode
+        Case c({"at_start0=0 : v' = (i_L - v/R)/C", "at_start0=0 : i_L' = {s_w > 0: (V - v)/L, i_L > 0: (-v_d - v)/L, 0}", "v_d = 0.02715 ln(1 + |i_L|/0.000001) + 0.005 i_L", "s_w = {mod(t, T) < D T: 1, 0}",
+                "T=1/f", "V=24", "D=0.5", "f=20", "L=0.1", "C=0.1", "R=4"}, "time=5");
+        if (c.ok("buck with a diode")) {
+            std::ifstream file(TEST_DATA "/buck_diode.csv");
+            double worst[2] = {};
+            int count = 0;
+            for (std::string line; std::getline(file, line); count++) {
+                double t = 0, x[2] = {};
+                std::sscanf(line.c_str(), "%lf,%lf,%lf", &t, &x[0], &x[1]);
+                for (int q = 0; q < 2; q++) worst[q] = std::max(worst[q], std::fabs(c.s->at(t, q, 0) - x[q]));
+            }
+            std::printf("buck with a diode in the equations: largest difference with QSPICE %.1e V, %.1e A\n", worst[0], worst[1]);
+            check("buck with a diode, results of QSPICE", count == 400);
+            check("buck with a diode, voltage of QSPICE", worst[0], 0, 0.02); check("buck with a diode, current of QSPICE", worst[1], 0, 0.1);
+        }
+    }
     // ---------------------------------------------------------- Ordinary equations
     { Case c({"at_start0=1 : x''=-4x"}, "time=10"); if (c.ok("oscillator")) { c.tell("oscillator"); check("oscillator", c.s->last()[0], std::cos(20), 1e-6); check("its speed", c.s->last()[1], -2 * std::sin(20), 1e-6); } }
     { Case c({"k=3", "at_start0=2 : y'=-k y+t"}, "time=2"); if (c.ok("first order")) check("first order", c.s->last()[0], 2.0 / 3 - 1.0 / 9 + (2 + 1.0 / 9) * std::exp(-6), 1e-8); }

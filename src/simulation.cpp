@@ -361,7 +361,15 @@ void Evolution::explicitSteps(State& y) {
     const double tolerance = dims_ ? 1e-5 : 1e-9, all = r_.seconds;
     std::vector<State> k(7, State(total()));
     State next(total()), error(total());
-    double t = 0, h = all / 1000;
+    double t = 0, h = all / 1000, largest = 0;
+    // A slope that jumps when the solution crosses a value, such as the one of a diode that stops, has no error as small as the
+    // tolerance near 0. A step so short that nothing changes goes to the other side
+    const auto crosses = [&](double step) {
+        if (dims_ || step > 1e-10 * all) return false;
+        double most = 0;
+        for (size_t n = 0; n < y.size(); n++) { most = std::max(most, std::fabs(next[n] - y[n])); largest = std::max(largest, std::fabs(y[n])); }
+        return most <= 1e-7 * largest;                // false with NaN
+    };
     slope(0, y, k[0]);
     for (const double v : k[0]) if (!std::isfinite(v)) throw stopped(0, true);
     for (int frame = 1; frame < s_.count; frame++) {
@@ -378,7 +386,7 @@ void Evolution::explicitSteps(State& y) {
             for (int j = 0; j < 7; j++) if (e[j] != 0) { const double f = step * e[j]; for (size_t n = 0; n < error.size(); n++) error[n] += f * k[j][n]; }
             const double wrong = errorOf(error, y, next, k[0], step, tolerance);
             s_.steps_++;
-            if (wrong <= 1) {
+            if (wrong <= 1 || (std::isfinite(wrong) && crosses(step))) {
                 t = last ? end : t + step;
                 y.swap(next);
                 k[0].swap(k[6]);
@@ -506,7 +514,7 @@ void Evolution::run() {
 
 Simulation::Simulation(SimulationRequest r) : request(std::move(r)) {
     const int d = request.dimensions;
-    static const int sizes[] = {1, 201, 81, 33}, frames[] = {1501, 301, 201, 101}, most[] = {1, 2001, 301, 81};
+    static const int sizes[] = {1, 201, 81, 33}, frames[] = {4501, 301, 201, 101}, most[] = {1, 2001, 301, 81};
     size = d ? std::clamp(request.points ? request.points : sizes[d], 5, most[d]) : 1;
     for (int i = 0; i < d; i++) cells *= size;
     count = frames[d];

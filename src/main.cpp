@@ -59,6 +59,10 @@ struct App {
     Renderer renderer;
     double lastTime = 0;
     bool capturing = false;
+    static constexpr int QUERIES = 4;
+    unsigned int queries_[2 * QUERIES] = {};
+    int frames_ = 0;
+    double graphics_ = 0;
 
     void draw() {
         int width, height, windowWidth, windowHeight;
@@ -70,6 +74,19 @@ struct App {
         lastTime = now;
         float dpi = 1, dpiY = 1;
         if (!capturing) glfwGetWindowContentScale(window, &dpi, &dpiY);
+        // The time of the graphics card arrives some images later, so nothing waits for it
+        const bool measure = ui.settings.performance;
+        const int slot = frames_ % QUERIES;
+        if (measure) {
+            if (!queries_[0]) glGenQueries(2 * QUERIES, queries_);
+            if (frames_ >= QUERIES) {
+                GLuint64 a = 0, b = 0;
+                glGetQueryObjectui64v(queries_[2 * slot], GL_QUERY_RESULT, &a);
+                glGetQueryObjectui64v(queries_[2 * slot + 1], GL_QUERY_RESULT, &b);
+                graphics_ = (double)(b - a) / 1e6;
+            }
+            glQueryCounter(queries_[2 * slot], GL_TIMESTAMP);
+        } else frames_ = 0;
         ui.prepare(dpi);
         ui.jobs = renderer.jobs();
         ImGui_ImplOpenGL3_NewFrame();
@@ -102,6 +119,8 @@ struct App {
         }
         glViewport(0, 0, width, height);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if (measure) { glQueryCounter(queries_[2 * slot + 1], GL_TIMESTAMP); frames_++; }
+        ui.frameDone((glfwGetTime() - now) * 1000, graphics_, renderer.pending() || working());
     }
 
     // Long calculations continue in other threads
@@ -153,6 +172,7 @@ static void benchmark(App& app) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     std::vector<double> gpu, whole;
     auto frame = [&] {
+        app.renderer.receive();
         const auto start = Clock::now();
         glBeginQuery(GL_TIME_ELAPSED, query);
         app.ui.shaderError = graph.is3D ? app.renderer.draw(graph, app.ui.view3D, v, height, 1, app.ui.settings)
@@ -191,17 +211,29 @@ static void benchmark(App& app) {
     for (Expression& e : graph.expressions) {
         if (e.kind != Kind::Slider) continue;
         std::vector<double> work;
-        const double value = e.value.re;
+        const double value = e.value.re, step = (value < 0.5 * (e.sliderMin + e.sliderMax) ? 1 : -1) * std::fabs(e.sliderMax - e.sliderMin) / 200;     // smaller ones are rounded
+        const auto limit = Clock::now();
         test("slider", [&](int i) {
             const auto t = Clock::now();
-            graph.setSlider(e, e.integer ? value + i % 10 : value + 0.01 * (i % 50));
+            graph.setSlider(e, e.integer ? value + i % 10 : value + step * (i % 50));
             graph.analyze();
             work.push_back(since(t));
         });
         std::printf(" (analysis %.2f)", median(work));
+        // With a long calculation the last picture stays on the screen. This is the time until the new one is complete
+        std::vector<double> ready;
+        for (int i = 0; i < 15; i++) {
+            const auto t = Clock::now();
+            graph.setSlider(e, e.integer ? value + i % 10 + 1 : value + step * (i + 51));
+            graph.analyze();
+            do frame(); while (app.renderer.pending() || app.working());
+            ready.push_back(since(t));
+            if (since(limit) > 6000) break;
+        }
+        std::printf(", complete after a slider %.1f", median(ready));
         break;
     }
-    std::printf("\n");
+    std::printf(", memory %.0f MB\n", Monitor::processMemory());
     for (const Expression& e : graph.expressions) if (!e.error.empty()) std::printf("  %s: %s\n", e.text.c_str(), e.error.c_str());
     if (!app.ui.shaderError.empty()) std::printf("  %s\n", app.ui.shaderError.c_str());
     glDeleteQueries(1, &query);
@@ -420,7 +452,7 @@ int main(int count, char** given) {
     } else {
         int pending = 5;   // Dear ImGui needs some frames after each event
         double savedAt = 0;
-        bool unsaved = false;
+        bool unsaved = false, fast = false;         // fast: a test of the speed, without waiting for the screen
         std::string title;
         glfwSetDropCallback(app.window, [](GLFWwindow* w, int count, const char** paths) { if (count > 0) ((App*)glfwGetWindowUserPointer(w))->ui.start(UI::Todo::Open, paths[0]); });
         const auto saveSession = [&] { if (!session.empty()) app.ui.saveSession(session, list); };
@@ -439,6 +471,7 @@ int main(int count, char** given) {
                 if (glfwGetTime() - before < limit - 0.01) pending = 5;
             }
             pending--;
+            if (app.ui.testing() != fast) { fast = !fast; glfwSwapInterval(fast ? 0 : app.ui.settings.vsync); }
             app.draw();
             glfwSwapBuffers(app.window);
             if (app.ui.wantsDialog()) {

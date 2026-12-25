@@ -47,7 +47,18 @@ bool isNothing(Ex e) {
 Ex shorterOf(Ex a, Ex b) { return sizeOf(b) < sizeOf(a) ? b : a; }
 Ex neat(Ex e) { return shorterOf(e, expand(e)); }
 
+// True when it is a number with the values that the sliders have now. Then the answer is only for these values
+bool onlyFor(Ex e) {
+    const std::set<std::string> names = namesOf(e);
+    for (const std::string& n : names) { const auto it = valuesNow().find(n); if (it == valuesNow().end() || it->second.im != 0) return false; }
+    if (contains(e, [](Ex a) { return a->form == Form::Unit; })) return false;
+    for (const std::string& n : names) onlyNow(n);
+    return true;
+}
+
 bool lineOf(Ex u, const std::string& x, Ex& slope, Ex& start) {       // slope x + start
+    // The derivative of floor(x) is 0 in most places, but it is not a constant
+    if (contains(u, [&](Ex e) { return (e->isCall("floor") || e->isCall("ceil") || e->isCall("round") || e->isCall("mod") || e->isCall("sign") || e->isCall("step") || e->isCall("rect") || e->form == Form::Choose) && has(e, x); })) return false;
     slope = expand(differentiate(u, x));
     if (has(slope, x) || slope->is(0)) return false;
     start = expand(substitute(u, symbol(x), num(0)));
@@ -175,6 +186,29 @@ bool zerosOf(const List& c, std::vector<Pole>& out, bool& rounded) {
         }
         return true;
     }
+    const auto withNumbers = [&] {                     // the roots for the values that the sliders have now
+        std::vector<std::complex<double>> values;
+        for (Ex e : c) {
+            if (!onlyFor(e)) return false;
+            const Value v = valueOf(e);
+            if (v.im != 0 || !std::isfinite(v.re)) return false;
+            values.push_back(v.re);
+        }
+        if (values.back() == 0.0) return false;
+        // z = scale u, so the coefficients have a similar size
+        const double scale = std::pow(std::abs(values[0] / values.back()), 1.0 / n);
+        if (!(scale > 0) || !std::isfinite(scale)) return false;
+        for (size_t i = 0; i < values.size(); i++) values[i] *= std::pow(scale, (double)i - (double)n) / values.back().real();
+        const auto roots = rootsOf(values);
+        for (size_t i = 0; i < roots.size(); i++) for (size_t k = 0; k < i; k++) if (std::abs(roots[i] - roots[k]) < 1e-4 * (std::abs(roots[i]) + std::abs(roots[k]))) return false;
+        for (const auto& u : roots) {
+            const std::complex<double> z = u * scale;
+            if (z.imag() < -1e-10 * std::abs(z)) continue;
+            const bool both = z.imag() > 1e-10 * std::abs(z);
+            out.push_back({{num(fractionOf(z.real())), num(both ? fractionOf(z.imag()) : Rational(0))}, 1, both});
+        }
+        return rounded = true;
+    };
     bool even = true;                                  // a z^4 + b z^2 + c, or (z^2 + a)^2
     for (size_t i = 1; i <= n; i += 2) even = even && isNothing(c[i]);
     if (even && n == 4) {
@@ -189,7 +223,7 @@ bool zerosOf(const List& c, std::vector<Pole>& out, bool& rounded) {
         }
         return true;
     }
-    return false;
+    return withNumbers();
 }
 
 void join(std::vector<Pole>& all, const Pole& p) {
@@ -259,7 +293,7 @@ bool residuesOf(const Fraction& f, Ex T, Expansion& out) {
         if (out.rounded) {                             // with decimals
             using C = std::complex<double>;
             const auto number = [](Ex e) { const Value v = valueOf(e); return C(v.re, v.im); };
-            if (std::any_of(top.begin(), top.end(), [](Ex e) { return !e->isNumber(); })) return false;
+            if (std::any_of(top.begin(), top.end(), [](Ex e) { return !onlyFor(e); }) || !onlyFor(lead)) return false;
             const auto multiplied = [&](const std::vector<C>& a, C c) { std::vector<C> r(m); for (size_t i = 0; i < m; i++) r[i] = a[i] * c + (i ? a[i - 1] : C(0)); return r; };
             const auto placeOf = [&](const Pole& q) { return C(number(q.place.re).real(), number(q.place.im).real()); };
             std::vector<C> above(m), below(m), r(m);
@@ -567,6 +601,18 @@ private:
                 good = std::fabs(p.re - q.re) < 1e-9 * (1 + std::fabs(p.re)) && std::fabs(p.im - q.im) < 1e-9 * (1 + std::fabs(p.im));
             }
             if (!good) continue;
+            // In the first period mod(t, period) is t, and the rest is f(t) step(t) - f(t + period) step(t)
+            bool only = true;
+            Ex a, b;
+            const std::function<Ex(Ex)> once = [&](Ex e) -> Ex {
+                if (e->isCall("mod") && lineOf(e->args[0], t_, a, b)) { if (b->is(0) && signOf(a) > 0 && isNothing(minus(over(e->args[1], a), period))) return e->args[0]; only = false; }
+                return rebuild(e, once);
+            };
+            const Ex first = once(f);
+            if (only && !contains(first, [&](Ex e) { return (e->isCall("floor") || e->isCall("mod") || e->isCall("sin") || e->isCall("cos")) && in(e); })) try {
+                const Ex F = minus(of(expand(opened(first)), S), times(exponential(negative(times(S, period))), of(expand(opened(substitute(first, T_, plus(T_, period)))), S)));
+                if (!contains(F, [](Ex e) { return e->form == Form::Loop; })) return over(neat(F), minus(num(1), exponential(negative(times(S, period)))));
+            } catch (const AlgebraError&) {}
             const Ex body = times(f, exponential(negative(times(S, T_))));
             Ex r = nullptr;
             try { r = integralOf(body, t_, num(0), period); } catch (const AlgebraError&) {} catch (const ExpressionError&) {}

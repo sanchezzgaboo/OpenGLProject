@@ -1,5 +1,6 @@
 // The lines of the list as equations that evolve in time. See simulation.h
 #include "graph.h"
+#include "series.h"
 
 #include <algorithm>
 #include <cmath>
@@ -167,6 +168,8 @@ void Graph::analyzeEquations() {
                 right[i] = open(s.lhs);
             } else if (statements[i].point.empty()) statements[i].point = {open(statements[i].lhs)};
             else for (NodePtr& p : statements[i].point) p = open(p);
+            // The analytical answer to many pulses, such as the one of a switched converter
+            if (options.formulas) for (NodePtr& p : statements[i].point) p = withoutSeries(p, constants, functions);
             std::set<std::string> used;
             if (right[i]) collectVariables(right[i], used, &functions); else for (const NodePtr& p : statements[i].point) collectVariables(p, used, &functions);
             for (const std::string& n : used) space = std::max(space, inSpace(n, unknowns));

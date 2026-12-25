@@ -799,6 +799,7 @@ Ex differentiateJumps(Ex e, const std::string& x) {
 
 static int calculateSign(Ex e);
 const Values& valuesNow() { return current->values; }
+void onlyNow(const std::string& name) { current->fixed.insert(name); }
 
 int signOf(Ex e) {
     if (e->isNumber()) return (e->number.n > 0) - (e->number.n < 0);

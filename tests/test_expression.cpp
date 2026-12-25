@@ -1,6 +1,7 @@
 // Tests of the parser and of the analysis of the list. They do not open a window.
 #include "dashes.h"
 #include "graph.h"
+#include "series.h"
 #include <fstream>
 #include "regions.h"
 
@@ -315,7 +316,60 @@ static void testComplexAndSums() {
     kind({"y = sum_(n=1)^M x^n"}, Kind::Error);          kind({"y = sum_(n=1)^5000 x^n"}, Kind::CurveY);
     kind({"j = 2"}, Kind::Error);                        kind({"y = 2 + stem_(n=1)^3 n"}, Kind::Error);
     kind({"sum_(n=1)^3 sum_(k=1)^400 sin(k x + y) = 0"}, Kind::Implicit);
-    kind({"z = sum_(n=1)^50000 sin(n x y)/n"}, Kind::Surface, true); kind({"sum_(n=1)^2000 sin(n x + y + z) = 0"}, Kind::Error, true);
+    kind({"z = sum_(n=1)^50000 sin(n x y)/n"}, Kind::Surface, true); kind({"sum_(n=1)^2000 sin(n x + y + z)/n = 0"}, Kind::Error, true);
+    {   // The period of a sum until floor(x/T) is not an integer, and the limit N of another sum is
+        Graph g;
+        for (const char* t : {"T = 0.5", "y = sum_(n=0)^(floor(x/T)) e^(-(x - n T))", "N = 3", "y = sum_(n=1)^N x^n"}) g.add(t);
+        g.analyze(); g.wait();
+        expect(!g.expressions[0].integer && g.expressions[2].integer, "which sliders are integers");
+    }
+    // Sums that are geometric series: the formula against the terms one by one
+    {
+        const std::vector<std::vector<std::string>> all = {
+            {"y = sum_(n=0)^400 {x > n T: e^(-3(x - n T)) cos(20(x - n T)), 0}", "T = 0.02"}, {"y = sum_(n=0)^(floor(x/T)) e^(-3(x - n T)) sin(20(x - n T))", "T = 0.02"},
+            {"y = sum_(n=0)^400 (step(x - n T) - step(x - (n + D) T))", "T = 0.02", "D = 0.3"}, {"y = sum_(n=0)^300 0.99^n cos(n x)"}, {"y = sum_(n=0)^300 (-0.98)^n e^(x n/100)"},
+            {"y = sum_(n=1)^200 cos(n x)"}, {"y = sum_(n=1)^200 sin(n x)^2"}, {"y = sum_(n=5)^100 cos(n x/9) sin(x + n/3)"}, {"y = sum_(n=0)^200 sinh(n x/100)"},
+            {"y = sum_(n=0)^200 {3 < n <= 100 x: cos(n/7), 0}"}, {"y = sum_(n=0)^200 {n > 100 x: e^(-n/20), 2}"}, {"y = sum_(n=0)^50 h(x - n/10)", "h(t) = {t >= 0: e^(-t), 0}"}, {"y = sum_(n=0)^99 (e^(-n x) + cos(n))^2"}};
+        for (const auto& lines : all) {
+            double worst = 0, size = 1;
+            Graph a, b;
+            b.options.formulas = false;
+            for (const std::string& l : lines) { a.add(l); b.add(l); }
+            a.analyze(); a.wait(); b.analyze(); b.wait();
+            if (!a.expressions[0].function || !b.expressions[0].function) { expect(false, lines[0] + ": " + a.expressions[0].error); continue; }
+            const NodePtr closed = withoutSeries(b.expressions[0].function, b.constants, b.functions);
+            expect(closed != b.expressions[0].function && !a.expressions[0].slow, "a formula for " + lines[0]);
+            for (double x = -0.4031; x < 3.2; x += 0.0317) {
+                Values v = b.constants; v["x"] = x;
+                Values w = a.constants; w["x"] = x;
+                const double one = evaluate(b.expressions[0].function, v, b.functions);
+                size = std::max(size, std::fabs(one));
+                for (const double other : {evaluate(closed, v, b.functions), evaluate(a.expressions[0].function, w, a.functions)}) worst = std::max(worst, std::isfinite(other - one) ? std::fabs(other - one) : 1e9);
+            }
+            expect(worst < 1e-10 * size, "the formula of " + lines[0] + ", error " + std::to_string(worst));
+        }
+        for (const char* t : {"y = sum_(n=1)^300 cos(n x)/n", "y = sum_(n=1)^300 cos(n^2 x)", "y = sum_(n=1)^300 {sin(n) > 0: x, 0}"}) {
+            Graph g; g.add(t); g.analyze(); g.wait();
+            expect(withoutSeries(g.expressions[0].function, {}, g.functions) == g.expressions[0].function, std::string("no geometric series in ") + t);
+        }
+        // The transform of pulses, and three ways to write the answer of a filter
+        const auto at = [](std::vector<std::string> lines, double x) {
+            Graph g;
+            for (const char* t : {"V = 24", "D = 0.3", "T = 0.05", "L = 0.1", "C = 0.1", "R = 4", "M = 0.5", "u(t) = {mod(t, T) < D T: V, 0}", "H(s) = 1/(L C s^2 + L/R s + 1)", "K(s) = (R + M s)/(L s (1 + (R + M s) C s) + R + M s)"}) g.add(t);
+            for (const std::string& l : lines) g.add(l);
+            g.analyze(); g.wait();
+            Values v = g.constants; v["x"] = x;
+            const Expression& e = g.expressions.back();
+            return e.function && !e.slow ? evaluate(e.function, v, g.functions) : std::nan("");
+        };
+        for (const double x : {0.013, 0.31, 1.234, 40.001}) {
+            const double one = at({"y = invlaplace(H(s) laplace(u(t)))"}, x), two = at({"y = invlaplace(V H(s) (1 - e^(-D T s))/(s (1 - e^(-T s))))"}, x),
+                         three = at({"y = int_0^x u(q) e^(-(x - q)/(2 R C)) sin(w (x - q))/(w L C) dq", "w = sqrt(1/(L C) - 1/(2 R C)^2)", "y = int_0^x u(q) e^(-(x - q)/(2 R C)) sin(w (x - q))/(w L C) dq"}, x);
+            expect(std::fabs(one - two) < 1e-9 && std::fabs(three - two) < 1e-9, "answers to pulses at " + std::to_string(x) + ": " + std::to_string(one) + " " + std::to_string(two) + " " + std::to_string(three));
+        }
+        expect(std::fabs(at({"y = invlaplace(K(s) laplace(u(t)))"}, 200.0) - 24 * 0.3) < 0.2, "a load of order 3 goes to D V");
+    }
+    kind({"sum_(n=1)^2000 sin(n x + y + z) = 0"}, Kind::Implicit3D, true);       // a geometric series
     kind({"stem_(n=1)^3 x n"}, Kind::Error);             kind({"y = sum_(n=1)^3 h(n x)", "h(x) = x + j"}, Kind::CurveY);
     kind({"y = sum_(n=1)^j n x"}, Kind::Error);          kind({"sum_(n=1)^100000000000 1/n"}, Kind::Error);
 }

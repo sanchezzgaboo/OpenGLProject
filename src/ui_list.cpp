@@ -9,7 +9,28 @@
 #include <cstdio>
 
 void styledLine(ImDrawList* list, const std::vector<ImVec2>& points, ImU32 color, float width, int dash) {
-    if (dash != Style::Dashed && dash != Style::Dotted) { list->AddPolyline(points.data(), (int)points.size(), color, 0, width); return; }
+    if (dash != Style::Dashed && dash != Style::Dotted) {
+        // Dear ImGui extends a sharp corner until both sides meet, so a triangle wave would look taller. Two softer turns do not
+        std::vector<ImVec2> soft;
+        soft.reserve(points.size() + 16);
+        for (size_t i = 0; i < points.size(); i++) {
+            const glm::vec2 p(points[i].x, points[i].y);
+            if (i > 0 && i + 1 < points.size()) {
+                const glm::vec2 a = p - glm::vec2(points[i - 1].x, points[i - 1].y), b = glm::vec2(points[i + 1].x, points[i + 1].y) - p;
+                const float la = glm::length(a), lb = glm::length(b);
+                if (la > 0.01f && lb > 0.01f && glm::dot(a, b) < 0) {
+                    glm::vec2 m = a / la + b / lb;
+                    const float lm = glm::length(m);
+                    m = lm > 1e-3f ? m / lm : glm::vec2(-a.y, a.x) / la;
+                    soft.push_back({p.x - 0.2f * m.x, p.y - 0.2f * m.y}); soft.push_back({p.x + 0.2f * m.x, p.y + 0.2f * m.y});
+                    continue;
+                }
+            }
+            soft.push_back(points[i]);
+        }
+        list->AddPolyline(soft.data(), (int)soft.size(), color, 0, width);
+        return;
+    }
     const bool dots = dash == Style::Dotted;
     const float period = width * (dots ? 2.2f : 5.0f), full = width * (dots ? 0 : 3.0f);
     float before = 0;                                    // length of the line until here

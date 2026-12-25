@@ -80,6 +80,7 @@ public:
     glm::dvec2 paintingTurn{1, 0};                // of a wave: cos and sin of its phase, or the parts of two states
     std::shared_ptr<const Painting> painting;      // of the materials in 2D, or null
 
+    bool receive();                                // new values from the Jobs
     std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
 
     // The finished image is kept, so a frame where nothing changed only copies it.
@@ -170,7 +171,6 @@ private:
     const Stored& heights(const Program& p, const Graph& graph, const Expression& e, double range);
     const Stored& cells(const Graph& graph, const Expression& e, double range);
     void removeUnused();
-    bool receive();                                // new values from the Jobs
     // Asks for the values, and returns the last ones, or null
     const Slow* slow(const Expression& e, const std::string& wanted, std::function<void(const std::function<void(Values)>&)> work);
     const Slow* slowCurve(const Expression& e, const View2D& view, const Viewport& v);

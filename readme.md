@@ -311,6 +311,34 @@ The button **Simulate** at the top has three parts: differential equations, the 
 - **Time**: all the solution is calculated at once in another thread, so the time can go forwards and backwards. A slider of the list calculates it again.
 - **Colors** in 2D and 3D: one scale for all the time. In 2D the height is also the value, or the value by the number that is written over the scale. In 3D the colors fill a cube, see below.
 
+### Buck converter: formula, equations and SPICE
+
+![Buck converter](docs/buck.png)
+
+**Examples**, **Circuits** has a buck converter that is solved in two ways at the same time. The wide lines are the formula, which is the inverse Laplace transform of the pulses after the filter, with any load `Z(s)`:
+
+```
+Z(s) = R/(1 + R C s)
+H(s) = Z(s)/(Z(s) + L s)
+v(t) = invlaplace(V H(s) (1 - e^(-D T s))/(s (1 - e^(-T s))))
+```
+
+The thin lines are the differential equations, solved step by step. `invlaplace(H(s) laplace(u(t)))` with `u(t) = {mod(t, T) < D T: V, 0}` gives the same formula, and so does the convolution `int_0^x u(q) h(x - q) dq`.
+
+Both are compared with QSPICE, with ideal switches, during the first 5 ms and in 400 places of the wave. These are the largest differences with the formula:
+
+| Converter | Equations, V | QSPICE, V | QSPICE, A | QSPICE, % of the peak voltage |
+|---|---|---|---|---|
+| 24 V, D = 0.5, 20 kHz, 100 uH, 100 uF, 4 ohm | 0.000004 | 0.0004 | 0.0004 | 0.002 |
+| 12 V, D = 0.275, 10 kHz, 220 uH, 47 uF, 1.5 ohm | 0.000001 | 0.0001 | 0.0001 | 0.002 |
+| The first one with D = 0.4 and 500 uH in series with the load | 0.000003 | 0.0004 | 0.0004 | 0.002 |
+| The first one with 0.15 ohm of losses | 0.000004 | 0.0004 | 0.0004 | 0.002 |
+| The first one with a diode as the lower switch | 0.000004 | 5.3 | 4.7 | 26 |
+
+**The last row is a limit of the formula.** It needs two switches that always conduct in one of the two states (a synchronous converter). A diode does not let the current go back, so the start is different, and also the steady state with a small load. **Buck converter with a diode** has it in the equations: with the same diode as in SPICE, the largest difference is 0.0005 V and 0.05 A.
+
+The switches of both models are ideal: there are no losses when they change, dead time, or resistance of the capacitor. `benchmarks/spice/buck.py` repeats the simulations of QSPICE, and `tests_simulation` compares them.
+
 ### Inside of a cube
 
 ![Heat in a cube](docs/cube.png)
@@ -662,6 +690,7 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 | Ctrl + N, Ctrl + O | New file, and open one |
 | Ctrl + S, Ctrl + Shift + S | Save, and save with another name |
 | Ctrl + M | Show or hide the mesh of a simulation |
+| Ctrl + P | Show or hide the performance |
 | F1 | Help |
 | Ctrl + Z, Ctrl + Y | Undo and redo any change of the list, also **Clear all**, an example or another tab |
 | Enter | New line |
@@ -719,6 +748,7 @@ The program avoids work before trying to do it faster:
 - **Tables for integrals.** `int_0^x f(t) dt` is one table with 4096 cells and cubic interpolation, instead of a new integral for each pixel. The table is not used if the function changes too fast for it.
 - **Elliptic integrals** use the arithmetic-geometric mean and the methods of Carlson, which need a few steps instead of an integral.
 - **Long sums run in the background** (`background.cpp`). Sums with more terms than the graphics card can do in one frame are calculated by the processor, with all its cores, in blocks of 256 terms, and a sketch is shown before the final curve. These threads only use the time that nothing else needs. A calculation that nobody needs now, for example because the graph moved, is cancelled.
+- **Sums that are geometric series have a formula** (`series.cpp`), see below.
 - **Every other calculation has a limit of work.** If a constant or a coefficient passes it, about 0.02 s, it also continues in the background.
 - **Expensive surfaces keep their heights** in a texture, so turning them does not calculate them again.
 
@@ -739,7 +769,43 @@ These are milliseconds for each image of 1500x900, measured on a laptop with a R
 
 On the same laptop, `y = sum_(n=1)^500000 sin(n x)/n` takes about 3 s in a window of 1600x880, and its points of interest some seconds more. With 5000000 terms the window always answered in less than 10 ms while the curve was loading.
 
-To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900 "y = x^2"`, with `--3d` before the expressions for the 3D view.
+### Pulses with a high frequency
+
+The answer of a filter to pulses, such as in a switched converter, is a sum with one term for each period. At 20 kHz, 25 ms are 500 terms for each pixel, and the graph was slow or it stopped there. All the terms are the same wave, delayed and smaller, so the sum is a geometric series with a complex ratio:
+
+```
+sum of e^(p + k a) cos(q + k b), k = 0 ... n - 1   =   Re( e^(p + jq) (z^n - 1)/(z - 1) ),   z = e^(a + jb)
+```
+
+The program finds these sums, also inside of functions, with products of waves, and with conditions such as `{x > n T: ...}`, which only change the first or the last term. It is written with `sinh` and `sin`, so it does not lose digits when z is near 1. The graph takes the same time for any number of periods. This is the idea of the discrete time models of converters, where the state after n periods is a product of matrices that is known without the periods before it [1, 2].
+
+Milliseconds from the movement of a slider to the complete curve, for the same buck converter in a window of 1900x1000:
+
+| How it is written | Before | Now |
+|---|---|---|
+| Sum of 200 delayed steps | 5.9 | 11 |
+| Sum of 1800 delayed steps | 163 | 11 |
+| Inverse Laplace transform | 8.2, only until 500 periods | 12 |
+| `invlaplace(H(s) laplace(u(t)))` | wrong | 11 |
+| Convolution with an integral | 666, with noise | 9 |
+| Load of order 3 | 955 | 11 |
+
+A short sum is a little slower than before, because the formula is longer than a few terms. With loads of order 3 or more, the roots are calculated with numbers for the values of the sliders.
+
+1. Y. Yang and others, [Competent Discrete Time Modeling For analogue controlled PWM Converter Considering State-Feedback](https://arxiv.org/abs/2512.13545), 2025.
+2. J. A. Baxter and D. J. Costinett, [Converter Analysis Using Discrete Time State-Space Modeling](https://par.nsf.gov/servlets/purl/10132884).
+
+### Measure it
+
+![Performance](docs/performance.png)
+
+**View**, **Performance** (Ctrl + P) shows the images each second, the time of the processor and of the graphics card for each one, and the use of CPU, RAM and GPU, of the program and of all the computer. When nothing moves the program waits, so the FPS are low.
+
+**Test the speed** moves the first slider during 4 seconds without the limit of the screen, and keeps the last 5 results, to compare. Without **Formulas**, sums and integrals are calculated number by number.
+
+Windows does not give the temperature of the processor to normal programs. With a chip or a card of AMD it comes from its driver. In a processor with graphics, both are the same chip. In other computers it can be the one of a thermal zone, or not available.
+
+To measure your computer without the window, run for example `OpenGLGrapher --bench --size 1500x900 "y = x^2"`, with `--3d` before the expressions for the 3D view.
 
 | Path | Content |
 |---|---|
@@ -759,6 +825,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/intersections.cpp` | Curves where two surfaces cross |
 | `src/impulses.cpp` | The delta of Dirac in integrals and graphs |
 | `src/transforms.cpp` | Laplace, Fourier, residues and contours |
+| `src/series.cpp` | Formula of the sums that are geometric series |
+| `src/monitor.cpp`, `src/ui_performance.cpp` | Use of the computer, and the test of the speed |
 | `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
 | `src/magnetic.cpp`, `src/magnetic_kernel.cpp`, `src/ui_field.cpp` | Magnetic field of wires, its fast sum, and its part of the interface |
 | `src/antenna.cpp`, `src/ui_antenna.cpp` | Antennas: the method of moments, the integrals of the inductance, and their part of the interface |
@@ -772,7 +840,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
 | `tests/` | Tests of the parser, the list, the formula editor, vectors, the magnetic field, the equations in time and the antennas |
-| `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms |
+| `benchmarks/` | Integrals with their formula, with numbers with the theorems, matrices and transforms, finite elements, and converters in QSPICE |
 | `packaging/` | Windows script, installer and icon |
 
 ## Credits
@@ -820,6 +888,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - An integral to infinity without a formula is calculated with numbers, and a narrow peak far from the origin can be missed.
 - The lines of the magnetic field do not always close, because the ones of most coils never do. The program ends them when they pass near themselves.
 - A surface with parameters has a fixed number of points, so very small details are not seen when the view is near.
+- An integral that is a convolution with pulses is only drawn from x = 0.
 - Points of interest are not searched in polar curves and curves with parameters.
 - The limits of a region are found only when it has an end in all directions and its borders can be solved. If not, write the integral with its limits.
 - `lagrange` and `extrema` search from 420 starting points, so in a function with many waves they can miss some, and they show up to 24.
@@ -865,6 +934,7 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] Transformers: coils joined with a circuit, of one frequency
 - [x] Iron that saturates and heat, in time
 - [x] Transmission lines
+- [x] Converters with a high frequency, compared with SPICE, and a window with the performance
 - [ ] Materials in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
 - [ ] Tables of data
 - [x] Save and open different files, and examples by topic

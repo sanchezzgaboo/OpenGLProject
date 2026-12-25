@@ -1,6 +1,7 @@
 #include "symbolic.h"
 #include "impulses.h"
 #include "algebra.h"
+#include "transforms.h"
 #include "background.h"
 #ifdef _MSC_VER
 #include <intrin.h>
@@ -2194,6 +2195,15 @@ bool holds(const Assumptions& assumptions, const Values& values) {
 }
 
 static void remember(const Algebra& algebra, Assumptions& out) {
+    for (const std::string& name : algebra.fixed) {
+        const auto it = algebra.values.find(name);
+        if (it == algebra.values.end()) continue;
+        const auto make = [](double v) { return makeNode(Node::Type::Number, "", {}, 0, v); };
+        const NodePtr n = makeNode(Node::Type::Variable, name, {});
+        const double v = it->second.re, size = v == 0 ? 1 : std::fabs(v);
+        // (name - v)/size is between -1e-9 and 1e-9
+        for (const int s : {1, -1}) out.push_back({makeNode(Node::Type::Binary, "", {makeNode(Node::Type::Binary, "", {n, make(v - s * 1e-9 * size)}, '-'), make(size)}, '/'), s});
+    }
     for (const auto& [e, sign] : algebra.assumed) {
         std::set<std::string> names;
         const NodePtr n = toNode(e);
@@ -2584,6 +2594,49 @@ static NodePtr otherOrder(const NodePtr& n) {
     return makeNode(Node::Type::Loop, inner->name, {inner->args[0], inner->args[1], makeNode(Node::Type::Loop, n->name, {n->args[0], n->args[1], inner->args[2]}, 'S')}, 'S');
 }
 
+// int_0^x u(q) h(x - q) dq where u has pulses that repeat: the product of both transforms of Laplace. Null when there is no formula
+static NodePtr convolutionFormula(const NodePtr& n, const Functions& functions, const Values& values, Assumptions& assumptions) {
+    const NodePtr &first = n->args[0], &last = n->args[1];
+    if (first->type != Node::Type::Number || first->value != 0 || last->type != Node::Type::Variable || values.count(last->name)) return nullptr;
+    NodePtr formula;
+    double period = 0;
+    try {
+        Algebra algebra;
+        algebra.values = values;
+        const Ex e = fromNode(n, functions, [&](Ex body, const std::string& x, Ex from, Ex to) -> Ex {
+            if (!from) throw AlgebraError("no formula");
+            const std::function<void(Ex)> look = [&](Ex a) {
+                if (a->isCall("mod") && has(a->args[0], x) && !has(a->args[1], x)) { const Value v = compute(toNode(a->args[1]), values, {}); if (v.im == 0) period = std::fabs(v.re); }
+                for (Ex b : a->args) look(b);
+            };
+            look(body);
+            if (!(period > 0)) throw AlgebraError("no formula");
+            const Ex F = transformOf('L', loopOf('S', x, from, to, body), to->name, symbol("s'"), nullptr);
+            const auto open = [](Ex f) { const std::function<bool(Ex)> in = [&](Ex a) { return (a->form == Form::Loop && a->op != '+') || std::any_of(a->args.begin(), a->args.end(), in); }; return in(f); };
+            if (!F || open(F)) throw AlgebraError("no formula");
+            const Ex f = transformOf('l', F, "s'", to, nullptr);
+            if (!f || open(f)) throw AlgebraError("no formula");
+            return f;
+        });
+        if (sizeOf(e) > 900) return nullptr;
+        remember(algebra, assumptions);
+        formula = toNode(e);
+    } catch (const AlgebraError&) { return nullptr; }
+    catch (const ExpressionError&) { return nullptr; }
+    // The first periods, where the numerical integral has few jumps
+    double worst = 0, size = 0;
+    for (const double k : {0.23, 0.61, 1.37, 2.71, 4.19}) {
+        Values v = values;
+        v[last->name] = k * period;
+        const double a = evaluate(n, v, functions), b = evaluate(formula, v, functions);
+        if (!std::isfinite(a) || !std::isfinite(b)) return nullptr;
+        worst = std::max(worst, std::fabs(a - b)); size = std::max(size, std::fabs(a));
+    }
+    if (!(size > 0) || worst > 5e-3 * size) return nullptr;
+    // Before 0 the transform does not know the function
+    return makeNode(Node::Type::Choose, "", {makeNode(Node::Type::Compare, "", {last, first}, 'G'), formula, makeNode(Node::Type::Number, "", {}, 0, std::nan(""))});
+}
+
 NodePtr withFormulas(const NodePtr& node, const Functions& functions, const Values& values, Assumptions& assumptions) {
     return rewrite(node, [&](const NodePtr& n) -> NodePtr {
         if (n->type == Node::Type::Theorem && n->value == 0) return chooseTheorem(n, functions, values, assumptions);
@@ -2591,7 +2644,13 @@ NodePtr withFormulas(const NodePtr& node, const Functions& functions, const Valu
         Assumptions own;
         NodePtr formula = formulaOf(n, functions, values, own);
         if (!formula) if (const NodePtr other = otherOrder(n)) { own.clear(); formula = formulaOf(other, functions, values, own); }
-        if (!formula || !sameValues(n, formula, functions, values)) return nullptr;       // but the ones inside can have it
+        if (!formula || !sameValues(n, formula, functions, values)) {
+            own.clear();
+            formula = convolutionFormula(n, functions, values, own);
+            if (!formula) return nullptr;            // but the ones inside can have it
+            assumptions.insert(assumptions.end(), own.begin(), own.end());
+            return formula;                          // in place of the integral: with many jumps the formula is the one that is exact
+        }
         assumptions.insert(assumptions.end(), own.begin(), own.end());
         auto copy = std::make_shared<Node>(*n);
         copy->args.push_back(formula);
