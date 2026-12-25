@@ -45,6 +45,17 @@ The solution is the A with the smallest energy, and that energy is a convex func
 
 From the tension of the field, with the method of the virtual work of the nodes: the force of each piece is the derivative of the energy when its points move and the others do not. It uses the triangles of air around the piece, not a line, so it depends less on the mesh. When two pieces touch, the force is the one of both together, and the panel says it.
 
+## Coils in a circuit
+
+With a voltage the current is not known before the field. For one frequency the problem is linear, so it is solved in parts:
+
+1. With 1 A in one coil and nothing in the other ones, the flux through each coil gives one column of the matrix of inductances `L`. Its imaginary part is what the metals nearby absorb.
+2. The flux of everything else, such as a current that is known, is calculated once.
+3. The circuit is `(R + 1/(jwC) + jwL) I = V - jw (flux of everything else)`, with one equation for each coil. In a coil that is open the current is 0.
+4. The field is calculated again with these currents.
+
+All of it is repeated in each mesh, while the triangles become smaller. The resistance of a coil is the one of its area full of wire: real ones have space between the wires, so theirs is larger.
+
 ## Tests
 
 `tests_mesh` and `tests_fem` compare with exact solutions: a wire, a coaxial cable, two wires, a cylinder and a sphere of iron in a uniform field, also saturated, a sphere that is a magnet, rings (elliptic integrals), skin effect (Bessel functions), shields, capacitors, spheres, and wires with heat.
