@@ -127,6 +127,21 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
         q.watts = amount("watts", 0);
         q.fixed = piece.amounts.count("hot") != 0;
         q.temperature = amount("hot", 0);
+        if (const int number = (int)std::lround(std::clamp(amount("winding", 0), -99.0, 99.0)); number && study == FemProblem::Magnetic) {
+            // All the pieces with this number, or with its negative, are one coil. Its circuit can be written in any of them
+            size_t k = 0;
+            while (k < p.windings.size() && p.windings[k].number != std::abs(number)) k++;
+            if (k == p.windings.size()) { p.windings.emplace_back(); p.windings[k].number = std::abs(number); }
+            FemWinding& w = p.windings[k];
+            q.winding = (int)k; q.sense = number < 0 ? -1 : 1; q.solid = false;
+            q.amperes = 0; q.phase = 0;
+            if (number > 0) {
+                w.open = w.open && !piece.amounts.count("feed") && !piece.amounts.count("ohms");
+                w.volts += amount("feed", 0); w.ohms += std::max(amount("ohms", 0), 0.0);
+                if (piece.amounts.count("feed")) w.phase = amount("phase", 0) * PI / 180;
+                if (const double c = amount("farads", 0); c > 0) w.farads = c;
+            }
+        }
         p.parts.push_back(q);
     }
     return p;
@@ -195,7 +210,7 @@ void solveMaterials(const MaterialRequest& request, const std::function<void(Mat
     }
     // The currents heat the pieces, and the copper has more resistance when it is hot
     FemProblem currents = problemOf(request, FemProblem::Magnetic);
-    const bool heated = std::any_of(currents.parts.begin(), currents.parts.end(), [](const FemPart& p) { return p.amperes != 0; });
+    const bool heated = std::any_of(currents.parts.begin(), currents.parts.end(), [](const FemPart& p) { return p.amperes != 0 || p.winding >= 0; });
     std::shared_ptr<FemSolution> field, last;
     std::vector<double> given;
     for (const FemPart& p : problem.parts) given.push_back(p.watts);
@@ -366,7 +381,15 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
     // Lines of the field, equal voltage or equal temperature
     double least = 1e300, largest = -1e300;
     const bool twoPi = problem.kind == FemProblem::Magnetic && problem.axial;
-    const auto lineOf = [&](Complex value, const dvec2& place) { return ((twoPi ? 2 * PI * place.x * problem.unit : 1) * value * (alternating ? moves ? turn : Complex(1) : Complex(1))).real(); };
+    // The lines are the ones of the moment with the strongest field: the one of a transformer is 0 when its voltage is the largest
+    Complex squares = 0, still = 1;
+    if (alternating && !moves) for (size_t t = 0; t < mesh.triangles.size(); t++) {
+        const auto& v = mesh.triangles[t].v;
+        const dvec2 a = mesh.points[v[1]] - mesh.points[v[0]], b = mesh.points[v[2]] - mesh.points[v[0]];
+        for (int i = 3; i < 6; i++) { const auto& f = s.field[s.smooth[t * 6 + i]]; squares += (f.x * f.x + f.y * f.y) * std::fabs(a.x * b.y - a.y * b.x); }
+    }
+    if (std::abs(squares) > 0) still = std::polar(1.0, -std::arg(squares) / 2);
+    const auto lineOf = [&](Complex value, const dvec2& place) { return ((twoPi ? 2 * PI * place.x * problem.unit : 1) * value * (moves ? turn : still)).real(); };
     for (size_t t = 0; t < mesh.triangles.size(); t++) {
         const auto& e = mesh.triangles[t];
         if (heat && e.region < 0) continue;

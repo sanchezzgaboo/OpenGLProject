@@ -237,6 +237,68 @@ int main() {
         check("metal without a charge", std::fabs(s->parts[0].charge) < 1e-3 * EPS0);
         check("its largest field", size(field(*s, {1.0001, 0})), 6, 5e-3);
     }
+    // ---- Windings in a circuit
+    const auto winding = [](int which, double turns, double sigma, double sense = 1) { FemPart q; q.winding = which; q.turns = turns; q.sense = sense; q.material.conductivity = sigma; return q; };
+    {
+        // A cable with its return around: its inductance and its resistance are known
+        const double a = 1, b = 2, c = 2.5, sigma = 5.8e7, f = 400, w = 2 * PI * f;
+        FemProblem p; p.unit = 0.001; p.depth = 100; p.frequency = f;
+        p.windings.resize(1); p.windings[0].open = false; p.windings[0].volts = 12; p.windings[0].ohms = 0.05;
+        p.parts = {winding(0, 1, sigma, -1), winding(0, 1, 0), winding(0, 1, sigma)};
+        p.parts[1] = {};
+        const auto s = solve("cable with a source", p, {disk(0, 0, c), disk(0, 0, b), disk(0, 0, a)}, 0.001);
+        const double L = 100 * MU0 / (2 * PI) * (0.25 + std::log(b / a) + std::pow(c, 4) / std::pow(c * c - b * b, 2) * std::log(c / b) - (3 * c * c - b * b) / (4 * (c * c - b * b)));
+        const double R = 100 / sigma / (PI * 1e-6) * (1 / (a * a) + 1 / (c * c - b * b));
+        const Complex i = 12.0 / Complex(0.05 + R, w * L);
+        check("inductance of the cable", s->inductance[0].real(), L, 1e-4);
+        check("resistance of the cable", s->windings[0].resistance, R, 1e-3);
+        check("its current", std::abs(s->windings[0].amperes - i) / std::abs(i) < 1e-3);
+        check("its power", s->windings[0].gives, s->lost + s->windings[0].load, 1e-3);
+        // With a capacitor that cancels the inductance
+        p.windings[0].farads = 1 / (w * w * L);
+        const auto t = solve("resonance", p, {disk(0, 0, c), disk(0, 0, b), disk(0, 0, a)}, 0.001);
+        check("resonance", std::abs(t->windings[0].amperes), 12 / (0.05 + R), 3e-3);
+        p.windings[0].farads = 0; p.frequency = 0;
+        const auto d = solve("direct current", p, {disk(0, 0, c), disk(0, 0, b), disk(0, 0, a)}, 0.001);
+        check("direct current", d->windings[0].amperes.real(), 12 / (0.05 + R), 1e-3);
+    }
+    {
+        // A transformer: 100 turns with 230 V, and 25 turns with a load
+        FemProblem p; p.unit = 0.01; p.depth = 0.05; p.frequency = 50;
+        p.windings.resize(2); p.windings[0].open = p.windings[1].open = false; p.windings[0].volts = 23; p.windings[1].ohms = 2;
+        const double sigma = 5.8e7;
+        p.parts = {iron(20000), {}, winding(0, 100, sigma), winding(0, 100, sigma, -1), winding(1, 25, sigma), winding(1, 25, sigma, -1)};
+        const std::vector<MeshRegion> shape = {box(-3, 3, -3, 3), box(-2, 2, -2, 2), box(-2, -1.2, -1.5, 1.5), box(-3.8, -3, -1.5, 1.5), box(1.2, 2, -1.5, 1.5), box(3, 3.8, -1.5, 1.5)};
+        const auto s = solve("transformer with a load", p, shape, 0.003);
+        const auto &one = s->windings[0], &two = s->windings[1];
+        check("the inductances are symmetrical", s->inductance[1].real(), s->inductance[2].real(), 1e-6);
+        check("the voltage is the one of the turns", std::abs(two.volts) < 23 / 4.0 && std::abs(two.volts) > 0.9 * 23 / 4.0);
+        check("the current also", std::abs(one.amperes) > std::abs(two.amperes) / 4 && std::abs(one.amperes) < 1.1 * std::abs(two.amperes) / 4);
+        check("nothing is lost", one.gives, s->lost + two.load, 1e-3);
+        // Its flux and its currents are the ones of the circuit
+        const Complex flux = s->parts[4].linkage - s->parts[5].linkage;
+        check("the law of Faraday", std::abs(two.volts - (Complex(0, 100 * PI) * flux + two.resistance * two.amperes)) < 1e-3 * std::abs(two.volts));
+        p.windings[1].open = true;
+        const auto o = solve("transformer without a load", p, shape, 0.003);
+        check("voltage without a load", std::abs(o->windings[1].volts), 23 / 4.0, 0.03);
+        check("no current", std::abs(o->windings[1].amperes) == 0);
+        check("current without a load", std::abs(o->windings[0].amperes) < 0.2 * std::abs(one.amperes));
+    }
+    {
+        // Three currents with angles of 120 degrees: the field at the center turns, and it has always the same strength
+        FemProblem p; p.unit = 0.01; p.frequency = 50;
+        std::vector<MeshRegion> shape;
+        for (int k = 0; k < 6; k++) { FemPart q = current(k % 2 ? -100 : 100); q.phase = 2 * PI / 3 * (k / 2); p.parts.push_back(q); const double at = 2 * PI / 3 * (k / 2) + (k % 2 ? PI : 0); shape.push_back(disk(3 * std::cos(at), 3 * std::sin(at), 0.4)); }
+        const auto s = solve("three phases", p, shape);
+        const auto f = field(*s, {0, 0});
+        const double expected = 1.5 * 2 * MU0 * 100 / (2 * PI * 0.03);
+        for (const double t : {0.0, 0.7, 1.9}) check("it turns", std::hypot((f.x * std::polar(1.0, t)).real(), (f.y * std::polar(1.0, t)).real()), expected, 3e-3);
+    }
+    for (const double phase : {0.0, 2.0}) {      // a current that does not return, with an angle: the field continues outside
+        FemProblem p; p.unit = 0.01; p.frequency = 60; p.parts = {current(-500), iron(100)}; p.parts[0].phase = phase;
+        const auto s = solve("net current with an angle", p, {disk(2, 0.5, 0.5), disk(-1.5, -1.5, 0.6)});
+        check("net current: " + std::to_string(jump(*s)), jump(*s) < 0.03);
+    }
     // ---- Heat
     {
         FemProblem p; p.kind = FemProblem::Heat; p.unit = 0.001; p.exchange = 15; p.air = 25;

@@ -155,11 +155,22 @@ void UI::materialsPanel(float width) {
             result((f.frequency > 0 ? "Mean energy " : "Energy ") + withUnit(s.energy, ("J" + per).c_str(), 4), "Of all the field, without end");
             // Inductance, when there is only one current
             double amperes = 0;
-            bool one = f.outside == glm::dvec2(0);
+            bool one = f.outside == glm::dvec2(0) && f.windings.empty();
             for (size_t i = 0; i < f.parts.size(); i++) if (const double a = std::fabs(f.parts[i].amperes / f.parts[i].turns); a > 0 && !s.mesh->empty[i]) { one = one && (amperes == 0 || std::fabs(a / amperes - 1) < 1e-9); amperes = a; }
-            for (const FemPart& q : f.parts) one = one && q.material.remanence == glm::dvec2(0);
-            if (one && amperes > 0 && !(per.size() && std::fabs(s.net) > 1e-9 * amperes)) result("Inductance " + withUnit(2 * (f.frequency > 0 ? 2 : 1) * s.energy / (amperes * amperes), ("H" + per).c_str(), 4), s.steps ? "2 W / I^2, with the current that it has now. It changes when the iron saturates" : "Of all the coils in series: 2 W / I^2");
-            if (per.size() && std::fabs(s.net) > 1e-9 * std::max(amperes, 1e-300)) result("Net current " + withUnit(s.net, "A", 4), "The currents do not cancel, so the energy of the whole space has no end. It is counted until the end of the triangles");
+            for (const FemPart& q : f.parts) one = one && (q.phase == 0 || f.frequency == 0) && q.material.remanence == glm::dvec2(0);
+            if (one && amperes > 0 && !(per.size() && std::abs(s.net) > 1e-9 * amperes)) result("Inductance " + withUnit(2 * (f.frequency > 0 ? 2 : 1) * s.energy / (amperes * amperes), ("H" + per).c_str(), 4), s.steps ? "2 W / I^2, with the current that it has now. It changes when the iron saturates" : "Of all the coils in series: 2 W / I^2");
+            if (per.size() && std::abs(s.net) > 1e-9 * std::max(amperes, 1e-300)) result("Net current " + (f.frequency > 0 ? withUnit(std::abs(s.net), "A", 4) : withUnit(s.net.real(), "A", 4)), "The currents do not cancel, so the energy of the whole space has no end. It is counted until the end of the triangles");
+            const size_t n = f.windings.size();
+            if (s.windings.size() == n && s.inductance.size() == n * n) for (size_t i = 0; i < n; i++) {
+                result("L" + std::to_string(f.windings[i].number) + " = " + withUnit(s.inductance[i * n + i].real(), ("H" + per).c_str(), 4), "Inductance of this winding when the other ones are open");
+                for (size_t k = 0; k < i; k++) if (const double both = s.inductance[i * n + i].real() * s.inductance[k * n + k].real(); both > 0) {
+                    const double m = s.inductance[i * n + k].real(), c = m / std::sqrt(both);
+                    result("Coupling of " + std::to_string(f.windings[k].number) + " and " + std::to_string(f.windings[i].number) + ": " + text("%.5g", c), ("1 when all the flux goes through both. Mutual inductance " + withUnit(m, ("H" + per).c_str(), 4) + ", and leakage " + withUnit((1 - c * c) * s.inductance[k * n + k].real(), ("H" + per).c_str(), 4) + " seen from winding " + std::to_string(f.windings[k].number)).c_str());
+                }
+            }
+            double gives = 0, load = 0;
+            for (size_t i = 0; i < s.windings.size(); i++) { if (s.windings[i].gives > 0) gives += s.windings[i].gives; if (f.windings[i].volts == 0) load += s.windings[i].load; }
+            if (gives > 0 && load > 0) result("Efficiency " + text("%.4g", 100 * load / gives) + " %,  " + withUnit(load, ("W" + per).c_str(), 4) + " of " + withUnit(gives, ("W" + per).c_str(), 4), "Power of the loads divided by the one of the sources. The losses of the iron are not included, so a real one is lower");
             if (s.lost > 0) result("Losses " + withUnit(s.lost, ("W" + per).c_str(), 4), f.frequency > 0 ? "Mean heat of the currents, also of the induced ones. The iron has more losses, which are not included" : "Heat of the currents");
         } else if (wave) {
             if (s.entered != 0) result("Power of the currents " + withUnit(s.entered, "W/m", 4), "That enters for each metre of depth");
@@ -248,8 +259,25 @@ void UI::materialRow(Expression& e, float width) {
     }
     const bool wire = f.mu < 1.5 && f.remanence == glm::dvec2(0);
     if ((magnetic || heat) && conducts && std::string(m.id) != "superconductor" && (wire || !e.current.empty())) {
-        box("current", e.current, "I", "A", "0", 60, "Current, towards you when it is positive. If the drawing is round, it goes into the screen at the right side of the axis, and its field goes up.\nWith a frequency it is the largest one. It can be the name of a slider");
-        box("turns", e.start["turns"], "x", "turns", "1", 40, "Wires in this piece, each one with this current. If it is empty the piece is solid, and an alternating current is not uniform in it");
+        const std::string number = e.start.count("winding") ? e.start["winding"] : "";
+        const bool winding = number.find_first_not_of(' ') != std::string::npos, returns = winding && number.find('-') != std::string::npos;
+        ImGui::SameLine(0, 2 * gap);
+        if (ImGui::GetCursorPosX() + 90 * scale_ > right) { ImGui::NewLine(); ImGui::SetCursorPosX(left); }
+        if (ImGui::Button(winding ? "Winding" : "Current")) { if (winding) e.start.erase("winding"); else { e.start["winding"] = e.current.find('-') == std::string::npos ? "1" : "-1"; e.current.clear(); } changed_ = true; }
+        tooltip(winding ? "It is a coil in a circuit, and its current is calculated. Click to write its current" : "Its current is known. Click to join it to a circuit, with a voltage or a load, as in a transformer");
+        if (winding) {
+            box("winding", e.start["winding"], "", "", "1", 30, "Number of the coil. All the pieces with the same number are joined in series. With a minus sign the wires come back, so 1 and -1 are the two sides of a coil");
+            box("turns", e.start["turns"], "x", "turns", "1", 40, "Wires in this piece");
+            if (!returns) {
+                const bool feeds = e.piece->amounts.count("feed") != 0, some = feeds || e.piece->amounts.count("ohms") != 0;
+                box("feed", e.start["feed"], "V", "V", "none", 50, "Voltage of a source, the largest one of each turn. For 120 V of a wall it is 170. If it is empty there is no source");
+                if (feeds && o.hertz > 0) box("phase", e.start["phase"], "at", "\xC2\xB0", "0", 40, "Phase of its source");
+                box("ohms", e.start["ohms"], "R", "ohm", feeds ? "0" : "open", 50, feeds ? "In series with the source. The one of the wire is added" : "The load. If it is empty nothing is connected, and there is only a voltage. With 0 it is a short circuit");
+                if (some && o.hertz > 0) box("farads", e.start["farads"], "C", "F", "none", 50, "A capacitor in series");
+            }
+        } else box("current", e.current, "I", "A", "0", 60, "Current, towards you when it is positive. If the drawing is round, it goes into the screen at the right side of the axis, and its field goes up.\nWith a frequency it is the largest one. It can be the name of a slider");
+        if (!winding && o.hertz > 0 && !e.current.empty()) box("phase", e.start["phase"], "at", "\xC2\xB0", "0", 40, "Phase of this current. Three of them with 0, 120 and 240 make a field that turns");
+        if (!winding) box("turns", e.start["turns"], "x", "turns", "1", 40, "Wires in this piece, each one with this current. If it is empty the piece is solid, and an alternating current is not uniform in it");
     }
     if (wave) {
         box("current", e.current, o.flat ? "V" : "I", o.flat ? "V" : "A", "none", 60, o.flat ? "A source: a small loop of current. Then its material does not count" : "A source: the current of a wire, towards you. Then its material does not count");
@@ -318,12 +346,22 @@ void UI::materialResults(const Expression& e, float width) {
             if (glm::length(q.force) > scale) force(q.force, "Force", q.alone ? "Of the field on this piece" : "Of the field on this piece and on the ones that touch it, together");
             if (!f.axial && std::fabs(q.torque) > std::max(scale, 0.01 * glm::length(q.force)) * std::sqrt(q.area)) result("Torque " + withUnit(q.torque, ("N m" + per).c_str(), 4), "Around the origin. Positive is to the left");
         } else if (coil || q.lost > 0) if (glm::length(q.push) > scale * 0.3) force(q.push, "Force", "Of the field on its current");
-        if (alternating && given.solid && given.material.conductivity > 0) {
+        if (given.winding >= 0 && given.winding < (int)s.windings.size()) {
+            const auto& w = s.windings[given.winding];
+            const FemWinding& c = f.windings[given.winding];
+            const auto show = [&](const Complex& v, const char* unit) { return alternating ? complexUnit(v, unit) : withUnit(v.real(), unit, 4); };
+            if (given.sense > 0) {
+                if (!c.open) result("I = " + show(w.amperes, "A"), "Current of each wire of this winding, with its angle");
+                result("V = " + show(w.volts, ("V" + per).c_str()), c.open ? "Voltage at its ends, with nothing connected" : "Voltage at its ends");
+                if (w.resistance > 0) result("Wire " + withUnit(w.resistance, ("ohm" + per).c_str(), 4), "Resistance of all the winding, without space between the wires");
+                if (w.load > 0) result("Load " + withUnit(w.load, ("W" + per).c_str(), 4), "Power of its resistance R");
+            }
+        } else if (alternating && given.solid && given.material.conductivity > 0) {
             result("Current " + complexUnit(q.amperes, "A"), "All the current that goes through it, with its angle");
             if (given.driven && std::abs(q.amperes) > 0) { const Complex z = q.volts / q.amperes; result("Z = " + withUnit(z.real(), ("ohm" + per).c_str(), 4) + (z.imag() < 0 ? " - j " : " + j ") + withUnit(std::fabs(z.imag()), ("ohm" + per).c_str(), 4), "Voltage along it divided by its current. The real part is its resistance at this frequency" + std::string(per.empty() ? "" : ". The other part needs the wire where the current returns")); }
         } else if (coil && f.axial) {
             const double a = given.amperes / given.turns;
-            result("Flux " + complexUnit(q.linkage, "Wb") + ",  flux/I " + withUnit(q.linkage.real() / a, "H", 4), "Through all its turns. Divided by the current it is the inductance, when there are no other currents or magnets");
+            result("Flux " + complexUnit(q.linkage, "Wb") + ",  flux/I " + withUnit((q.linkage / std::polar(1.0, alternating ? given.phase : 0)).real() / a, "H", 4), "Through all its turns. Divided by the current it is the inductance, when there are no other currents or magnets");
         }
         if (q.lost > 0) result("Heat " + withUnit(q.lost, ("W" + per).c_str(), 4) + (given.driven && given.amperes != 0 && !alternating ? ",  R " + withUnit(q.lost / std::pow(given.amperes / given.turns, 2), ("ohm" + per).c_str(), 4) : ""), "Without space between the wires, at 20 degrees");
         if (soft) result("|B| mean " + withUnit(q.mean, "T", 3) + ",  largest " + withUnit(q.highest, "T", 3), "The largest one is usually at a corner, where it would grow without end with smaller triangles");

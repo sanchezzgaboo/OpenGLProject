@@ -32,7 +32,7 @@ These need equations in all the space, and a mesh that follows the shapes.
 | 3. Iron that saturates (done) | Real B-H curves | Method of Newton | Medium |
 | 4. Diffusion (done for one frequency) | Skin effect, induced currents, shields | Complex numbers, and steps in time | Medium |
 | 5. Heat (done, the final temperature) | Temperature of wires and cores | Equation of heat, coupled with the losses | Medium |
-| 6. Transformers | Voltages, load, inrush current, efficiency | Circuits coupled with the field | Medium |
+| 6. Transformers (done for one frequency) | Voltages, load, inrush current, efficiency | Circuits coupled with the field | Medium |
 | 7. 3D | Any shape with materials | Edge elements | Very large |
 
 Stage 1 gives the numbers that stage 6 needs to be checked.
@@ -104,7 +104,9 @@ At 50 Hz the skin depth of copper is 9.3 mm. In iron with a relative permeabilit
 
 Compare with: a round wire with uniform current, where the center is hotter than the surface by `J^2 a^2 / (4 sigma k)`, and TEAM problem 36 (induction heating).
 
-## 6. Transformers
+## 6. Transformers (done for one frequency)
+
+What is left is the iron that saturates in time, with the current when it is connected, and the losses of the core.
 
 - **Windings**: regions with a number of turns, instead of each wire.
 - **Circuit**: `v = R i + d(flux linkage)/dt` for each winding, solved together with the field. So the input is a voltage, as in a real transformer, and not a current.

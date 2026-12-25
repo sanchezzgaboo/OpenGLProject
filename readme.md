@@ -466,6 +466,23 @@ The tests compare it with exact formulas, and with [another program](benchmarks/
 | Closed core that saturates, flux | the other program | 0.2% |
 | Force of a magnet on steel | the other program | 1% |
 
+### Coils in a circuit
+
+Instead of a current, a piece of wire can be a **Winding**: press the button *Current* of its line. Then the input is a voltage, a load or a capacitor, and the program calculates the currents.
+
+- The pieces with the same number are one coil, in series. The number with a minus sign is the side where the wires come back: 1 and -1.
+- **V** is a source, and **R** and **C** are in series with it. Without a source, R is the load. Without R the coil is open, and it only has a voltage.
+- The results are the current and the voltage of each coil, the inductances, the coupling, the leakage and the efficiency.
+- With *Current*, each one can have its own phase. Three of them with 0, 120 and 240 degrees make a field that turns.
+
+![Coils in a circuit](docs/windings.png)
+
+*A transformer with a load, a wireless charger with a capacitor in each coil, and the field of three phases. All of them are in Examples.*
+
+The voltages and currents are the largest ones of each turn, so 120 V of a wall are 170 V here. With a frequency the iron does not saturate in the calculation, and its own losses are not included: a real transformer has a lower efficiency. The program tells it when the iron would saturate.
+
+The tests compare a cable that has a source with its formula (inductance 0.01%, current 0.1%), and check the resonance, the law of Faraday and that the power of the source is the one of the loads and the losses (0.1%).
+
 ### Waves
 
 The study **Waves** has light or radio waves of one frequency, with their reflections. A flat wave arrives from any direction, or a piece with a current sends it. Metals reflect all of it, and glass, water or your own values let it pass.
@@ -795,7 +812,8 @@ To measure your computer, run for example `OpenGLGrapher --bench --size 1500x900
 - [x] States of energy, packets and the atom of hydrogen
 - [ ] Quantum packets in 2D ([road](docs/ROADMAP.md#quantum-physics))
 - [x] Magnetic materials, induced currents, capacitors and heat, with finite elements
-- [ ] Transformers joined with a circuit, and materials in 3D ([road](docs/ROADMAP.md))
+- [x] Transformers: coils joined with a circuit, of one frequency
+- [ ] Transformers that saturate when they are connected, and materials in 3D ([road](docs/ROADMAP.md))
 - [ ] Tables of data
 - [x] Save and open different files, and examples by topic
 - [x] Cubes with colors inside, and the mesh of the simulations

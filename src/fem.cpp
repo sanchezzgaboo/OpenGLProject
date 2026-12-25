@@ -248,8 +248,8 @@ template <class T> struct Solver {
                     for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) l.k[i * 6 + j] += T(w * (c * glm::dot(g[i], g[j]) + bend * glm::dot(now, g[i]) * glm::dot(now, g[j])));
                     if constexpr (std::is_same_v<T, Complex>) if (eddy(q)) for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) l.k[i * 6 + j] += Complex(0, w * omega * m.conductivity * s.n[i] * s.n[j]);
                     // What produces the field
-                    double source = 0;
-                    if (magnetic && q && !eddy(q)) source = q->amperes / area;
+                    T source(0);
+                    if (magnetic && q && !eddy(q)) { if constexpr (std::is_same_v<T, Complex>) source = q->all(true) / area; else source = q->amperes / area; }
                     if (heat && q) source = q->watts / volumes[region];
                     const dvec2 magnet = magnetic && q ? m.remanence * c : dvec2(0);
                     for (int i = 0; i < 6; i++) l.f[i] += T(w * (source * s.n[i] + (axial ? -1 : 1) * (magnet.x * g[i].y - magnet.y * g[i].x) - (x ? c * glm::dot(now, g[i]) : 0)));
@@ -301,8 +301,8 @@ template <class T> struct Solver {
         }
         // All the current leaves through the circle
         if (magnetic && !axial) {
-            double total = 0;
-            for (size_t r = 0; r < p.parts.size(); r++) if (!mesh.empty[r]) total += p.parts[r].amperes;
+            T total(0);
+            for (size_t r = 0; r < p.parts.size(); r++) if (!mesh.empty[r]) { if constexpr (std::is_same_v<T, Complex>) total += p.parts[r].all(true); else total += p.parts[r].amperes; }
             for (int i = 0; i < m; i++) if (const int a = number[rimPoints[i]]; a >= 0) right[a] -= T(total / (2 * PI * mesh.radius * p.unit) * harmonics[0].b[i]);
         }
     }
@@ -342,7 +342,7 @@ template <class T> struct Solver {
         if (electric) for (size_t r = 0; r < p.parts.size(); r++) if (extra[r] >= 0) right[extra[r]] += T(p.parts[r].charge);
         if constexpr (std::is_same_v<T, Complex>) {
             // J = sigma (V - j w A), where V is the voltage for each metre, and the sum of J is the current
-            for (size_t r = 0; r < p.parts.size(); r++) if (magnetic && extra[r] >= 0) right[extra[r]] += p.parts[r].amperes / Complex(0, omega);
+            for (size_t r = 0; r < p.parts.size(); r++) if (magnetic && extra[r] >= 0) right[extra[r]] += p.parts[r].all(true) / Complex(0, omega);
             for (size_t t = 0; t < mesh.triangles.size(); t++) {
                 const int r = mesh.triangles[t].region;
                 if (!magnetic || r < 0 || extra[r] < 0) continue;
@@ -465,7 +465,7 @@ template <class T> struct Solver {
         for (size_t r = 0; r < p.parts.size(); r++) { out.parts[r].area = areas[r]; out.parts[r].volume = volumes[r]; out.parts[r].coldest = 1e300; out.parts[r].hottest = -1e300; }
         for (size_t r = 0; r < p.parts.size(); r++) if (magnetic) {
             if (extra[r] >= 0) out.parts[r].volts = solved[extra[r]];
-            out.parts[r].amperes = p.parts[r].amperes;
+            out.parts[r].amperes = p.parts[r].all(omega > 0);
         }
         std::vector<Complex> through(p.parts.size(), 0);
         for (int t = 0; t < count; t++) if (active[t]) {
@@ -507,7 +507,7 @@ template <class T> struct Solver {
                         if (q && saturates && !curves[r].table.empty()) { double h, grow; curves[r](b, h, grow); out.coenergy += w * (h * b - e); } else out.coenergy += w * e;
                     }
                     if (!q) continue;
-                    Complex j = q->amperes / areas[r];
+                    Complex j = q->all(omega > 0) / areas[r];
                     if (eddy(q)) {
                         j = m.conductivity * (sum.volts * (axial ? 1 / (2 * PI * s.p.x) : 1 / p.depth) - Complex(0, omega) * a);
                         sum.lost += half * std::norm(j) / m.conductivity * w;
@@ -543,7 +543,7 @@ template <class T> struct Solver {
             for (size_t i = 0; i < rimPoints.size(); i++) c += harmonics[h].b[i] * (Complex(x[rimPoints[i]]) - alone(points[rimPoints[i]] - mesh.center * p.unit));
             out.far.push_back(c / size);
         }
-        if (magnetic && !axial) for (size_t r = 0; r < p.parts.size(); r++) if (!mesh.empty[r]) out.net += p.parts[r].amperes;
+        if (magnetic && !axial) { Complex total(0); for (size_t r = 0; r < p.parts.size(); r++) if (!mesh.empty[r]) total += p.parts[r].all(omega > 0); out.net = total; }
         if (electric) charges();
         if (heat) for (int t = 0; t < count; t++) if (const int r = mesh.triangles[t].region; r >= 0) for (const int v : mesh.triangles[t].v) { out.parts[r].coldest = std::min(out.parts[r].coldest, re(x[v])); out.parts[r].hottest = std::max(out.parts[r].hottest, re(x[v])); }
         if (heat) { for (int r = 0; r < (int)p.parts.size(); r++) out.parts[r].mean = 0; for (int t = 0; t < count; t++) if (active[t]) for (int k = 0; k < 7; k++) { double v = 0; for (int i = 0; i < 6; i++) v += spots[(size_t)t * 7 + k].n[i] * re(x[mesh.triangles[t].v[i]]); const int r = mesh.triangles[t].region; out.parts[r].mean += v * size[(size_t)t * 7 + k] / volumes[r]; } }
@@ -738,8 +738,82 @@ void FemSolution::outside(const dvec2& place, Complex& v, Field& f) const {
 Complex FemSolution::current(const dvec2& place, int region, Complex a) const {
     if (region < 0 || problem.kind != FemProblem::Magnetic) return 0;
     const FemPart& q = problem.parts[region];
-    if (!(problem.frequency > 0 && q.solid && q.material.conductivity > 0)) return q.amperes / parts[region].area;
+    if (!(problem.frequency > 0 && q.solid && q.material.conductivity > 0)) return q.all(problem.frequency > 0) / parts[region].area;
     return q.material.conductivity * (parts[region].volts * (problem.axial ? 1 / (2 * PI * std::max(place.x, 1e-12) * problem.unit) : 1 / problem.depth) - Complex(0, 2 * PI * problem.frequency) * a);
+}
+
+// The currents of the windings. With 1 A in each one, the flux through all of them gives the inductances L, and then
+// (R + j w L + 1/(j w C)) I = V - j w (flux of everything else)
+static void solveWindings(FemProblem& p, const std::shared_ptr<const Mesh>& mesh, FemSolution& out) {
+    const size_t n = p.windings.size();
+    const double omega = 2 * PI * p.frequency;
+    out.windings.assign(n, {});
+    for (FemPart& q : p.parts) if (q.winding >= 0) { q.amperes = 0; q.phase = 0; q.driven = true; q.solid = false; }
+    // The flux through each winding
+    const auto linkages = [&](const FemProblem& problem) {
+        FemSolution s;
+        s.mesh = mesh; s.problem = problem;
+        omega > 0 ? Solver<Complex>(s.problem, *mesh, s).run() : Solver<double>(s.problem, *mesh, s).run();
+        if (!s.error.empty()) out.error = s.error;
+        std::vector<Complex> flux(n, 0);
+        for (size_t r = 0; r < p.parts.size(); r++) {
+            const FemPart& q = p.parts[r];
+            if (q.winding < 0 || mesh->empty[r]) continue;
+            flux[q.winding] += q.sense * s.parts[r].linkage;
+            // The current is the same in all its section
+            if (const double area = s.parts[r].area; q.material.conductivity > 0 && problem.parts[r].amperes != 0) out.windings[q.winding].resistance += q.turns * q.turns * s.parts[r].volume / (q.material.conductivity * area * area);
+        }
+        return flux;
+    };
+    Eigen::MatrixXcd Z = Eigen::MatrixXcd::Zero(n, n);
+    Eigen::VectorXcd V = Eigen::VectorXcd::Zero(n);
+    if (omega > 0) {
+        out.inductance.assign(n * n, 0);
+        FemProblem one = p;
+        one.outside = dvec2(0);
+        for (size_t k = 0; k < n; k++) {
+            for (FemPart& q : one.parts) { q.amperes = q.winding == (int)k ? q.sense * q.turns : 0; q.material.remanence = dvec2(0); }
+            const auto flux = linkages(one);
+            for (size_t i = 0; i < n; i++) { out.inductance[i * n + k] = flux[i]; Z(i, k) = Complex(0, omega) * flux[i]; }
+        }
+        if (p.outside != dvec2(0) || std::any_of(p.parts.begin(), p.parts.end(), [](const FemPart& q) { return q.amperes != 0; })) {
+            const auto flux = linkages(p);
+            for (size_t i = 0; i < n; i++) V(i) -= Complex(0, omega) * flux[i];
+        }
+    } else {                                                       // only the resistances matter. Any current gives them
+        FemProblem one = p;
+        one.outside = dvec2(0);
+        for (FemPart& q : one.parts) { q.amperes = q.winding >= 0 ? 1 : 0; q.material.saturation = 0; }
+        linkages(one);
+    }
+    const Eigen::VectorXcd others = V;
+    for (size_t k = 0; k < n; k++) {
+        const FemWinding& w = p.windings[k];
+        if (w.open || (w.farads > 0 && omega == 0)) { Z.row(k).setZero(); Z(k, k) = 1; V(k) = 0; continue; }       // open: no current
+        Z(k, k) += w.ohms + out.windings[k].resistance;
+        if (w.farads > 0) Z(k, k) += 1.0 / Complex(0, omega * w.farads);
+        V(k) += omega > 0 ? std::polar(1.0, w.phase) * w.volts : w.volts;
+        if (std::abs(Z(k, k)) == 0) { out.error = "The winding " + std::to_string(w.number) + " has no resistance, and its current would have no end"; return; }
+    }
+    const Eigen::VectorXcd I = Z.fullPivLu().solve(V);
+    const double half = omega > 0 ? 0.5 : 1;
+    for (size_t k = 0; k < n; k++) {
+        const FemWinding& w = p.windings[k];
+        auto& r = out.windings[k];
+        r.amperes = I(k);
+        if (!std::isfinite(std::abs(r.amperes))) { out.error = "The circuit of the windings has no solution"; return; }
+        const Complex source = omega > 0 ? std::polar(1.0, w.phase) * w.volts : w.volts;
+        r.volts = source - r.amperes * (w.ohms + (w.farads > 0 && omega > 0 ? 1.0 / Complex(0, omega * w.farads) : Complex(0)));
+        r.gives = half * (source * std::conj(r.amperes)).real();
+        r.load = half * w.ohms * std::norm(r.amperes);
+    }
+    // An open one still has a voltage
+    if (omega > 0) for (size_t i = 0; i < n; i++) if (p.windings[i].open) {
+        Complex sum = 0;
+        for (size_t k = 0; k < n; k++) sum += Complex(0, omega) * out.inductance[i * n + k] * I(k);
+        out.windings[i].volts = sum - others(i);
+    }
+    for (FemPart& q : p.parts) if (q.winding >= 0) { const Complex i = I(q.winding) * q.sense * q.turns; q.amperes = omega > 0 ? std::abs(i) : i.real(); q.phase = omega > 0 ? std::arg(i) : 0; }
 }
 
 std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr<const Mesh> mesh, const FemSolution* before) {
@@ -747,9 +821,12 @@ std::shared_ptr<FemSolution> solveFem(const FemProblem& problem, std::shared_ptr
     s->mesh = mesh;
     s->problem = problem;
     s->problem.parts.resize(mesh->empty.size());
+    if (problem.kind == FemProblem::Magnetic && !problem.windings.empty()) { solveWindings(s->problem, mesh, *s); if (!s->error.empty()) return s; }
     if (problem.kind == FemProblem::Wave) return solveWave(s->problem, mesh);
     if (problem.kind == FemProblem::Magnetic && problem.frequency > 0) Solver<Complex>(s->problem, *mesh, *s).run();
     else { Solver<double> one(s->problem, *mesh, *s); one.before = before; one.run(); }
+    if (problem.kind == FemProblem::Magnetic && problem.frequency > 0 && s->warning.empty()) for (size_t r = 0; r < problem.parts.size(); r++)
+        if (const FemMaterial& m = problem.parts[r].material; m.saturation > 0 && s->parts[r].mean > 0.8 * m.saturation) s->warning = "The iron would saturate. With a frequency this is not calculated, and the real currents are larger";
     return s;
 }
 

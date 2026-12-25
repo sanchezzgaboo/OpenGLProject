@@ -87,9 +87,9 @@ int main(int argc, char** argv) {
     }
     {
         const auto p = solve({{"a = 2"}, {"x^2 + y^2 < 1", "current=3 a", "at_turns=10"}}, {{"unit", "1"}});
-        check(p.solution && std::fabs(p.solution->net - 60) < 1e-9, "a current with a slider and turns");
+        check(p.solution && std::abs(p.solution->net - 60.0) < 1e-9, "a current with a slider and turns");
         const auto q = solve({{"x^2 + y^2 < 1", "current=1e3", "at_of=custom", "at_conductivity=5.8e7", "at_mu=2.5e0"}}, {{"unit", "1"}});
-        check(q.solution && std::fabs(q.solution->net - 1000) < 1e-9 && q.solution->problem.parts[0].material.mu == 2.5 && q.solution->problem.parts[0].material.conductivity == 5.8e7, "numbers such as 5.8e7 in a box");
+        check(q.solution && std::abs(q.solution->net - 1000.0) < 1e-9 && q.solution->problem.parts[0].material.mu == 2.5 && q.solution->problem.parts[0].material.conductivity == 5.8e7, "numbers such as 5.8e7 in a box");
         // Its own losses: J^2 / sigma, and the surface temperature. The copper is hot, so its resistance grows
         const auto h = solve({{"x^2 + y^2 < 1", "current=30"}}, {{"study", "2"}, {"unit", "2"}});
         const double t = h.solution->parts[0].mean, r = (1 + 0.00393 * (t - 20)) / (5.8e7 * 3.14159265358979e-6), rise = 900 * r / (10 * 2 * 3.14159265358979 * 0.001);

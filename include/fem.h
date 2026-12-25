@@ -35,7 +35,17 @@ struct FemPart {
     double watts = 0;                            // that appear in it, also from its currents
     bool fixed = false;
     double temperature = 0;
-    double phase = 0;                            // of its current, in radians. Only for waves
+    double phase = 0;                            // of its current, in radians
+    int winding = -1;                            // position in "windings". Then its current is calculated
+    double sense = 1;                            // -1: the side where the current of the winding returns
+    std::complex<double> all(bool alternating) const { return alternating ? std::polar(1.0, phase) * amperes : amperes; }
+};
+// A coil in a circuit: a source, a resistance and a capacitor in series with all its parts
+struct FemWinding {
+    int number = 1;                              // its name
+    bool open = true;                            // nothing is connected to it
+    double volts = 0, ohms = 0, farads = 0;      // farads: 0 without a capacitor
+    double phase = 0;                            // of its source, in radians
 };
 struct FemProblem {
     enum Kind { Magnetic, Electric, Heat, Wave };
@@ -51,6 +61,7 @@ struct FemProblem {
     bool flat = false;
     double air = 20, exchange = 10;              // temperature, and W/(m2 K) that each surface loses
     std::vector<FemPart> parts;                  // one for each region of the mesh
+    std::vector<FemWinding> windings;
 };
 
 struct FemSolution {
@@ -84,6 +95,13 @@ struct FemSolution {
         double coldest = 0, hottest = 0;
     };
     std::vector<Part> parts;
+    struct Winding {
+        Complex amperes = 0, volts = 0;          // volts: at its ends, after the resistance and the capacitor of outside
+        double resistance = 0;                   // of its wire, in ohms
+        double gives = 0, load = 0;              // watts of its source, and of the resistance of outside
+    };
+    std::vector<Winding> windings;               // the ones of the problem
+    std::vector<Complex> inductance;             // henries, by rows. The imaginary part is what the other metals absorb. Empty without a frequency
     double highest = 0;                          // largest field
 
     // Values at a place of the mesh. False when it is outside
@@ -98,7 +116,7 @@ struct FemSolution {
     double entered = 0, radiated = 0, absorbed = 0;      // from the currents, that go away, and that stay in the materials
     std::vector<Complex> beam;                   // see pattern
     double pattern(double angle) const;          // power in each direction, compared with the same one in all of them
-    double net = 0;                              // current that leaves through the circle
+    Complex net = 0;                             // current that leaves through the circle
 
     std::vector<int> cells, first;               // triangles near each place, for at()
     int side = 0;

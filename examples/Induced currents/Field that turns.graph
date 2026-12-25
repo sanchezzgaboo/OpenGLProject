@@ -1,0 +1,12 @@
+OpenGLGrapher 3
+# Three coils with currents that are 120 degrees apart, as in a motor of induction. The field at the center turns and is always equally strong.
+Materials unit=1 frequency=60 moving=1
+color=0 at_of=sheets : x^2 + y^2 < 25
+color=1 at_of=air : x^2 + y^2 < 3^2
+color=2 current=10 at_turns=100 at_phase=0 : (x - 2.5)^2 + y^2 < 0.4^2
+color=3 current=-10 at_turns=100 at_phase=240 : (x - 2.5cos(1pi/3))^2 + (y - 2.5sin(1pi/3))^2 < 0.4^2
+color=4 current=10 at_turns=100 at_phase=120 : (x - 2.5cos(2pi/3))^2 + (y - 2.5sin(2pi/3))^2 < 0.4^2
+color=5 current=-10 at_turns=100 at_phase=0 : (x + 2.5)^2 + y^2 < 0.4^2
+color=6 current=10 at_turns=100 at_phase=240 : (x - 2.5cos(4pi/3))^2 + (y - 2.5sin(4pi/3))^2 < 0.4^2
+color=0 current=-10 at_turns=100 at_phase=120 : (x - 2.5cos(5pi/3))^2 + (y - 2.5sin(5pi/3))^2 < 0.4^2
+color=1 : (0, 0)

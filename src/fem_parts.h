@@ -8,6 +8,7 @@
 #ifdef _MSC_VER
 #pragma warning(push, 0)
 #endif
+#include <Eigen/LU>
 #include <Eigen/SparseCore>
 #include <Eigen/OrderingMethods>
 #ifdef _MSC_VER

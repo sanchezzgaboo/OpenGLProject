@@ -1167,7 +1167,8 @@ void Graph::setSlider(Expression& e, double value) {
     if (number == "-0") number = "0";
     std::string limits;                            // { } with the limits stays as it was written
     if (const size_t equal = e.text.find('='); e.limited && equal != std::string::npos) {
-        size_t brace = std::min(e.text.find("\\left\\{", equal), std::min(e.text.find("\\{", equal), e.text.find('{', equal)));
+        size_t brace = e.text.find("\\left\\{", equal);                      // the first { can be of a fraction
+        if (brace == std::string::npos) brace = std::min(e.text.find("\\{", equal), e.text.find('{', equal));
         if (brace != std::string::npos) limits = e.text.substr(brace);
     }
     // Braces keep a long subscript together: x_{12}

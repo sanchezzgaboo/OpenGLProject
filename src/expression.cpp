@@ -1332,8 +1332,10 @@ bool hasVariable(const NodePtr& n, const std::string& name) {
     return v.count(name) != 0;
 }
 
+// 3, and also pi/2 or 7.5*10^-8
 bool isNumber(const NodePtr& n) {
-    return n->type == Node::Type::Number || (n->type == Node::Type::Negate && n->args[0]->type == Node::Type::Number);
+    if (n->type == Node::Type::Number) return true;
+    return (n->type == Node::Type::Negate || n->type == Node::Type::Binary || n->type == Node::Type::Call) && std::all_of(n->args.begin(), n->args.end(), isNumber);
 }
 
 } // namespace
@@ -1364,6 +1366,7 @@ bool sliderLimits(NodePtr& value, const std::string& name, NodePtr& low, NodePtr
     };
     if (!read(limits->args[0])) { low = high = nullptr; return false; }
     value = value->args[0];
+    try { if (const Value v = compute(value, {}, {}); v.im == 0 && std::isfinite(v.re)) { value = makeNode(Node::Type::Number, "", {}, 0, std::fabs(v.re)); if (v.re < 0) value = makeNode(Node::Type::Negate, "", {value}); } } catch (const ExpressionError&) {}
     return true;
 }
 

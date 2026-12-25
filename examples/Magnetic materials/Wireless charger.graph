@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# Two flat coils without iron between them, seen as a cut that turns around y. A capacitor in each one cancels its inductance. Move d and look at the efficiency.
+Materials round=1 frequency=100000
+color=0 at_winding=1 at_turns=20 at_feed=12 at_farads=c : 2 < x < 5 {-0.2 < y < 0}
+color=1 at_winding=2 at_turns=20 at_ohms=5 at_farads=c : 2 < x < 5 {d < y < d + 0.2}
+color=2 at_of=ferrite : x < 5.5 {-0.6 < y < -0.3}
+color=3 at_of=ferrite : x < 5.5 {d + 0.5 < y < d + 0.8}
+color=4 : d = 1 {0.3 <= d <= 5}
+color=5 : c = 4.1*10^-8 {10^-8 <= c <= 10^-7}

@@ -761,6 +761,16 @@ static void testOddities() {
     }
     // The graphics card has less digits: what does not change goes already calculated
     expect(line({"y = x + csc(4^6)"}).glsl.find("m_csc") == std::string::npos, "a constant is calculated with all its digits");
+    // The value of a slider can be a calculation
+    for (const char* text : {"c = pi/2 {0 <= c <= pi}", "c = 7.5*10^-8 {10^-8 <= c <= 2*10^-7}", "c = -2^3/3 {-5 < c < 5}", "c = \\frac{\\pi}{2}\\left\\{0<c<4\\right\\}"}) {
+        Graph g;
+        g.add(text); g.analyze(); g.wait();
+        Expression& e = g.expressions[0];
+        expect(e.kind == Kind::Slider && e.limited, std::string(text) + " is a slider " + e.error);
+        const double middle = (e.sliderMin + e.sliderMax) / 2, range = e.sliderMax - e.sliderMin;
+        g.setSlider(e, middle); g.analyze(); g.wait();
+        expect(g.expressions[0].limited && std::fabs(g.expressions[0].value.re - middle) < 0.01 * range, "it moves: " + g.expressions[0].text + " " + g.expressions[0].error);
+    }
     const std::string power = "f(x) = d/dx x^3.58^9";
     expect(line({power}).error.empty(), "a power with too many digits: " + line({power}).error);
 }
