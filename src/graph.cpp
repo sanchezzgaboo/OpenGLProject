@@ -1189,6 +1189,39 @@ void Graph::calculateStems(Expression& e, const NodePtr& loop) {
     e.kind = Kind::Stem;
 }
 
+// "V = 24{4 <= V <= 48}" as "V = 24" and the part of the limits, which is empty when there are none. The limits can be written inside or
+// after an exponent, and there can be other braces before them, such as the ones of a fraction
+static std::pair<std::string, std::string> splitLimits(const std::string& text) {
+    const size_t equal = text.find('=');
+    if (equal == std::string::npos) return {text, ""};
+    size_t brace = text.find("\\left\\{", equal);
+    if (brace == std::string::npos) brace = text.find("\\{", equal);
+    for (size_t i = equal + 1, depth = 0; brace == std::string::npos && i < text.size(); i++) {
+        if (text[i] != '{') continue;
+        size_t end = i;                                // a brace with a comparison directly inside
+        for (depth = 0; end < text.size(); end++) {
+            if (text[end] == '{') depth++;
+            else if (text[end] == '}' && --depth == 0) break;
+            else if (depth == 1 && (text[end] == '<' || text[end] == '>' || text.compare(end, 3, "\\le") == 0 || text.compare(end, 3, "\\ge") == 0) && text.compare(end, 5, "\\left") != 0) { brace = i; break; }
+        }
+    }
+    if (brace == std::string::npos) return {text, ""};
+    std::string before = text.substr(0, brace), limits = text.substr(brace);
+    const auto trim = [&] { while (!before.empty() && before.back() == ' ') before.pop_back(); };
+    const auto ends = [&](const char* s) { const size_t n = std::strlen(s); return before.size() >= n && before.compare(before.size() - n, n, s) == 0; };
+    int open = 0;
+    for (const char c : before) open += (c == '{') - (c == '}');
+    for (; open > 0; open--) {                         // the ones that close after the limits
+        trim();
+        if (ends("^{")) before.erase(before.size() - 2); else before += "}";
+        while (!limits.empty() && limits.back() == ' ') limits.pop_back();
+        if (!limits.empty() && limits.back() == '}') limits.pop_back();
+    }
+    trim();
+    for (const char* empty : {"^{}", "^{ }", "^"}) if (ends(empty)) { before.erase(before.size() - std::strlen(empty)); trim(); }
+    return {before, limits};
+}
+
 void Graph::setSlider(Expression& e, double value) {
     const double range = std::fabs(e.sliderMax - e.sliderMin);
     // Three digits more than the range are enough to move smoothly
@@ -1205,12 +1238,7 @@ void Graph::setSlider(Expression& e, double value) {
         if (number.back() == '.') number.pop_back();
     }
     if (number == "-0") number = "0";
-    std::string limits;                            // { } with the limits stays as it was written
-    if (const size_t equal = e.text.find('='); e.limited && equal != std::string::npos) {
-        size_t brace = e.text.find("\\left\\{", equal);                      // the first { can be of a fraction
-        if (brace == std::string::npos) brace = std::min(e.text.find("\\{", equal), e.text.find('{', equal));
-        if (brace != std::string::npos) limits = e.text.substr(brace);
-    }
+    const std::string limits = e.limited ? splitLimits(e.text).second : "";       // { } with the limits stays as it was written
     // Braces keep a long subscript together: x_{12}
     const size_t subscript = e.name.find('_');
     e.text = (subscript == std::string::npos ? e.name : e.name.substr(0, subscript) + "_{" + e.name.substr(subscript + 1) + "}") + " = " + number + limits;
@@ -1278,8 +1306,8 @@ bool Graph::setLimits(Expression& e, const std::string& low, const std::string& 
     const bool changed = a != e.sliderMin || b != e.sliderMax;
     e.step = c;
     if (e.limited && changed) {                    // they are also in the text
-        const size_t brace = std::min(e.text.find("\\left\\{"), e.text.find('{', e.text.find('=')));
-        if (brace != std::string::npos) e.text = e.text.substr(0, brace) + "\\left\\{" + low + "\\le " + e.text.substr(0, e.text.find('=')) + "\\le " + high + "\\right\\}";
+        const auto [before, limits] = splitLimits(e.text);
+        if (!limits.empty()) e.text = before + "\\left\\{" + low + "\\le " + e.text.substr(0, e.text.find('=')) + "\\le " + high + "\\right\\}";
     }
     e.sliderMin = a; e.sliderMax = b;
     return true;

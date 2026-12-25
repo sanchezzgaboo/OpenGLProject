@@ -136,6 +136,28 @@ static void testConditions() {
     g.analyze();
     g.setSlider(g.expressions[0], 3.1); g.analyze();
     expect(g.expressions[0].value.re == 3 && std::fabs(g.expressions[0].sliderMax - 6.283185307) < 1e-8, "step " + g.expressions[0].text + g.expressions[0].error);
+    {   // The limits never go inside of an exponent, and the ones that are there are taken out
+        const std::string limits = "\\left\\{4\\le V\\le 48\\right\\}", wanted = "\\left\\{0\\le V\\le 50\\right\\}";
+        const std::pair<std::string, std::string> cases[] = {{"V=24" + limits, "V=24"}, {"V=2^{4}" + limits, "V=2^{4}"}, {"V=24^{" + limits + "}", "V=24"}, {"V=2^{4" + limits + "}", "V=2^{4}"},
+            {"V=\\frac{48}{2}" + limits, "V=\\frac{48}{2}"}, {"V=24{4<=V<=48}", "V=24"}, {"V=2^{4}{4<=V<=48}", "V=2^{4}"}, {"V=2^4{4<=V<=48}", "V=2^4"}, {"V_{in}=2^{4}\\left\\{4\\le V_{in}\\le 48\\right\\}", "V_{in}=2^{4}"}};
+        for (const auto& [text, before] : cases) {
+            Graph h;
+            h.expressions.emplace_back();
+            Expression& e = h.expressions[0];
+            e.text = text;
+            h.analyze();
+            const bool was = e.kind == Kind::Slider && e.limited;
+            if (!was) { e.kind = Kind::Slider; e.limited = true; e.name = "V"; e.sliderMin = 4; e.sliderMax = 48; }        // as when it was already wrong
+            const std::string own = text.compare(0, 6, "V_{in}") == 0 ? "\\left\\{0\\le V_{in}\\le 50\\right\\}" : wanted;
+            expect(h.setLimits(e, "0", "50", ""), "limits of " + text);
+            expect(e.text == before + own, "text of the limits of " + text + ": " + e.text);
+            h.analyze();
+            expect(e.kind == Kind::Slider && e.limited && e.error.empty() && e.sliderMin == 0 && e.sliderMax == 50, "slider of " + text + ": " + e.error);
+            h.setSlider(e, 12);
+            h.analyze();
+            expect(e.error.empty() && e.value.re == 12 && e.sliderMax == 50, "value of " + text + ": " + e.text);
+        }
+    }
     expect(!g.setLimits(g.expressions[0], "3", "1", "") && !g.setLimits(g.expressions[0], "0", "q", "") && !g.setLimits(g.expressions[0], "0", "1", "-1"), "wrong limits");
     expect(g.save("test_step.txt"), "save");
     Graph h;
