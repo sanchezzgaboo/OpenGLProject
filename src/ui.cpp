@@ -185,6 +185,7 @@ UI::Moment UI::moment() const {
     m.sim = graph.sim;
     m.ant = graph.ant;
     m.mat = graph.mat;
+    m.quant = graph.quant;
     m.active = activeId_;
     for (const Expression& e : graph.expressions) {                // only what the user edits
         Expression c;
@@ -224,6 +225,8 @@ void UI::remember(bool all) {
 }
 
 void UI::restore(const Moment& m) {
+    if (m.mode == Quantum && (graph.quant.space != m.quant.space || graph.quant.packet != m.quant.packet)) fitMaterials_ = true;
+    graph.quant = m.quant;                                         // before, because an atom is in 3D
     setMode(m.mode);
     graph.field = m.field;
     graph.sim = m.sim;

@@ -122,7 +122,7 @@ private:
     } sweep_;
     struct Edge { char text[300] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
-    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; int active = 0; std::vector<int> place; };
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; QuantumOptions quant; int active = 0; std::vector<int> place; };
     std::vector<Moment> undo_, redo_;
     Moment now_;
     Moment moment() const;

@@ -571,7 +571,7 @@ private:
     std::vector<Token> tokens_;
     const std::set<std::string>& functions_;
     const MathOptions& options_;
-    int absDepth_ = 0, depth_ = 0;
+    int absDepth_ = 0, depth_ = 0, transforms_ = 0;
     bool infinite_ = false;                    // infinity can be written here
 
     // laplace(f(t)), laplace(f), or with the variables: laplace(f(t), t, s). The last one can be any expression.
@@ -581,7 +581,9 @@ private:
         if (!accept("(")) throw ExpressionError(help);
         const int saved = absDepth_;
         absDepth_ = 0;
+        transforms_++;
         NodePtr body = sum(), target;
+        transforms_--;
         std::string from;
         if (accept(",")) {
             if (peek().type != Token::Type::Name) throw ExpressionError(help);
@@ -601,7 +603,8 @@ private:
         }
         if (!target) {
             if (name == "residue") throw ExpressionError(help);
-            target = make(Node::Type::Variable, own.size() == 1 ? own[0] : back ? "t" : laplace ? "s" : "w", {});
+            // One inside another uses the usual letter: invlaplace(laplace(f)) goes through s
+            target = make(Node::Type::Variable, own.size() == 1 && !transforms_ ? own[0] : back ? "t" : laplace ? "s" : "w", {});
         }
         if (body->type == Node::Type::Reference) body = make(Node::Type::UserCall, body->name, {make(Node::Type::Variable, from, {})});
         return make(Node::Type::Transform, from, {target, number(0), body}, name == "residue" ? 'R' : laplace ? (back ? 'l' : 'L') : back ? 'f' : 'F');
@@ -2197,6 +2200,10 @@ private:
         Background::spend(1500);
         const Complex first = line(300), second = line(500);
         if (good && std::abs(second) < 1e-6 * size) return answer(v);
+        // The line has six digits. A contour with more points has more, when the line says that nothing was left out of it
+        Background::spend(200);
+        const Complex wide = contour(80), narrow = contour(60);
+        if (std::abs(wide - narrow) <= 1e-8 * std::abs(wide) && std::abs(wide - second) <= 1e-5 * std::abs(second) + 2 * std::abs(first - second)) return answer(wide);
         return std::abs(first - second) <= 1e-3 * (std::abs(second) + 1e-3) ? answer(second) : Value(NOT_A_NUMBER);
     }
 

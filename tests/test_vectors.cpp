@@ -224,6 +224,13 @@ int main(int count, char** arguments) {
     // 500 coefficients without a formula, which share the points of their function. The values come from another program
     number({"sum_(n=1)^500 (int_-pi^pi e^(sin(t)) cos(n t) dt) cos(0.3n)"}, -0.6976882483916, false, 1e-11); number({"sum_(n=1)^500 (int_-1^1 cos(t^3) cos(n pi t) dt) cos(0.3n pi)"}, 0.0679300610245, false, 1e-11);
     near({"sum_(n=1)^60 (int_-1^3 |sin(t^2)| e^(-j n t) dt) e^(j n/3)"}, {"sum_(n=1)^60 int_-1^3 |sin(t^2)| e^(-j n t) e^(j n/3) dt"}, 1e-8); near({"sum_(n=1)^40 (int_0^4 mod(t,1) sin(n t+1) dt)/n"}, {"int_0^4 mod(t,1) (sum_(n=1)^40 sin(n t+1)/n) dt"}, 1e-8);
+    // Roots by sines, and transforms without a formula, whose inverse is the function inside their integral
+    number({"F(s)=laplace(sin(3t) sqrt(t) e^(-2t))", "F(1.5)"}, 0.07824059906080123); number({"F(s)=laplace(sin(3t) sqrt(t) e^(-2t))", "f(t)=invlaplace(F)", "f(2.3)"}, 0.008817946139428231, false, 1e-8);
+    number({"F(s)=laplace(cos(t) sqrt(t))", "f(t)=invlaplace(F)", "f(2)"}, std::cos(2.0) * std::sqrt(2.0), false, 1e-8);
+    number({"F(s)=laplace(sqrt(t) e^(-t) step(t-1))", "f(t)=invlaplace(F)", "f(2)"}, std::sqrt(2.0) * std::exp(-2.0), false, 1e-7);
+    number({"f(t)=invlaplace(laplace(cos(20t) sqrt(t)))", "f(2)"}, std::cos(40.0) * std::sqrt(2.0), false, 1e-7); number({"f(x)=invfourier(fourier(e^(-t^2)))", "f(0.7)"}, std::exp(-0.49), false, 1e-8);
+    // A power whose exponent has j: (e^a)^b is not always e^(a b)
+    near({"(e^(3+4j))^(0.5+j)"}, {"e^((0.5+j) (3+(4-2pi) j))"}, 1e-10); near({"((-2)^2)^(j)"}, {"e^(j ln(4))"}, 1e-10);
     // Residues and integrals of complex variable
     number({"residue(e^z/z^3,z=0)"}, 0.5); number({"residue(1/sin(z),z=pi)"}, -1); number({"residue(cos(z)/(e^z-1)^2,z=0)"}, -1); number({"residue(e^(1/z),z=0)"}, 1); number({"residue(z^2 e^(1/z),z=0)"}, 1 / 6.0); number({"residue(1/(z (z-2)^2),z=2)"}, -0.25); number({"residue(tan(z),z=pi/2)"}, -1);
     number({"im(residue(1/(z^2+1),z=j))"}, -0.5); number({"residue(1/z^2,z=1)"}, 0); number({"residue(1/(z^2 sin(z)),z=0)"}, 1 / 6.0); number({"residue(e^(2z)/(z-1)^4,z,1)"}, 4 / 3.0 * std::exp(2.0)); number({"residue(z/((1-cos(z)) (z-1)),z=0)"}, -2);

@@ -5,6 +5,8 @@
 #include "regions.h"
 
 #include "points.h"
+#include "tape.h"
+#include <algorithm>
 #include <chrono>
 #include <thread>
 #include <cmath>
@@ -742,7 +744,29 @@ static void testIntegrals() {
     }
 }
 
+// Errors found with random formulas. The values come from another program
+static void testOddities() {
+    near("besselJ(-1.5,2.3)", -0.2399164463132565); near("besselY(-0.7,2.3)", 0.24466052422245932); near("besselI(-1.3,2.3)", 1.6948795613524);
+    near("erf(1+2j)", {-0.5366435657785664, -5.0491437034470374}, 1e-12); near("erf(5+5j)", {0.9303796037430946, 0.03893619089512167}, 1e-12);
+    near("erfcx(2-7j)", {0.02185339668743829, 0.07500963593542481}, 1e-12); near("erfi(1+j)", {0.19045346923783463, 1.3161512816979477}, 1e-12);
+    near("arcsin(-10^6+1000j)", {-1.5697963271282294, 14.508658238523719}, 1e-12); near("arcsin(10^6-1000j)", {1.5697963271282294, -14.508658238523719}, 1e-12);
+    // Without a value when a part has none, also in the quick loops of a curve
+    for (const char* text : {"sign(ellipK(x))", "max(2,ellipK(x))", "max(ellipK(x),2)", "min(2,ellipK(x))", "min(ellipK(x),2)"}) {
+        const NodePtr n = parseStatement(text, {}).lhs;
+        expect(std::isnan(value(text, 3)), std::string(text) + " has no value");
+        const auto tape = Tape::build(n, {}, {}, {"x"});
+        const std::vector<double> x(9, 3); std::vector<double> y(9), im(9);
+        const double* in[] = {x.data()};
+        expect(tape && tape->run(in, 9, y.data(), im.data()) && std::all_of(y.begin(), y.end(), [](double v) { return std::isnan(v); }), std::string(text) + " has no value in a curve");
+    }
+    // The graphics card has less digits: what does not change goes already calculated
+    expect(line({"y = x + csc(4^6)"}).glsl.find("m_csc") == std::string::npos, "a constant is calculated with all its digits");
+    const std::string power = "f(x) = d/dx x^3.58^9";
+    expect(line({power}).error.empty(), "a power with too many digits: " + line({power}).error);
+}
+
 int main() {
+    testOddities();
     testShapes();
     testIntegrals();
     testColors();

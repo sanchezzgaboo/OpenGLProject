@@ -266,7 +266,7 @@ void UI::quantumPanel(float width) {
                 }
                 if (on) ImGui::PopStyleColor();
                 const std::string other = i > 0 ? "\n" + text("%.5g", s.energy - p->states[0].energy) + " " + energy + " over the first one: " + withUnit(1.23984198e-6 / std::max((s.energy - p->states[0].energy) * (o.nano ? 1 : 27.211386), 1e-12), "m", 4) + " of light" : "";
-                tooltip(((atom ? "Mean radius " : "Mean place ") + text("%.4g", s.mean) + " \xC2\xB1 " + text("%.3g", s.spread) + " " + length + other + "\nShift + click adds it to the chosen one, and they beat").c_str());
+                tooltip(((atom ? "Mean radius " : "Mean place ") + text("%.4g", std::fabs(s.mean) < 1e-9 * s.spread ? 0 : s.mean) + " \xC2\xB1 " + text("%.3g", s.spread) + " " + length + other + "\nShift + click adds it to the chosen one, and they beat").c_str());
                 ImGui::PopID();
             }
             if (b >= 0) {
