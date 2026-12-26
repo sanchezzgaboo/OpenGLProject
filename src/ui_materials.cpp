@@ -272,8 +272,9 @@ void UI::materialsPanel(float width) {
         }
         if (air) {
             label("Colors");
-            static const char* const names[] = {"Speed", "Temperature", "Pressure"}, * const about[] = {"Of the air", "Of the air and of the parts", "Of the air, without the one of its weight"};
-            for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(names[i], o.show == i, about[i])) o.show = i; }
+            static const char* const names[] = {"Speed", "Temperature", "Pressure", "Age"}, * const about[] = {"Of the air", "Of the air and of the parts", "Of the air, without the one of its weight", "How long ago the air of each place entered in the room. The older, the more dust, smoke and CO2 it has. It needs a Room, and it is not for something that changes with time"};
+            const bool rooms = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.visible && e.part && e.part->kind == BuildPart::Room; });
+            for (int i = 0; i < 3 + (rooms && !o.evolves); i++) { if (i) ImGui::SameLine(0, small); if (choice(names[i], o.show == i, about[i])) o.show = i; }
         }
         lookRows(o.look, width, 72 * scale_);
         label("Parts");
@@ -474,6 +475,8 @@ void UI::materialRow(Expression& e, float width) {
     }
     const bool fans = air && e.part && (e.part->kind == BuildPart::Block || e.part->kind == BuildPart::Cylinder);
     if (fans) box("speed", e.start["speed"], "Fan", "m/s", "no", 46, "Speed of the air that crosses it, along the axis of a cylinder or the thinnest side of a block. Negative: to the other side. Then it is not solid. It can be the name of a slider");
+    if (fans && e.start["speed"].find_first_not_of(' ') != std::string::npos) box("pressure", e.start["pressure"], "Up to", "Pa", "any", 50, "The pressure that stops all its air, from the data of its maker. Then the speed is the one when nothing stops it, and the fan gives less when the air has less space. If it is empty, its speed never changes. A fan of 8 cm for a computer has about 20 Pa");
+    if (air && e.part && e.part->material != "air" && !(fans && e.start["speed"].find_first_not_of(' ') != std::string::npos)) box("emissivity", e.start["emissivity"], "Emissivity", "", text("%.3g", findMaterial(e.part->material).emits).c_str(), 40, "How much heat its surface radiates, from 0 to 1. Clean metal 0.05 to 0.1, and black, painted or anodized 0.9. With 0 there is no radiation");
     if (air && custom) box("density", e.start["density"], "Density", "kg/m\xC2\xB3", "1000", 50, "For its mass");
     if (heat) {
         box("watts", e.start["watts"], "Heat", o.space || o.round || o.length > 0 ? "W" : "W/m", "0", 50, "That appears in it, more than the one of its current");

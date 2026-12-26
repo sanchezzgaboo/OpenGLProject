@@ -265,7 +265,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     mat.lapse = option(mat.span, magnetic ? mat.hertz > 0 ? 5 / mat.hertz : 0.1 : 3600, 1e-12, 1e12);
     mat.on = option(mat.pulse, 100, 1, 100) / 100;
     mat.parts = option(mat.steps, 0, 0, 20000);
-    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity", "speed", "density"};
+    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity", "speed", "density", "pressure", "emissivity"};
     for (Expression& e : expressions) {
         e.piece = nullptr; e.more.clear();
         if (!e.part && (!e.inequality || !e.function)) continue;

@@ -183,6 +183,91 @@ static void layers(int n) {
     }
 }
 
+// Only light: the air here almost does not conduct
+static FlowProblem dark(const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z) {
+    FlowProblem p;
+    p.lines[0] = x; p.lines[1] = y; p.lines[2] = z;
+    p.body.assign((x.size() - 1) * (y.size() - 1) * (z.size() - 1), -1);
+    p.conduction = 1e-9; p.air = -273.15 + 1e-3; p.expansion = 0;
+    for (auto& d : p.side) d[0] = d[1] = FlowProblem::Wall;
+    return p;
+}
+static void fill(FlowProblem& p, int body, glm::dvec3 a, glm::dvec3 b) {
+    int q = 0;
+    for (size_t k = 0; k + 1 < p.lines[2].size(); k++) for (size_t j = 0; j + 1 < p.lines[1].size(); j++) for (size_t i = 0; i + 1 < p.lines[0].size(); i++, q++) {
+        const glm::dvec3 c((p.lines[0][i] + p.lines[0][i + 1]) / 2, (p.lines[1][j] + p.lines[1][j + 1]) / 2, (p.lines[2][k] + p.lines[2][k + 1]) / 2);
+        if (c.x > a.x && c.y > a.y && c.z > a.z && c.x < b.x && c.y < b.y && c.z < b.z) p.body[q] = (short)body;
+    }
+}
+static FlowProblem::Body surface(double kelvin, double emits, bool fixed = true) { FlowProblem::Body b; b.fixed = fixed; b.temperature = kelvin - 273.15; b.emits = emits; b.conduction = 1000; return b; }
+static void radiates(int n) {
+    const double sigma = 5.670374419e-8, hot = sigma * (std::pow(400, 4) - std::pow(300, 4));
+    {
+        // Two gray plates without end, and then with a sheet between them
+        FlowProblem p = dark(even(0, 1, n), even(0, 1, 10), even(0, 1, n));
+        p.bodies = {surface(400, 0.8), surface(300, 0.5)};
+        fill(p, 0, {0, 0, 0}, {1, 0.1, 1}); fill(p, 1, {0, 0.9, 0}, {1, 1, 1});
+        FlowSolver s(p); settle(s, 1e-9, 60);
+        check("Light between two gray plates", s.s.bodies[0].radiates, hot / (1 / 0.8 + 1 / 0.5 - 1), 1e-3);
+        check("and the other one receives it", -s.s.bodies[1].radiates, s.s.bodies[0].radiates, 1e-3);
+        p.bodies.push_back(surface(300, 0.1, false));
+        fill(p, 2, {0, 0.4, 0}, {1, 0.5, 1});
+        FlowSolver t(p); settle(t, 1e-9, 300);
+        const double with = hot / (1 / 0.8 + 1 / 0.5 - 1 + 2 / 0.1 - 1);
+        check("With a bright sheet between them", t.s.bodies[0].radiates, with, 5e-3);
+        check("Temperature of the sheet, K", t.s.bodies[2].warm + 273.15, std::pow(std::pow(400, 4) - with * (1 / 0.8 + 1 / 0.1 - 1) / sigma, 0.25), 1e-3);
+    }
+    {
+        // Two black squares, one in front of the other, at the distance of their side
+        std::vector<double> y = {-1, -0.001}; for (const double v : even(0, 1, 10)) y.push_back(v); y.push_back(1.001); y.push_back(2);
+        std::vector<double> x = {-1}; for (const double v : even(0, 1, n)) x.push_back(v); x.push_back(2);
+        FlowProblem p = dark(x, y, x);
+        for (auto& d : p.side) d[0] = d[1] = FlowProblem::Open;
+        p.bodies = {surface(400, 1), surface(1, 1)};
+        fill(p, 0, {0, -0.001, 0}, {1, 0, 1}); fill(p, 1, {0, 1, 0}, {1, 1.001, 1});
+        FlowSolver s(p); settle(s, 1e-9, 60);
+        check("Part that a square sees of another one", -s.s.bodies[1].radiates / (sigma * std::pow(400, 4)), 0.1998, 0.01);
+        // A gray cube in the open: what leaves it does not come back
+        p.bodies = {surface(400, 0.6)}; p.air = 26.85; p.body.assign(p.body.size(), -1);
+        fill(p, 0, {0, 0, 0}, {1, 1, 1});
+        FlowSolver c(p); settle(c, 1e-9, 60);
+        check("Gray cube in a room", c.s.bodies[0].radiates, 6 * 0.6 * hot, 1e-3);
+    }
+}
+static void curve(int n) {
+    // A fan with a curve, in a duct. The pressure that slow air loses is 12 viscosity speed length / side^2
+    FlowProblem p = flat(even(0, 16, 6 * n), even(0, 1, n));
+    p.side[1][0] = p.side[1][1] = FlowProblem::Wall; p.viscosity = 2;
+    for (int j = 0; j < n; j++) { FlowProblem::Fan f; f.brick = 2 * n + 6 * n * j; f.speed = 2; f.pressure = 100; p.fans.push_back(f); }
+    FlowSolver s(p); settle(s, 1e-7, 3000);
+    const double speed = 1 / (1 / 2.0 + 12 * 2 * 16 / 100.0);
+    check("Working point of a fan in a duct", s.s.fans[0].flow, speed, 0.02);
+    check("Its pressure", s.s.fans[0].pressure, 100 * (1 - s.s.fans[0].flow / 2), 1e-6);
+    p.side[1][0] = p.side[1][1] = FlowProblem::Mirror; p.viscosity = 1e-3;
+    for (auto& f : p.fans) { f.speed = -2; f.pressure = 5; }
+    FlowSolver t(p); settle(t, 1e-7, 3000);
+    check("Nothing stops it, to the other side", t.s.u[0][t.s.at(n, 1, 0)], -2, 0.01);
+}
+static void age(int n) {
+    FlowProblem p = flat(even(0, 3, 3 * n), even(0, 1, n));
+    p.side[0][0] = FlowProblem::Wind; p.wind = {0.5, 0, 0}; p.viscosity = 1e-6; p.conduction = 1e-9;
+    FlowSolver s(p); settle(s, 1e-7, 200); s.ages();
+    check("Age of the air at the end of a duct", s.s.age[s.s.at(3 * n - 1, 1, 0)], (3 - 0.5 / n) / 0.5, 0.01);
+    // A room with a hole at each side, at different heights. What leaves has the mean age volume / flow, for any flow
+    p = flat(even(0, 1, n), even(0, 1, n));
+    p.viscosity = 5e-3; p.conduction = 5e-3; p.bodies.resize(1);
+    p.side[1][0] = p.side[1][1] = FlowProblem::Wall;
+    double room = 1, flow = 0, sum = 0;
+    for (int j = 0; j < n; j++) for (int i : {0, n - 1}) if (!(i ? j < n / 5 : j >= n - n / 5)) { p.body[i + n * j] = 0; room -= 1.0 / n / n; }
+    for (int j = n - n / 5; j < n; j++) { FlowProblem::Fan f; f.brick = 1 + n * j; f.speed = 1; p.fans.push_back(f); }
+    FlowSolver r(p); settle(r, 1e-7, 3000); r.ages();
+    double mean = 0;
+    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) if (p.body[i + n * j] < 0) mean += r.s.age[r.s.at(i, j, 0)] / n / n / room;
+    for (int j = 0; j < n / 5; j++) { const double u = r.s.u[0][r.s.at(n, j, 0)] / n; flow += u; sum += u * r.s.age[r.s.at(n - 1, j, 0)]; }
+    check("Age of what leaves a room, volume / flow", sum / flow, room / flow, 2e-3);
+    std::printf("   mean age inside %.4g s, and with all the air mixed %.4g\n", mean, room / flow);
+}
+
 int main(int count, char** given) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string only = count > 1 ? given[1] : "";
@@ -190,6 +275,7 @@ int main(int count, char** given) {
     const auto run = [&](const char* name, void (*work)(int), int usual) { if (only.empty() || only == name) work(n ? n : usual); };
     run("channel", channel, 40); run("lid", lid, 80); run("warm", warm, 48); run("cube", cube, 32); run("step", step, 40);
     run("plate", plate, 60); run("moves", moves, 40); run("fin", fin, 40); run("layers", layers, 32);
+    run("radiates", radiates, 16); run("curve", curve, 20); run("age", age, 40);
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;
 }

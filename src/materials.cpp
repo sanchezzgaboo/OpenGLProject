@@ -47,10 +47,13 @@ const std::vector<NamedMaterial>& materialList() {
     // Density by specific heat
     static const std::map<std::string, double> capacity = {{"copper", 3.45e6}, {"aluminium", 2.42e6}, {"iron", 3.54e6}, {"steel", 3.8e6}, {"sheets", 3.5e6}, {"ferrite", 3.6e6}, {"stainless", 4e6}, {"neodymium", 3.4e6}, {"ceramic", 3.7e6}, {"alnico", 3.2e6},
         {"superconductor", 3e6}, {"air", 1.2e3}, {"water", 4.18e6}, {"glass", 2.1e6}, {"fr4", 2e6}, {"teflon", 2.2e6}, {"plastic", 2.1e6}, {"ceramics", 3.4e6}, {"wood", 1e6}, {"wool", 8e4}, {"custom", 2e6}, {"tungsten", 2.4e6}, {"silicon", 1.65e6}, {"brick", 1.5e6}, {"concrete", 2e6}};
+    // Part of the heat of a black body that a usual surface radiates. Clean metals almost nothing, and anything that is painted 0.9
+    static const std::map<std::string, double> emits = {{"copper", 0.05}, {"aluminium", 0.09}, {"iron", 0.3}, {"steel", 0.6}, {"sheets", 0.7}, {"stainless", 0.3}, {"neodymium", 0.1}, {"alnico", 0.3}, {"superconductor", 0.1}, {"air", 0}, {"tungsten", 0.2}, {"silicon", 0.7}, {"ceramics", 0.8}};
     static const std::map<std::string, double> density = {{"copper", 8960}, {"aluminium", 2700}, {"iron", 7870}, {"steel", 7850}, {"sheets", 7650}, {"ferrite", 4800}, {"stainless", 7900}, {"neodymium", 7500}, {"ceramic", 4900}, {"alnico", 7200},
         {"superconductor", 6300}, {"air", 0}, {"water", 1000}, {"glass", 2500}, {"fr4", 1900}, {"teflon", 2200}, {"plastic", 950}, {"ceramics", 3900}, {"wood", 600}, {"wool", 50}, {"custom", 1000}, {"tungsten", 17000}, {"silicon", 2330}, {"brick", 1800}, {"concrete", 2300}};
     for (NamedMaterial& m : list) {
         m.material.capacity = capacity.at(m.id); m.density = density.at(m.id);
+        if (const auto it = emits.find(m.id); it != emits.end()) m.emits = it->second;
         // Sheets of 0.35 mm of a good quality: about 2.7 W/kg at 1.5 T and 50 Hz. Ferrite at 100 degrees: about 375 kW/m3 at 0.2 T and 100 kHz
         if (!std::strcmp(m.id, "sheets")) { m.material.lossK = 35.3; m.material.lossF = 1.4; m.material.lossB = 2.2; }
         if (!std::strcmp(m.id, "ferrite")) { m.material.lossK = 1.57; m.material.lossF = 1.46; m.material.lossB = 2.75; }
@@ -95,7 +98,7 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     else if (name == "pulse") pulse = text;
     else if (name == "swirls") swirls = std::clamp(whole, -1, 2);
     else if (name == "unit") unit = std::clamp(whole, 0, 2);
-    else if (name == "show") show = std::clamp(whole, 0, 2);
+    else if (name == "show") show = std::clamp(whole, 0, 3);
     else if (name == "lines") lines = whole != 0;
     else if (name == "moving") moving = whole != 0;
     else if (name == "detail") detail = std::clamp(whole, 0, 2);

@@ -723,10 +723,11 @@ double SolidSolution::value(Quantity q, const dvec3& p, double turn) const {
         dvec3 a, b;
         return around(p, [&](int c, double w) { sum += w * degrees[c]; }, a, b) ? sum : NAN;
     }
-    if (q == Pressure) {
+    if (q == Pressure || q == Age) {
+        const std::vector<float>& of = q == Age ? age : pressure;
         double sum = 0;
         dvec3 a, b;
-        return !pressure.empty() && partAt(p) < 0 && around(p, [&](int c, double w) { sum += w * pressure[c]; }, a, b) ? sum : NAN;
+        return !of.empty() && partAt(p) < 0 && around(p, [&](int c, double w) { sum += w * of[c]; }, a, b) ? sum : NAN;
     }
     if (const int here = partAt(p); here < 0 || !parts[here].solid || j[0].empty()) return NAN;
     if (!std::isnan(turn)) return glm::length(current(p, turn));
@@ -773,7 +774,7 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
         parallelFor(f.depth, [&](int k) { for (int j = 0; j < f.depth; j++) for (int i = 0; i < f.depth; i++) (*cloud)[(k * f.depth + j) * f.depth + i] = (float)strength({place(i), place(j), place(k)}); });
         f.cloud = cloud;
     }
-    const bool follows = s.air || (quantity != SolidSolution::Heat && quantity != SolidSolution::Pressure);
+    const bool follows = s.air || (quantity != SolidSolution::Heat && quantity != SolidSolution::Pressure && quantity != SolidSolution::Age);
     const double strongest = s.air ? s.highest : f.high;
     if (o.arrows && follows) {
         const double apart = 2 * range / (o.space ? std::min(o.density, 12) : o.density * 1.5);

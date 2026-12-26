@@ -18,8 +18,8 @@ Stages 1 to 6, the largest part of 7, W1, W3, Q1, Q2 and Q3 are done, and W2 for
 | Road | First step | Why first |
 |---|---|---|
 | [Materials, heat and transformers](#summary) | 7. Any shape in 3D | The parts with sizes are done, also in time |
-| [Circuit of a transformer](#what-the-circuit-of-a-transformer-does-not-have) | T1. Capacitance of the windings | It gives the frequency where a transformer stops being one, and the electric field in 2D already exists |
-| [Air and heat](#air-and-heat) | A5. Radiation | It is the largest error of a heat sink without a fan |
+| [Circuit of a transformer](#what-the-circuit-of-a-transformer-does-not-have) | T5. Losses of the wires with all the frequencies | It is small, and a converter always has a square voltage |
+| [Air and heat](#air-and-heat) | A8. A house in more detail | The sun and the walls of several layers are what is left to compare with a real house |
 | [Waves and antennas](#waves-and-antennas) | W2 for pulses, then W4 | The 3D one uses the same method |
 | [Quantum physics](#quantum-physics) | A magnetic field, or two particles | The three stages are done |
 
@@ -141,7 +141,7 @@ The [circuit of a transformer](FEM.md#the-circuit-of-a-transformer) comes from t
 | Stage | What it changes | How it would be done | Compare with | Size |
 |---|---|---|---|---|
 | T0. Square voltage, and contact between the halves (done) | Losses of the core in a converter. Inductance of a core without a gap | iGSE, and a thin gap inside of the bricks | The definition, step by step. The formula of reluctances | Small |
-| T1. Capacitance | Resonance, current peaks when a transistor turns on, noise between the two sides | The electric field between layers, with the voltage of each turn. Energy of a layer, `C V^2 / 3` | Formula of two parallel layers, and the frequency of resonance of a real coil measured with a generator and an oscilloscope | Medium |
+| T1. Capacitance (done) | Resonance, current peaks when a transistor turns on, noise between the two sides | The electric field between layers, with the voltage of each turn. Energy of a layer, `C V^2 / 3` | Finite elements with all the wires. Still to do: the resonance of a real coil, with a generator and an oscilloscope | Medium |
 | T2. Windings of foil | Transformers with a low voltage and a high current | A layer with one turn of its height. Its losses are the formula of Dowell | Dowell, and FEMM | Small |
 | T3. More than two windings | Forward and flyback converters with several outputs, and a winding with a center tap | The matrix of inductances already has all of them. What is missing is the circuit, because with three windings there is not only one leakage for each | The tests of a short circuit between pairs, and the complete field with its loads | Medium |
 | T4. Losses with a constant current | Inductors of a buck converter lose more than what the formula of Steinmetz says | A factor that depends on the constant field, from the curves of the manufacturer | Measurements that are published, and the curves of the manufacturer | Small, but it needs data for each material |
@@ -149,7 +149,7 @@ The [circuit of a transformer](FEM.md#the-circuit-of-a-transformer) comes from t
 | T6. Hysteresis | Magnetism that remains, inrush current that depends on when it was turned off, and real losses in time | The model of Jiles and Atherton, or the one of Preisach, in place of the curve B-H | The loop of a material that is published. The area of the loop is its loss | Large |
 | T7. Temperature of the wires and the core in the circuit | The resistance of copper grows 39 % each 100 degrees, and ferrite has its least loss near 100 | The heat in 3D already exists. It has to repeat the circuit until the two agree, and now also with the air that moves | A transformer measured with a thermocouple | Medium |
 
-T1, T3 and T5 only need what the program already has. T4 and T6 need numbers that the data sheets not always give.
+T3 and T5 only need what the program already has. T4 and T6 need numbers that the data sheets not always give.
 
 # Air and heat
 
@@ -161,9 +161,9 @@ How a fluid moves, and the heat that it takes. [How it works, and what it was co
 | A2. Heat sinks and fans (done) | Why the same fins are much colder with a fan | Heat in air and solids together | Balance of heat, SU2 | Medium |
 | A3. Houses (done) | Ventilation, a heater, a warm night | Simple turbulence for rooms, and time | Formula of openings, SU2 | Medium |
 | A4. Bodies in the wind (done) | Drag, and why a dart points forward | Center of pressure | SU2 | Small |
-| A5. Radiation | Heat sinks without a fan, and how warm a person feels near a cold wall | How much each surface sees of the others | Two plates, and a box, with exact solutions | Medium |
-| A6. A fan with its curve | The real working point: a fan gives less air when the fins are closer. Then, the best number of fins | A fan as a pressure that depends on its air | The curve of a manufacturer | Small |
-| A7. How fresh the air is | The age of the air in each place, and how smoke or CO2 leaves a room | One more thing that moves with the air | A room that is perfectly mixed, `volume / flow` | Small |
+| A5. Radiation (done) | Heat sinks without a fan, and how warm a person feels near a cold wall | How much each surface sees of the others | Two plates, and a box, with exact solutions | Medium |
+| A6. A fan with its curve (done) | The real working point: a fan gives less air when the fins are closer. Then, the best number of fins | A fan as a pressure that depends on its air | Slow air in a duct | Small |
+| A7. How fresh the air is (done) | The age of the air in each place, and how smoke or CO2 leaves a room | One more thing that moves with the air | A room that is perfectly mixed, `volume / flow` | Small |
 | A8. A house in more detail | Sun through the windows, walls of several layers, doors that open, a plan as a picture | Heat of the sun, and layers | A room that is measured with some thermometers | Medium |
 | A9. A dart that flies | Its whole trajectory, with its oscillation and how fast it stops | The forces at each angle, and then the equations of a rigid body | [Throws that were measured](https://link.springer.com/article/10.1007/s12283-018-0279-9) | Medium |
 | A10. Better turbulence | Drag of round bodies and the wake | k-omega SST, two more equations | A cylinder and a ball, with their curves of drag | Large |

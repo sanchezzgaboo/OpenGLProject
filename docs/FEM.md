@@ -130,9 +130,10 @@ It is the same as the tests of open circuit and short circuit of a laboratory, t
 
 **Saturation of an inductor.** The flux with 9 constant currents, each one starting from the solution before it. Its slope is the inductance for small changes, and the current is the one where it has lost 10 %.
 
-Two options were added after the first version:
+Three things were added after the first version:
 
 - **Square voltage**: the field of the core is a triangle with a flat top, and not a sine. The largest field is the voltage during half of the time that it is on. The losses are the improved formula of Steinmetz (iGSE, K. Venkatachalam and others, 2002), which needs only the numbers of the usual one. With an exponent of the frequency of 2, a square wave loses `8 / pi^2` of a sine with the same largest field. In the circuit, the voltage is a sum of 200 sines, and the powers are added. The resistances and the leakage are the ones of the first sine, so the wires really lose a little more.
+- **Capacitance**: the layers of a coil go and come back, so between two layers the voltage grows from 0 to the one of both. The energy of that field for each pair of wires, one over the other, is the capacitance between the ends of the coil. For a pair, the lines cross the enamel (permittivity 3.5) and the air between the round wires. The formula is between two simple ones, lines that leave straight and lines that leave perpendicular to the wire, and its exponent was chosen with finite elements of every wire: the difference is less than 5 % for wires of 0.1 to 2 mm. Between two coils, one around the other, the insulation has a permittivity of 3. With the inductance they give the frequency where the coil resonates alone. The capacitance to the core, coils side by side, rings, and coils of one layer are not here. No real coil has been measured, and how it is wound changes it a lot.
 - **Contact**: what is left between the two halves of a core. It is much thinner than a brick, so the bricks at that height have, along y, the permeability of the iron and the thin air one after the other. In the test, 0.02 mm add the reluctance of the formula with 2.4 % of difference.
 
 What `tests_design` compares:
@@ -151,7 +152,7 @@ What `tests_design` compares:
 
 NGSolve and this program agree more with each other than with TDK in the smallest core. For the same core with 0.5 mm, Ferroxcube gives 160 nH and TDK 149, so two makers are also 7 % apart. The energy of a scalar potential is always larger than the exact one, and the one of the curl elements is smaller, so the real value of the drawing is between both.
 
-What it does not have: the capacitances, hysteresis, the thin spaces where the halves of a core touch, the change of the losses with a constant field, waves that are not a sine, foil, and more than two coils.
+What it does not have: hysteresis, the change of the losses with a constant field, foil, and more than two coils.
 
 ### Induced currents in 3D
 

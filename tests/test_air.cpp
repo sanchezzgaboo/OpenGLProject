@@ -37,9 +37,10 @@ struct Scene {
 static void sizes(BuildPart& p, double w, double h, double d, glm::dvec3 at = glm::dvec3(0)) { p.width = w; p.height = h; p.depth = d; p.at = at; }
 
 // The same fins without and with a fan
-static void sink(double speed) {
+static double sink(double speed, double emits = -1) {
     Scene s(1);
     BuildPart& a = s.add(BuildPart::Sink, "aluminium");
+    if (emits >= 0) s.r.pieces[0].amounts["emissivity"] = emits;
     sizes(a, 8, 4, 8); a.leg = 0.5; a.thick = 0.1; a.turns = 14; a.axis = 0;
     sizes(s.add(BuildPart::Block, "silicon", {{"watts", 65}}), 3, 0.2, 3, {0, -2.1, 0});
     if (speed > 0) { BuildPart& f = s.add(BuildPart::Cylinder, "plastic", {{"speed", speed}}); f.axis = 0; f.radius = 3.8; f.hole = 1.2; f.length = 1.5; f.at = {-5.5, 0.3, 0}; }
@@ -52,9 +53,31 @@ static void sink(double speed) {
     if (speed > 0) check("Fins with a fan", rise > 8 && rise < 45, text("%.1f degrees over the air, %.3g C/W, %.4g W", rise, rise / 65, r->cooled));
     else check("Fins without a fan", rise > 80 && rise < 250, text("%.1f degrees over the air, %.3g C/W, %.4g W", rise, rise / 65, r->cooled));
     check("Nothing is colder than the air", r->coldest > 19.8, text("%.4g", r->coldest));
-    check("All the heat goes to the air", std::fabs(r->cooled / 65 - 1) < 0.03, text("%.4g W of 65", r->cooled));
+    check("All the heat leaves", std::fabs(r->cooled / 65 - 1) < 0.03, text("%.4g W of 65, and %.3g of them radiated", r->cooled, r->radiates));
+    return rise;
 }
 static void still(int) { sink(0); }
+static void black(int) {
+    const double without = sink(0, 0), painted = sink(0, 0.9);
+    // As a box of 8.8 x 4.3 x 8 cm at its mean temperature: what is between the fins only sees other fins
+    check("Black fins are colder", painted < 0.88 * without && painted > 0.6 * without, text("%.1f degrees, and %.1f without radiation", painted, without));
+}
+// The same fan with more and more fins: with a curve, there is a best number of them
+static void fins(int) {
+    for (const double most : {0.0, 12.0}) for (const int many : {8, 14, 24}) {
+        Scene s(1);
+        BuildPart& a = s.add(BuildPart::Sink, "aluminium");
+        sizes(a, 8, 4, 8); a.leg = 0.5; a.thick = 0.1; a.turns = many; a.axis = 0;
+        sizes(s.add(BuildPart::Block, "silicon", {{"watts", 65}}), 3, 0.2, 3, {0, -2.1, 0});
+        BuildPart& f = s.add(BuildPart::Cylinder, "plastic", {{"speed", 3}}); f.axis = 0; f.radius = 3.8; f.hole = 1.2; f.length = 1.5; f.at = {-5.5, 0.3, 0};
+        if (most > 0) s.r.pieces[2].amounts["pressure"] = most;
+        const auto r = s.solve();
+        const auto& p = r->parts[2];
+        std::printf("   %d fins, up to %g Pa: %.1f degrees over the air\n", many, most, r->parts[1].hottest - 20);
+        const double area = 3.14159265 * (3.8 * 3.8 - 1.2 * 1.2) * 1e-4;
+        if (most > 0) check("The fan is on its curve", std::fabs(p.pressure - most * (1 - p.blows / area / 3)) < 0.1 * most, text("%.4g m3/s of %.4g, %.3g Pa", p.blows, 3 * area, p.pressure));
+    }
+}
 static void fan(int) { sink(2); }
 
 static void house(int) {
@@ -69,9 +92,12 @@ static void house(int) {
     // the stream of the first window arrives directly to the second one
     const double one_ = 0.61 * 1.8 * 2 * std::sqrt(0.95);
     check("Air through two windows", r->parts[0].breathes > one_ / std::sqrt(2) && r->parts[0].breathes < 1.35 * one_, text("%.3g m3/s, and the formula of orifices has %.3g to %.3g", r->parts[0].breathes, one_ / std::sqrt(2), one_));
+    const auto& q = r->parts[0];
+    check("Age of the air of the house", q.age > 0.3 * q.room / q.breathes && q.age < 6 * q.room / q.breathes, text("%.3g s, volume / flow %.3g, the oldest %.3g", q.age, q.room / q.breathes, r->oldest));
     s.r.pieces.pop_back(); s.r.parts.pop_back();
     const auto one = s.solve();
-    check("With one window much less enters", one->parts[0].breathes < 0.4 * r->parts[0].breathes, text("%.3g m3/s", one->parts[0].breathes));
+    check("With one window much less enters", one->parts[0].breathes < 0.4 * r->parts[0].breathes, text("%.3g m3/s, age %.3g s", one->parts[0].breathes, one->parts[0].age));
+    check("and its air is older", one->parts[0].age > 5 * q.age && one->parts[0].age < 1e6, text("%.3g times", one->parts[0].age / q.age));
 }
 
 static void dart(int) {
@@ -190,7 +216,7 @@ int main(int count, char** given) {
     const std::string only = count > 1 ? given[1] : "";
     if (only == "export" && count > 2) { comparisons(given[2]); return 0; }
     const auto run = [&](const char* name, void (*work)(int)) { if (only.empty() || only == name) work(0); };
-    run("still", still); run("fan", fan); run("house", house); run("dart", dart); run("cools", cools); run("heater", heater);
+    run("still", still); run("black", black); run("fins", fins); run("fan", fan); run("house", house); run("dart", dart); run("cools", cools); run("heater", heater);
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;
 }

@@ -49,6 +49,32 @@ Layers layersInRing(const Gauge& wire, double turns, double hole) {
     return out;
 }
 
+double rowDistance(const Gauge& wire, double half) {
+    // The lines leave the wire straight up, or perpendicular to it. The truth is between both: the power 0.6 is within 5 % of finite elements
+    const double r = wire.outer() / 2, enamel = r / 3.5 * std::log(2 * r / (2 * r - (wire.strand() - wire.copper)));
+    if (!(r > 0)) return 0;
+    double sum = 0;
+    const int many = 2000;
+    for (int i = 0; i < many; i++) { const double c = std::cos(PI * ((i + 0.5) / many - 0.5)); sum += r * std::pow(c, 0.6) * PI / many / (enamel + half + r * (1 - c)); }
+    return 2 * r / sum;
+}
+double layerCapacitance(const Gauge& wire, double turns, int each, double first) {
+    const int n = (int)std::lround(turns);
+    if (!(wire.copper > 0) || each < 1 || n <= each) return 0;
+    const double d = wire.outer(), one = 8.8541878128e-12 * d / (2 * rowDistance(wire, 0));      // for each metre of two wires
+    double sum = 0;
+    const auto number = [&](int layer, int place) { return layer * each + (layer % 2 ? each - 1 - place : place); };
+    for (int j = 0; j * each < n; j++) {
+        const double around = first + 2 * PI * (j + 1) * d;
+        for (int i = 0; i < each; i++) {
+            if (number(j, i) >= n) continue;
+            if (const int k = number(j + 1, i); k < n) sum += one * around * std::pow((k - number(j, i)) / (double)n, 2);
+            if (number(j, i) + 1 < std::min(n, (j + 1) * each)) sum += one * (around - PI * d) / n / n;             // its neighbor
+        }
+    }
+    return sum;
+}
+
 Wound woundMaterial(double diameter, double fill, double conductivity, double hertz) {
     Wound out;
     if (!(diameter > 0 && fill > 0 && conductivity > 0 && hertz > 0)) return out;

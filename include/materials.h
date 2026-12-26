@@ -15,6 +15,7 @@ struct NamedMaterial {
     bool sheets = false;                         // laminated: without induced currents
     double angle = NAN;                          // of a magnet, in degrees
     double density = 0;                          // kg/m3
+    double emits = 0.9;                          // emissivity of its surface
 };
 const std::vector<NamedMaterial>& materialList();
 const NamedMaterial& findMaterial(const std::string& id);    // copper when it does not exist

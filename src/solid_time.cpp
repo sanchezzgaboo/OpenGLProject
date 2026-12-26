@@ -36,6 +36,7 @@ std::shared_ptr<SolidSolution> SolidMovie::at(int k) const {
     }
     spread(f.heat, s->heat, 0); spread(f.degrees, s->degrees, NAN); spread(f.pressure, s->pressure, NAN);
     s->parts = f.parts; s->coils = f.coils;
+    s->radiates = 0; for (const auto& p : s->parts) s->radiates += p.radiates;
     s->induced = f.induced; s->dense = f.dense; s->coldest = f.coldest; s->hottest = f.hottest; s->watts = f.watts; s->cooled = f.cooled;
     s->energy = f.energy; s->core = f.core; s->lost = f.lost; s->highest = f.highest; s->lowest = f.lowest; s->pushes = f.pushes;
     return s;
@@ -49,13 +50,13 @@ int SolidMovie::nearest(double time) const {
 
 double SolidMovie::most(SolidSolution::Quantity q) const {
     double most = q == SolidSolution::Heat ? -1e300 : 0;
-    for (const auto& f : frames) most = std::max(most, q == SolidSolution::Heat ? f->hottest : q == SolidSolution::Current ? f->dense : f->highest);
+    for (const auto& f : frames) most = std::max(most, q == SolidSolution::Heat ? f->hottest : q == SolidSolution::Pressure ? f->pushes : q == SolidSolution::Current ? f->dense : f->highest);
     return most;
 }
 double SolidMovie::least(SolidSolution::Quantity q) const {
-    if (q != SolidSolution::Heat) return 0;
+    if (q != SolidSolution::Heat && q != SolidSolution::Pressure) return 0;
     double least = 1e300;
-    for (const auto& f : frames) least = std::min(least, f->coldest);
+    for (const auto& f : frames) least = std::min(least, q == SolidSolution::Heat ? f->coldest : f->lowest);
     return least;
 }
 

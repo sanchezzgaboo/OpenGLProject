@@ -21,6 +21,12 @@ struct Layers { int each = 0, count = 0; double thick = 0; };            // turn
 Layers layersOf(const Gauge& wire, double turns, double length);          // on a leg
 Layers layersInRing(const Gauge& wire, double turns, double hole);        // through the hole of a ring, where each layer has less space. count 0: it does not fit
 
+// Electric field between two layers. The enamel has a permittivity of 3.5, and the insulation between two coils 3
+// The metres of air from a flat plane to a sheet of metal that has the same capacitance as a layer of these wires. half: of air, from the plane to the enamel
+double rowDistance(const Gauge& wire, double half);
+// Capacitance between the ends of a coil of some layers, that go and come back one over the other. The voltage grows with each turn. first: metres around its hole. 0 with only one layer
+double layerCapacitance(const Gauge& wire, double turns, int each, double first);
+
 // The wires are not drawn one by one. Together they are a material with these properties (Meeker 2011 and 2012, that fits solutions of
 // round wires with finite elements), for a sinusoidal field.
 // skin: its resistance divided by the one of a constant current, only for the current of its own

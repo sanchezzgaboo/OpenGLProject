@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# The house with wind, and the colors are the age of the air: how long ago it entered. The stream between the windows is fresh, and the corners keep old air, with more dust and CO2. Move the windows with Z to find where they clean all the rooms.
+Materials study=4 space=1 unit=0 show=3 arrives=V look_plane=1 look_slice=1 look_lines=1
+color=5 at_part=room at_of=brick at_w=9 at_h=2.8 at_depth=7 at_thick=0.15 : House
+color=6 at_part=block at_of=brick at_w=0.1 at_h=2.5 at_depth=6.7 at_x=0.5 : Inner wall
+color=6 at_part=block at_of=air at_w=0.3 at_h=2 at_depth=0.9 at_x=0.5 at_y=-0.25 at_z=1.5 : Door between the rooms
+color=1 at_part=block at_of=air at_w=0.4 at_h=1.2 at_depth=1.5 at_x=-4.4 at_y=0.2 at_z=Z : Window of the living room
+color=1 at_part=block at_of=air at_w=0.4 at_h=1.2 at_depth=1.5 at_x=4.4 at_y=0.2 at_z=-1 : Window of the bedroom
+color=3 min=-2.5 max=2.5 step=0.5 : Z = -1
+color=4 min=0.5 max=8 step=0.5 : V = 2

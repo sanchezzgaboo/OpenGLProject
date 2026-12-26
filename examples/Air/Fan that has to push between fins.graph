@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# A real fan gives less air when it has to push: this one gives 3 m/s when nothing stops it, and none against B pascals. So the processor is hotter than with a fan that never slows down. The panel says how much air it still gives. Change N: with more fins there is more surface, and a part of the air goes around them.
+Materials study=4 space=1 unit=1 show=1 look_plane=0 look_slice=1 look_lines=1
+color=5 at_part=sink at_of=aluminium at_w=8 at_h=4 at_depth=8 at_leg=0.5 at_fins=N at_thick=0.1 at_axis=x : Heat sink
+color=2 at_part=block at_of=silicon at_w=3 at_h=0.2 at_depth=3 at_y=-2.1 at_watts=P : Processor
+color=1 at_part=cylinder at_of=plastic at_axis=x at_radius=3.8 at_hole=1.2 at_length=1.5 at_x=-5.5 at_y=0.3 at_speed=3 at_pressure=B : Fan
+color=4 min=4 max=30 step=2 : N = 14
+color=6 min=2 max=40 step=2 : B = 12
+color=3 min=10 max=150 step=5 : P = 65

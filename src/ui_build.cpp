@@ -490,7 +490,7 @@ SolidSolution::Quantity UI::solidQuantity() const {
     const auto now = solidNow_;
     if (!now || !now->solution || now->solution->wave) return SolidSolution::Field;
     const SolidSolution& s = *now->solution;
-    if (s.air) return graph.mat.show == 1 ? SolidSolution::Heat : graph.mat.show == 2 ? SolidSolution::Pressure : SolidSolution::Field;
+    if (s.air) return graph.mat.show == 1 ? SolidSolution::Heat : graph.mat.show == 2 ? SolidSolution::Pressure : graph.mat.show == 3 && s.oldest > 0 ? SolidSolution::Age : SolidSolution::Field;
     return s.request.options.study == FemProblem::Heat ? SolidSolution::Heat : graph.mat.show == 1 && s.dense > 0 ? SolidSolution::Current : SolidSolution::Field;
 }
 
@@ -733,6 +733,8 @@ void UI::solidPanel(float width) {
 }
 
 // What the air does to all the parts together
+static std::string lasting(double seconds) { return seconds < 90 ? withUnit(seconds, "s", 3) : seconds < 5400 ? withUnit(seconds / 60, "min", 3) : withUnit(seconds / 3600, "h", 3); }
+
 void UI::airResults(float width) {
     const SolidSolution& s = *solidNow_->solution;
     const float pad = 10 * scale_;
@@ -745,6 +747,7 @@ void UI::airResults(float width) {
     if (s.hottest - s.coldest > 1e-6) {
         if (hot > -1e300) result("Hottest part " + celsius(hot), solidNow_->movie ? "At this moment" : "When the temperature does not change any more");
         if (s.watts != 0) result("Heat " + withUnit(s.watts, "W", 4), "Of the currents, and what is written in each part");
+        if (std::fabs(s.radiates) > 1e-3 * std::fabs(s.watts)) result("Radiated " + withUnit(s.radiates, "W", 3), "The part of the heat that leaves as light that is not seen, and not with the air");
         if (s.watts > 0 && hot > s.problem.air && !solidNow_->movie) { std::snprintf(t, sizeof t, "Thermal resistance %.3g \xC2\xB0""C/W", (hot - s.problem.air) / s.watts); result(t, "How much hotter than the air the hottest part is, for each watt. The lower, the better it cools"); }
     }
     const double push = glm::length(s.force);
@@ -817,14 +820,20 @@ void UI::solidResults(const Expression& e, float width) {
             std::snprintf(t, sizeof t, "Changes %.3g times each hour,  mean speed %.2g m/s", q.breathes / q.room * 3600, q.breeze);
             result(t, "How many times all its air is replaced by the one that enters. For a bedroom, 4 to 10 is fresh, and less than 0.5 is stale");
             result("Enters " + withUnit(q.breathes, "m\xC2\xB3/s", 3) + " in " + withUnit(q.room, "m\xC2\xB3", 3), "Through all its openings");
+            if (q.age >= 1e6) result("Its air is never replaced", "It has no openings, or nothing enters through them");
+            else if (q.age > 0) {
+                result("Age of its air " + lasting(q.age), ("Mean time since the air of each place entered. With all the air well mixed it would be " + lasting(q.room / q.breathes) + ". If it is less, the clean air pushes the old one out, or some also mixes through the openings. If it is much more, a part of what enters leaves without cleaning the rest").c_str());
+            }
         } else if (q.volume > 0) {
             if (s.hottest - s.coldest > 1e-6) {
                 std::snprintf(t, sizeof t, ",  from %.4g to %.4g", q.coldest, q.hottest);
                 result(celsius(q.warm) + t, "Mean temperature, and the limits");
-                if (std::fabs(q.gives) > 1e-9) result("The air takes " + withUnit(q.gives, "W", 3), "From its faces. The rest goes to the parts that touch it");
+                if (std::fabs(q.gives) > 1e-9) result("The air takes " + withUnit(q.gives, "W", 3), "From its faces. The rest goes to the parts that touch it, or is radiated");
+                if (std::fabs(q.radiates) > 1e-9) result((q.radiates > 0 ? "Radiates " : "Receives ") + withUnit(std::fabs(q.radiates), "W", 3), "Heat that goes from its surface to the others and to the outside without the air. It depends on its emissivity");
             }
             if (const double size = glm::length(q.force); size > 1e-4 * glm::length(s.force)) result("Force " + withUnit(size, "N", 3) + "  " + parts(q.force, "N", 0.01 * size), "Of the pressure and the friction of the air, along x, y and z");
         }
+        if (q.blows != 0) result("Blows " + withUnit(q.blows, "m\xC2\xB3/s", 3) + " at " + withUnit(q.pressure, "Pa", 3), "The air that crosses it, and the static pressure that it has to make");
         ImGui::Dummy({1, 4 * scale_});
         return;
     }
@@ -870,9 +879,9 @@ void UI::solidLabels() {
     const JobPtr job = solids_.job();
     const SolidSolution& s = *p->solution;
     const SolidSolution::Quantity what = solidQuantity();
-    const char* name = what == SolidSolution::Pressure ? "p" : s.air && what == SolidSolution::Field ? "v" : s.wave ? "|E|" : what == SolidSolution::Heat ? "T" : what == SolidSolution::Current ? "|J|" : "|B|";
-    const auto written = [&](double v, int digits) { return what == SolidSolution::Heat ? celsius(v) : withUnit(v, what == SolidSolution::Pressure ? "Pa" : s.air ? "m/s" : s.wave ? "V/m" : what == SolidSolution::Current ? "A/m\xC2\xB2" : "T", digits); };
-    const std::string title = what == SolidSolution::Pressure ? "Pressure of the air" : s.air && what == SolidSolution::Field ? "Speed of the air" : s.wave ? "Electric field |E|" : what == SolidSolution::Heat ? "Temperature" : what == SolidSolution::Current ? "Induced currents |J|" : "Magnetic field |B|";
+    const char* name = what == SolidSolution::Age ? "Age" : what == SolidSolution::Pressure ? "p" : s.air && what == SolidSolution::Field ? "v" : s.wave ? "|E|" : what == SolidSolution::Heat ? "T" : what == SolidSolution::Current ? "|J|" : "|B|";
+    const auto written = [&](double v, int digits) { return what == SolidSolution::Age ? lasting(v) : what == SolidSolution::Heat ? celsius(v) : withUnit(v, what == SolidSolution::Pressure ? "Pa" : s.air ? "m/s" : s.wave ? "V/m" : what == SolidSolution::Current ? "A/m\xC2\xB2" : "T", digits); };
+    const std::string title = what == SolidSolution::Age ? "Age of the air" : what == SolidSolution::Pressure ? "Pressure of the air" : s.air && what == SolidSolution::Field ? "Speed of the air" : s.wave ? "Electric field |E|" : what == SolidSolution::Heat ? "Temperature" : what == SolidSolution::Current ? "Induced currents |J|" : "Magnetic field |B|";
     materialGraph();
     legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : title, false, written(solidScale_.low, 3), written((solidScale_.low + solidScale_.high) / 2, 3), written(solidScale_.high, 3));
     const ImGuiIO& io = ImGui::GetIO();

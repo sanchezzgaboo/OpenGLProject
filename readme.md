@@ -532,6 +532,7 @@ Draw the core and one or two coils, write their turns and their gauge, and choos
 - **Inductor**: its resistance, its inductance, the losses of the core, and the inductance that is left over a constant current. The point is where it has lost 10 %, which is how the makers of cores give the saturation.
 - With **Square**, the voltage is the one of a converter, on for a part of each half turn, and the losses of the core are the ones of a triangle (iGSE).
 - **Contact** of a core is the very thin gap that is left between its two halves. With 0.02 mm, a core of ferrite without a gap has only half of its inductance.
+- **Capacitance** between the layers of each coil and from one coil to the other, and the frequency where they resonate, for coils with a gauge. It is a formula, compared with finite elements and not with a real coil.
 - **Copy for SPICE** has the same circuit as a text, to paste it in another simulator.
 - The resistance includes the skin effect, and the currents that the field of all the turns makes inside of each wire. The panel says how many times larger it is than with a constant current.
 - All the voltages and currents are the largest ones of each turn, not the effective ones: 170 V is 120 V of a wall.
@@ -547,7 +548,7 @@ How it was checked. [More, and how it works](docs/FEM.md#the-circuit-of-a-transf
 | Leakage of two coils | NGSolve | 2 % |
 | Currents, voltages and losses with a load | the complete field in 3D with its load | 0.2 % |
 
-It is not a measured transformer. What it does not have: the capacitance between the turns, the hysteresis, the spaces between the pieces of a real core, that make the main inductance of a core without a gap smaller, more than two coils, and foil windings. The losses of the core come from a formula for a sine, and these formulas can easily be wrong by 30 %.
+It is not a measured transformer. What it does not have: the capacitance to the core, the hysteresis, more than two coils, and foil windings. The losses of the core come from a formula for a sine, and these formulas can easily be wrong by 30 %.
 
 ### Induced currents and heat in 3D
 
@@ -706,19 +707,22 @@ The study **Waves** has light or radio waves of one frequency, with their reflec
 
 The study **Air**, in 3D, is for how the air moves, the heat that it takes, and its force on the parts. The examples are in the topic **Air**:
 
-- **Processor cooler**, with and without a fan. The fins are the same, and with the fan the processor is 39 degrees over the room and not 106. The fins are only surface: what takes the heat away is new cold air next to them.
+- **Processor cooler**, with and without a fan. The fins are the same, and with the fan the processor is 39 degrees over the room and not 101. The fins are only surface: what takes the heat away is new cold air next to them.
+- **Processor cooler painted black**. Hot parts also radiate, and with black paint the same fins are colder. Each part has its emissivity.
+- **Fan that has to push between fins**. A real fan gives less air when it has to push. Write the pressure that stops it, from the data of its maker.
+- **How fresh the air of a house is**. The colors are how long ago the air of each place entered. The corners with old air have more dust and CO2.
 - **House** with the wind across it, with a heater, and at night. Its walls are a **Room**, a window is a **Block** of air through a wall, and you can hide it to close it. Write your own sizes to have your house.
 - **Dart** with and without its flights. The panel says where the force of the air is, and if it straightens the dart.
 
 How to use it: choose **Air** in the third step, **Field**. **Wind** is the air that arrives and its angle. A **Heat sink**, a **Room** and a **Fan** are in the list to add parts, and a part with **Heat** has its watts. **Swirls** has one option for small things, one for rooms and one for bodies in the wind. With **In time** it begins with a temperature and you can play it.
 
-It agrees with the usual references with 0.2 to 2.2 % of difference, and it was compared with another program, SU2. The turbulence is simple, there is no radiation, and round bodies have steps. [How it works, the comparisons and the limits](docs/FLOW.md).
+It agrees with the usual references with 0.2 to 2.2 % of difference, and it was compared with another program, SU2. The turbulence is simple, and round bodies have steps. [How it works, the comparisons and the limits](docs/FLOW.md).
 
 Limits of all the studies:
 
 - In 3D there are only the parts with sizes, and not any shape. The waves are only of one frequency. The parts do not move.
 - With a frequency the iron does not saturate. There is no hysteresis, and in time the losses of the core are not included.
-- There is no radiation of heat.
+- Only the study **Air** has radiation of heat. In **Heat** it is a part of the number of **Cooling**.
 - The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
 - With FEMM only the wires of a coil have been compared.
 

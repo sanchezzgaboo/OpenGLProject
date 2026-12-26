@@ -16,6 +16,7 @@ struct Design {
         double inductance = 0;                   // with the other coil open
         std::complex<double> amperes = 0;        // the largest ones, as all the amounts that alternate
         double watts = 0;
+        double farads = 0;                       // between its layers. 0: not known
     } coil[2];
     // Transformer: R1 + leak1, then Rc and Lm in parallel, then an ideal transformer ratio : 1, and leak2 + R2
     double ratio = 1, mutual = 0, main = 0, leak1 = 0, leak2 = 0, joined = 0;      // joined: k
@@ -23,6 +24,8 @@ struct Design {
     double coreOhms = 0, coreWatts = 0;          // 0: nothing is lost
     double field = 0, limit = 0;                 // teslas in the leg, and the ones where it saturates. 0: not known
     double volts = 0, open = 0, loaded = 0;      // of the source, and of the second coil without its load and with it
+    double between = 0;                          // farads from one coil to the other one, that the noise crosses. 0: not known
+    double resonance() const;                    // hertz where the coils and their layers oscillate alone, without a load. 0: not known
     double load = 0, given = 0, taken = 0;       // ohms, and watts that arrive to it and that come out of the source
     // Inductor: the inductance for small changes, over a constant current
     std::vector<glm::dvec2> curve;               // amperes, henries

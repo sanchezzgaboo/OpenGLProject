@@ -32,6 +32,18 @@ struct Airy {
         }
         lost.assign(request.parts.size(), 0);
     }
+    double amount(size_t i, const char* name, double usual) const { const auto& a = request.pieces[i].amounts; const auto it = a.find(name); return it != a.end() && std::isfinite(it->second) ? it->second : usual; }
+    // The air whose age is counted: the one inside of the rooms
+    std::vector<char> inside() const {
+        std::vector<char> in;
+        const auto& r = request.parts;
+        if (std::none_of(r.begin(), r.end(), [](const BuildPart& p) { return p.kind == BuildPart::Room; })) return in;
+        for (size_t k = 0; k + 1 < lines[2].size(); k++) for (size_t j = 0; j + 1 < lines[1].size(); j++) for (size_t i = 0; i + 1 < lines[0].size(); i++) {
+            const dvec3 p = dvec3(lines[0][i] + lines[0][i + 1], lines[1][j] + lines[1][j + 1], lines[2][k] + lines[2][k + 1]) / 2.0;
+            in.push_back(std::any_of(r.begin(), r.end(), [&](const BuildPart& q) { return q.kind == BuildPart::Room && q.indoors(p); }));
+        }
+        return in;
+    }
     int axis(const BuildPart& p) const { return p.kind == BuildPart::Cylinder ? p.axis : p.width <= p.height && p.width <= p.depth ? 0 : p.height <= p.depth ? 1 : 2; }
 
     std::vector<double> lines[3];
@@ -121,6 +133,7 @@ FlowProblem Airy::make(int bricks, int gaps) {
         airy.push_back(speed[n] != 0 || parts[n].material == "air");
         FlowProblem::Body b;
         b.conduction = q.material.heat; b.capacity = q.material.capacity; b.watts = q.watts + lost[n]; b.fixed = q.fixed; b.temperature = q.temperature;
+        b.emits = std::clamp(amount(n, "emissivity", findMaterial(parts[n].material).emits), 0.0, 1.0);
         f.bodies.push_back(b);
     }
     f.body.assign(cells, -1); f.heat.assign(cells, 0);
@@ -136,7 +149,7 @@ FlowProblem Airy::make(int bricks, int gaps) {
         for (int q = 0; q < cells; q++) if (q / along[a] % c[a] == at && f.body[q] < 0) {
             dvec3 p = middle(q % c[0], q / c[0] % c[1], q / c[0] / c[1]);
             p[a] = parts[n].at[a];
-            if (parts[n].inside(p)) f.fans.push_back({a, q, speed[n]});
+            if (parts[n].inside(p)) f.fans.push_back({a, q, speed[n], std::max(amount(n, "pressure", 0), 0.0), (int)n});
         }
     }
     f.wind = wind; f.air = problem.air; f.gravity = {0, -9.81, 0};
@@ -162,12 +175,14 @@ std::shared_ptr<SolidSolution> Airy::picture(FlowSolver& solver, const FlowProbl
     const size_t cells = (size_t)c[0] * c[1] * c[2];
     const int along[] = {1, c[0], c[0] * c[1]};
     s->part.resize(cells); s->degrees.resize(cells); s->pressure.resize(cells);
+    if (!v.age.empty()) s->age.resize(cells, NAN);
     s->lowest = 1e300; s->coldest = 1e300; s->hottest = -1e300;
     double most = -1e300;
     for (int k = 0, q = 0; k < c[2]; k++) for (int j = 0; j < c[1]; j++) for (int i = 0; i < c[0]; i++, q++) {
         const int a = v.at(i, j, k);
         s->part[q] = f.body[q]; s->degrees[q] = (float)v.t[a]; s->pressure[q] = f.body[q] < 0 ? (float)v.p[a] : NAN;
         s->coldest = std::min(s->coldest, v.t[a]); s->hottest = std::max(s->hottest, v.t[a]);
+        if (!v.age.empty() && f.body[q] < 0 && v.age[a] < 1e6) { s->age[q] = (float)v.age[a]; s->oldest = std::max(s->oldest, v.age[a]); }
         if (f.body[q] < 0) { s->lowest = std::min(s->lowest, v.p[a]); most = std::max(most, v.p[a]); }
     }
     s->pushes = most;
@@ -208,8 +223,9 @@ std::shared_ptr<SolidSolution> Airy::picture(FlowSolver& solver, const FlowProbl
     for (size_t n = 0; n < s->parts.size(); n++) {
         SolidSolution::Part& p = s->parts[n];
         const FlowState::Body& b = v.bodies[n];
-        p.warm = b.warm; p.force = b.push + b.drag; p.gives = b.gives; p.lost = lost[n];
-        s->watts += f.bodies[n].watts; s->cooled += b.gives;
+        p.warm = b.warm; p.force = b.push + b.drag; p.gives = b.gives; p.radiates = b.radiates; p.lost = lost[n];
+        if (n < v.fans.size() && speed[n] != 0) { p.blows = v.fans[n].flow; p.pressure = v.fans[n].pressure; }
+        s->watts += f.bodies[n].watts; s->cooled += b.gives + b.radiates; s->radiates += b.radiates;
         s->force += p.force; s->torque += b.torque;
         if (p.volume > 0) {
             const auto it = request.pieces[n].amounts.find("density");
@@ -225,7 +241,7 @@ std::shared_ptr<SolidSolution> Airy::picture(FlowSolver& solver, const FlowProbl
     if (rooms) for (size_t n = 0; n < request.parts.size(); n++) if (const BuildPart& r = request.parts[n]; r.kind == BuildPart::Room) {
         SolidSolution::Part& p = s->parts[n];
         const auto in = [&](int i, int j, int k) { return i >= 0 && j >= 0 && k >= 0 && i < c[0] && j < c[1] && k < c[2] && r.indoors({(lines[0][i] + lines[0][i + 1]) / 2, (lines[1][j] + lines[1][j + 1]) / 2, (lines[2][k] + lines[2][k + 1]) / 2}); };
-        double sum = 0, moves = 0, low = 1e300, high = -1e300;
+        double sum = 0, moves = 0, ages = 0, low = 1e300, high = -1e300;
         for (int k = 0, q = 0; k < c[2]; k++) for (int j = 0; j < c[1]; j++) for (int i = 0; i < c[0]; i++, q++) {
             if (f.body[q] >= 0 || !in(i, j, k)) continue;
             const double w = sized(i, j, k);
@@ -236,10 +252,10 @@ std::shared_ptr<SolidSolution> Airy::picture(FlowSolver& solver, const FlowProbl
                 const double area = w / (f.lines[d][at[d] + 1] - f.lines[d][at[d]]);
                 for (const int way : {-1, 1}) { int o[] = {i, j, k}; o[d] += way; if (!in(o[0], o[1], o[2])) p.breathes += std::max(-way * v.u[d][way > 0 ? a + v.stride[d] : a], 0.0) * area; }
             }
-            p.room += w; sum += w * v.t[a]; moves += w * std::sqrt(v2);
+            p.room += w; sum += w * v.t[a]; moves += w * std::sqrt(v2); if (!v.age.empty()) ages += w * v.age[a];
             low = std::min(low, v.t[a]); high = std::max(high, v.t[a]);
         }
-        if (p.room > 0) { p.indoors = sum / p.room; p.breeze = moves / p.room; p.coldest = low; p.hottest = high; }
+        if (p.room > 0) { p.indoors = sum / p.room; p.breeze = moves / p.room; p.age = ages / p.room; p.coldest = low; p.hottest = high; }
     }
     return s;
 }
@@ -343,6 +359,7 @@ void solveSolidAir(const MaterialRequest& request, const std::function<void(Soli
             send(picture);
             last = Clock::now();
         }
+        if (const auto in = a.inside(); pass && !in.empty() && solver->s.error.empty()) solver->ages(in);
         const auto s = a.picture(*solver, f);
         if (!s->error.empty()) return fail(s->error);
         if (!done && !solver->still(20 * tolerance)) s->warning = "The air does not become still: it keeps swirling, and this is one moment of it. Its mean values are near";

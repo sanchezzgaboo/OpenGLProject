@@ -64,6 +64,39 @@ static double ironOf(const MaterialRequest& r, double unit, double& limit) {
     return area;
 }
 
+// The field between the layers of each coil, and between two coils when one is around the other
+static void capacitances(Design& d, const MaterialRequest& r, const Coils& coils, double unit) {
+    struct Coat { const BuildPart* part; size_t coil; double inner, outer, around; };       // around: its hole
+    std::vector<Coat> all;
+    for (size_t k = 0; k < coils.all.size() && k < 2; k++) {
+        double sum = 0;
+        bool known = true;
+        for (const size_t i : coils.all[k].pieces) {
+            const BuildPart& p = r.parts[i];
+            if (p.around == BuildPart::Ring || !(p.wire.copper > 0) || p.layers.each < 1) { known = false; continue; }
+            const bool round = p.around == BuildPart::Round;
+            const double in = (round ? p.hole : (p.width + p.depth) / 4) * unit, hole = round ? 2 * PI * in : 2 * (p.width + p.depth) * unit;
+            all.push_back({&p, k, in, in + p.thick * unit, hole});
+            sum += layerCapacitance(p.wire, p.turns, p.layers.each, hole) * std::pow(p.turns / d.coil[k].turns, 2);
+        }
+        d.coil[k].farads = known ? sum : 0;
+    }
+    for (const Coat& b : all) {
+        const Coat* a = nullptr;                 // the one just under it
+        const int e = b.part->first(), g = b.part->second(), k = b.part->axis;
+        for (const Coat& c : all) if (&c != &b && c.part->axis == k && std::fabs(c.part->at[e] - b.part->at[e]) + std::fabs(c.part->at[g] - b.part->at[g]) < 1e-3 * b.outer / unit && c.outer <= b.inner * (1 + 1e-6) && (!a || c.outer > a->outer)) a = &c;
+        if (!a || a->coil == b.coil) continue;
+        const auto tall = [&](const BuildPart& p) { return std::min(p.length, std::min<double>(p.layers.each, p.turns) * p.wire.outer() / unit) / 2; };
+        const double up = std::min(a->part->at[k] + tall(*a->part), b.part->at[k] + tall(*b.part)), down = std::max(a->part->at[k] - tall(*a->part), b.part->at[k] - tall(*b.part));
+        const double gap = std::max(b.inner - a->outer, 0.0), half = gap / 2 / (b.part->over >= 0 ? 3 : 1);
+        if (up > down) d.between += 8.8541878128e-12 * (up - down) * unit * (a->around + 2 * PI * (a->outer - a->inner + gap / 2)) / (rowDistance(a->part->wire, half) + rowDistance(b.part->wire, half));
+    }
+}
+double Design::resonance() const {
+    const double c = coil[0].farads + (transformer ? coil[1].farads / (ratio * ratio) : 0);
+    return c > 0 && coil[0].inductance > 0 ? 1 / (2 * PI * std::sqrt(coil[0].inductance * c)) : 0;
+}
+
 static SolidSolution exactly(const MaterialRequest& r, int bricks) {
     Solids all(r);
     all.exact = 1e-7;                            // the leakage is a small difference between large inductances
@@ -129,6 +162,7 @@ Design designOf(const MaterialRequest& given, int bricks) {
     }
     if (!(d.coil[0].turns > 0) || (d.transformer && !(d.coil[1].turns > 0))) return fail("The turns of a coil cancel each other");
     d.ratio = d.transformer ? d.coil[0].turns / d.coil[1].turns : 1;
+    capacitances(d, request, coils, unit);
     // The losses that the field makes in the wires, when both coils have the same ampere-turns, one against the other
     const double sign = d.transformer && L(0, 1) < 0 ? -1 : 1, back = d.transformer ? -d.ratio * sign : 0;
     if (!s.nearby.empty()) for (int k = 0; k < (d.transformer ? 2 : 1); k++) {
@@ -277,6 +311,7 @@ std::string Design::spice() const {
         out += ".subckt inductor 1 2\n";
         line("R1 1 3 %.6g", coil[0].ohms); line("L1 3 2 %.6g", coil[0].inductance);
         if (coreOhms > 0) line("Rc 3 2 %.6g", coreOhms);
+        if (coil[0].farads > 0) line("C1 1 2 %.6g", coil[0].farads);
     } else {
         // As two coils that are joined, because any simulator has them, and it is the same circuit
         line("* Transformer of %g : %g turns", coil[0].turns, coil[1].turns);
@@ -287,6 +322,9 @@ std::string Design::spice() const {
         if (coreOhms > 0) line("Rc 1 p2 %.6g", coreOhms);
         line("L2 2 s2 %.6g", coil[1].inductance); line("R2 2 s1 %.6g", coil[1].ohms);
         line("K1 L1 L2 %.9g", joined);
+        if (coil[0].farads > 0) line("C1 p1 p2 %.6g", coil[0].farads);
+        if (coil[1].farads > 0) line("C2 s1 s2 %.6g", coil[1].farads);
+        if (between > 0) { line("* Half of the capacitance between the coils at each end"); line("C3 p1 s1 %.6g", between / 2); line("C4 p2 s2 %.6g", between / 2); }
     }
     return out + ".ends\n";
 }

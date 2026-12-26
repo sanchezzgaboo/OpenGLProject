@@ -1,6 +1,7 @@
 // Transformers and inductors: against measured cores, against other programs and against formulas.
 // cmake --build build --target tests_design
 #include "design.h"
+#include "fem.h"
 #include "graph.h"
 #include "solid.h"
 
@@ -220,6 +221,49 @@ static void contact(int) {
     check("Inductance that is left", value[1] / value[0], 1 / (1 + 2 * gap * 2300 / 97.0), 0.06);
 }
 
+// The electric field between layers, with every wire drawn, in 2D
+static void layers(int) {
+    const double E0 = 8.8541878128e-12;
+    const auto disk = [](double x0, double y0, double r) { MeshRegion m; m.sides.push_back([=](const double* x, const double* y, int n, double* out) { for (int i = 0; i < n; i++) out[i] = (x[i] - x0) * (x[i] - x0) + (y[i] - y0) * (y[i] - y0) - r * r; }); return m; };
+    for (const double copper : {0.1e-3, 0.5e-3, 2e-3}) for (const double apart : {0.0, 0.1, 0.5}) {
+        const Gauge wire{copper, 1};
+        const double d = wire.outer();
+        FemProblem p; p.kind = FemProblem::Electric;
+        MeshRequest r;
+        size_t middle = 0;
+        for (int row = -1; row < 2; row++) for (int i = -3; i < 4; i++) {
+            const double x = 1.0001 * i, y = row * (1.0001 + apart);
+            FemPart enamel, metal;
+            enamel.material.epsilon = 3.5; metal.metal = true; metal.volts = row ? -1 : 1;
+            p.parts.push_back(enamel); p.parts.push_back(metal);
+            r.regions.push_back(disk(x, y, 0.5)); r.regions.push_back(disk(x, y, 0.5 * copper / d));
+            if (!row && !i) middle = p.parts.size() - 1;
+        }
+        Mesher mesher(r);
+        const auto s = solveFem(p, mesher, 0.01, 30000);
+        char t[100]; std::snprintf(t, sizeof t, "Layers of wires of %g mm, %g diameters of air", 1000 * copper, apart);
+        check(t, E0 * d / (2 * rowDistance(wire, apart * d / 2)), s->parts[middle].charge / 4, 0.05);
+    }
+    // Two sheets with a voltage that grows along them: C (2 / m)^2 / 3 for each pair of m layers
+    const Gauge wire{0.3e-3, 1};
+    const double d = wire.outer(), sheet = E0 / (2 * rowDistance(wire, 0)) * 200 * d * (0.08 + 2 * PI * d);
+    check("Two full layers", layerCapacitance(wire, 400, 200, 0.08), sheet / 3, 0.01);
+    check("Ten layers", layerCapacitance(wire, 2000, 200, 0.08), 9 * sheet * 4 / 300 * (0.08 + 2 * PI * 5 * d) / (0.08 + 2 * PI * d), 0.01);
+    check("One layer is not known", layerCapacitance(wire, 200, 200, 0.08), 0, 0);
+    // A whole transformer. The first coil has two layers, and the foil of insulation is of 0.2 mm
+    Problem p(50000);
+    p.add(core(42.15, 42.0, 11.95, 14.95, 0), "ferrite");
+    BuildPart a = wound(around(14, 17, 1, 26), {0.5e-3, 1}, 80), b = wound(around(14 + 2 * a.thick + 0.4, 17 + 2 * a.thick + 0.4, 1, 26), {0.5e-3, 1}, 20);
+    b.over = 0.2;
+    p.add(a, "copper", amounts(a, {{"winding", 1}, {"feed", 100}})); p.add(b, "copper", amounts(b, {{"winding", 2}, {"ohms", 2}}));
+    const Design t = designOf(p.r, 40000);
+    const double area = 20 * b.wire.outer() * (0.062 + 2 * PI * (a.thick + 0.1) * 1e-3);
+    check("Between the coils, as two sheets", t.between, E0 * area / (2 * rowDistance(a.wire, 0.1e-3 / 3)), 0.01);
+    check("Resonance", t.resonance(), 1 / (2 * PI * std::sqrt(t.coil[0].inductance * t.coil[0].farads)), 1e-9);
+    std::printf("   layers %.4g pF, between the coils %.4g pF, %.4g mH, resonance %.4g kHz\n", 1e12 * t.coil[0].farads, 1e12 * t.between, 1e3 * t.coil[0].inductance, 1e-3 * t.resonance());
+    check("The text for SPICE has them", t.spice().find("C1 p1 p2") != std::string::npos && t.spice().find("C4 p2 s2") != std::string::npos, 1, 0);
+}
+
 int main(int count, char** words) {
     const std::string only = count > 1 ? words[1] : "";
     const int bricks = count > 2 ? std::atoi(words[2]) : 220000;
@@ -231,6 +275,7 @@ int main(int count, char** words) {
     if (only.empty() || only == "transformer") transformer(bricks);
     if (only.empty() || only == "square") square(bricks);
     if (only.empty() || only == "contact") contact(bricks);
+    if (only.empty() || only == "layers") layers(bricks);
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;
 }
