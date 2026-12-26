@@ -196,7 +196,7 @@ MaterialRequest Graph::pieces() const {
     r.options = mat;
     if (mat.space) {
         if (r.options.study != FemProblem::Wave && r.options.study != FemProblem::Heat) r.options.study = FemProblem::Magnetic;
-        r.options.evolves = false; r.options.round = false;
+        r.options.round = false;
         for (const Expression& e : expressions) if (e.part && e.piece && e.visible) { r.pieces.push_back(*e.piece); r.parts.push_back(*e.part); }
         return r;
     }

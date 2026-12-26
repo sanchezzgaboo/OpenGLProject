@@ -301,6 +301,7 @@ private:
     void solidLabels();
     // The parts that are built, in ui_build.cpp
     SolidSolver solids_{solveSolids};
+    std::shared_ptr<const SolidPicture> solidNow_;       // the last one, or one of its moments
     SolidLooks looks_ = makeSolidLooks();
     long solidSerial_ = 0;                // of the solution
     SolidSolution::Quantity solidQuantity() const;           // what is drawn of it

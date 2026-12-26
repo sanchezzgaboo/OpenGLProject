@@ -405,7 +405,7 @@ static void bricks(Model& model, const SolidSolution& s) {
 }
 
 SolidSolution::Quantity UI::solidQuantity() const {
-    const auto now = solids_.now();
+    const auto now = solidNow_;
     if (!now || !now->solution || now->solution->wave) return SolidSolution::Field;
     const SolidSolution& s = *now->solution;
     return s.request.options.study == FemProblem::Heat ? SolidSolution::Heat : graph.mat.show == 1 && s.dense > 0 ? SolidSolution::Current : SolidSolution::Field;
@@ -414,21 +414,41 @@ SolidSolution::Quantity UI::solidQuantity() const {
 void UI::askSolids() {
     const MaterialOptions& o = graph.mat;
     const MaterialRequest r = graph.pieces();
-    if (r.parts.empty()) { solids_.clear(); looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; solidSerial_ = 0; return; }
+    if (r.parts.empty()) { solids_.clear(); solidNow_ = nullptr; looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; solidSerial_ = 0; return; }
     if (fitMaterials_) fitParts();
     const bool build = o.stage == MaterialOptions::Build, field = o.stage == MaterialOptions::Field;
     if (!build) solids_.ask(r);
-    if (solids_.receive()) { static long count = 0; solidSerial_ = ++count; }
-    const auto now = build ? nullptr : solids_.now();
+    static long count = 0;
+    const bool fresh = solids_.receive();
+    if (fresh) solidSerial_ = ++count;
+    if (fresh || !solids_.now() || !solids_.now()->movie) solidNow_ = solids_.now();
+    if (const auto all = solids_.now(); all && all->movie && !all->movie->frames.empty() && !build) {
+        const SolidMovie& m = *all->movie;
+        if (const std::string key = "3D" + r.key(); key != materialMovie_) { materialMovie_ = key; solidScale_ = {}; if (!simStill_) simTime_ = 0; }
+        if (simPlaying_) {
+            simTime_ += std::min((double)ImGui::GetIO().DeltaTime, 0.1) * m.seconds / 8;
+            if (simTime_ > m.frames.back()->time) simTime_ = m.finished ? 0 : m.frames.back()->time;
+        }
+        simTime_ = std::clamp(simTime_, 0.0, m.seconds);
+        if (const int k = m.nearest(simTime_); k != materialFrame_ || fresh) {
+            materialFrame_ = k;
+            auto moment = std::make_shared<SolidPicture>(*all);
+            moment->solution = m.at(k);
+            solidNow_ = moment;
+            if (!fresh) solidSerial_ = ++count;
+        }
+    }
+    const auto now = build ? nullptr : solidNow_;
     const bool ready = now && now->solution && now->error.empty();
     const SolidSolution::Quantity what = solidQuantity();
     if (ready) {
         solidScale_.linear = true;
         if (what == SolidSolution::Heat) {
-            const double low = now->solution->coldest, high = std::max(now->solution->hottest, low + 0.1), away = std::max(std::fabs(low - solidScale_.low), std::fabs(high - solidScale_.high));
-            if (away > 0.03 * (high - low)) { solidScale_.low = low; solidScale_.high = high; }
+            const SolidMovie* all = now->movie.get();            // the limits of all the time
+            const double low = all ? all->least(what) : now->solution->coldest, high = std::max(all ? all->most(what) : now->solution->hottest, low + 0.1), away = std::max(std::fabs(low - solidScale_.low), std::fabs(high - solidScale_.high));
+            if (away > (all && all->finished ? 1e-9 : 0.03) * (high - low)) { solidScale_.low = low; solidScale_.high = high; }
         } else {
-            const double high = niceAbove(now->solution->most(what));
+            const double high = niceAbove(now->movie ? now->movie->most(what) : now->solution->most(what));
             solidScale_.low = 0;
             if (high > solidScale_.high || high < 0.55 * solidScale_.high) solidScale_.high = high;
         }
@@ -559,7 +579,7 @@ void UI::lookRows(FieldOptions& o, float width, float after) {
 
 void UI::solidPanel(float width) {
     const float pad = 10 * scale_;
-    const auto p = solids_.now();
+    const auto p = solidNow_;
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 2 * scale_});
     ImGui::PushTextWrapPos(width - pad);
     if (p && !p->error.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(p->error.c_str()); ImGui::PopStyleColor(); }
@@ -579,10 +599,10 @@ void UI::solidPanel(float width) {
                 result(t, "How much stronger it is in its best direction than if it were the same in all of them");
             }
         } else if (graph.mat.stage == MaterialOptions::Field && s.request.options.study == FemProblem::Heat) {
-            result("Hottest place " + celsius(s.hottest), "When the temperature does not change any more");
+            result("Hottest place " + celsius(s.hottest), p->movie ? "At this moment" : "When the temperature does not change any more");
             result("Heat " + withUnit(s.watts, "W", 4), "Of the currents, the core, and what is written in each part");
             if (s.induced > 0) result("Of induced currents " + withUnit(s.induced, "W", 4), "The part that appears in the solid metals");
-            if (std::fabs(s.cooled - s.watts) > 1e-3 * std::max(std::fabs(s.watts), std::fabs(s.cooled))) result("The air takes " + withUnit(s.cooled, "W", 4), "The rest goes to the parts with a fixed temperature, or comes from them");
+            if (std::fabs(s.cooled - s.watts) > 1e-3 * std::max(std::fabs(s.watts), std::fabs(s.cooled))) result("The air takes " + withUnit(s.cooled, "W", 4), p->movie ? "The rest changes the temperature of the parts, or goes to the ones with a fixed temperature" : "The rest goes to the parts with a fixed temperature, or comes from them");
         } else if (graph.mat.stage == MaterialOptions::Field) {
             result((s.alternating() ? "Largest energy " : "Energy ") + withUnit(s.energy, "J", 4), "Of all the field, in the parts and in the air");
             const size_t n = s.coils.size();
@@ -598,12 +618,19 @@ void UI::solidPanel(float width) {
             if (gives > 0 && load > 0) { char t[20]; std::snprintf(t, sizeof t, "%.4g", 100 * load / (gives + s.core)); result("Efficiency " + std::string(t) + " %,  " + withUnit(load, "W", 4) + " of " + withUnit(gives + s.core, "W", 4), "Power of the loads, of the one that the sources give"); }
             if (const double w = s.lost - s.induced; w > 1e-9 * s.lost) result("Heat of the wires " + withUnit(w, "W", 4), "With their resistance");
             if (s.induced > 0) result("Heat of induced currents " + withUnit(s.induced, "W", 4), "In all the solid metals. It comes from the coils");
+            if (p->movie) for (size_t i = 0; i < n && i < p->movie->amperes.size(); i++) {
+                const auto& v = p->movie->amperes[i];
+                size_t most = 0;
+                for (size_t k = 0; k < v.size(); k++) if (std::fabs(v[k]) > std::fabs(v[most])) most = k;
+                if (v[most] != 0) result("Largest I" + std::to_string(i + 1) + " = " + withUnit(v[most], "A", 4) + " at " + withUnit(p->movie->times[most], "s", 3), "Of all the time that is calculated");
+            }
             if (s.core > 0) result("Core " + withUnit(s.core, "W", 4), "Of the sheets and the ferrites: an estimate for a sine");
         }
         if (!s.warning.empty()) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("%s", s.warning.c_str()); }
         ImGui::SetCursorPosX(pad);
         std::string more = s.finished ? "" : "...";
-        if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, s.wave ? ", the power changed %.2g %% with them" : s.request.options.study == FemProblem::Heat ? ", the rise changed %.2g %% with them" : ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
+        if (p->movie) more = ", " + std::to_string((int)p->movie->times.size() - 1) + " of " + std::to_string(p->movie->steps) + " steps";
+        else if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, s.wave ? ", the power changed %.2g %% with them" : s.request.options.study == FemProblem::Heat ? ", the rise changed %.2g %% with them" : ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
         ImGui::TextDisabled("%d %s%s", (s.size[0] - 1) * (s.size[1] - 1) * (s.size[2] - 1), s.wave ? "cubes" : "bricks", more.c_str());
         tooltip("They are smaller near the parts. The change is from a calculation with fewer bricks, and it says how much more of them would change");
     } else if (graph.mat.stage != MaterialOptions::Build) ImGui::TextDisabled(model_ ? "Calculating..." : "Add a core or a coil. The regions with inequalities are only in 2D");
@@ -611,7 +638,7 @@ void UI::solidPanel(float width) {
 }
 
 void UI::solidResults(const Expression& e, float width) {
-    const auto p = solids_.now();
+    const auto p = solidNow_;
     if (!e.visible || !p || !p->solution || !p->error.empty() || graph.mat.stage != MaterialOptions::Field) { ImGui::Dummy({1, 1}); return; }
     const SolidSolution& s = *p->solution;
     const float left = ImGui::GetCursorPosX();
@@ -626,7 +653,7 @@ void UI::solidResults(const Expression& e, float width) {
             ImGui::Dummy({1, 4 * scale_});
             return;
         }
-        if (const double j = s.value(SolidSolution::Current, e.place); std::isfinite(j)) result("|J| = " + withUnit(j, "A/m\xC2\xB2", 4), "Density of the induced current. The largest one of each turn");
+        if (const double j = s.value(SolidSolution::Current, e.place); std::isfinite(j)) result("|J| = " + withUnit(j, "A/m\xC2\xB2", 4), p->movie ? "Density of the induced current" : "Density of the induced current. The largest one of each turn");
         result("|B| = " + withUnit(s.strength(e.place), "T", 4), "");
         if (!s.alternating()) result(parts(b, "T", 1e-3 * glm::length(b)), "Its parts along x, y and z");
         ImGui::Dummy({1, 4 * scale_});
@@ -659,7 +686,7 @@ void UI::solidResults(const Expression& e, float width) {
             char t[30]; std::snprintf(t, sizeof t, " at %.3g\xC2\xB0", std::arg(v) * 180 / PI);
             return withUnit(std::abs(v), unit, 4) + t;
         };
-        result("Coil " + std::to_string(k + 1) + ":  I = " + show(c.amperes, "A") + (s.alternating() ? ",  V = " + show(c.volts, "V") : ""), "Current of each turn, and the voltage at its ends");
+        result("Coil " + std::to_string(k + 1) + ":  I = " + show(c.amperes, "A") + (s.alternating() || p->movie ? ",  V = " + show(c.volts, "V") : ""), "Current of each turn, and the voltage at its ends");
         const size_t n = s.coils.size();
         std::string more = "R = " + withUnit(c.resistance, "ohm", 4);
         if (s.inductance.size() == n * n) more = "L = " + withUnit(s.inductance[k * n + k], "H", 4) + ",  " + more;
@@ -679,7 +706,7 @@ void UI::solidResults(const Expression& e, float width) {
 
 // The colors, and the field under the mouse
 void UI::solidLabels() {
-    const auto p = solids_.now();
+    const auto p = solidNow_;
     if (graph.mat.stage != MaterialOptions::Field || !p || !p->solution || !p->error.empty()) return;
     const JobPtr job = solids_.job();
     const SolidSolution& s = *p->solution;
@@ -687,6 +714,7 @@ void UI::solidLabels() {
     const char* name = s.wave ? "|E|" : what == SolidSolution::Heat ? "T" : what == SolidSolution::Current ? "|J|" : "|B|";
     const auto written = [&](double v, int digits) { return what == SolidSolution::Heat ? celsius(v) : withUnit(v, s.wave ? "V/m" : what == SolidSolution::Current ? "A/m\xC2\xB2" : "T", digits); };
     const std::string title = s.wave ? "Electric field |E|" : what == SolidSolution::Heat ? "Temperature" : what == SolidSolution::Current ? "Induced currents |J|" : "Magnetic field |B|";
+    materialGraph();
     legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : title, false, written(solidScale_.low, 3), written((solidScale_.low + solidScale_.high) / 2, 3), written(solidScale_.high, 3));
     const ImGuiIO& io = ImGui::GetIO();
     glm::dvec3 place;

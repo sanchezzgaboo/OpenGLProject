@@ -62,13 +62,35 @@ private:
     bool around(const glm::dvec3& p, const std::function<void(int, double)>& add, glm::dvec3& a, glm::dvec3& b) const;
     void both(const glm::dvec3& p, glm::dvec3& re, glm::dvec3& im) const;
 };
-struct SolidPicture { std::shared_ptr<const SolidSolution> solution; std::string error; };
+// Something that changes with time. A moment only has what is different
+struct SolidFrame {
+    double time = 0;
+    std::vector<float> h[3], j[3], mu, heat;     // j, mu and heat: of the bricks of "cells"
+    std::vector<float> degrees;                  // the same
+    std::vector<SolidSolution::Part> parts;
+    std::vector<SolidSolution::Coil> coils;
+    double induced = 0, dense = 0, coldest = 0, hottest = 0, watts = 0, cooled = 0, energy = 0, core = 0, lost = 0, highest = 0;
+};
+struct SolidMovie {
+    std::shared_ptr<const SolidSolution> base;   // the bricks and the problem
+    std::vector<int> cells;                      // the ones that have something more than H
+    double seconds = 0;
+    int steps = 0;
+    bool finished = false;
+    std::vector<std::shared_ptr<const SolidFrame>> frames;   // equally separated
+    std::vector<double> times;                               // all the steps
+    std::vector<std::vector<double>> amperes, volts;         // of each coil, in all the steps
+    std::shared_ptr<SolidSolution> at(int frame) const;
+    int nearest(double time) const;
+    double most(SolidSolution::Quantity q) const, least(SolidSolution::Quantity q) const;     // of all the moments
+};
+struct SolidPicture { std::shared_ptr<const SolidSolution> solution; std::string error; std::shared_ptr<const SolidMovie> movie = nullptr; };
 
 // degrees: temperature of each part, that changes its resistance, or empty
 SolidSolution solveSolid(const MaterialRequest& request, int bricks, const std::vector<double>& degrees = {});
-void heatSolid(SolidSolution& s);                // the temperatures with its losses. See solid_heat.cpp
 SolidSolution solveSolidHeat(const MaterialRequest& request, int bricks, std::vector<double>& degrees);       // both, until they agree. degrees: where it starts, and where it ends
-void solveSolidWaves(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);   // called by the next one. See solid_waves.cpp
+void solveSolidWaves(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);   // called by the last one. See solid_waves.cpp
+void moveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send, int bricks = 0, int steps = 0);        // the same, see solid_time.cpp. 0: the usual ones
 void solveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);       // from larger bricks to smaller ones
 using SolidSolver = Newest<MaterialRequest, SolidPicture>;
 

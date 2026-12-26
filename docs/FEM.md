@@ -141,6 +141,19 @@ In TEAM 7 the errors are the root of the mean square of the difference, divided 
 | Disc heated by a coil: degrees for each watt | the elements in 2D | 1.2 % |
 | The same, degrees of the coil | the elements in 2D | 0.4 % |
 
+### Steps in time in 3D
+
+`solid_time.cpp` uses the same steps as in 2D: `dB/dt = (3 B - 4 B1 + B2) / (2 h)`, and the first one is `(B - B0) / h`. The matrix is the one of the induced currents with a real number, `2 h / 3`, in place of `1 / (j w)`. It is symmetric and positive, so one step is the minimum of an energy, and the method of Newton with iron always goes down.
+
+- **Circuits**: the current of each coil is found with a small matrix, after the field, as in 2D.
+- **Equations that repeat**: inside of a metal, the sum of the equations of T around a point is the one of W. They have a solution only if the flux of the last steps enters in both, because it has a small error. Without this the steps fail after some of them.
+- **Start of each step**: the best combination of the last 16 changes (P. Fischer, 1998). It needs 5 times fewer iterations. The tolerance has to be small: with a large one, the current that goes around a hole vanishes too soon.
+- **Iron**: the matrix is kept while it is still good, also in the next steps, and made again when Newton gets slower.
+- **Heat**: each brick keeps `capacity * volume * dT/dt`. The field is calculated again when a resistance changes 2 %.
+- **Memory**: up to 150 moments, in less than 400 MB.
+
+The bricks are thin near the faces of a block, from the depth of a current that lasts as long as the calculation. The first moments after a jump have a thinner layer, so their watts have the largest error. In a copper ring, with 100 steps of 0.04 ms, they are 27 % less than in 2D in the third step, and 6 % less after half a millisecond.
+
 ## Tests
 
 In time, the tests check that the error falls as the square of the step, a coil with a capacitor, a square voltage, a sine against the result of one frequency, the energy and the flux when a transformer is connected, and a ball and a bar that change their temperature against exact solutions.

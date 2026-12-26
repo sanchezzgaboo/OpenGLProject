@@ -199,11 +199,11 @@ void UI::materialsPanel(float width) {
         label("Frequency");
         textBox(0, "frequency", o.frequency, "0", rest(70), "Of all the currents, in Hz. The values are the largest ones of each turn. It can be the name of a slider");
         after("Hz");
-        const bool still = space || !o.evolves;
+        const bool still = !o.evolves;
         if (magnetic && o.hertz > 0 && still) ImGui::SameLine(0, gap);
         if (magnetic && o.hertz > 0 && still && choice("Moving", o.moving, "The field at each moment, very slowly. If not, the largest one at each place")) o.moving = !o.moving;
     }
-    if ((magnetic || heat) && results && !space) {
+    if ((magnetic || heat) && results) {
         label("Time");
         if (choice("Steady", !o.evolves, magnetic ? "One result: the one of a constant current, or of one frequency" : "The temperature after a very long time")) o.evolves = false;
         ImGui::SameLine(0, 2 * scale_);
@@ -217,8 +217,8 @@ void UI::materialsPanel(float width) {
             textBox(0, "steps", o.steps, "auto", rest(44), "Number of steps. More of them are slower and more precise");
         }
     }
-    if (o.moves() && results && !space) {
-        timeBar(materialNow_ && materialNow_->movie ? materialNow_->movie->seconds : o.lapse, width);
+    if (o.moves() && results) {
+        timeBar(space ? solidNow_ && solidNow_->movie ? solidNow_->movie->seconds : o.lapse : materialNow_ && materialNow_->movie ? materialNow_->movie->seconds : o.lapse, width);
         label("Graph");
         static const char* const curves[] = {"Current", "Voltage", "Energy", "Force"}, * const what[] = {"Of each winding and of each piece with a current", "At the ends of each winding", "Of all the field", "On each piece of iron or magnet"};
         for (int i = 0; i < (magnetic ? 4 : 1); i++) {
@@ -241,7 +241,7 @@ void UI::materialsPanel(float width) {
     }
 
     if (results && space) {
-        if (magnetic && o.hertz > 0) {
+        if (magnetic && (o.evolves ? solidNow_ && solidNow_->movie && solidNow_->movie->most(SolidSolution::Current) > 0 : o.hertz > 0)) {
             label("Colors");
             if (choice("|B|", o.show != 1, "The magnetic field")) o.show = 0;
             ImGui::SameLine(0, small);
@@ -405,7 +405,7 @@ void UI::materialRow(Expression& e, float width) {
     if (custom) box("conductivity", e.start["conductivity"], "\xCF\x83", "S/m", "0", 60, "Conductivity. Copper has 5.8e7");
     if (custom && (wave || o.study == FemProblem::Electric)) box("epsilon", e.start["epsilon"], "\xCE\xB5r", "", "1", 50, "Relative permittivity");
     if (custom && heat) box("conduction", e.start["conduction"], "k", "W/(m K)", "1", 50, "How well it conducts heat. Copper has 400, and plastic 0.3");
-    if (custom && heat && o.evolves && !o.space) box("capacity", e.start["capacity"], "c", "J/(m\xC2\xB3 K)", "2e6", 60, "Energy that each cubic metre needs for one degree more: density by specific heat");
+    if (custom && heat && o.evolves) box("capacity", e.start["capacity"], "c", "J/(m\xC2\xB3 K)", "2e6", 60, "Energy that each cubic metre needs for one degree more: density by specific heat");
     if (magnetic && (f.remanence != glm::dvec2(0) || custom)) {
         box("remanence", e.start["remanence"], "Br", "T", custom ? "0" : text("%.3g", glm::length(f.remanence)).c_str(), 40, "Remanence: field that the magnet has inside when it is closed on itself");
         box("angle", e.start["angle"], "at", "\xC2\xB0", "90", 40, o.round ? "Direction of its north: 90 is up and -90 is down" : "Direction of its north: 0 is to the right and 90 is up");
@@ -447,7 +447,7 @@ void UI::materialRow(Expression& e, float width) {
     if (heat) {
         box("watts", e.start["watts"], "Heat", o.space || o.round || o.length > 0 ? "W" : "W/m", "0", 50, "That appears in it, more than the one of its current");
         box("hot", e.start["hot"], "Fixed at", "\xC2\xB0""C", "free", 50, "Something keeps this temperature. If it is empty, it is calculated");
-        if (o.evolves && !o.space) box("begins", e.start["begins"], "Starts at", "\xC2\xB0""C", text("%.3g", o.celsius).c_str(), 50, "Its temperature at the beginning. If it is empty, the one of the air");
+        if (o.evolves) box("begins", e.start["begins"], "Starts at", "\xC2\xB0""C", text("%.3g", o.celsius).c_str(), 50, "Its temperature at the beginning. If it is empty, the one of the air");
     }
     ImGui::PopStyleVar();
     ImGui::Dummy({1, 1});
@@ -616,36 +616,48 @@ void UI::materialLabels() {
 float UI::timeHeight() const { return std::clamp((bottomEdge() - area_.y) * 0.4f, 110 * scale_, 180 * scale_); }
 
 void UI::materialGraph() {
-    const auto p = materialNow_;
     const MaterialOptions& o = graph.mat;
-    if (!settings.showTime || !p || !p->movie || !p->solution || !o.plot || p->movie->frames.size() < 2) return;
-    const FemMovie& m = *p->movie;
-    const FemProblem& f = m.base->problem;
-    const bool heat = f.kind == FemProblem::Heat;
-    const std::string per = f.axial || p->request.options.length > 0 ? "" : "/m";
+    const auto p = o.space ? nullptr : materialNow_;
+    const auto solid = o.space ? solidNow_ : nullptr;
+    if (!settings.showTime || !o.plot || !(solid ? solid->movie && solid->movie->frames.size() > 1 : p && p->movie && p->solution && p->movie->frames.size() > 1)) return;
+    const MaterialRequest& request = solid ? solid->solution->request : p->request;
+    const bool heat = request.options.study == FemProblem::Heat;
+    const double seconds = solid ? solid->movie->seconds : p->movie->seconds;
     struct Curve { std::string name; glm::vec3 ink; std::vector<double> t, v; };
     std::vector<Curve> curves;
-    const auto inkOf = [&](size_t part) { for (const Expression& e : graph.expressions) if (e.id == p->request.pieces[part].id) return colorOf(e, theme_); return theme_.text; };
-    const auto frames = [&](const std::string& name, const glm::vec3& ink, const auto& value) { Curve c{name, ink, {}, {}}; for (const auto& q : m.frames) { c.t.push_back(q->time); c.v.push_back(value(*q)); } curves.push_back(std::move(c)); };
-    const char* unit = "A";
-    std::string title = "Current";
-    if (heat) {
-        title = "Mean temperature"; unit = "";
-        for (size_t i = 0; i < f.parts.size(); i++) if (!m.base->mesh->empty[i]) frames("", inkOf(i), [i](const FemFrame& q) { return q.parts[i].mean; });
-    } else if (o.plot < 3) {
-        if (o.plot == 2) { title = "Voltage"; unit = "V"; }
-        for (size_t k = 0; k < f.windings.size(); k++) {
-            size_t part = 0;
-            while (part < f.parts.size() && !(f.parts[part].winding == (int)k && f.parts[part].sense > 0)) part++;
-            if (part == f.parts.size() || (o.plot == 1 && f.windings[k].open)) continue;
+    const auto inkOf = [&](size_t part) { for (const Expression& e : graph.expressions) if (e.id == request.pieces[part].id) return colorOf(e, theme_); return theme_.text; };
+    const char* unit = heat ? "" : o.plot == 1 ? "A" : o.plot == 2 ? "V" : o.plot == 3 ? "J" : "N";
+    const std::string title = heat ? "Mean temperature" : o.plot == 1 ? "Current" : o.plot == 2 ? "Voltage" : o.plot == 3 ? "Energy" : "Force";
+    std::string per;
+    const auto collect = [&](const auto& m, const std::string& name, const glm::vec3& ink, const auto& value) { Curve c{name, ink, {}, {}}; for (const auto& q : m.frames) { c.t.push_back(q->time); c.v.push_back(value(*q)); } curves.push_back(std::move(c)); };
+    if (solid) {
+        const SolidMovie& m = *solid->movie;
+        const auto frames = [&](const std::string& name, const glm::vec3& ink, const auto& value) { collect(m, name, ink, value); };
+        const std::vector<SolidSolution::Part>& parts = m.base->parts;
+        if (heat) { for (size_t i = 0; i < parts.size(); i++) if (request.parts[i].material != "air") frames("", inkOf(i), [i](const SolidFrame& q) { return q.parts[i].warm; }); }
+        else if (o.plot < 3) for (size_t k = 0; k < m.amperes.size(); k++) {
             const auto& v = o.plot == 1 ? m.amperes[k] : m.volts[k];
-            curves.push_back({(o.plot == 1 ? "I" : "V") + std::to_string(f.windings[k].number), inkOf(part), {m.times.begin(), m.times.begin() + v.size()}, v});
-        }
-        if (o.plot == 1) for (size_t i = 0; i < f.parts.size(); i++) if (f.parts[i].winding < 0 && !m.base->mesh->empty[i] && (f.parts[i].driven || (f.parts[i].solid && f.axial))) frames("", inkOf(i), [i, &f](const FemFrame& q) { return f.parts[i].solid ? q.parts[i].amperes.real() : q.amperes[i] / f.parts[i].turns; });
-    } else if (o.plot == 3) { title = "Energy"; unit = "J"; frames("", theme_.palette[settings.accent], [](const FemFrame& q) { return q.energy; }); }
-    else {
-        title = "Force"; unit = "N";
-        for (size_t i = 0; i < f.parts.size(); i++) if (!m.base->mesh->empty[i] && (f.parts[i].material.mu != 1 || f.parts[i].material.remanence != glm::dvec2(0))) frames("", inkOf(i), [i](const FemFrame& q) { return glm::length(q.parts[i].force); });
+            curves.push_back({(o.plot == 1 ? "I" : "V") + std::to_string(k + 1), inkOf(m.base->coils[k].parts[0]), {m.times.begin(), m.times.begin() + v.size()}, v});
+        } else if (o.plot == 3) frames("", theme_.palette[settings.accent], [](const SolidFrame& q) { return q.energy; });
+        else for (size_t i = 0; i < parts.size(); i++) if (parts[i].body || parts[i].solid) frames("", inkOf(i), [i](const SolidFrame& q) { return glm::length(q.parts[i].force); });
+    } else {
+        const FemMovie& m = *p->movie;
+        const FemProblem& f = m.base->problem;
+        per = f.axial || request.options.length > 0 ? "" : "/m";
+        const auto frames = [&](const std::string& name, const glm::vec3& ink, const auto& value) { collect(m, name, ink, value); };
+        if (heat) {
+            for (size_t i = 0; i < f.parts.size(); i++) if (!m.base->mesh->empty[i]) frames("", inkOf(i), [i](const FemFrame& q) { return q.parts[i].mean; });
+        } else if (o.plot < 3) {
+            for (size_t k = 0; k < f.windings.size(); k++) {
+                size_t part = 0;
+                while (part < f.parts.size() && !(f.parts[part].winding == (int)k && f.parts[part].sense > 0)) part++;
+                if (part == f.parts.size() || (o.plot == 1 && f.windings[k].open)) continue;
+                const auto& v = o.plot == 1 ? m.amperes[k] : m.volts[k];
+                curves.push_back({(o.plot == 1 ? "I" : "V") + std::to_string(f.windings[k].number), inkOf(part), {m.times.begin(), m.times.begin() + v.size()}, v});
+            }
+            if (o.plot == 1) for (size_t i = 0; i < f.parts.size(); i++) if (f.parts[i].winding < 0 && !m.base->mesh->empty[i] && (f.parts[i].driven || (f.parts[i].solid && f.axial))) frames("", inkOf(i), [i, &f](const FemFrame& q) { return f.parts[i].solid ? q.parts[i].amperes.real() : q.amperes[i] / f.parts[i].turns; });
+        } else if (o.plot == 3) frames("", theme_.palette[settings.accent], [](const FemFrame& q) { return q.energy; });
+        else for (size_t i = 0; i < f.parts.size(); i++) if (!m.base->mesh->empty[i] && (f.parts[i].material.mu != 1 || f.parts[i].material.remanence != glm::dvec2(0))) frames("", inkOf(i), [i](const FemFrame& q) { return glm::length(q.parts[i].force); });
     }
     const std::string units = std::string(unit) + (o.plot >= 2 && !heat ? per : "");
     const float margin = 16 * scale_, pad = 8 * scale_, line = ImGui::GetTextLineHeight();
@@ -665,11 +677,11 @@ void UI::materialGraph() {
     const ImVec2 c = {a.x + 2 * pad + wide, a.y + pad + line + 4 * scale_}, d = {b.x - pad, b.y - pad - line};
     list->AddText({c.x - pad - ImGui::CalcTextSize(top.c_str()).x, c.y - line * 0.5f}, color(t.dimText), top.c_str());
     list->AddText({c.x - pad - ImGui::CalcTextSize(bottom.c_str()).x, d.y - line * 0.5f}, color(t.dimText), bottom.c_str());
-    const auto x = [&](double v) { return c.x + (float)(v / m.seconds) * (d.x - c.x); };
+    const auto x = [&](double v) { return c.x + (float)(v / seconds) * (d.x - c.x); };
     const auto y = [&](double v) { return d.y - (float)((v - low) / (high - low)) * (d.y - c.y); };
     if (low < 0 && high > 0) list->AddLine({c.x, y(0)}, {d.x, y(0)}, color(t.text, 0.25f), scale_);
     list->AddLine({c.x, d.y}, {d.x, d.y}, color(t.text, 0.25f), scale_);
-    const std::string end = withUnit(m.seconds, "s", 3);
+    const std::string end = withUnit(seconds, "s", 3);
     list->AddText({c.x, d.y + 3 * scale_}, color(t.dimText), "0");
     list->AddText({d.x - ImGui::CalcTextSize(end.c_str()).x, d.y + 3 * scale_}, color(t.dimText), end.c_str());
     const float now = x(simTime_);

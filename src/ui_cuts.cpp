@@ -14,7 +14,7 @@ static std::string written(double v) { char t[40]; std::snprintf(t, sizeof t, "%
 bool UI::measures() const {
     if (graph.magnetic) { const auto p = solver_.now(); return p && p->field && p->high > 0; }
     if (!graph.materials || graph.mat.stage != MaterialOptions::Field) return false;
-    if (graph.mat.space) return solids_.now() && solids_.now()->solution && solids_.now()->error.empty();
+    if (graph.mat.space) return solidNow_ && solidNow_->solution && solidNow_->error.empty();
     return materialNow_ && materialNow_->solution && materialNow_->error.empty() && materialNow_->request.options.study == graph.mat.study;
 }
 
@@ -45,7 +45,7 @@ std::vector<double> UI::measure(const std::vector<glm::dvec3>& places, int part)
         return out;
     }
     if (graph.mat.space) {
-        const SolidSolution& s = *solids_.now()->solution;
+        const SolidSolution& s = *solidNow_->solution;
         const SolidSolution::Quantity what = solidQuantity();
         if (what == SolidSolution::Heat) part = 0;
         if (what != SolidSolution::Field) { for (size_t i = 0; i < places.size(); i++) { out[i] = s.value(what, places[i]); if (part && std::isfinite(out[i])) out[i] = s.current(places[i], s.densest)[part - 1]; } return out; }
@@ -232,7 +232,7 @@ void UI::drawCuts() {
     const char* unit;
     const std::vector<const char*> names = cutNames(unit);
     const int part = std::clamp(graph.cutPart, 0, (int)names.size() - 1);
-    const void* source = graph.magnetic ? (const void*)solver_.now().get() : graph.mat.space ? (const void*)solids_.now().get() : (const void*)materialNow_.get();
+    const void* source = graph.magnetic ? (const void*)solver_.now().get() : graph.mat.space ? (const void*)solidNow_.get() : (const void*)materialNow_.get();
     for (const Expression* e : cuts) {
         CutCurve& c = cuts_[e->id];
         const Expression::Line& l = *e->cut;
@@ -287,7 +287,7 @@ void UI::drawCuts() {
     if (!settings.showCuts) return;
     static const char* const directions[] = {"x", "y", "z"};
     const std::string title = std::string(names[part]) + (axis < 0 ? " along the cut" : std::string(" along ") + directions[axis]);
-    const bool movie = graph.materials && !graph.mat.space && materialNow_ && materialNow_->movie && graph.mat.plot && settings.showTime;
+    const bool movie = graph.materials && (graph.mat.space ? solidNow_ && solidNow_->movie : materialNow_ && materialNow_->movie) && graph.mat.plot && settings.showTime;
     const float below = movie ? timeHeight() + 10 * scale_ : 0;
     if (!beginFloating("###cut", title, settings.showCuts, {area_.x + margin, bottomEdge() - margin - below}, {std::min(560 * scale_, std::max(area_.width - 290 * scale_, 200 * scale_)), std::clamp((bottomEdge() - area_.y) * 0.45f, 110 * scale_, 270 * scale_)})) { ImGui::End(); return; }
     const ImVec2 a = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail(), b = {a.x + room.x, a.y + room.y};

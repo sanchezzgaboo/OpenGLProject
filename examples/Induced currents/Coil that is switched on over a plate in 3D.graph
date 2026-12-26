@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A voltage is connected to the coil at t = 0. The plate answers with currents that go against it, first under the wires, and then they spread and vanish.
+Materials study=0 space=1 unit=1 show=1 look_plane=1 look_at=-0.02 look_slice=1 look_lines=0 open=0 evolves=1 span=0.02
+color=5 at_part=block at_of=aluminium at_w=12 at_h=0.6 at_depth=12 at_y=-0.3 : Plate
+color=1 at_part=coil at_of=copper at_around=round at_hole=1.5 at_thick=1 at_length=1 at_y=1 at_turns=100 at_winding=1 at_feed=V : Coil
+color=2 min=1 max=50 : V = 12

@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The voltage of the coil changes as in a buck converter of 12 V to 4 V: 8 V during a part D of each period T, and -4 V during the rest. So the current goes up and down in straight lines, with the slope V / L.
+Materials space=1 look_lines=0 evolves=1 span=10^-4 steps=200
+color=0 at_part=core at_shape=e at_of=ferrite at_w=3 at_h=2.5 at_leg=0.8 at_depth=0.8 at_gap=0.05 : Core
+color=1 at_part=coil at_w=0.9 at_depth=0.9 at_thick=0.4 at_length=1.5 at_turns=20 at_winding=1 at_feed={mod(t,T)<D*T:8,-4} : Coil
+color=2 min=0.05 max=0.95 : D = 1/3
+color=3 : T = 2*10^-5

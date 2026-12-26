@@ -1,0 +1,12 @@
+OpenGLGrapher 3
+# The chip is switched on at t = 0. Its heat first goes up through the base, and then along the fins. The graph has the mean temperature of each part.
+Materials study=2 space=1 unit=1 cooling=h look_plane=0 evolves=1 span=1500
+color=5 at_part=block at_of=aluminium at_w=5 at_h=0.4 at_depth=5 at_y=0.2 : Base
+color=4 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=-2.4 at_y=1.65 : Fin 1
+color=4 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=-1.2 at_y=1.65 : Fin 2
+color=4 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=0 at_y=1.65 : Fin 3
+color=4 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=1.2 at_y=1.65 : Fin 4
+color=4 at_part=block at_of=aluminium at_w=0.15 at_h=2.5 at_depth=5 at_x=2.4 at_y=1.65 : Fin 5
+color=2 at_part=block at_of=silicon at_w=1.2 at_h=0.2 at_depth=1.2 at_y=-0.1 at_watts=P : Chip
+color=3 min=1 max=30 : P = 10
+color=4 min=5 max=100 : h = 25

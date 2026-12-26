@@ -17,7 +17,7 @@ Stages 1 to 6, the largest part of 7, W1, W3, Q1, Q2 and Q3 are done, and W2 for
 
 | Road | First step | Why first |
 |---|---|---|
-| [Materials, heat and transformers](#summary) | 7. Any shape in 3D, or the parts in time | Induced currents and heat are done for one frequency |
+| [Materials, heat and transformers](#summary) | 7. Any shape in 3D | The parts with sizes are done, also in time |
 | [Waves and antennas](#waves-and-antennas) | W2 for pulses, then W4 | The 3D one uses the same method |
 | [Quantum physics](#quantum-physics) | A magnetic field, or two particles | The three stages are done |
 
@@ -128,7 +128,7 @@ Reference for this stage: Hollaus and Silm, [An Iterative Method for Transient F
 
 Done: cores, coils, magnets, blocks and cylinders with their sizes, the magnetic field of all of them with iron that saturates, forces, inductances and circuits. It uses bricks and a scalar potential. The induced currents of one frequency have another unknown along the sides of the bricks of the metals, and the heat has the temperature of each brick. [How it works](FEM.md#in-3d).
 
-Waves are in W4. Not done: any shape, and currents and heat in time. Time needs the same matrices with a step in place of the frequency. Any shape needs tetrahedra, or the import of a file.
+Waves are in W4. Fields, currents and heat in time are [done](FEM.md#steps-in-time-in-3d). Not done: any shape, and parts that move. Any shape needs tetrahedra, or the import of a file.
 
 Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collection made for this. 7 is [done](FEM.md#induced-currents-in-3d): 5 to 10 % of difference with the measured field. 21 is also about induced currents and losses, and 13 is about iron that saturates.
 

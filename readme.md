@@ -526,7 +526,7 @@ The part **Materials** of **Simulate** has three steps, and you can go back to a
 - With a **Frequency**, currents are induced in the blocks, cylinders and cores of solid metal. **Currents** draws their density and their lines, and **Moving** shows them during a turn. Each part has its watts and its force, and the coil has the resistance and the inductance that it gets because of them. Sheets and ferrites do not have them, only their losses.
 - The study **Heat** has the temperature when it does not change any more. The heat comes from the wires, the induced currents, the losses of the core, and the watts that are written in a part. The air cools the surfaces, and a part can also have a fixed temperature. The metals have more resistance when they are hot.
 - Metals that touch are one conductor, also for the heat. To separate them, leave a space.
-- It is one frequency, and there is no heat in time in 3D. The 2D cut has both in time.
+- All this is for one frequency, or for constant currents. What follows is for all the other cases.
 - With **Normal** it shows a first result in some seconds, and the last one can need 10 to 20 seconds. If the currents go in a layer that is thinner than the bricks of a round part, it says so.
 
 Compared with other results, with **Normal** or fewer bricks:
@@ -541,6 +541,30 @@ Compared with other results, with **Normal** or fewer bricks:
 | Fin, wall, and rod with heat | formulas | up to 2.5 % |
 
 [How it works, and what the comparison with TEAM 7 means](docs/FEM.md#induced-currents-in-3d).
+
+### Parts in 3D while something changes
+
+![Parts in 3D with time](docs/time3d.png)
+
+*A coil that is connected over a plate, at two moments, the coil of a converter, and a heat sink that warms up.*
+
+With **In time**, everything starts at t = 0 and there is a bar to play it. A graph has the currents, the voltages, the energy, the forces or the temperatures. The colors have the same scale at all the moments.
+
+- **Magnetic**: the sources are connected at t = 0. The metals go against the change, the iron saturates at each moment, and the coils can be in a circuit with a resistance and a capacitor. The current, the voltage and the resistance can be formulas with t, such as `{mod(t,T)<D*T:8,-4}`.
+- **Heat**: each part starts at the temperature of the air, or at the one of **Starts at**. The coils and the induced currents heat the parts, and the metals have more resistance when they are hot.
+- With **Normal** the examples need 10 to 20 seconds, and more with iron that is very saturated. What is ready can already be seen. If a current only goes near the surface of a round part, use **Fine**.
+
+| | Compared with | Largest difference |
+|---|---|---|
+| Alternating current, after some turns: watts, force | the result of its frequency | 0.3 % |
+| Coil with a capacitor: current | formula | 1.1 % |
+| Coil that is connected near a ring of copper: current | the elements in 2D | 1.4 % |
+| The same, watts and force of the ring | the elements in 2D | 9 %, 10 % |
+| Coil with iron that saturates: current, energy | the elements in 2D | 4 %, 3.4 % |
+| Energy of the source, against heat and field | the same result | 0.03 to 0.3 % |
+| Cylinder that cools, bar that is heated from its ends | formulas | 0.7 %, 1.2 % |
+
+The difference in the ring is of the size of the bricks: a round part is made of steps.
 
 ### Waves in 3D
 
@@ -644,7 +668,7 @@ The study **Waves** has light or radio waves of one frequency, with their reflec
 
 Limits of all the studies:
 
-- In 3D there are only the parts with sizes, and not any shape. Nothing changes with time there, except waves of one frequency and the turns of an alternating field.
+- In 3D there are only the parts with sizes, and not any shape. The waves are only of one frequency. The parts do not move.
 - With a frequency the iron does not saturate. There is no hysteresis, and in time the losses of the core are not included.
 - There is no radiation of heat.
 - The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
@@ -929,7 +953,8 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/mathfield.cpp`, `src/math_view.cpp` | Formula editor and its drawing |
 | `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
 | `src/build.cpp`, `src/solid.cpp`, `src/ui_build.cpp` | Cores, coils and magnets with their sizes, their field in 3D, and their part of the interface |
-| `src/solid_currents.cpp`, `src/solid_heat.cpp` | Induced currents and heat in 3D |
+| `src/solid_currents.cpp`, `src/solid_heat.cpp`, `src/solid_results.cpp` | Induced currents, heat, and losses and forces in 3D |
+| `src/solid_time.cpp` | The same with time |
 | `src/yee.cpp`, `src/solid_waves.cpp` | Waves in 3D: the method of Yee, and the parts in it |
 | `src/ui_cuts.cpp` | Straight cuts and their graph |
 | `src/ui_windows.cpp` | Windows: where they are, and the space that they leave to the graph |
@@ -1054,7 +1079,8 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - [x] Converters with a high frequency, compared with SPICE, and a window with the performance
 - [x] Cores, coils and magnets in 3D
 - [x] Induced currents and heat in 3D, of one frequency
-- [ ] Any shape in 3D, and materials in 3D with time ([road](docs/ROADMAP.md#7-materials-in-3d))
+- [x] Magnetic fields, induced currents and heat in 3D with time
+- [ ] Any shape in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
 - [ ] Tables of data
 - [x] Save and open different files, and examples by topic
 - [x] Cubes with colors inside, and the mesh of the simulations
