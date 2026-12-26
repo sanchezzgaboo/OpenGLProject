@@ -95,6 +95,59 @@ What `tests_build` compares:
 
 The force is the weakest result, because it depends on the field at the corners of the iron, and there the bricks are never small enough. The end of the space is a wall, and not the exact outside of the 2D elements.
 
+### The mesh at a gap and in a wire
+
+Near the corners of a gap the field changes in a distance as short as the gap. There the bricks start with a sixth of the gap and grow about 1.5 times each. In a core E 42/21/15, 60000 of these bricks give the same as 220000 equal ones did.
+
+The square of the field is taken at the corners of the bricks. In a coil the field is a ramp, and with only two bricks in its thickness the square is too large: the leakage of two coils was 11 % more than the one of NGSolve. With 6 bricks it is 2 % more. So a coil with a gauge has 6 bricks or more in its thickness.
+
+Is this the best known way? Not everywhere:
+
+- The 2D part uses triangles with curves of second degree, an estimator of the error that says which ones to divide, and a direct solver. This is what the good programs do. Elements whose degree also changes (hp) arrive to a very small error with fewer unknowns.
+- The 3D part uses bricks that follow the parts, and they are not divided where the error is larger. Tetrahedra with curl elements, as in NGSolve, are more general, and they have fewer unknowns for the same error.
+- The conjugate gradients need twice the steps when the bricks are half as large. Multigrid would avoid it. A version with groups of 2 x 2 x 2 points was tried: with 220000 bricks it needed 48 steps in place of 133, but each one cost more and it was slower, because the bricks near a gap are very long and thin. So it is not used.
+
+### The circuit of a transformer
+
+`wire.cpp` and `design.cpp` calculate the circuit that a transformer or an inductor is for the rest of the world.
+
+**Wires.** The diameter of AWG n is `0.127 mm 92^((36 - n) / 39)`. The enamel adds `0.083 d^0.4` mm, which is close to the largest one of grade 2. A bundle of n strands has the diameter `1.155 sqrt(n) d`. The turns are in complete layers.
+
+The wires are not drawn one by one. All of them together are a material, with the formulas that D. Meeker fitted to solutions with round wires. With f the part that is metal, and `W = w sigma mu0 r^2 / 2`:
+
+- the resistance grows by the real part of `sqrt(j c3 W) / tanh(sqrt(j c3 W)) + j c4 W` (skin effect),
+- the permeability is `(1 - c2) + c2 tanh(sqrt(j c1 W)) / sqrt(j c1 W)`. Its imaginary part is what the field of all the turns loses in each wire (proximity). In 2D it is a complex permeability of the coil. In 3D the integral of `H_i H_j` over the coils is added to the matrix of inductances, which so becomes complex.
+
+The strands of a Litz wire are ideal: all of them have the same current.
+
+**Circuit of a transformer.** It has one solution of the field with 1 A in each coil, with the permeability that the iron has when the first coil has its voltage and the second one is open. This gives L1, L2 and M. With the ratio of turns `a = N1 / N2`:
+
+- main inductance `a M`, leakages `L1 - a M` and `L2 - M / a`,
+- resistance of the core `V^2 / (2 P)`, with P from the formula of Steinmetz in each brick,
+- resistance of each coil, with the losses between the turns when both coils have the same ampere-turns, one against the other.
+
+It is the same as the tests of open circuit and short circuit of a laboratory, that other programs also imitate. The leakage is a small difference between large inductances, so here the tolerance of the solver is 100 times smaller.
+
+**Saturation of an inductor.** The flux with 9 constant currents, each one starting from the solution before it. Its slope is the inductance for small changes, and the current is the one where it has lost 10 %.
+
+What `tests_design` compares:
+
+| | Compared with | Here | There |
+|---|---|---|---|
+| E 25/13/7 with 0.5 mm of gap, AL in nH | [NGSolve](../benchmarks/fem/core_ngsolve.py), order 3 | 164.9 | 162.0 |
+| E 42/21/15 with 0.5 mm | NGSolve | 486.2 | 477.5 |
+| E 65/32/27 with 1 mm | NGSolve | 753.1 | 735.8 |
+| The three cores with 0.1 to 2 mm | TDK, `AL = K1 g^K2` | 2 to 12 % more | |
+| E 25/13/7, 100 turns, current where it saturates with 0.5 and 1 mm | TDK at 100 degrees | 0.889 and 1.640 A | 0.920 and 1.644 A |
+| Coil of one layer without a core | integral of the rings of Maxwell | 16.29 uH | 16.35 uH |
+| 36 wires of 0.5 mm in 3 layers at 20, 100 and 300 kHz, resistance by the one of a constant current | [FEMM](../benchmarks/fem/coil_femm.lua), with all the wires | 1.18, 4.32, 11.1 | 1.17, 4.11, 10.8 |
+| Leakage of 20 and 5 turns on an E 42/21/15 | [NGSolve](../benchmarks/fem/leakage_ngsolve.py), order 3 | 1.799 uH | 1.765 uH |
+| Currents, voltage and losses with a load | the field in 3D with that load | | 0.2 % |
+
+NGSolve and this program agree more with each other than with TDK in the smallest core. For the same core with 0.5 mm, Ferroxcube gives 160 nH and TDK 149, so two makers are also 7 % apart. The energy of a scalar potential is always larger than the exact one, and the one of the curl elements is smaller, so the real value of the drawing is between both.
+
+What it does not have: the capacitances, hysteresis, the thin spaces where the halves of a core touch, the change of the losses with a constant field, waves that are not a sine, foil, and more than two coils.
+
 ### Induced currents in 3D
 
 `solid_currents.cpp` adds them, for one frequency. The method is known as T - Omega.
@@ -172,13 +225,18 @@ Shapes without a formula are compared with [blocks.py](../benchmarks/fem/blocks.
 | Coil and two pieces of iron, 400 A, force | 0.1285 N | 0.1278 N |
 | Coil and two pieces of iron, 20000 A, force | 140.9 N | 140.7 N |
 
-It has not been compared with FEMM.
+With FEMM only the [wires of a coil](#the-circuit-of-a-transformer) have been compared.
 
 ## References
 
 - J. Ruppert, A Delaunay refinement algorithm for quality 2-dimensional mesh generation, Journal of Algorithms 18, 1995.
 - A. Ungor, Off-centers: a new type of Steiner points for computing size-optimal quality-guaranteed Delaunay triangulations, 2004.
 - O. C. Zienkiewicz and J. Z. Zhu, A simple error estimator and adaptive procedure for practical engineering analysis, 1987.
+- D. C. Meeker, [Improved continuum skin and proximity effect model for hexagonally packed wires](https://www.femm.info/dmeeker/pdf/FEMTEC2011_DCM.pdf), and the [page of FEMM about these losses](https://www.femm.info/wiki/ProximityLoss): the material that the wires of a coil are together.
+- [How to obtain the equivalent circuit of a transformer](https://www.comsol.com/blogs/computing-transformer-equivalent-circuit-parameters), with the tests of open and short circuit, in COMSOL.
+- [OpenMagnetics](https://openmagnetics.github.io/MKF): models of gaps, wires and cores, with their errors against measurements.
+- TDK, data sheets of the cores [E 25/13/7](https://www.tdk-electronics.tdk.com/inf/80/db/fer/e_25_13_7.pdf), [E 42/21/15](https://www.tdk-electronics.tdk.com/inf/80/db/fer/e_42_21_15.pdf) and [E 65/32/27](https://www.tdk-electronics.tdk.com/inf/80/db/fer/e_65_32_27.pdf), and [the meaning of their factors](https://de.tdk-electronics.tdk.com/download/187248/f119bbe0ab3d6dd73ae31c6fa9dcf6b9/pdf-ecores.pdf).
+- Y. Notay, An aggregation-based algebraic multigrid method, Electronic Transactions on Numerical Analysis 37, 2010: the multigrid that was tried.
 - J. L. Coulomb, A methodology for the determination of global electromechanical quantities from a finite element analysis, 1983.
 
 # Waves in 3D

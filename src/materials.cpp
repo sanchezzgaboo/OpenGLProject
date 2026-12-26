@@ -79,7 +79,7 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     std::string text = value;
     std::replace(text.begin(), text.end(), '~', ' ');
     if (name.rfind("look_", 0) == 0) { look.set(name.substr(5), value); return; }
-    if (name == "stage") stage = std::clamp(whole, 0, 2);
+    if (name == "stage") stage = std::clamp(whole, 0, 3);
     else if (name == "space") space = whole != 0;
     else if (name == "painted") painted = whole != 0;
     else if (name == "open") open = whole != 0;
@@ -179,6 +179,15 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
                 if (const auto f = formula("feed")) w.voltsAt = f;
                 if (const auto f = formula("ohms")) w.ohmsAt = f;
             }
+        }
+        // The wires of a coil with a gauge, and the enamel and the air between them
+        q.wire.copper = std::max(amount("wire", 0), 0.0); q.wire.strands = std::max((int)std::lround(amount("strands", 1)), 1);
+        if (const double fill = amount("fill", 0); q.wire.copper > 0 && fill > 0 && m.conductivity > 0 && !q.solid) {
+            q.fill = std::min(fill, 0.95);
+            if (study == FemProblem::Magnetic) {
+                if (!(o.study == FemProblem::Magnetic && o.moves())) q.wound = woundMaterial(q.wire.copper, q.fill, m.conductivity, p.frequency);
+                m.conductivity *= q.fill / q.wound.skin;
+            } else if (study == FemProblem::Heat) { m.heat = woundHeat(m.heat, q.fill); m.capacity = q.fill * m.capacity + (1 - q.fill) * 1.6e6; }
         }
         p.parts.push_back(q);
     }

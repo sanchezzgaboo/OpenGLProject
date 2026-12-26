@@ -20,30 +20,41 @@ static std::vector<double> joined(std::vector<double> v) {
     return out;
 }
 
-// From the faces of the parts: equal steps between two of them, and longer and longer ones outside. thin: the step next to the faces of each space
-// between two of them, where a current goes in a thin layer, or 0
-static std::vector<double> gridOf(const std::vector<double>& faces, const std::vector<double>& thin, double step, double span) {
+// From the faces of the parts: equal steps between two of them, and longer and longer ones outside. Near some faces the field changes in a short
+// distance, and the steps start small there and grow. thin: for the space between two faces, where a current goes in a thin layer. edge: for each
+// face, as the ones around a gap. 0: nothing special. least: steps between two faces, or 0
+static std::vector<double> gridOf(const std::vector<double>& faces, const std::vector<double>& thin, const std::vector<double>& edge, const std::vector<int>& least, double step, double span) {
     std::vector<double> in = {faces[0]};
+    const auto start = [&](size_t face, double other) { const double v = edge[face] > 0 ? std::min(edge[face], step) : step; return other > 0 ? std::min(v, other) : v; };
     for (size_t i = 1; i < faces.size(); i++) {
-        const double l = faces[i] - faces[i - 1];
-        if (thin[i - 1] > 0 && thin[i - 1] < std::min(step, l / 2)) {
-            std::vector<double> half = {0};
-            for (double s = thin[i - 1]; half.back() < l / 2; s = std::min(1.5 * s, step)) half.push_back(half.back() + s);
-            const double fit = l / 2 / half.back();
-            for (size_t k = 1; k < half.size(); k++) in.push_back(faces[i - 1] + half[k] * fit);
-            for (size_t k = half.size() - 1; k-- > 0;) in.push_back(faces[i] - half[k] * fit);
+        const double l = faces[i] - faces[i - 1], a = start(i - 1, thin[i - 1]), b = start(i, thin[i - 1]);
+        if (std::min(a, b) < std::min(step, l / 2)) {
+            // The number of steps until x is the integral of 1 / size, where the size grows with the distance to both faces
+            const int many = 400;
+            const double grow = thin[i - 1] > 0 ? 0.4 : 0.45;         // each step is 1.5 times the one before in a layer of current, and 1.57 at a gap
+            std::vector<double> count(many + 1, 0);
+            const double low = std::min(a, b), part = std::log1p(l / 2 / low);
+            const auto place = [&](int k) { const double u = 2.0 * k / many; return u <= 1 ? low * std::expm1(part * u) : l - low * std::expm1(part * (2 - u)); };
+            for (int k = 1; k <= many; k++) { const double x0 = place(k - 1), x1 = place(k), x = (x0 + x1) / 2; count[k] = count[k - 1] + (x1 - x0) / std::min({step, a + grow * x, b + grow * (l - x)}); }
+            const int n = std::max({2, least[i - 1], (int)std::ceil(count[many] - 0.2)});
+            for (int k = 1, at = 0; k < n; k++) {
+                const double wanted = count[many] * k / n;
+                while (count[at + 1] < wanted) at++;
+                in.push_back(faces[i - 1] + place(at) + (place(at + 1) - place(at)) * (wanted - count[at]) / (count[at + 1] - count[at]));
+            }
+            in.push_back(faces[i]);
             continue;
         }
-        const int n = std::max(l < 0.02 * span ? 1 : 2, (int)std::ceil(l / step - 1e-6));
+        const int n = std::max({l < 0.02 * span ? 1 : 2, least[i - 1], (int)std::ceil(l / step - 1e-6)});
         for (int k = 1; k <= n; k++) in.push_back(faces[i - 1] + l * k / n);
     }
-    std::vector<double> before;
     const double far = 2.6 * span;
-    for (double d = step, x = 0; x < far; d *= 1.25) { x += d; before.push_back(x); }
+    const auto away = [&](size_t face) { std::vector<double> out; for (double d = start(face, 0), x = 0; x < far; d *= d < step ? 1.45 : 1.25) { x += d; out.push_back(x); } return out; };
+    const std::vector<double> before = away(0), after = away(faces.size() - 1);
     std::vector<double> out;
     for (size_t i = before.size(); i-- > 0;) out.push_back(in.front() - before[i]);
     out.insert(out.end(), in.begin(), in.end());
-    for (const double x : before) out.push_back(in.back() + x);
+    for (const double x : after) out.push_back(in.back() + x);
     return out;
 }
 
@@ -85,15 +96,34 @@ bool Solids::prepare(int bricks) {
             }
         }
     }
+    std::vector<double> edge[3];
+    for (int k = 0; k < 3; k++) edge[k].assign(faces[k].size(), 0);
+    for (const BuildPart& p : parts) {
+        std::vector<double> sharp[3];
+        p.edges(sharp);
+        for (int k = 0; k < 3; k++) for (const double x : sharp[k]) {
+            const size_t i = std::min_element(faces[k].begin(), faces[k].end(), [&](double a, double b) { return std::fabs(a - x) < std::fabs(b - x); }) - faces[k].begin();
+            const double here = std::max(p.gap / 6, span / 5000);
+            edge[k][i] = edge[k][i] > 0 ? std::min(edge[k][i], here) : here;
+        }
+    }
+    // Inside of a wire the field is a ramp, and its square needs some bricks. It is what makes the leakage and the losses between the turns
+    std::vector<int> least[3];
+    for (int k = 0; k < 3; k++) least[k].assign(faces[k].size(), 0);
+    for (size_t p = 0; p < parts.size(); p++) if (const BuildPart& b = parts[p]; b.kind == BuildPart::Coil && b.around != BuildPart::Ring && (problem.parts[p].fill > 0 || exact < 1e-6)) for (const int k : {b.first(), b.second()}) {
+        const double inner = b.around == BuildPart::Round ? b.hole : k == b.first() ? b.width / 2 : b.depth / 2;
+        for (size_t i = 0; i + 1 < faces[k].size(); i++) if (const double x = std::fabs((faces[k][i] + faces[k][i + 1]) / 2 - b.at[k]); x > inner && x < inner + b.thick)
+            least[k][i] = std::max(least[k][i], (int)std::ceil(6 * (faces[k][i + 1] - faces[k][i]) / b.thick - 1e-6));
+    }
     const auto share = [&](int k) { return std::sqrt((faces[k].back() - faces[k].front()) / span); };      // a long side has longer steps
     for (int k = 0; k < 40; k++) {
         const double step = std::sqrt(low * high);
         double all = 1;
-        for (int d = 0; d < 3; d++) all *= gridOf(faces[d], thin[d], step * share(d), span).size() - 1.0;
+        for (int d = 0; d < 3; d++) all *= gridOf(faces[d], thin[d], edge[d], least[d], step * share(d), span).size() - 1.0;
         (all > bricks ? low : high) = step;
     }
     for (int k = 0; k < 3; k++) {
-        s.lines[k] = gridOf(faces[k], thin[k], high * share(k), span);
+        s.lines[k] = gridOf(faces[k], thin[k], edge[k], least[k], high * share(k), span);
         n[k] = s.size[k] = (int)s.lines[k].size();
         c[k] = n[k] - 1;
         for (int i = 0; i < c[k]; i++) h[k].push_back((s.lines[k][i + 1] - s.lines[k][i]) * unit);
@@ -176,6 +206,8 @@ bool Solids::prepare(int bricks) {
     }
     resist();
     coils = (int)s.coils.size(); sources = coils + magnets;
+    for (size_t p = 0; p < parts.size(); p++) if (problem.parts[p].wound.mu != 1.0) iron[p].mu = problem.parts[p].wound.mu.real();
+    for (int q = 0; q < cells; q++) if (const int p = s.part[q]; p >= 0 && problem.parts[p].wound.mu != 1.0) wounds.push_back(q);
     // Magnetic voltage of each coil with 1 A along each side: the integral of its potential
     for (auto& g : given) g.resize(coils);
     parallelFor(coils * 3, [&](int job) {
@@ -239,11 +271,11 @@ bool Solids::prepare(int bricks) {
 // Warm metals have more resistance
 void Solids::resist() {
     for (SolidSolution::Coil& coil : s.coils) {
-        coil.resistance = 0;
+        coil.resistance = coil.direct = 0;
         for (const int p : coil.parts) {
             const FemPart& f = problem.parts[p];
             const double area = parts[p].wireArea() * unit * unit, conductivity = f.material.conductivity;
-            if (conductivity > 0 && area > 0) coil.resistance += f.turns * f.turns * parts[p].turnLength() * unit / (conductivity * area);
+            if (conductivity > 0 && area > 0) { const double ohms = f.turns * f.turns * parts[p].turnLength() * unit / (conductivity * area); coil.resistance += ohms; coil.direct += ohms / f.wound.skin; }
         }
     }
 }
@@ -289,6 +321,20 @@ void Solids::linkages() {                          // flux of each source throug
         Complex sum = 0;
         for (int d = 0; d < 3; d++) for (int i = 0; i + m.stride[d] < m.n; i++) if (given[d][a][i] != 0) sum += given[d][a][i] * m.side[d][i] * voltage(b, d, i);
         inductance[a * coils + b] = inductance[b * coils + a] = sum;
+    }
+    near.assign(wounds.empty() ? 0 : parts.size(), std::vector<Complex>(coils * coils, 0));
+    std::vector<Complex> field(coils);
+    for (const int q : wounds) {
+        const int p = s.part[q], k = q / (c[0] * c[1]), j = q / c[0] % c[1], i = q % c[0], at = node(i, j, k), place[] = {i, j, k};
+        const double lag = -MU0 * problem.parts[p].wound.mu.imag() * h[0][i] * h[1][j] * h[2][k];
+        for (int d = 0; d < 3; d++) for (int e = 0; e < 4; e++) {
+            for (int a = 0; a < coils; a++) field[a] = voltage(a, d, at + (e & 1) * m.stride[(d + 1) % 3] + (e >> 1) * m.stride[(d + 2) % 3]) / h[d][place[d]];
+            for (int a = 0; a < coils; a++) for (int b = 0; b < coils; b++) {
+                const double w = lag * filled(q, d, e) / 4;
+                inductance[a * coils + b] -= Complex(0, w) * field[a] * field[b];
+                near[p][a * coils + b] += w * field[a] * std::conj(field[b]);
+            }
+        }
     }
 }
 void Solids::circuits() {
@@ -375,7 +421,7 @@ void Solids::steepen() {
     }
 }
 void Solids::newton() {
-    total.assign(m.n, 0);
+    if (follow == 0 || (int)total.size() != m.n) total.assign(m.n, 0); else for (double& v : total) v *= follow;
     std::vector<double> source[3], step(m.n), before(m.n), wrong(m.n);
     for (int d = 0; d < 3; d++) {
         source[d].assign(m.n, 0);
@@ -470,10 +516,12 @@ void Solids::solve(bool again) {
         magnetize();
         if (round + 1 == most && std::fabs(now - before) > 0.02 * now) s.warning = "The iron is very saturated, and its state still changes a little";
     }
-    parallelFor(sources, [&](int k) { if (!(joined || amperes[k] != 0.0) || saturates || (joined && !(omega > 0))) respond(k, 1e-5); });
+    parallelFor(sources, [&](int k) { if (!(joined || amperes[k] != 0.0) || saturates || (joined && !(omega > 0))) respond(k, exact); });
     linkages();
     s.inductance.clear();
     for (const Complex& v : inductance) s.inductance.push_back(v.real());
+    s.nearby.clear();
+    for (const auto& all : near) for (const Complex& v : all) s.nearby.push_back(omega * v.real());
     s.unknowns = induces ? metals->unknowns() : m.n;
     if (!converges) s.warning = "The induced currents did not settle, so they are not exact";
     for (const int k : steps) s.steps += k;
@@ -486,7 +534,7 @@ void Solids::solve(bool again) {
 
 void Solids::reset() {
     for (SolidSolution::Part& p : s.parts) { SolidSolution::Part q; q.solid = p.solid; p = q; }
-    for (SolidSolution::Coil& coil : s.coils) coil.linkage = 0;
+    for (SolidSolution::Coil& coil : s.coils) { coil.linkage = 0; coil.near = 0; }
     s.induced = s.dense = s.energy = s.core = s.lost = s.highest = 0;
 }
 
@@ -501,7 +549,7 @@ void Solids::rewarm(const std::vector<double>& degrees) {
     }
     // Only the wires have currents, so the field of 1 A in each coil is the same one
     for (SolidSolution::Part& p : s.parts) p.lost = 0;
-    for (SolidSolution::Coil& coil : s.coils) coil.linkage = 0;
+    for (SolidSolution::Coil& coil : s.coils) { coil.linkage = 0; coil.near = 0; }
     s.lost = s.core;
     if (std::any_of(problem.windings.begin(), problem.windings.end(), [](const FemWinding& q) { return !q.open; })) circuits();
     coilResults();

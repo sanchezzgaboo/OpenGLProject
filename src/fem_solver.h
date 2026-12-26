@@ -79,6 +79,9 @@ template <class T> struct Solver {
     const FemPart* part(int triangle) const { const int r = mesh.triangles[triangle].region; return r < 0 ? nullptr : &p.parts[r]; }
     bool eddy(const FemPart* q) const { return (omega > 0 || (stepping && magnetic)) && q && q->solid && q->material.conductivity > 0; }
 
+    // Of the wires of a coil together: 1 / (mu0 mu), complex when they lose energy
+    static Complex reluctance(const FemPart& q) { return q.wound.mu == 1.0 ? Complex(1 / (MU0 * q.material.mu)) : 1.0 / (MU0 * q.wound.mu); }
+
     // d/dx and d/dy of A, or of r A divided by r
     dvec2 slope(const Spot& s, int i) const { return magnetic && axial ? dvec2(s.g[i].x + s.n[i] / s.p.x, s.g[i].y) : s.g[i]; }
 
@@ -220,7 +223,7 @@ template <class T> struct Solver {
                     const double w = size[(size_t)t * 7 + k];
                     dvec2 g[6];
                     for (int i = 0; i < 6; i++) g[i] = slope(s, i);
-                    double c = heat ? m.heat : electric ? EPS0 * m.epsilon : 1 / (MU0 * m.mu), bend = 0;
+                    double c = heat ? m.heat : electric ? EPS0 * m.epsilon : q ? reluctance(*q).real() : 1 / MU0, bend = 0;
                     dvec2 now(0);
                     if (x) {
                         now = gradient(t, k, *x);
@@ -233,6 +236,7 @@ template <class T> struct Solver {
                         }
                     }
                     for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) l.k[i * 6 + j] += T(w * (c * glm::dot(g[i], g[j]) + bend * glm::dot(now, g[i]) * glm::dot(now, g[j])));
+                    if constexpr (std::is_same_v<T, Complex>) if (magnetic && q) if (const double lag = reluctance(*q).imag(); lag != 0) for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) l.k[i * 6 + j] += Complex(0, w * lag * glm::dot(g[i], g[j]));
                     if constexpr (std::is_same_v<T, Complex>) if (eddy(q)) for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) l.k[i * 6 + j] += Complex(0, w * omega * m.conductivity * s.n[i] * s.n[j]);
                     const double keeps = !stepping ? 0 : heat ? m.capacity : eddy(q) ? m.conductivity : 0;       // what does not let it change at once
                     if constexpr (std::is_same_v<T, double>) if (keeps > 0) {
@@ -488,7 +492,7 @@ template <class T> struct Solver {
                 FemSolution::Field g{0, 0};
                 Complex a(0), da(0);
                 for (int i = 0; i < 6; i++) { const auto& e = out.field[out.smooth[(size_t)t * 6 + i]]; g.x += s.n[i] * e.x; g.y += s.n[i] * e.y; a += s.n[i] * Complex(x[mesh.triangles[t].v[i]]); if (omega > 0 || stepping) da += s.n[i] * change(mesh.triangles[t].v[i]); }
-                const double b = strength(f), c = heat ? 1 / m.heat : electric ? EPS0 * m.epsilon : 1 / (MU0 * m.mu);
+                const double b = strength(f), c = heat ? 1 / m.heat : electric ? EPS0 * m.epsilon : q ? reluctance(*q).real() : 1 / MU0;
                 const double d = std::norm(f.x - g.x) + std::norm(f.y - g.y);
                 sumWrong += w * c * d; all += w * c * b * b;
                 // Near the axis there is little volume, but the field has to be good there too
@@ -507,6 +511,7 @@ template <class T> struct Solver {
                         const double heat = m.lossK * std::pow(p.frequency, m.lossF) * std::pow(top, m.lossB) * w;
                         sum.core += heat; sum.lost += heat;
                     }
+                    if (const double lag = reluctance(*q).imag(); omega > 0 && lag > 0) { const double heat = omega / 2 * lag * b * b * w; sum.near += heat; sum.lost += heat; }
                     Complex j = q->all(omega > 0) / areas[r];
                     if (eddy(q)) {
                         j = m.conductivity * (sum.volts * (axial ? 1 / (2 * PI * s.p.x) : 1 / p.depth) - da);

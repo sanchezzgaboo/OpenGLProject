@@ -117,7 +117,7 @@ The current when it is connected is in the part of time. The losses of the core 
 - **Windings**: regions with a number of turns, instead of each wire.
 - **Circuit**: `v = R i + d(flux linkage)/dt` for each winding, solved together with the field. So the input is a voltage, as in a real transformer, and not a current.
 - **Results**: magnetizing and leakage inductance, voltages with load, the current when it is connected (inrush), losses in copper and core, efficiency and temperature.
-- **Equivalent circuit** calculated from the field, to compare it with the tests of open circuit and short circuit.
+- **Equivalent circuit** calculated from the field, as the tests of open circuit and short circuit. [Done in 3D](FEM.md#the-circuit-of-a-transformer), with the gauge of the wires.
 - **Sheets of the core**: not drawn one by one. A material that behaves like all of them together, with its losses from a formula.
 
 Compare with: the ratio of turns, the leakage formula of two concentric windings, FEMM, and the measurements of a real transformer if there is one in the laboratory.

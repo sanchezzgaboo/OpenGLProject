@@ -93,6 +93,7 @@ void UI::askMaterials(double seconds) {
 
 void UI::materialsPanel(float width) {
     MaterialOptions& o = graph.mat;
+    if (o.stage == MaterialOptions::Circuit && (!o.space || o.study != FemProblem::Magnetic)) o.stage = MaterialOptions::Field;
     const float pad = 10 * scale_, gap = 6 * scale_;
     const ImVec4 accent = vec(theme_.palette[settings.accent], 0.45f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8 * scale_, 4 * scale_});
@@ -112,7 +113,7 @@ void UI::materialsPanel(float width) {
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
     const bool magnetic = o.study == FemProblem::Magnetic, electric = o.study == FemProblem::Electric, heat = o.study == FemProblem::Heat, wave = o.study == FemProblem::Wave;
     const float small = 2 * scale_;
-    const bool space = o.space, building = o.stage == MaterialOptions::Build, elements = o.stage == MaterialOptions::Elements, results = o.stage == MaterialOptions::Field;
+    const bool space = o.space, building = o.stage == MaterialOptions::Build, elements = o.stage == MaterialOptions::Elements, results = o.stage == MaterialOptions::Field, circuit = o.stage == MaterialOptions::Circuit;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
     label("View");
     if (choice("2D cut", !o.space, "The cut of the parts at z = 0. It has all the studies, and what changes with time") && o.space) { o.space = graph.is3D = false; fitMaterials_ = true; }
@@ -122,16 +123,17 @@ void UI::materialsPanel(float width) {
         o.space = graph.is3D = true; fitMaterials_ = true;
     }
     label("Step");
-    static const char* const steps[] = {"1 Build", "2 Mesh", "3 Field"}, * const doing[] = {"Put the cores, the coils and the magnets, and write their sizes. Nothing is calculated yet",
-        "The space is divided in small pieces, that are smaller where the field changes more", "The field that these parts have, and what can be measured in it"};
-    for (int i = 0; i < 3; i++) {
+    static const char* const steps[] = {"1 Build", "2 Mesh", "3 Field", "4 Circuit"}, * const doing[] = {"Put the cores, the coils and the magnets, and write their sizes. Nothing is calculated yet",
+        "The space is divided in small pieces, that are smaller where the field changes more", "The field that these parts have, and what can be measured in it",
+        "The circuit of a transformer or an inductor: its resistances, its inductances and what the core loses, to use it in another program"};
+    for (int i = 0; i < (space && magnetic ? 4 : 3); i++) {
         if (i) ImGui::SameLine(0, small);
         if (choice(steps[i], o.stage == i, doing[i])) o.stage = i;
     }
     ImGui::SetCursorPosX(pad);
     ImGui::PushTextWrapPos(width - pad);
-    static const char* const now[2][3] = {{"Add parts and write their sizes. Drag a part to move it, and its blue points to change it.", "Each triangle has a simple formula for the field. All of them together are the finite elements (FEM).", "The field that satisfies the equations in all the triangles at the same time."},
-        {"Add parts and write their sizes. In the 2D cut they can also be moved with the mouse.", "The parts and the air are divided in bricks. The field is calculated at their corners.", "The field that satisfies the equations in all the bricks at the same time."}};
+    static const char* const now[2][4] = {{"Add parts and write their sizes. Drag a part to move it, and its blue points to change it.", "Each triangle has a simple formula for the field. All of them together are the finite elements (FEM).", "The field that satisfies the equations in all the triangles at the same time.", ""},
+        {"Add parts and write their sizes. In the 2D cut they can also be moved with the mouse.", "The parts and the air are divided in bricks. The field is calculated at their corners.", "The field that satisfies the equations in all the bricks at the same time.", "What these parts are for a circuit, from their field. The first winding needs a source, and the second one can have a load."}};
     ImGui::TextDisabled("%s", now[space][o.stage]);
     ImGui::PopTextWrapPos();
     if (building) {
@@ -147,7 +149,7 @@ void UI::materialsPanel(float width) {
         if (ImGui::Button("Ready-made...")) ImGui::OpenPopup("readymade");
         tooltip("All the parts of a device, that can be changed later");
         if (ImGui::BeginPopup("readymade")) {
-            for (const auto& [name, id] : {std::pair<const char*, const char*>{"Transformer", "transformer"}, {"Inductor with a gap", "inductor"}, {"Solenoid with a plunger", "solenoid"}, {"Toroid", "toroid"}}) if (ImGui::MenuItem(name)) build(id);
+            for (const auto& [name, id] : {std::pair<const char*, const char*>{"Transformer", "transformer"}, {"Transformer with its wire gauges", "mains"}, {"Inductor with a gap", "inductor"}, {"Inductor with its wire gauge", "choke"}, {"Solenoid with a plunger", "solenoid"}, {"Toroid", "toroid"}}) if (ImGui::MenuItem(name)) build(id);
             ImGui::EndPopup();
         }
     }
@@ -195,13 +197,14 @@ void UI::materialsPanel(float width) {
         ImGui::SameLine(0, 2 * scale_);
         if (choice("In the plane", o.flat, "The electric field is in the plane and the magnetic one goes in and out of the screen. The currents of the pieces are then small loops, in volts")) o.flat = true;
     }
-    if ((magnetic || heat) && results) {
+    if ((magnetic || heat) && (results || circuit)) {
         label("Frequency");
         textBox(0, "frequency", o.frequency, "0", rest(70), "Of all the currents, in Hz. The values are the largest ones of each turn. It can be the name of a slider");
         after("Hz");
         const bool still = !o.evolves;
-        if (magnetic && o.hertz > 0 && still) ImGui::SameLine(0, gap);
-        if (magnetic && o.hertz > 0 && still && choice("Moving", o.moving, "The field at each moment, very slowly. If not, the largest one at each place")) o.moving = !o.moving;
+        if (circuit) {}
+        else if (magnetic && o.hertz > 0 && still) ImGui::SameLine(0, gap);
+        if (!circuit && magnetic && o.hertz > 0 && still && choice("Moving", o.moving, "The field at each moment, very slowly. If not, the largest one at each place")) o.moving = !o.moving;
     }
     if ((magnetic || heat) && results) {
         label("Time");

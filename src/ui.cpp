@@ -329,7 +329,7 @@ void UI::frame(double seconds) {
     if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; sweep_ = {}; }
     if (graph.simulate) askEquations(seconds); else { simulator_.clear(); simSheet_ = nullptr; simBlock_ = nullptr; }
     if (graph.antenna) askAntenna(seconds); else { antennas_.clear(); antennaSheet_ = nullptr; }
-    if (graph.materials) askMaterials(seconds); else { materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; materialMovie_.clear(); materialHigh_ = 0; solids_.clear(); solidNow_ = nullptr; looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; }
+    if (graph.materials) askMaterials(seconds); else { materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; materialMovie_.clear(); materialHigh_ = 0; solids_.clear(); designs_.clear(); solidNow_ = nullptr; looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; }
     makeCloud();
     if (graph.wave) askLine(seconds); else { lines_.clear(); lineHigh_ = 0; }
     if (graph.quantum) askQuantum(seconds); else { quantum_.clear(); quantumPainting_ = nullptr; quantumBlock_ = nullptr; quantumFit_.clear(); }
@@ -948,7 +948,7 @@ JobPtr UI::jobOf(const Expression& e) const {
 }
 
 bool UI::waiting() const {
-    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (materials_.job() || solids_.job())) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
+    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (materials_.job() || solids_.job() || designs_.job())) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
 }
 
 void UI::labels3D() {

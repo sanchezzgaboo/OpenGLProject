@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A transformer of a converter at 100 kHz. Its wires have many thin strands. Change them for one solid wire, AWG 18 with 1 strand, and look at how many times larger the resistance is than with a constant current.
+Materials space=1 stage=3 unit=2 frequency=10^5
+color=0 at_part=core at_shape=e at_of=ferrite at_w=42.15 at_h=42 at_leg=11.95 at_depth=14.95 : Core
+color=1 at_part=coil at_w=14 at_depth=17 at_length=26 at_winding=1 at_turns=24 at_feed=200 at_wire=0.1 at_strands=60 : Primary
+color=2 at_part=coil at_over=0.3 at_length=26 at_winding=2 at_turns=6 at_ohms=5 at_wire=0.1 at_strands=200 : Secondary

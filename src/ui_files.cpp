@@ -363,6 +363,7 @@ void UI::menus() {
             option("Simulation", settings.showOptions);
             option("Graph of the cuts", settings.showCuts);
             option("Graph in time", settings.showTime);
+            option("Circuit of a transformer", settings.showCircuit);
             option("Performance", settings.performance, "Ctrl+P");
             option("Scale of colors", settings.showLegend);
             option("Buttons of the view", settings.showButtons);

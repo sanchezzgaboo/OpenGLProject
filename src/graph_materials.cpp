@@ -127,6 +127,8 @@ std::string Graph::fitCoil(Expression& coil) {
     const Leg& l = *best;
     const double gap = 0.06 * l.width, room = l.room - outer - 2 * gap;
     if (room < 0.1 * gap) return "There is no space left around the legs of the core";
+    const auto has = [&](const char* name) { const auto it = coil.start.find(name); return it != coil.start.end() && it->second.find_first_not_of(' ') != std::string::npos; };
+    if (has("wire")) { if (outer > 0) coil.start["over"] = write(0.02 * l.width); else coil.start.erase("over"); }
     coil.start["axis"] = "y";
     coil.start["around"] = l.round ? "round" : "square";
     const double inside = l.width + 2 * (outer + gap);
@@ -166,6 +168,28 @@ void Graph::analyzeParts(const std::function<double(const std::string&)>& number
         if (written(word("turns"))) { const double t = number(word("turns")); if (t > 0) p.turns = t; } else p.turns = 100;
         // What cannot be built
         std::string wrong;
+        if (p.kind == BuildPart::Coil && written(word("wire"))) {
+            const double unit = mat.unit == 0 ? 1 : mat.unit == 1 ? 0.01 : 0.001;
+            p.wire.copper = wireDiameter(word("wire"), [](const std::string& t, void* f) { return (*(const std::function<double(const std::string&)>*)f)(t); }, (void*)&number);
+            if (const double n = written(word("strands")) ? number(word("strands")) : 1; n >= 1 && n < 1e6) p.wire.strands = (int)std::lround(n);
+            if (!(p.wire.copper > 0)) wrong = "Its wire must be a gauge, as AWG 24, or a diameter in mm";
+            else {
+                if (p.around != BuildPart::Ring && written(word("over"))) if (const double v = number(word("over")); v >= 0) p.over = v;
+                if (p.over >= 0) {
+                    const BuildPart* below = nullptr;
+                    for (const Expression& q : expressions) {
+                        if (q.id == e.id) break;
+                        if (q.part && q.visible && q.part->kind == BuildPart::Coil && q.part->axis == p.axis && q.part->around == p.around && glm::length(q.part->at - p.at) < 1e-6 * (1 + glm::length(p.at))) below = q.part.get();
+                    }
+                    if (!below) wrong = "There is no coil under it, at the same place. Write its hole, or remove the insulation";
+                    else { p.width = below->width + 2 * (below->thick + p.over); p.depth = below->depth + 2 * (below->thick + p.over); p.hole = below->hole + below->thick + p.over; }
+                }
+                p.layers = p.around == BuildPart::Ring ? layersInRing(p.wire, p.turns, p.hole * unit) : layersOf(p.wire, p.turns, p.length * unit);
+                p.thick = p.layers.thick / unit;
+                if (p.layers.count == 0) wrong = "These turns do not fit in the hole of the ring. Use fewer turns or a thinner wire";
+                else if (p.around != BuildPart::Ring && p.wire.outer() > p.length * unit) wrong = "This wire is thicker than the length of the coil";
+            }
+        }
         if (p.kind == BuildPart::Core) {
             const bool two = p.shape == BuildPart::E || p.shape == BuildPart::Pot;
             if (!(p.width > 0 && p.height > 0 && p.depth > 0 && p.leg > 0)) wrong = "Its sizes must be larger than 0";
@@ -187,6 +211,13 @@ void Graph::analyzeParts(const std::function<double(const std::string&)>& number
         if (e.visible && p.kind == BuildPart::Core && p.shape != BuildPart::Pot) depth = std::max(depth, p.depth);
         if (e.visible && p.kind == BuildPart::Block) blocks = std::max(blocks, p.depth);
         if (e.visible && p.kind == BuildPart::Coil && p.around == BuildPart::Square && !depth) blocks = std::max(blocks, p.depth);
+    }
+    // Against the iron of a core that it goes around
+    for (Expression& e : expressions) if (e.part && e.part->kind == BuildPart::Coil && e.part->wire.copper > 0 && e.part->around != BuildPart::Ring) {
+        const BuildPart& p = *e.part;
+        for (const Expression& q : expressions) if (q.part && q.visible && q.part->kind == BuildPart::Core && e.note.empty()) {
+            if (p.hits(*q.part)) { char t[160]; std::snprintf(t, sizeof t, "It does not fit in the core: it has %d layers of wire, that are %.3g thick. Use a thinner wire, fewer turns or a larger core", p.layers.count, p.thick); e.note = t; }
+        }
     }
     partDepth_ = depth > 0 ? depth : blocks;
 }
@@ -240,6 +271,10 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
         const bool coil = e.part && e.part->kind == BuildPart::Coil;
         if (coil) {
             piece->amounts["turns"] = e.part->turns;
+            if (e.part->wire.copper > 0) {
+                piece->amounts["wire"] = e.part->wire.copper; piece->amounts["strands"] = e.part->wire.strands;
+                piece->amounts["fill"] = e.part->fill(mat.unit == 0 ? 1 : mat.unit == 1 ? 0.01 : 0.001);
+            }
             if (!piece->amounts.count("winding") && !piece->amounts.count("current")) piece->amounts["current"] = 1;
         }
         // A formula with t

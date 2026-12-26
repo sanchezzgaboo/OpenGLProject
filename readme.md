@@ -486,11 +486,12 @@ Limits:
 
 ## Pieces of iron, copper, magnets and insulators
 
-The part **Materials** of **Simulate** has three steps, and you can go back to any of them:
+The part **Materials** of **Simulate** has four steps, and you can go back to any of them:
 
 1. **Build**: put cores, coils, magnets, blocks and cylinders, and write their sizes. Nothing is calculated.
 2. **Mesh**: how the parts and the air are divided in small pieces. Each one has a simple formula for the field.
 3. **Field**: the field that satisfies the equations in all the pieces at the same time, and its results.
+4. **Circuit**, in 3D: the circuit of a transformer or an inductor, [see below](#the-circuit-of-a-transformer-or-an-inductor).
 
 ![Build, mesh and field](docs/build.png)
 
@@ -501,7 +502,9 @@ The part **Materials** of **Simulate** has three steps, and you can go back to a
 - **Core** is a frame of iron with its width, height, leg and depth, and an air gap. It can have one window, two (E), be open (U), or be a pot.
 - **Coil** has its turns, and goes to the first free leg of the core. **Fit to core** does it again when the core changes. It can also be round, or go around a ring. A dot is a wire whose current comes to you, and a cross one that goes away.
 - **Magnet**, **Block** and **Cylinder** are the other parts. The button with the name of the material changes it.
-- **Ready-made** has a transformer, an inductor with a gap, a solenoid with a plunger, and a toroid.
+- **Gauge** is the wire of a coil: `AWG 24`, or the diameter of its metal in mm. Then the thickness of the coil is calculated from its layers, with their enamel, and there is a message if it does not fit in the core. **strands** is for Litz wire, and **over the last coil by** puts a coil around the one before it.
+- **Size...** has the sizes of some cores that can be bought.
+- **Ready-made** has transformers and inductors, with and without the gauge of their wires, a solenoid with a plunger, and a toroid.
 - In the 2D cut, drag a part to move it, with the coils that it has, and drag its points to change its sizes. All the sizes can have sliders.
 
 **2D cut** and **3D** are the same parts. The cut supposes that the drawing is the same along all the depth, and it has all the studies below. In 3D the parts have their real depth, so there is also the field that leaves at the front and at the back.
@@ -516,6 +519,33 @@ The part **Materials** of **Simulate** has three steps, and you can go back to a
 - **Cut open** removes the parts in front of the plane, and **Field** paints the iron with the field that it has inside.
 - The iron saturates, and with a **Frequency** there are induced currents in the solid metals, see below. The regions with inequalities are not in 3D.
 - It is an approximation with bricks, and round parts have steps. In the tests the field of coils, magnets and gaps has errors of up to 3 %, a deep closed core differs up to 8 % from the 2D elements, and the force has an error of about 12 %. The panel says how much the energy changed with the last bricks. With **Fine** it is slower and better. [How it works](docs/FEM.md#in-3d).
+
+### The circuit of a transformer or an inductor
+
+![Circuit of a transformer and of an inductor](docs/circuit.png)
+
+*A transformer of 120 V and 60 Hz, and an inductor of 100 kHz, from their core, their turns and their wires.*
+
+Draw the core and one or two coils, write their turns and their gauge, and choose **4 Circuit**. The coils of a transformer need a number of **Winding**, the first one a source **V**, and the second one can have a load **R**.
+
+- **Transformer**: the resistance of each coil, the leakage of each one, the inductance and the resistance of the core, and the ideal transformer. Also the voltage with and without the load, the regulation, the losses and the efficiency.
+- **Inductor**: its resistance, its inductance, the losses of the core, and the inductance that is left over a constant current. The point is where it has lost 10 %, which is how the makers of cores give the saturation.
+- **Copy for SPICE** has the same circuit as a text, to paste it in another simulator.
+- The resistance includes the skin effect, and the currents that the field of all the turns makes inside of each wire. The panel says how many times larger it is than with a constant current.
+- All the voltages and currents are the largest ones of each turn, not the effective ones: 170 V is 120 V of a wall.
+
+How it was checked. [More, and how it works](docs/FEM.md#the-circuit-of-a-transformer):
+
+| | Compared with | Difference |
+|---|---|---|
+| Inductance of three E cores with a gap | NGSolve | 2 to 3 % |
+| The same | data sheets of TDK. Another maker gives 7 % more than TDK for the same core | 2 to 12 % more |
+| Current where a core saturates | data sheet of TDK, at 100 degrees | 3 % |
+| Resistance of 36 wires up to 300 kHz | FEMM, with each wire drawn | 1 to 5 % |
+| Leakage of two coils | NGSolve | 2 % |
+| Currents, voltages and losses with a load | the complete field in 3D with its load | 0.2 % |
+
+It is not a measured transformer. What it does not have: the capacitance between the turns, the hysteresis, the spaces between the pieces of a real core, that make the main inductance of a core without a gap smaller, more than two coils, and foil windings. The losses of the core come from a formula for a sine, and these formulas can easily be wrong by 30 %.
 
 ### Induced currents and heat in 3D
 
@@ -672,7 +702,7 @@ Limits of all the studies:
 - With a frequency the iron does not saturate. There is no hysteresis, and in time the losses of the core are not included.
 - There is no radiation of heat.
 - The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
-- It has not been compared with FEMM.
+- With FEMM only the wires of a coil have been compared.
 
 ## Quantum particles
 
@@ -955,6 +985,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/build.cpp`, `src/solid.cpp`, `src/ui_build.cpp` | Cores, coils and magnets with their sizes, their field in 3D, and their part of the interface |
 | `src/solid_currents.cpp`, `src/solid_heat.cpp`, `src/solid_results.cpp` | Induced currents, heat, and losses and forces in 3D |
 | `src/solid_time.cpp` | The same with time |
+| `src/wire.cpp`, `src/design.cpp`, `src/ui_design.cpp` | Gauges and layers of the wires and what they lose, and the circuit of a transformer or an inductor |
 | `src/yee.cpp`, `src/solid_waves.cpp` | Waves in 3D: the method of Yee, and the parts in it |
 | `src/ui_cuts.cpp` | Straight cuts and their graph |
 | `src/ui_windows.cpp` | Windows: where they are, and the space that they leave to the graph |
@@ -1080,6 +1111,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - [x] Cores, coils and magnets in 3D
 - [x] Induced currents and heat in 3D, of one frequency
 - [x] Magnetic fields, induced currents and heat in 3D with time
+- [x] Circuit of a transformer and an inductor from their core, turns and gauge
 - [ ] Any shape in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
 - [ ] Tables of data
 - [x] Save and open different files, and examples by topic

@@ -21,6 +21,11 @@ void Solids::coilResults() {
         s.lost += squares * std::norm(coil.amperes) * coil.resistance;
         for (const int p : coil.parts) if (const double area = parts[p].wireArea() * unit * unit, sigma = problem.parts[p].material.conductivity; sigma > 0 && area > 0)
             s.parts[p].lost += squares * std::norm(coil.amperes) * std::pow(problem.parts[p].turns, 2) * parts[p].turnLength() * unit / (sigma * area);
+        for (const int p : coil.parts) if (!near.empty()) {
+            double watts = 0;
+            for (int i = 0; i < coils; i++) for (int j = 0; j < coils; j++) watts += omega / 2 * (near[p][i * coils + j] * amperes[i] * std::conj(amperes[j])).real();
+            coil.near += watts; s.parts[p].lost += watts; s.lost += watts;
+        }
         const FemWinding* q = coil.winding >= 0 ? &problem.windings[coil.winding] : nullptr;
         const Complex source = q && !q->open ? (omega > 0 ? std::polar(q->volts, q->phase) : Complex(q->volts)) : 0.0;
         if (q && !q->open) {

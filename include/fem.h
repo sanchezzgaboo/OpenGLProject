@@ -2,6 +2,7 @@
 #define FEM_H
 
 #include "mesh.h"
+#include "wire.h"
 
 #include <complex>
 #include <functional>
@@ -25,7 +26,10 @@ struct FemMaterial {
     double lossK = 0, lossF = 1, lossB = 2;      // W/m3 of an alternating field: K f^F B^B (Steinmetz), for sheets and ferrites
 };
 struct FemPart {
-    FemMaterial material;
+    FemMaterial material;                        // of a coil with a gauge: of its wires and their enamel together
+    Gauge wire;
+    double fill = 0;                             // part of its section that is metal. 0: no gauge was written
+    Wound wound;
     // Magnetic field
     double amperes = 0;                          // through all its section: turns by current
     double turns = 1;
@@ -97,7 +101,7 @@ struct FemSolution {
         bool alone = true;
         Complex linkage = 0;                     // Wb: flux through all its turns
         Complex volts = 0, amperes = 0;          // of a solid one: the voltage along it, and its current
-        double lost = 0, core = 0;               // W. "lost" has both
+        double lost = 0, core = 0, near = 0;     // W. "lost" has all. near: in the wires of a coil, from the field of all its turns
         double charge = 0;                       // C
         double highest = 0, mean = 0;            // field, or temperature
         double coldest = 0, hottest = 0;

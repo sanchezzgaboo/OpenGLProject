@@ -34,7 +34,7 @@ void UI::space() {
 
 void UI::restoreLayout() {
     layoutAsked_ = true;
-    settings.showList = settings.showOptions = settings.showCuts = settings.showTime = settings.showLegend = settings.showButtons = settings.fitOptions = true;
+    settings.showList = settings.showOptions = settings.showCuts = settings.showTime = settings.showCircuit = settings.showLegend = settings.showButtons = settings.fitOptions = true;
     saveSettings_ = true;
 }
 

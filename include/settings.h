@@ -16,7 +16,7 @@ struct Settings {
     int accent = 0;              // color of the buttons, position in the palette
     float interfaceSize = 1;
     int panelWidth = 440;        // of the windows at the left side, when their layout is the first one
-    bool showList = true, showOptions = true, showCuts = true, showTime = true, showLegend = true, showButtons = true;   // windows that are not closed
+    bool showList = true, showOptions = true, showCuts = true, showTime = true, showCircuit = true, showLegend = true, showButtons = true;   // windows that are not closed
     bool fitOptions = true;      // the options of the simulations have the height that they need
     bool mathFont = true;        // expressions with letters like the ones of a book
     bool highlight = true;       // colors in the expressions

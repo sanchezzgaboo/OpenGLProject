@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Write the core, the turns and the gauge of each wire, and the program finds the circuit: the resistance of the copper, the leakage, the inductance that magnetizes the core, its losses, and the voltage with and without load. The voltages are the largest ones of each turn: 170 V is 120 V of a wall.
+Materials space=1 stage=3 frequency=60
+color=0 at_part=core at_shape=e at_of=sheets at_w=9.6 at_h=8 at_leg=3.2 at_depth=3.2 : Core
+color=1 at_part=coil at_w=3.5 at_depth=3.5 at_length=4.4 at_winding=1 at_turns=N at_feed=170 at_wire=AWG~21 : Primary
+color=2 at_part=coil at_over=0.05 at_length=4.4 at_winding=2 at_turns=76 at_ohms=8 at_wire=AWG~15 : Secondary
+color=3 min=200 max=450 step=10 : N = 360

@@ -36,7 +36,7 @@ struct MaterialOptions {
     double lapse = 0, parts = 0;                 // calculated from those two
     bool moves() const { return evolves && (study == FemProblem::Magnetic || study == FemProblem::Heat); }
     // The steps of the work: what is built, its elements, and the field. In 3D the parts are seen as "look" says
-    enum Stage { Build, Elements, Field };
+    enum Stage { Build, Elements, Field, Circuit };       // Circuit: only in 3D, see design.h
     int stage = Field;
     bool space = false;                          // in 3D
     bool painted = true, open = true;            // the parts have the color of the field, and they are cut by the plane

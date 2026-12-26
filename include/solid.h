@@ -21,9 +21,10 @@ struct SolidSolution {
     struct Part { double volume = 0, mean = 0, highest = 0, core = 0, lost = 0, dense = 0, coldest = 0, hottest = 0, warm = 0; glm::dvec3 force{0}; bool alone = true, body = false, solid = false; };      // lost: watts of its currents. dense: its largest one, in A/m2. solid: they are induced. warm: its mean temperature
     std::vector<Part> parts;                     // of the request
     // A coil, or several that are joined in series
-    struct Coil { int winding = -1; std::vector<int> parts; std::complex<double> amperes = 0, volts = 0, linkage = 0; double resistance = 0, load = 0, gives = 0; };
+    struct Coil { int winding = -1; std::vector<int> parts; std::complex<double> amperes = 0, volts = 0, linkage = 0; double resistance = 0, load = 0, gives = 0, direct = 0, near = 0; };      // direct: its resistance for a constant current. near: watts that the field of all the turns makes in its wires
     std::vector<Coil> coils;
     std::vector<double> inductance;              // of them, by rows
+    std::vector<double> nearby;                  // of each part, and by rows of two coils: ohms. The watts are half of ohms I_i conj(I_j). Or empty
     std::vector<float> j[3], ji[3];              // A/m2 that are induced in each brick, with the phase of h and hi. Or empty
     std::vector<float> heat;                     // W/m3 of them, on average
     double densest = 0;                          // moment when they are the largest ones

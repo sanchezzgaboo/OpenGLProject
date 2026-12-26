@@ -1,0 +1,33 @@
+#ifndef WIRE_H
+#define WIRE_H
+
+#include <complex>
+#include <string>
+
+// Round wires of a coil: their gauge, how the turns are placed, and what they lose when the current alternates. See docs/FEM.md
+struct Gauge {
+    double copper = 0;                           // diameter of the metal of one strand, in metres. 0: no gauge was written
+    int strands = 1;                             // insulated and twisted together (Litz wire), when there are more than one
+    double strand() const;                       // diameter with its enamel
+    double outer() const;                        // of the whole wire
+    double area() const;                         // of the metal of all its strands
+};
+double gaugeDiameter(double awg);                // in metres
+// "AWG 24", "24 AWG" or a diameter in mm. value: calculates a formula. 0 when it cannot be read
+double wireDiameter(const std::string& text, double (*value)(const std::string&, void*), void* context);
+
+// How the turns are placed: complete layers, one over the other
+struct Layers { int each = 0, count = 0; double thick = 0; };            // turns of a full layer, layers, and metres of all of them
+Layers layersOf(const Gauge& wire, double turns, double length);          // on a leg
+Layers layersInRing(const Gauge& wire, double turns, double hole);        // through the hole of a ring, where each layer has less space. count 0: it does not fit
+
+// The wires are not drawn one by one. Together they are a material with these properties (Meeker 2011 and 2012, that fits solutions of
+// round wires with finite elements), for a sinusoidal field.
+// skin: its resistance divided by the one of a constant current, only for the current of its own
+// mu: relative permeability. Its imaginary part is what the field of all the turns loses in them (proximity)
+struct Wound { double skin = 1; std::complex<double> mu = 1; };
+Wound woundMaterial(double diameter, double fill, double conductivity, double hertz);
+// Conductivity for heat across the wires, that are in enamel (Hashin and Shtrikman)
+double woundHeat(double metal, double fill);
+
+#endif // WIRE_H

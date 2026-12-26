@@ -46,7 +46,12 @@ struct Solids {
     std::vector<std::vector<Complex>> x;
     std::unique_ptr<SolidCurrents> metals;
     std::vector<Complex> amperes, inductance;
+    // Wires that lose energy with the field of the others. For each part, i and j coils: the losses are omega / 2 near I_i conj(I_j)
+    std::vector<int> wounds;                     // bricks of these coils
+    std::vector<std::vector<Complex>> near;
+    double exact = 1e-5;                         // tolerance of the inductances
     std::vector<double> total;                   // of Newton
+    double follow = 0;                           // it starts from the last solution by this number, instead of from nothing
 
     explicit Solids(const MaterialRequest& request);
     void warm(const std::vector<double>& degrees);           // before prepare

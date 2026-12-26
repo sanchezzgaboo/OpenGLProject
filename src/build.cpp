@@ -37,6 +37,17 @@ static double hollow(const BuildPart& c, const dvec3& p, double& radius, bool& i
     return std::min((c.thick - away) / (c.thick - slack), 1.0);
 }
 
+bool BuildPart::hits(const BuildPart& other) const {
+    if (kind != Coil || around == Ring || !(thick > 0)) return false;
+    for (const int way : {first(), second()}) for (const double side : {-1.0, 1.0}) for (const double end : {-0.499, 0.0, 0.499}) for (const double part : {0.02, 0.5, 0.98}) {
+        glm::dvec3 at_ = at;
+        at_[way] += side * ((around == Round ? hole : (way == first() ? width : depth) / 2) + part * thick);
+        at_[axis] += end * length;
+        if (other.inside(at_)) return true;
+    }
+    return false;
+}
+
 bool BuildPart::inside(const dvec3& p) const {
     const dvec3 q = p - at;
     if (kind == Block) return std::fabs(q.x) <= width / 2 && std::fabs(q.y) <= height / 2 && std::fabs(q.z) <= depth / 2;
@@ -100,6 +111,19 @@ void BuildPart::planes(std::vector<double> (&out)[3]) const {
     }
 }
 
+void BuildPart::edges(std::vector<double> (&out)[3]) const {
+    if (!(gap > 0) || kind == Block || kind == Coil || (kind == Core && shape == U)) return;
+    const auto both = [&](int k, double d) { out[k].push_back(at[k] - d); out[k].push_back(at[k] + d); };
+    if (kind == Core) {
+        both(1, gap / 2);
+        if (shape == Window) { out[0].push_back(at.x + width / 2); out[0].push_back(at.x + width / 2 - leg); both(2, depth / 2); }
+        else { both(0, leg / 2); both(2, shape == Pot ? leg / 2 : depth / 2); }
+        return;
+    }
+    both((axis + 2) % 3, gap / 2); both(axis, length / 2);
+    out[(axis + 1) % 3].push_back(at[(axis + 1) % 3] + radius); out[(axis + 1) % 3].push_back(at[(axis + 1) % 3] + hole);
+}
+
 dvec3 BuildPart::potential(const dvec3& p, double slack) const {
     double r;
     bool wire;
@@ -134,6 +158,8 @@ double BuildPart::turnLength() const {
     return around == Ring ? 2 * (radius - hole + length) + PI * thick : 2 * (width + depth) + PI * thick;
 }
 double BuildPart::wireArea() const { return kind != Coil ? 0 : around == Ring ? PI * (hole * hole - std::pow(std::max(hole - thick, 0.0), 2)) : length * thick; }
+
+double BuildPart::fill(double unit) const { return wire.copper > 0 ? turns * wire.area() / (wireArea() * unit * unit) : 0; }
 
 // ------------------------------------------------------------------ Section
 

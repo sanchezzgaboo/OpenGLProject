@@ -1,6 +1,8 @@
 #ifndef BUILD_H
 #define BUILD_H
 
+#include "wire.h"
+
 #include <glm/glm.hpp>
 #include <memory>
 #include <string>
@@ -23,17 +25,25 @@ struct BuildPart {
     double radius = 1, hole = 0;                 // of a cylinder and a ring. Of a round coil, hole is the radius of its hole
     double length = 1, thick = 0.5;              // along the axis, and of the wire over its hole
     double turns = 1;
+    // Of a coil with a gauge. Then "thick" is calculated from its layers
+    Gauge wire;
+    Layers layers;
+    double over = -1;                            // it goes around the last coil of the same place, this far from it. Negative: it has its own hole
 
     bool inside(const glm::dvec3& p) const;      // of its material, or of its wire
+    bool hits(const BuildPart& other) const;     // the wire of this coil, against a core or another coil
     bool aligned() const;                        // all its faces are parallel to the axes
     void bounds(glm::dvec3& low, glm::dvec3& high) const;
     void planes(std::vector<double> (&out)[3]) const;         // where its faces are, for the grid
+    // The faces around its gap, where the field changes in a distance as short as the gap
+    void edges(std::vector<double> (&out)[3]) const;
     // Current vector potential of a coil with 1 A in all its turns together: its curl is the density of current. In 1 / unit
     // slack: the wire starts this far from its hole, so round iron that is made of small bricks does not enter in it
     glm::dvec3 potential(const glm::dvec3& p, double slack = 0) const;
     glm::dvec3 density(const glm::dvec3& p) const;            // of the same current, in 1 / unit^2
     double turnLength() const;                   // the mean one
     double wireArea() const;                     // of the section of all the turns
+    double fill(double unit) const;              // part of it that is metal. unit: metres of 1. 0 without a gauge
     // Its radius when it is seen from its axis: transverse coordinates of a place
     void local(const glm::dvec3& p, double& u, double& v, double& w) const;
     int first() const { return axis == 0 ? 1 : 0; }           // the directions that are not its axis

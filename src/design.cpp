@@ -1,0 +1,245 @@
+#include "design.h"
+#include "solid_solver.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+using Complex = std::complex<double>;
+static const double PI = 3.14159265358979323846;
+
+static double amount(const MaterialPiece& p, const char* name, double usual) { const auto it = p.amounts.find(name); return it == p.amounts.end() || !std::isfinite(it->second) ? usual : it->second; }
+
+// The coils: the ones with a number are joined in series, and the others are alone
+namespace {
+struct Coils {
+    struct One { int number = 0; std::vector<size_t> pieces; double feed = 0, phase = 0, ohms = 0, farads = 0, current = 0; bool feeds = false, loads = false; };
+    std::vector<One> all;
+    std::string error;
+    explicit Coils(const MaterialRequest& r) {
+        for (size_t i = 0; i < r.parts.size(); i++) if (r.parts[i].kind == BuildPart::Coil) {
+            const MaterialPiece& p = r.pieces[i];
+            const int number = (int)std::lround(amount(p, "winding", 0));
+            size_t k = all.size();
+            if (number) for (k = 0; k < all.size() && all[k].number != std::abs(number); k++) {}
+            if (k == all.size()) { all.emplace_back(); all[k].number = std::abs(number); }
+            One& c = all[k];
+            c.pieces.push_back(i);
+            c.feeds = c.feeds || p.amounts.count("feed"); c.loads = c.loads || p.amounts.count("ohms");
+            c.feed += amount(p, "feed", 0); c.ohms += std::max(amount(p, "ohms", 0), 0.0); c.current += number ? 0 : amount(p, "current", 0);
+            if (const double f = amount(p, "farads", 0); f > 0) c.farads = f;
+        }
+        if (all.empty()) error = "Add a coil to have its circuit";
+        else if (all.size() > 2) error = "The circuit is for one coil or for two. Join the ones that are in series with the same number of winding";
+        if (all.size() == 2 && !all[0].feeds && all[1].feeds) std::swap(all[0], all[1]);
+    }
+};
+}
+
+// With a source of current in this coil, and nothing in the others: a voltage behind a resistance that is much larger than the one of the coil
+static MaterialRequest drive(const MaterialRequest& request, const Coils& coils, size_t which, double amperes) {
+    MaterialRequest r = request;
+    for (size_t k = 0; k < coils.all.size(); k++) for (size_t n = 0; n < coils.all[k].pieces.size(); n++) {
+        auto& a = r.pieces[coils.all[k].pieces[n]].amounts;
+        for (const char* name : {"feed", "ohms", "farads", "phase"}) a.erase(name);
+        if (!coils.all[k].number) a["current"] = k == which ? amperes : 0;
+        else if (k == which && n == 0) { a["feed"] = amperes * 1e9; a["ohms"] = 1e9; }
+    }
+    return r;
+}
+
+// Section of the iron inside of the coil
+static double ironOf(const MaterialRequest& r, double unit, double& limit) {
+    double area = 0;
+    for (size_t i = 0; i < r.parts.size(); i++) {
+        const BuildPart& p = r.parts[i];
+        const double top = problemOf(r, FemProblem::Magnetic).parts[i].material.saturation;
+        if (!(top > 0)) continue;
+        double here = 0;
+        if (p.kind == BuildPart::Core) here = p.shape == BuildPart::Pot ? PI * p.leg * p.leg / 4 : p.leg * p.depth;
+        else if (p.kind == BuildPart::Cylinder) here = p.hole > 0 ? (p.radius - p.hole) * p.length : PI * p.radius * p.radius;
+        else if (p.kind == BuildPart::Block) here = p.width * p.depth;
+        if (here * unit * unit > area) { area = here * unit * unit; limit = top; }
+    }
+    return area;
+}
+
+static SolidSolution exactly(const MaterialRequest& r, int bricks) {
+    Solids all(r);
+    all.exact = 1e-7;                            // the leakage is a small difference between large inductances
+    if (all.prepare(bricks)) all.solve();
+    return std::move(all.s);
+}
+
+Design designOf(const MaterialRequest& given, int bricks) {
+    Design d;
+    MaterialRequest request = given;
+    request.options.study = FemProblem::Magnetic; request.options.evolves = false; request.options.round = false;
+    const Coils coils(request);
+    const auto fail = [&](const std::string& error) { d.error = error; return d; };
+    if (!coils.error.empty()) return fail(coils.error);
+    const auto& parts = request.parts;
+    for (const BuildPart& p : parts) for (const BuildPart& q : parts) {
+        if (q.kind == BuildPart::Core && p.hits(q)) return fail("A coil does not fit in the core. Use a thinner wire, fewer turns or a larger core");
+        if (&p != &q && q.kind == BuildPart::Coil && p.hits(q)) return fail("Two coils are in the same place. Put one over the other one, or in another leg");
+    }
+    d.hertz = request.options.hertz;
+    d.transformer = coils.all.size() == 2;
+    const Coils::One& first = coils.all[0];
+    if (d.transformer && !(d.hertz > 0)) return fail("Write the frequency of the transformer");
+    if (d.transformer && !(first.feeds && first.feed != 0)) return fail("Write the voltage of the source of the first winding. The iron depends on it");
+    const FemProblem problem = problemOf(request, FemProblem::Magnetic);
+    const double omega = 2 * PI * d.hertz, unit = problem.unit;
+    // Without its load, so all the current of the source magnetizes the core
+    MaterialRequest open = request;
+    if (first.feeds) for (size_t k = 0; k < coils.all.size(); k++) for (const size_t i : coils.all[k].pieces) {
+        auto& a = open.pieces[i].amounts;
+        for (const char* name : {"ohms", "farads", "phase"}) a.erase(name);
+        if (k) a.erase("feed");
+    }
+    // With a constant voltage only the resistance limits the current, so there the resistance of the circuit stays
+    if (first.feeds && !(d.hertz > 0) && first.ohms > 0) open.pieces[first.pieces[0]].amounts["ohms"] = first.ohms;
+    const SolidSolution s = exactly(open, bricks);
+    if (!s.error.empty()) return fail(s.error);
+    d.warning = s.warning;
+    if (first.feeds && !(d.hertz > 0)) d.warning = "Without a frequency, this voltage is a constant one and only the resistance limits the current. Write the frequency, or a current in place of the voltage";
+    const auto position = [&](size_t k) { for (size_t i = 0; i < s.coils.size(); i++) if (std::find(s.coils[i].parts.begin(), s.coils[i].parts.end(), (int)coils.all[k].pieces[0]) != s.coils[i].parts.end()) return i; return size_t(0); };
+    const size_t many = s.coils.size(), at[2] = {position(0), d.transformer ? position(1) : 0};
+    const auto L = [&](int i, int j) { return s.inductance[at[i] * many + at[j]]; };
+    for (int k = 0; k < (d.transformer ? 2 : 1); k++) {
+        Design::Coil& c = d.coil[k];
+        const SolidSolution::Coil& from = s.coils[at[k]];
+        c.id = request.pieces[coils.all[k].pieces[0]].id; c.number = coils.all[k].number;
+        for (const size_t i : coils.all[k].pieces) { const FemPart& q = problem.parts[i]; c.turns += q.turns * (amount(request.pieces[i], "winding", 1) < 0 ? -1 : 1); if (q.fill > 0) c.area = q.wire.area(); }
+        c.turns = std::fabs(c.turns);
+        c.direct = from.direct; c.ohms = from.resistance;
+        c.inductance = L(k, k);
+    }
+    if (!(d.coil[0].turns > 0) || (d.transformer && !(d.coil[1].turns > 0))) return fail("The turns of a coil cancel each other");
+    d.ratio = d.transformer ? d.coil[0].turns / d.coil[1].turns : 1;
+    // The losses that the field makes in the wires, when both coils have the same ampere-turns, one against the other
+    const double sign = d.transformer && L(0, 1) < 0 ? -1 : 1, back = d.transformer ? -d.ratio * sign : 0;
+    if (!s.nearby.empty()) for (int k = 0; k < (d.transformer ? 2 : 1); k++) {
+        double ohms = 0;
+        for (const size_t p : coils.all[k].pieces) {
+            const double* m = &s.nearby[p * many * many];
+            ohms += m[at[0] * many + at[0]] + (d.transformer ? 2 * back * m[at[0] * many + at[1]] + back * back * m[at[1] * many + at[1]] : 0);
+        }
+        d.coil[k].ohms += k ? ohms / (back * back) : ohms;
+    }
+    const double area = ironOf(request, unit, d.limit), squares = d.hertz > 0 ? 0.5 : 1;
+    const double flux = std::abs(s.coils[at[0]].linkage) / d.coil[0].turns;
+    if (area > 0) d.field = flux / area;
+    d.coreWatts = s.core;
+    const double across = omega * std::abs(s.coils[at[0]].linkage);
+    if (s.core > 0) d.coreOhms = across * across / (2 * s.core);
+    d.volts = std::fabs(first.feed);
+    d.current = std::abs(s.coils[at[0]].amperes);
+    if (!d.transformer) {
+        d.coil[0].amperes = d.current;
+        d.coil[0].watts = squares * d.current * d.current * d.coil[0].ohms;
+        return d;
+    }
+    d.mutual = std::fabs(L(0, 1));
+    d.main = d.ratio * d.mutual;
+    d.leak1 = d.coil[0].inductance - d.main;
+    d.leak2 = d.coil[1].inductance - d.mutual / d.ratio;
+    d.joined = d.mutual / std::sqrt(d.coil[0].inductance * d.coil[1].inductance);
+    // The circuit with its load
+    const Coils::One& second = coils.all[1];
+    const Complex j(0, 1), main = 1.0 / (1.0 / (j * omega * d.main) + (d.coreOhms > 0 ? 1 / d.coreOhms : 0));
+    const Complex before = d.coil[0].ohms + j * omega * d.leak1, own = first.ohms + (first.farads > 0 ? 1.0 / (j * omega * first.farads) : 0.0);
+    const double a = d.ratio;
+    d.open = std::abs(d.volts * main / (own + before + main)) / a;
+    if (second.loads) {
+        d.load = second.ohms;
+        const Complex load = second.ohms + (second.farads > 0 ? 1.0 / (j * omega * second.farads) : 0.0), after = a * a * (d.coil[1].ohms + j * omega * d.leak2 + load);
+        const Complex both = main * after / (main + after), i1 = d.volts / (own + before + both), middle = i1 * both, i2 = middle / after;       // i2: seen from the first coil
+        d.coil[0].amperes = i1; d.coil[1].amperes = i2 * a;
+        d.loaded = std::abs(i2 * a * load);
+        d.given = 0.5 * std::norm(i2 * a) * second.ohms;
+        d.taken = 0.5 * (d.volts * std::conj(i1)).real() - 0.5 * std::norm(i1) * first.ohms;
+        if (d.coreOhms > 0) d.coreWatts = std::norm(middle) / (2 * d.coreOhms);
+    } else { d.coil[0].amperes = d.volts / (own + before + main); d.taken = 0.5 * (d.volts * std::conj(d.coil[0].amperes)).real() - 0.5 * std::norm(d.coil[0].amperes) * first.ohms; }
+    for (Design::Coil& c : d.coil) c.watts = 0.5 * std::norm(c.amperes) * c.ohms;
+    if (s.induced > 0) d.warning = "The currents of the other metals are not in this circuit";
+    return d;
+}
+
+// The flux for some constant currents. Its slope is the inductance for the small changes of a converter, as the makers of cores measure it
+void bend(Design& d, const MaterialRequest& given, int bricks, const std::function<void()>& send) {
+    if (d.transformer || !d.error.empty()) return;
+    MaterialRequest request = given;
+    MaterialOptions& o = request.options;
+    o.study = FemProblem::Magnetic; o.evolves = false; o.round = false; o.hertz = 0;
+    const Coils coils(request);
+    double limit = 0;
+    const FemProblem problem = problemOf(request, FemProblem::Magnetic);
+    const double area = ironOf(request, problem.unit, limit), turns = d.coil[0].turns;
+    if (!(area > 0 && limit > 0)) return;
+    // The iron does not change with a small current, and there "saturation" does not matter
+    const double small = 1e-3 * limit * area * turns / std::max(d.coil[0].inductance, 1e-300);
+    const MaterialRequest first = drive(request, coils, 0, small);
+    Solids all(first);
+    if (!all.prepare(bricks)) return;
+    double last = 0;
+    const auto flux = [&](double amperes) {
+        for (FemWinding& w : all.problem.windings) if (!w.open) w.volts *= last > 0 ? amperes / last : 1;
+        for (SolidSolution::Coil& c : all.s.coils) if (c.winding < 0) c.amperes *= last > 0 ? amperes / last : 1;
+        all.follow = last > 0 ? amperes / last : 0;
+        if (last > 0) all.reset();
+        all.solve(last > 0);
+        last = amperes;
+        return std::abs(all.s.coils[0].linkage);
+    };
+    const double start = flux(small) / small;
+    const double knee = limit * area * turns / start;
+    d.curve = {{0, start}};
+    double x = 0, y = 0;
+    for (const double part : {0.25, 0.45, 0.6, 0.72, 0.84, 0.96, 1.08, 1.25, 1.5}) {
+        const double here = part * knee, value = flux(here), slope = (value - y) / (here - x), middle = (here + x) / 2;
+        if (!std::isfinite(value)) break;
+        const glm::dvec2 old = d.curve.back();
+        d.curve.push_back({middle, slope});
+        if (!(d.saturates > 0) && slope < 0.9 * start && old.y >= 0.9 * start) d.saturates = old.x + (middle - old.x) * (old.y - 0.9 * start) / (old.y - slope);
+        x = here; y = value;
+        send();
+        if (slope < 0.3 * start) break;
+    }
+}
+
+void solveDesign(const MaterialRequest& request, const std::function<void(DesignPicture)>& send) {
+    static const int bricks[] = {60000, 220000, 700000};
+    const auto show = [&](Design d, bool finished) { d.finished = finished; send({std::make_shared<Design>(std::move(d))}); };
+    const Design quick = designOf(request, 40000);
+    if (!quick.error.empty()) { show(quick, true); return; }
+    show(quick, false);
+    Design fine = designOf(request, bricks[std::clamp(request.options.detail, 0, 2)]);
+    fine.change = std::fabs((fine.transformer ? fine.leakage() / quick.leakage() : fine.coil[0].inductance / quick.coil[0].inductance) - 1);
+    if (fine.transformer) { show(fine, true); return; }
+    show(fine, false);
+    bend(fine, request, 40000, [&] { show(fine, false); });
+    show(fine, true);
+}
+
+std::string Design::spice() const {
+    std::string out;
+    const auto line = [&](const char* format, double a = 0, double b = 0) { char t[200]; std::snprintf(t, sizeof t, format, a, b); out += t; out += '\n'; };
+    if (!transformer) {
+        line("* Inductor of %g turns, at %g Hz", coil[0].turns, hertz);
+        out += ".subckt inductor 1 2\n";
+        line("R1 1 3 %.6g", coil[0].ohms); line("L1 3 2 %.6g", coil[0].inductance);
+        if (coreOhms > 0) line("Rc 3 2 %.6g", coreOhms);
+    } else {
+        // As two coils that are joined, because any simulator has them, and it is the same circuit
+        line("* Transformer of %g : %g turns", coil[0].turns, coil[1].turns);
+        line("* At %g Hz. The same as leakages of %g H", hertz, leak1);
+        line("* and %g H, with a main inductance of %g H", leak2, main);
+        out += ".subckt transformer p1 p2 s1 s2\n";
+        line("R1 p1 1 %.6g", coil[0].ohms); line("L1 1 p2 %.6g", coil[0].inductance);
+        if (coreOhms > 0) line("Rc 1 p2 %.6g", coreOhms);
+        line("L2 2 s2 %.6g", coil[1].inductance); line("R2 2 s1 %.6g", coil[1].ohms);
+        line("K1 L1 L2 %.9g", joined);
+    }
+    return out + ".ends\n";
+}

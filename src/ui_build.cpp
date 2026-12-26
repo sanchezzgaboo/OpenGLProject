@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 static const double PI = 3.14159265358979323846;
 static std::string written(double v) { char t[40]; std::snprintf(t, sizeof t, "%.4g", std::fabs(v) < 1e-12 ? 0.0 : v); return t; }
@@ -62,6 +63,15 @@ void UI::build(const std::string& what) {
         add("core", "Core", {{"shape", "e"}, {"of", "ferrite"}, {"w", "6"}, {"h", "5"}, {"leg", "1.6"}, {"depth", "1.6"}, {"gap", "0.1"}});
         last = add("coil", "Coil", {{"w", "1.8"}, {"depth", "1.8"}, {"thick", "0.8"}, {"length", "3"}, {"turns", "60"}});
         graph.expressions[last].current = "2";
+    } else if (what == "mains") {
+        add("core", "Core", {{"shape", "e"}, {"of", "sheets"}, {"w", "9.6"}, {"h", "8"}, {"leg", "3.2"}, {"depth", "3.2"}});
+        add("coil", "Primary", {{"w", "3.5"}, {"depth", "3.5"}, {"length", "4.4"}, {"winding", "1"}, {"turns", "360"}, {"feed", "170"}, {"wire", "AWG 21"}});
+        last = add("coil", "Secondary", {{"over", "0.05"}, {"length", "4.4"}, {"winding", "2"}, {"turns", "76"}, {"ohms", "8"}, {"wire", "AWG 15"}});
+        o.frequency = "60";
+    } else if (what == "choke") {
+        add("core", "Core", {{"shape", "e"}, {"of", "ferrite"}, {"w", "4.215"}, {"h", "4.2"}, {"leg", "1.195"}, {"depth", "1.495"}, {"gap", "0.1"}});
+        last = add("coil", "Coil", {{"w", "1.4"}, {"depth", "1.7"}, {"length", "2.6"}, {"turns", "30"}, {"wire", "AWG 17"}});
+        graph.expressions[last].current = "5";
     } else if (what == "solenoid") {
         add("cylinder", "Plunger", {{"of", "steel"}, {"radius", "0.6"}, {"length", "3"}, {"y", "1.6"}});
         last = add("coil", "Solenoid", {{"around", "round"}, {"hole", "0.75"}, {"thick", "0.7"}, {"length", "3"}, {"turns", "300"}});
@@ -112,9 +122,49 @@ void UI::partRow(Expression& e, float width) {
         if (ImGui::Button("Fit to core")) { const std::string message = graph.fitCoil(e); fitNote_ = {e.id, message}; changed_ = true; }
         tooltip("Its place and its sizes, to go around the first free leg of a core, or around a ring or a cylinder");
     }
+    if (p.kind == BuildPart::Core && p.shape != BuildPart::U) {
+        place(60 * scale_);
+        if (ImGui::Button("Size...")) ImGui::OpenPopup("sizes");
+        tooltip("The sizes of some cores that can be bought");
+        if (ImGui::BeginPopup("sizes")) {
+            const double unit = graph.mat.unit == 0 ? 1000 : graph.mat.unit == 1 ? 10 : 1;      // mm
+            const auto size = [&](const std::string& name, const char* of, double w, double h, double leg, double depth) {
+                if (!ImGui::MenuItem(name.c_str())) return;
+                e.start["shape"] = "e"; e.start["of"] = of;
+                e.start["w"] = written(w / unit); e.start["h"] = written(h / unit); e.start["leg"] = written(leg / unit); e.start["depth"] = written(depth / unit);
+                changed_ = true;
+            };
+            ImGui::TextDisabled("Two halves of ferrite");
+            size("E 25/13/7", "ferrite", 25.05, 25.1, 7.25, 7.25); size("E 42/21/15", "ferrite", 42.15, 42, 11.95, 14.95); size("E 65/32/27", "ferrite", 65.15, 65, 19.65, 27);
+            ImGui::TextDisabled("Sheets, as deep as their leg");
+            for (const int w : {48, 60, 66, 75, 84, 96, 120}) size("EI " + std::to_string(w), "sheets", w, 2.5 * w / 3, w / 3.0, w / 3.0);
+            ImGui::EndPopup();
+        }
+    }
+    const bool gauge = p.kind == BuildPart::Coil && !blank(word("wire")), over = gauge && p.around != BuildPart::Ring && !blank(word("over"));
     bool places = false;
     for (const Dimension& d : dimensionsOf(p)) {
         const bool position = !d.name[1];
+        // What the gauge and the coil of below decide
+        if (gauge && !std::strcmp(d.name, "thick")) continue;
+        if (over && (!std::strcmp(d.name, "w") || !std::strcmp(d.name, "hole") || (!std::strcmp(d.name, "depth")))) continue;
+        if (position && !places && p.kind == BuildPart::Coil) {
+            const auto field = [&](const char* name, const char* label, const char* hint, float box, const char* help) {
+                place(ImGui::CalcTextSize(label).x + (box + 6) * scale_);
+                ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", label); ImGui::SameLine(0, 0.6f * gap);
+                textBox(e.id, name, e.start[name], hint, box * scale_, help);
+            };
+            ImGui::SetCursorPosX(left); fresh = true;
+            field("wire", "Gauge", "none", 62, "The wire, as AWG 24, or the diameter of its metal in mm. Then the thickness of the coil is calculated from its layers, with their enamel, and its resistance has the space between the turns, and what they lose when the current alternates");
+            if (gauge) field("strands", "strands", "1", 36, "Litz wire: thin insulated strands that are twisted together, each one with this gauge");
+            if (gauge && p.around != BuildPart::Ring) field("over", "over the last coil by", "no", 36, "To put it around the coil before it in the list: thickness of the insulation between them. Its hole is then calculated");
+            if (gauge && e.part && e.part->layers.count) {
+                const Layers& l = e.part->layers;
+                char t[200]; std::snprintf(t, sizeof t, "%d layer%s of %d turns, %s thick, %.0f %% metal", l.count, l.count == 1 ? "" : "s", l.count == 1 ? (int)std::lround(e.part->turns) : l.each, withUnit(l.thick, "m", 3).c_str(), 100 * e.part->fill(graph.mat.unit == 0 ? 1 : graph.mat.unit == 1 ? 0.01 : 0.001));
+                ImGui::SetCursorPosX(left); ImGui::TextDisabled("%s", t);
+                tooltip("How the wire is placed. A part of the space is always enamel and air");
+            }
+        }
         if (position && !places) { places = true; ImGui::SetCursorPosX(left); fresh = true; }
         else if (!position && d.name == dimensionsOf(p)[0].name) fresh = true;
         const float box = 42 * scale_;
@@ -210,7 +260,12 @@ void UI::drawBuild() {
                 } else if (b.x - a.x > 5 && b.y - a.y > 5) {
                     float cell = std::max(std::sqrt((b.x - a.x) * (b.y - a.y) / turns), 15 * scale_);
                     cell = std::min({cell, b.x - a.x, b.y - a.y});
-                    const int nx = std::max(1, (int)((b.x - a.x) / cell)), ny = std::max(1, (int)((b.y - a.y) / cell));
+                    int nx = std::max(1, (int)((b.x - a.x) / cell)), ny = std::max(1, (int)((b.y - a.y) / cell));
+                    if (const Layers& l = e.part->layers; l.count) {        // the real ones, when there is space for them
+                        const bool up = e.part->axis == 1;
+                        const int each = std::min(l.each, turns);
+                        if ((up ? b.x - a.x : b.y - a.y) / l.count > 5 * scale_ && (up ? b.y - a.y : b.x - a.x) / each > 5 * scale_) { nx = up ? l.count : each; ny = up ? each : l.count; cell = std::min((b.x - a.x) / nx, (b.y - a.y) / ny); }
+                    }
                     if (nx * ny < 3000) for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
                         const ImVec2 p = {a.x + (b.x - a.x) * (i + 0.5f) / nx, a.y + (b.y - a.y) * (j + 0.5f) / ny};
                         if (p.x > area_.x - cell && p.x < area_.x + area_.width + cell && p.y > area_.y - cell && p.y < bottomEdge() + cell) wire(p, 0.4f * cell);
@@ -416,8 +471,9 @@ void UI::askSolids() {
     const MaterialRequest r = graph.pieces();
     if (r.parts.empty()) { solids_.clear(); solidNow_ = nullptr; looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; solidSerial_ = 0; return; }
     if (fitMaterials_) fitParts();
-    const bool build = o.stage == MaterialOptions::Build, field = o.stage == MaterialOptions::Field;
+    const bool build = o.stage == MaterialOptions::Build || o.stage == MaterialOptions::Circuit, field = o.stage == MaterialOptions::Field;
     if (!build) solids_.ask(r);
+    if (o.stage == MaterialOptions::Circuit) askDesign();
     static long count = 0;
     const bool fresh = solids_.receive();
     if (fresh) solidSerial_ = ++count;
@@ -578,6 +634,7 @@ void UI::lookRows(FieldOptions& o, float width, float after) {
 }
 
 void UI::solidPanel(float width) {
+    if (graph.mat.stage == MaterialOptions::Circuit) { designPanel(width); return; }
     const float pad = 10 * scale_;
     const auto p = solidNow_;
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 2 * scale_});
@@ -691,7 +748,8 @@ void UI::solidResults(const Expression& e, float width) {
         std::string more = "R = " + withUnit(c.resistance, "ohm", 4);
         if (s.inductance.size() == n * n) more = "L = " + withUnit(s.inductance[k * n + k], "H", 4) + ",  " + more;
         else if (std::abs(c.amperes) > 0) more = "L = " + withUnit(std::abs(c.linkage) / std::abs(c.amperes), "H", 4) + ",  " + more;
-        result(more, "Its inductance with this iron, and the resistance of its wire without space between the turns");
+        result(more, "Its inductance with this iron, and the resistance of its wire. Without a gauge the wire has no space between the turns");
+        if (c.near > 0) result("Heat between its turns " + withUnit(c.near, "W", 4), "Of the currents that the field of all the turns makes inside of each wire, more than the ones of R");
         if (c.load > 0) result("Load " + withUnit(c.load, "W", 4), "Power of its resistance R");
     }
     const double size = glm::length(q.force), least = 3e-4 * s.highest * s.highest / (8e-7 * PI) * std::pow(std::max(q.volume, 0.0), 2 / 3.0);
@@ -706,6 +764,7 @@ void UI::solidResults(const Expression& e, float width) {
 
 // The colors, and the field under the mouse
 void UI::solidLabels() {
+    designWindow();
     const auto p = solidNow_;
     if (graph.mat.stage != MaterialOptions::Field || !p || !p->solution || !p->error.empty()) return;
     const JobPtr job = solids_.job();

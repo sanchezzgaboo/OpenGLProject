@@ -6,6 +6,7 @@
 #include "monitor.h"
 #include "points.h"
 #include "renderer.h"
+#include "design.h"
 #include "solid.h"
 
 #include <array>
@@ -57,7 +58,7 @@ public:
     void frameDone(double milliseconds, double graphics, bool busy);     // work of the processor and of the graphics card. busy: a calculation continues
     bool testing() const { return test_.running; }
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (solids_.job() || looks_.job())) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()); }
+    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (solids_.job() || looks_.job() || designs_.job())) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
@@ -301,6 +302,10 @@ private:
     void solidLabels();
     // The parts that are built, in ui_build.cpp
     SolidSolver solids_{solveSolids};
+    DesignSolver designs_{solveDesign};   // the circuit, in ui_design.cpp
+    void askDesign();
+    void designPanel(float width);
+    void designWindow();
     std::shared_ptr<const SolidPicture> solidNow_;       // the last one, or one of its moments
     SolidLooks looks_ = makeSolidLooks();
     long solidSerial_ = 0;                // of the solution
