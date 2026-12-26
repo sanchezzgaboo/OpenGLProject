@@ -151,13 +151,13 @@ void Graph::analyzeParts(const std::function<double(const std::string&)>& number
         BuildPart p;
         p.id = e.id;
         const std::string kind = word("part"), shape = word("shape"), around = word("around"), axis = word("axis");
-        p.kind = kind == "core" ? BuildPart::Core : kind == "cylinder" ? BuildPart::Cylinder : kind == "coil" ? BuildPart::Coil : BuildPart::Block;
+        p.kind = kind == "core" ? BuildPart::Core : kind == "cylinder" ? BuildPart::Cylinder : kind == "coil" ? BuildPart::Coil : kind == "sink" ? BuildPart::Sink : kind == "room" ? BuildPart::Room : BuildPart::Block;
         p.shape = shape == "e" ? BuildPart::E : shape == "u" ? BuildPart::U : shape == "pot" ? BuildPart::Pot : BuildPart::Window;
         p.around = around == "round" ? BuildPart::Round : around == "ring" ? BuildPart::Ring : BuildPart::Square;
         p.axis = axis == "x" ? 0 : axis == "z" ? 2 : 1;
-        p.gap = 0;
+        p.gap = p.contact = 0;
         const std::string of = word("of");
-        p.material = written(of) ? of : p.kind == BuildPart::Coil ? "copper" : p.kind == BuildPart::Core ? "sheets" : "steel";
+        p.material = written(of) ? of : p.kind == BuildPart::Coil ? "copper" : p.kind == BuildPart::Core ? "sheets" : p.kind == BuildPart::Sink ? "aluminium" : p.kind == BuildPart::Room ? "brick" : "steel";
         for (const Dimension& d : dimensionsOf(p)) {
             const std::string text = word(d.name);
             const double v = written(text) ? number(text) : std::atof(d.usual);
@@ -165,7 +165,7 @@ void Graph::analyzeParts(const std::function<double(const std::string&)>& number
             if (!std::isfinite(v) || (!place && v < 0)) { if (e.note.empty()) e.note = std::string(d.label) + (std::isfinite(v) ? " cannot be negative" : " must be a number, or a formula with sliders"); }
             else dimension(p, d.name) = v;
         }
-        if (written(word("turns"))) { const double t = number(word("turns")); if (t > 0) p.turns = t; } else p.turns = 100;
+        if (written(word("turns"))) { const double t = number(word("turns")); if (t > 0) p.turns = t; } else if (p.kind != BuildPart::Sink) p.turns = 100;
         // What cannot be built
         std::string wrong;
         if (p.kind == BuildPart::Coil && written(word("wire"))) {
@@ -197,6 +197,11 @@ void Graph::analyzeParts(const std::function<double(const std::string&)>& number
             else if (p.gap >= p.height - (two ? p.leg : 2 * p.leg)) wrong = "The gap is as long as its leg";
         } else if (p.kind == BuildPart::Block) { if (!(p.width > 0 && p.height > 0 && p.depth > 0)) wrong = "Its sizes must be larger than 0"; }
         else if (p.kind == BuildPart::Cylinder) { if (!(p.radius > p.hole && p.length > 0)) wrong = p.length > 0 ? "The hole is larger than the cylinder" : "Its length must be larger than 0"; }
+        else if (p.kind == BuildPart::Room) { if (!(p.thick > 0 && std::min({p.width, p.height, p.depth}) > 2 * p.thick)) wrong = "There is no space between its walls"; }
+        else if (p.kind == BuildPart::Sink) {
+            if (!(p.width > 0 && p.height > p.leg && p.depth > 0 && p.leg > 0 && p.thick > 0 && p.turns >= 1)) wrong = "Its sizes must be larger than 0, and its height larger than its plate";
+            else if (std::lround(p.turns) * p.thick >= (p.axis == 0 ? p.depth : p.width)) wrong = "There is no space between its fins";
+        }
         else if (!(p.thick > 0 && p.length > 0)) wrong = "Its sizes must be larger than 0";
         else if (p.around == BuildPart::Ring ? !(p.radius > p.hole && p.hole > 0) : p.around == BuildPart::Round ? !(p.hole > 0) : !(p.width > 0 && p.depth > 0)) wrong = "Its hole must be larger than 0";
         else if (p.around == BuildPart::Ring && p.thick > p.hole) wrong = "The wire does not fit in the hole of the ring";
@@ -226,7 +231,7 @@ MaterialRequest Graph::pieces() const {
     MaterialRequest r;
     r.options = mat;
     if (mat.space) {
-        if (r.options.study != FemProblem::Wave && r.options.study != FemProblem::Heat) r.options.study = FemProblem::Magnetic;
+        if (r.options.study != FemProblem::Wave && r.options.study != FemProblem::Heat && r.options.study != FemProblem::Air) r.options.study = FemProblem::Magnetic;
         r.options.round = false;
         for (const Expression& e : expressions) if (e.part && e.piece && e.visible) { r.pieces.push_back(*e.piece); r.parts.push_back(*e.part); }
         return r;
@@ -243,6 +248,7 @@ MaterialRequest Graph::pieces() const {
 void Graph::analyzePieces(const std::function<double(const std::string&)>& number) {
     const auto written = [](const std::string& s) { return s.find_first_not_of(' ') != std::string::npos; };
     const auto option = [&](const std::string& text, double usual, double low, double high) { if (!written(text)) return usual; const double v = number(text); return std::isfinite(v) ? std::clamp(v, low, high) : usual; };
+    if (!mat.space && mat.study == FemProblem::Air) mat.study = FemProblem::Heat;            // the air is only in 3D
     mat.length = option(mat.depth, partDepth_, 0, 1e9);
     mat.look.offset = option(mat.look.at, 0, -1e9, 1e9);
     mat.hertz = option(mat.frequency, 0, 0, 1e12);
@@ -250,15 +256,16 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     if (wave && !(mat.hertz > 0)) mat.hertz = 1e9;
     // Without currents, something has to arrive
     const bool sources = std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) { return e.visible && ((e.inequality && !e.part && !mat.space) || (e.part && mat.space)) && (written(e.current) || (e.part && e.part->kind == BuildPart::Coil)); });
-    mat.strength = option(mat.arrives, sources ? 0 : 1, -1e9, 1e9);
+    mat.strength = option(mat.arrives, sources || mat.study == FemProblem::Air ? 0 : 1, -1e9, 1e9);
     mat.angle = option(mat.direction, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
     mat.outside = {option(mat.outsideX, 0, -1e9, 1e9), option(mat.outsideY, 0, -1e9, 1e9)};
     mat.celsius = option(mat.air, 20, -273, 5000);
     mat.exchange = option(mat.cooling, 10, 1e-6, 1e7);
     const bool magnetic = mat.study == FemProblem::Magnetic;
     mat.lapse = option(mat.span, magnetic ? mat.hertz > 0 ? 5 / mat.hertz : 0.1 : 3600, 1e-12, 1e12);
+    mat.on = option(mat.pulse, 100, 1, 100) / 100;
     mat.parts = option(mat.steps, 0, 0, 20000);
-    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity"};
+    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity", "speed", "density"};
     for (Expression& e : expressions) {
         e.piece = nullptr; e.more.clear();
         if (!e.part && (!e.inequality || !e.function)) continue;

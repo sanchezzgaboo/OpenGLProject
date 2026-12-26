@@ -71,11 +71,19 @@ static SolidSolution exactly(const MaterialRequest& r, int bricks) {
     return std::move(all.s);
 }
 
+// The field is a triangle with a flat top. iGSE: ki |dB/dt|^a (top to top)^(b - a), on average. The number b is not here, because the largest field is the same
+double squareLoss(double a, double on) {
+    double around = 0;
+    const int many = 4000;
+    for (int i = 0; i < many; i++) around += std::pow(std::fabs(std::cos(2 * PI * (i + 0.5) / many)), a) * 2 * PI / many;
+    return std::pow(4, a) * std::pow(on, 1 - a) / (std::pow(2 * PI, a - 1) * around);
+}
+
 Design designOf(const MaterialRequest& given, int bricks) {
     Design d;
     MaterialRequest request = given;
     request.options.study = FemProblem::Magnetic; request.options.evolves = false; request.options.round = false;
-    const Coils coils(request);
+    Coils coils(request);
     const auto fail = [&](const std::string& error) { d.error = error; return d; };
     if (!coils.error.empty()) return fail(coils.error);
     const auto& parts = request.parts;
@@ -85,7 +93,11 @@ Design designOf(const MaterialRequest& given, int bricks) {
     }
     d.hertz = request.options.hertz;
     d.transformer = coils.all.size() == 2;
-    const Coils::One& first = coils.all[0];
+    Coils::One& first = coils.all[0];
+    // The field is calculated with the first sine of a square voltage
+    const bool square = request.options.square && d.hertz > 0 && first.feeds && first.feed != 0;
+    const double height = std::fabs(first.feed), on = std::clamp(request.options.on, 0.01, 1.0), part = 4 / PI * std::sin(PI * on / 2);
+    if (square) { d.on = on; first.feed *= part; for (const size_t i : first.pieces) if (const auto it = request.pieces[i].amounts.find("feed"); it != request.pieces[i].amounts.end()) it->second *= part; }
     if (d.transformer && !(d.hertz > 0)) return fail("Write the frequency of the transformer");
     if (d.transformer && !(first.feeds && first.feed != 0)) return fail("Write the voltage of the source of the first winding. The iron depends on it");
     const FemProblem problem = problemOf(request, FemProblem::Magnetic);
@@ -134,6 +146,14 @@ Design designOf(const MaterialRequest& given, int bricks) {
     const double across = omega * std::abs(s.coils[at[0]].linkage);
     if (s.core > 0) d.coreOhms = across * across / (2 * s.core);
     d.volts = std::fabs(first.feed);
+    if (square) {
+        // The largest flux is the voltage during half of the time that it is on
+        const double more = on / 4 * 2 * PI / part;
+        d.field *= more;
+        for (const FemPart& p : problem.parts) if (p.material.lossK > 0) { d.coreWatts *= std::pow(more, p.material.lossB) * squareLoss(p.material.lossF, on); break; }
+        d.volts = height * std::sqrt(2 * on);
+        if (d.coreWatts > 0) d.coreOhms = d.volts * d.volts / (2 * d.coreWatts);
+    }
     d.current = std::abs(s.coils[at[0]].amperes);
     if (!d.transformer) {
         d.coil[0].amperes = d.current;
@@ -147,6 +167,33 @@ Design designOf(const MaterialRequest& given, int bricks) {
     d.joined = d.mutual / std::sqrt(d.coil[0].inductance * d.coil[1].inductance);
     // The circuit with its load
     const Coils::One& second = coils.all[1];
+    if (square) {
+        // Each sine of the voltage has its own circuit. The powers are added, and the resistances are the ones of the first
+        double open = 0, loaded = 0, one = 0, two = 0, taken = 0, given = 0, core = 0;
+        for (int n = 1; n < 400; n += 2) {
+            const Complex w(0, n * omega);
+            const double v = 4 / (PI * n) * std::sin(n * PI * on / 2) * height, a = d.ratio;
+            const Complex main = 1.0 / (1.0 / (w * d.main) + (d.coreOhms > 0 ? 1 / d.coreOhms : 0)), own = first.ohms + (first.farads > 0 ? 1.0 / (w * first.farads) : 0.0), before = own + d.coil[0].ohms + w * d.leak1;
+            open += std::norm(v * main / (before + main)) / (a * a);
+            Complex both = main, i2 = 0;
+            if (coils.all[1].loads) {
+                const Complex load = coils.all[1].ohms + (coils.all[1].farads > 0 ? 1.0 / (w * coils.all[1].farads) : 0.0), after = a * a * (d.coil[1].ohms + w * d.leak2 + load);
+                both = main * after / (main + after);
+                i2 = v / (before + both) * both / after * a;
+                loaded += std::norm(i2 * load); given += 0.5 * std::norm(i2) * coils.all[1].ohms;
+            }
+            const Complex i1 = v / (before + both);
+            one += std::norm(i1); two += std::norm(i2);
+            taken += 0.5 * (v * std::conj(i1)).real() - 0.5 * std::norm(i1) * first.ohms;
+            if (d.coreOhms > 0) core += std::norm(i1 * both) / (2 * d.coreOhms);
+        }
+        d.open = std::sqrt(open); d.loaded = std::sqrt(loaded); d.given = given; d.taken = taken;
+        if (coils.all[1].loads) { d.load = coils.all[1].ohms; d.coreWatts = core; }
+        d.coil[0].amperes = std::sqrt(one); d.coil[1].amperes = std::sqrt(two);
+        for (Design::Coil& c : d.coil) c.watts = 0.5 * std::norm(c.amperes) * c.ohms;
+        if (s.induced > 0) d.warning = "The currents of the other metals are not in this circuit";
+        return d;
+    }
     const Complex j(0, 1), main = 1.0 / (1.0 / (j * omega * d.main) + (d.coreOhms > 0 ? 1 / d.coreOhms : 0));
     const Complex before = d.coil[0].ohms + j * omega * d.leak1, own = first.ohms + (first.farads > 0 ? 1.0 / (j * omega * first.farads) : 0.0);
     const double a = d.ratio;

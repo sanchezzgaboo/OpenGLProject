@@ -25,6 +25,8 @@ std::vector<const char*> UI::cutNames(const char*& unit) const {
     if (graph.mat.space && !graph.magnetic) {
         const SolidSolution::Quantity what = solidQuantity();
         if (what == SolidSolution::Heat) { unit = "\xC2\xB0""C"; return {"T"}; }
+        if (what == SolidSolution::Pressure) { unit = "Pa"; return {"p"}; }
+        if (graph.mat.study == FemProblem::Air) { unit = "m/s"; return {"v", "vx", "vy", "vz"}; }
         if (what == SolidSolution::Current) { unit = "A/m\xC2\xB2"; return {"|J|", "Jx", "Jy", "Jz"}; }
     }
     if (graph.magnetic || graph.mat.space) return {"|B|", "Bx", "By", "Bz"};
@@ -47,7 +49,7 @@ std::vector<double> UI::measure(const std::vector<glm::dvec3>& places, int part)
     if (graph.mat.space) {
         const SolidSolution& s = *solidNow_->solution;
         const SolidSolution::Quantity what = solidQuantity();
-        if (what == SolidSolution::Heat) part = 0;
+        if (what == SolidSolution::Heat || what == SolidSolution::Pressure) part = 0;
         if (what != SolidSolution::Field) { for (size_t i = 0; i < places.size(); i++) { out[i] = s.value(what, places[i]); if (part && std::isfinite(out[i])) out[i] = s.current(places[i], s.densest)[part - 1]; } return out; }
         for (size_t i = 0; i < places.size(); i++) out[i] = part ? (s.wave ? s.sizes(places[i]) : s.at(places[i]))[part - 1] : s.strength(places[i]);
         return out;

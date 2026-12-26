@@ -14,6 +14,7 @@ struct NamedMaterial {
     FemMaterial material;
     bool sheets = false;                         // laminated: without induced currents
     double angle = NAN;                          // of a magnet, in degrees
+    double density = 0;                          // kg/m3
 };
 const std::vector<NamedMaterial>& materialList();
 const NamedMaterial& findMaterial(const std::string& id);    // copper when it does not exist
@@ -27,14 +28,21 @@ struct MaterialOptions {
     int detail = 1;                              // 0: quick, 2: fine
     std::string depth, frequency, outsideX, outsideY, air, cooling;
     // Waves. The one that arrives (V/m, and its direction in degrees), and if E is in the plane
-    std::string arrives, direction;
+    std::string arrives, direction;              // of the air: the wind, in m/s
     bool flat = false;
     // In time, for the magnetic study and the heat. span: seconds. steps: empty for the usual ones. plot: what the graph of below has, 0 for nothing
     bool evolves = false;
     std::string span, steps;
     int plot = 1;
+    // The voltage of the source in the circuit of a transformer: a sine, or a square one that is on for this part of each half turn
+    bool square = false;
+    std::string pulse;                           // %
+    double on = 1;                               // calculated from it
     double lapse = 0, parts = 0;                 // calculated from those two
-    bool moves() const { return evolves && (study == FemProblem::Magnetic || study == FemProblem::Heat); }
+    bool moves() const { return evolves && (study == FemProblem::Magnetic || study == FemProblem::Heat || study == FemProblem::Air); }
+    // How the small swirls of the air are counted. -1: Rooms when the unit is a metre, and if not Layers. See FlowProblem::Model
+    int swirls = -1;
+    int airModel() const { return swirls >= 0 ? swirls : unit == 0 ? 1 : 2; }
     // The steps of the work: what is built, its elements, and the field. In 3D the parts are seen as "look" says
     enum Stage { Build, Elements, Field, Circuit };       // Circuit: only in 3D, see design.h
     int stage = Field;

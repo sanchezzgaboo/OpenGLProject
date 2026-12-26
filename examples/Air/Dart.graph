@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# A dart that flies at 17 m/s and arrives a little crooked, 8 degrees. Its heavy barrel puts the center of mass at the front, and the flights put the center of pressure at the back. So the air pushes its tail until it points forward, as in a weather vane.
+Materials study=4 space=1 unit=1 show=2 arrives=17 direction=A look_plane=0 look_slice=1 look_lines=1
+color=6 at_part=cylinder at_of=steel at_axis=x at_radius=0.12 at_length=3 at_x=-6.5 : Point
+color=5 at_part=cylinder at_of=tungsten at_axis=x at_radius=0.3 at_length=5 at_x=-2.5 : Barrel
+color=4 at_part=cylinder at_of=plastic at_axis=x at_radius=0.25 at_length=4 at_x=2 : Shaft
+color=1 at_part=block at_of=plastic at_w=4 at_h=4 at_depth=0.05 at_x=6 : Flights
+color=1 at_part=block at_of=plastic at_w=4 at_h=0.05 at_depth=4 at_x=6 : Other flights
+color=3 min=0 max=20 step=1 : A = 8

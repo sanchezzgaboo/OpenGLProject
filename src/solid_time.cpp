@@ -34,10 +34,10 @@ std::shared_ptr<SolidSolution> SolidMovie::at(int k) const {
         spread(f.j[d], s->j[d], 0);
         if (!f.mu.empty()) for (size_t i = 0; i < cells.size(); i++) s->mu[d][cells[i]] = f.mu[i];
     }
-    spread(f.heat, s->heat, 0); spread(f.degrees, s->degrees, NAN);
+    spread(f.heat, s->heat, 0); spread(f.degrees, s->degrees, NAN); spread(f.pressure, s->pressure, NAN);
     s->parts = f.parts; s->coils = f.coils;
     s->induced = f.induced; s->dense = f.dense; s->coldest = f.coldest; s->hottest = f.hottest; s->watts = f.watts; s->cooled = f.cooled;
-    s->energy = f.energy; s->core = f.core; s->lost = f.lost; s->highest = f.highest;
+    s->energy = f.energy; s->core = f.core; s->lost = f.lost; s->highest = f.highest; s->lowest = f.lowest; s->pushes = f.pushes;
     return s;
 }
 

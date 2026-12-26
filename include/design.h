@@ -8,6 +8,7 @@ struct Design {
     std::string error, warning;
     bool transformer = false, finished = false;
     double hertz = 0;
+    double on = 0;                               // 0: a sine. If not, the voltage is square, for this part of each half turn. Then all the amounts are the ones of a sine with the same power
     struct Coil {
         int id = 0, number = 0;                  // of the list, and of the winding
         double turns = 0, area = 0;              // area: of its metal in m2, or 0
@@ -31,6 +32,9 @@ struct Design {
     double change = NAN;                         // of the main inductance, from the calculation with larger bricks
 };
 struct DesignPicture { std::shared_ptr<const Design> design; };
+
+// Losses of a core with a square voltage by the ones of a sine with the same largest field: the improved formula of Steinmetz (iGSE) of Venkatachalam and others, 2002
+double squareLoss(double exponent, double on);
 
 Design designOf(const MaterialRequest& request, int bricks);     // without the curve
 void bend(Design& design, const MaterialRequest& request, int bricks, const std::function<void()>& send);     // the curve of an inductor

@@ -11,7 +11,7 @@
 // Parts that are built with their sizes: cores, blocks, cylinders and coils. Their place and their sizes are in the unit of the graph.
 // The same part gives its section with the plane z = 0, for the calculation in 2D, and the whole body, for the one in 3D.
 struct BuildPart {
-    enum Kind { Core, Block, Cylinder, Coil };
+    enum Kind { Core, Block, Cylinder, Coil, Sink, Room };       // Sink: fins that go up from a plate. "turns" is how many, "axis" is along them, and "leg" is the plate. Room: walls around a box of air
     enum Shape { Window, E, U, Pot };            // of a core. Pot: it turns around the axis y
     enum Around { Square, Round, Ring };         // what is inside of a coil. Ring: the wire goes around the body of a ring
     int id = 0;
@@ -22,8 +22,9 @@ struct BuildPart {
     double width = 1, height = 1, depth = 1;     // of a core and a block. Of a square coil, width and depth are the ones of its hole
     double leg = 1;                              // of a core: its central leg, or all of them when there is only one window
     double gap = 0;                              // of a core or a ring
+    double contact = 0;                          // of a core: what is left between its two halves, in all their legs at the height of its center
     double radius = 1, hole = 0;                 // of a cylinder and a ring. Of a round coil, hole is the radius of its hole
-    double length = 1, thick = 0.5;              // along the axis, and of the wire over its hole
+    double length = 1, thick = 0.5;              // along the axis, and of the wire over its hole. Of a sink and a room: of each fin or wall
     double turns = 1;
     // Of a coil with a gauge. Then "thick" is calculated from its layers
     Gauge wire;
@@ -31,6 +32,9 @@ struct BuildPart {
     double over = -1;                            // it goes around the last coil of the same place, this far from it. Negative: it has its own hole
 
     bool inside(const glm::dvec3& p) const;      // of its material, or of its wire
+    bool indoors(const glm::dvec3& p) const;     // in the box of a room
+    glm::dvec3 center() const;                   // of its mass
+    std::vector<double> fins() const;            // where the center of each one is, from the one of the sink
     bool hits(const BuildPart& other) const;     // the wire of this coil, against a core or another coil
     bool aligned() const;                        // all its faces are parallel to the axes
     void bounds(glm::dvec3& low, glm::dvec3& high) const;

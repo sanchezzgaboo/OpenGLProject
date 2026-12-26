@@ -41,6 +41,7 @@ struct Solids {
     std::vector<float> metal[3];                 // permeability of the material of each brick, without the air of the round ones
     std::vector<double> brought[3];              // flux of the magnets through each side
     std::vector<float> sigma, strong;            // strong: the square of H in each brick
+    std::vector<float> joint, eased;             // of a brick with the contact of two halves of a core: the part of its height that is air, and H of its iron by the one of all of it. Or empty
     std::vector<int> steps;
     std::vector<std::vector<double>> w;          // solutions without induced currents, and with them
     std::vector<std::vector<Complex>> x;

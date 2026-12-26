@@ -4,12 +4,12 @@ The order is chosen so that each stage is useful alone, and so that each one has
 
 ## What already exists
 
-The button **Simulate** has six parts:
+The button **Simulate** has these parts:
 
 - **Equations**: any ordinary or partial differential equation that evolves in time, written as in a book, in 1D, 2D or 3D. Pendulums, heat, waves, the equations of Maxwell in 1D and the one of Schrodinger are examples. The space is a grid with the same distance between all its points, inside of a line, a square or a cube. A cube is drawn translucent, with colors in all its volume, and the points of the calculation can be shown (**View**, **Mesh of the calculation**). 
 - **Antennas**: thin wires with sources (method of moments). Impedance, gain, field and waves, with a perfect ground.
 - **Magnetic field**: the field of thin wires in air (law of Biot and Savart), with their resistance and inductance. It is very precise for wires, but it cannot have iron, induced currents or heat.
-- **Materials**: iron, magnets, conductors and insulators in a plane or around an axis, with finite elements. Fields, force, inductance, capacitance, induced currents, coils in a circuit and heat, at one frequency or in time. [How it works](FEM.md).
+- **Materials**: iron, magnets, conductors and insulators in a plane or around an axis, with finite elements. Fields, force, inductance, capacitance, induced currents, coils in a circuit and heat, at one frequency or in time. [How it works](FEM.md). Also air that moves and the heat that it takes, in 3D. [How it works](FLOW.md).
 - **Quantum**: states and packets in a line and in a plane, and atoms.
 - **Lines**: transmission lines, at one frequency or in time.
 
@@ -18,6 +18,8 @@ Stages 1 to 6, the largest part of 7, W1, W3, Q1, Q2 and Q3 are done, and W2 for
 | Road | First step | Why first |
 |---|---|---|
 | [Materials, heat and transformers](#summary) | 7. Any shape in 3D | The parts with sizes are done, also in time |
+| [Circuit of a transformer](#what-the-circuit-of-a-transformer-does-not-have) | T1. Capacitance of the windings | It gives the frequency where a transformer stops being one, and the electric field in 2D already exists |
+| [Air and heat](#air-and-heat) | A5. Radiation | It is the largest error of a heat sink without a fan |
 | [Waves and antennas](#waves-and-antennas) | W2 for pulses, then W4 | The 3D one uses the same method |
 | [Quantum physics](#quantum-physics) | A magnetic field, or two particles | The three stages are done |
 
@@ -131,6 +133,43 @@ Done: cores, coils, magnets, blocks and cylinders with their sizes, the magnetic
 Waves are in W4. Fields, currents and heat in time are [done](FEM.md#steps-in-time-in-3d). Not done: any shape, and parts that move. Any shape needs tetrahedra, or the import of a file.
 
 Compare with: the [TEAM problems](https://www.compumag.org/wp/team/), a collection made for this. 7 is [done](FEM.md#induced-currents-in-3d): 5 to 10 % of difference with the measured field. 21 is also about induced currents and losses, and 13 is about iron that saturates.
+
+## What the circuit of a transformer does not have
+
+The [circuit of a transformer](FEM.md#the-circuit-of-a-transformer) comes from the drawing. These are the things that a real one has and this circuit did not, in the order that seems the most useful.
+
+| Stage | What it changes | How it would be done | Compare with | Size |
+|---|---|---|---|---|
+| T0. Square voltage, and contact between the halves (done) | Losses of the core in a converter. Inductance of a core without a gap | iGSE, and a thin gap inside of the bricks | The definition, step by step. The formula of reluctances | Small |
+| T1. Capacitance | Resonance, current peaks when a transistor turns on, noise between the two sides | The electric field between layers, with the voltage of each turn. Energy of a layer, `C V^2 / 3` | Formula of two parallel layers, and the frequency of resonance of a real coil measured with a generator and an oscilloscope | Medium |
+| T2. Windings of foil | Transformers with a low voltage and a high current | A layer with one turn of its height. Its losses are the formula of Dowell | Dowell, and FEMM | Small |
+| T3. More than two windings | Forward and flyback converters with several outputs, and a winding with a center tap | The matrix of inductances already has all of them. What is missing is the circuit, because with three windings there is not only one leakage for each | The tests of a short circuit between pairs, and the complete field with its loads | Medium |
+| T4. Losses with a constant current | Inductors of a buck converter lose more than what the formula of Steinmetz says | A factor that depends on the constant field, from the curves of the manufacturer | Measurements that are published, and the curves of the manufacturer | Small, but it needs data for each material |
+| T5. Losses of the wires with all the frequencies | A square current has harmonics that lose more in thick wires | The losses of the wires for each sine, that are already calculated for one | Dowell with a sum of sines | Small |
+| T6. Hysteresis | Magnetism that remains, inrush current that depends on when it was turned off, and real losses in time | The model of Jiles and Atherton, or the one of Preisach, in place of the curve B-H | The loop of a material that is published. The area of the loop is its loss | Large |
+| T7. Temperature of the wires and the core in the circuit | The resistance of copper grows 39 % each 100 degrees, and ferrite has its least loss near 100 | The heat in 3D already exists. It has to repeat the circuit until the two agree, and now also with the air that moves | A transformer measured with a thermocouple | Medium |
+
+T1, T3 and T5 only need what the program already has. T4 and T6 need numbers that the data sheets not always give.
+
+# Air and heat
+
+How a fluid moves, and the heat that it takes. [How it works, and what it was compared with](FLOW.md).
+
+| Stage | What can be done with it | New mathematics | Compare with | Size |
+|---|---|---|---|---|
+| A1. Air in bricks (done) | Force, pressure and heat around bodies | Navier-Stokes with finite volumes | Plates, lid, warm box, step | Large |
+| A2. Heat sinks and fans (done) | Why the same fins are much colder with a fan | Heat in air and solids together | Balance of heat, SU2 | Medium |
+| A3. Houses (done) | Ventilation, a heater, a warm night | Simple turbulence for rooms, and time | Formula of openings, SU2 | Medium |
+| A4. Bodies in the wind (done) | Drag, and why a dart points forward | Center of pressure | SU2 | Small |
+| A5. Radiation | Heat sinks without a fan, and how warm a person feels near a cold wall | How much each surface sees of the others | Two plates, and a box, with exact solutions | Medium |
+| A6. A fan with its curve | The real working point: a fan gives less air when the fins are closer. Then, the best number of fins | A fan as a pressure that depends on its air | The curve of a manufacturer | Small |
+| A7. How fresh the air is | The age of the air in each place, and how smoke or CO2 leaves a room | One more thing that moves with the air | A room that is perfectly mixed, `volume / flow` | Small |
+| A8. A house in more detail | Sun through the windows, walls of several layers, doors that open, a plan as a picture | Heat of the sun, and layers | A room that is measured with some thermometers | Medium |
+| A9. A dart that flies | Its whole trajectory, with its oscillation and how fast it stops | The forces at each angle, and then the equations of a rigid body | [Throws that were measured](https://link.springer.com/article/10.1007/s12283-018-0279-9) | Medium |
+| A10. Better turbulence | Drag of round bodies and the wake | k-omega SST, two more equations | A cylinder and a ball, with their curves of drag | Large |
+| A11. Bodies that are not made of bricks | Wings, balls, any file | Bricks that are cut by the surface, the same work as [any shape in 3D](#7-materials-in-3d) | A wing with its lift | Very large |
+
+A5, A6 and A7 are the next ones: they are small and they complete the two examples that are the most used.
 
 # Waves and antennas
 

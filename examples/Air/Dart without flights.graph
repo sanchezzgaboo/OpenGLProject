@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The same dart without its flights. The force of the air is many times smaller, and it pushes almost at the center of mass. So the air does not turn it, and it arrives as crooked as it left the hand.
+Materials study=4 space=1 unit=1 show=2 arrives=17 direction=A look_plane=0 look_slice=1 look_lines=1
+color=6 at_part=cylinder at_of=steel at_axis=x at_radius=0.12 at_length=3 at_x=-6.5 : Point
+color=5 at_part=cylinder at_of=tungsten at_axis=x at_radius=0.3 at_length=5 at_x=-2.5 : Barrel
+color=4 at_part=cylinder at_of=plastic at_axis=x at_radius=0.25 at_length=4 at_x=2 : Shaft
+color=3 min=0 max=20 step=1 : A = 8

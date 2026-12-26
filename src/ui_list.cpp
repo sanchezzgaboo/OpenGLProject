@@ -511,7 +511,7 @@ bool UI::row(int index, float width) {
     const float visible = width - side - close - 12 * scale_;
     ImGui::SetCursorScreenPos({start.x + side, start.y});
     if (part) {
-        static const std::map<std::string, const char*> usual = {{"core", "Core"}, {"coil", "Coil"}, {"cylinder", "Cylinder"}, {"block", "Block"}};
+        static const std::map<std::string, const char*> usual = {{"core", "Core"}, {"coil", "Coil"}, {"cylinder", "Cylinder"}, {"block", "Block"}, {"sink", "Heat sink"}, {"room", "Room"}};
         const auto name = usual.find(e.start["part"]);
         ImGui::SetCursorScreenPos({start.x + side, middle - ImGui::GetFrameHeight() / 2 - scale_});
         const float room = width - side - close;

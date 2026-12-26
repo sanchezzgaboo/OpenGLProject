@@ -59,6 +59,14 @@ bool BuildPart::inside(const dvec3& p) const {
         return !(gap > 0 && u > 0 && std::fabs(v) < gap / 2);
     }
     if (kind == Coil) { double r; bool wire; hollow(*this, p, r, wire); return wire; }
+    if (kind == Sink || kind == Room) {
+        if (std::fabs(q.x) > width / 2 || std::fabs(q.y) > height / 2 || std::fabs(q.z) > depth / 2) return false;
+        if (kind == Room) return !indoors(p);
+        if (q.y <= -height / 2 + leg) return true;
+        const double x = axis == 0 ? q.z : q.x;
+        for (const double f : fins()) if (std::fabs(x - f) <= thick / 2) return true;
+        return false;
+    }
     if (shape == Pot) {
         const double r = std::hypot(q.x, q.z), wall = potWall(), plate = potPlate();
         if (r > width / 2 || std::fabs(q.y) > height / 2) return false;
@@ -75,7 +83,24 @@ bool BuildPart::inside(const dvec3& p) const {
     return std::fabs(q.y) >= height / 2 - leg || std::fabs(q.x) >= width / 2 - leg;
 }
 
-bool BuildPart::aligned() const { return kind == Block || (kind == Core && shape != Pot); }
+bool BuildPart::indoors(const dvec3& p) const {
+    const dvec3 q = p - at;
+    return kind == Room && std::fabs(q.x) < width / 2 - thick && std::fabs(q.y) < height / 2 - thick && std::fabs(q.z) < depth / 2 - thick;
+}
+std::vector<double> BuildPart::fins() const {
+    std::vector<double> out;
+    const int n = std::clamp((int)std::lround(turns), 1, 200);
+    const double wide = (axis == 0 ? depth : width) - thick;
+    for (int i = 0; i < n; i++) out.push_back(n == 1 ? 0 : wide * ((double)i / (n - 1) - 0.5));
+    return out;
+}
+dvec3 BuildPart::center() const {
+    if (kind != Sink) return at;
+    const double plate = leg * (axis == 0 ? depth : width), all = (height - leg) * thick * fins().size();
+    return at + dvec3(0, (plate * (leg - height) / 2 + all * leg / 2) / (plate + all), 0);
+}
+
+bool BuildPart::aligned() const { return kind == Block || kind == Sink || kind == Room || (kind == Core && shape != Pot); }
 
 void BuildPart::bounds(dvec3& low, dvec3& high) const {
     dvec3 half(width / 2, height / 2, depth / 2);
@@ -98,6 +123,8 @@ void BuildPart::planes(std::vector<double> (&out)[3]) const {
     for (int k = 0; k < 3; k++) { out[k].push_back(low[k]); out[k].push_back(high[k]); }
     const auto both = [&](int k, double d) { out[k].push_back(at[k] - d); out[k].push_back(at[k] + d); };
     const auto slot = [&](int k) { if (gap > 0) { both(k, gap / 2); both(k, gap / 6); } };
+    if (kind == Room) { both(0, width / 2 - thick); both(1, height / 2 - thick); both(2, depth / 2 - thick); }
+    if (kind == Sink) { out[1].push_back(at.y - height / 2 + leg); const int k = axis == 0 ? 2 : 0; for (const double f : fins()) { out[k].push_back(at[k] + f - thick / 2); out[k].push_back(at[k] + f + thick / 2); } }
     if (kind == Core) {
         if (shape == Pot) { both(0, leg / 2); both(2, leg / 2); both(0, width / 2 - potWall()); both(2, width / 2 - potWall()); both(1, height / 2 - potPlate()); }
         else if (shape == E) { both(0, leg / 2); both(0, width / 2 - leg / 2); both(1, height / 2 - leg / 2); }
@@ -112,7 +139,7 @@ void BuildPart::planes(std::vector<double> (&out)[3]) const {
 }
 
 void BuildPart::edges(std::vector<double> (&out)[3]) const {
-    if (!(gap > 0) || kind == Block || kind == Coil || (kind == Core && shape == U)) return;
+    if (!(gap > 0) || kind == Block || kind == Coil || kind == Sink || kind == Room || (kind == Core && shape == U)) return;
     const auto both = [&](int k, double d) { out[k].push_back(at[k] - d); out[k].push_back(at[k] + d); };
     if (kind == Core) {
         both(1, gap / 2);
@@ -200,6 +227,17 @@ std::vector<Section> sectionOf(const BuildPart& b, bool round) {
     const double W = b.width / 2, H = b.height / 2, L = b.leg, z = std::fabs(b.at.z);
     switch (b.kind) {
     case BuildPart::Block: box(Section::Body, -W, W, -H, H); break;
+    case BuildPart::Room:
+        box(Section::Body, -W, W, -H, H);
+        if (z < b.depth / 2 - b.thick) box(Section::Air, -W + b.thick, W - b.thick, -H + b.thick, H - b.thick);
+        break;
+    case BuildPart::Sink: {
+        box(Section::Body, -W, W, -H, -H + L);
+        const std::vector<double> all = b.fins();
+        if (b.axis != 0) for (const double f : all) box(Section::Body, f - b.thick / 2, f + b.thick / 2, -H + L, H);
+        else for (const double f : all) if (std::fabs(b.at.z + f) <= b.thick / 2) { box(Section::Body, -W, W, -H + L, H); break; }
+        break;
+    }
     case BuildPart::Core: {
         box(Section::Body, -W, W, -H, H);
         const bool pot = b.shape == BuildPart::Pot;
@@ -252,9 +290,13 @@ std::vector<Dimension> dimensionsOf(const BuildPart& b) {
              {"leg", "Leg", "1.2", b.shape == BuildPart::E || b.shape == BuildPart::Pot ? "Width of the central leg. The outer ones have half of its iron" : "Width of its legs"}};
         if (b.shape != BuildPart::Pot) d.push_back({"depth", "Depth", "2", "Along z: how thick the pile of sheets is"});
         if (b.shape != BuildPart::U) d.push_back({"gap", "Gap", "0", b.shape == BuildPart::Window ? "Of air, in the middle of its right leg" : "Of air, in the middle of the central leg"});
+        if (b.shape != BuildPart::U) d.push_back({"contact", "Contact", "0", "What is left between its two halves when they are together, in all the legs. Clean ferrite has about 0.01 mm, and it is why a core without a gap has less inductance than its material says. In 3D"});
     } else if (b.kind == BuildPart::Block) d = {{"w", "Width", "2", "Along x"}, {"h", "Height", "1", "Along y"}, {"depth", "Depth", "2", "Along z"}};
     else if (b.kind == BuildPart::Cylinder) d = {{"radius", "Radius", "1", "Of its outside"}, {"hole", "Hole", "0", "Radius of the hole along its axis. With one it is a ring"},
              {"length", "Length", "3", "Along its axis"}, {"gap", "Gap", "0", "A cut in the ring, to one side"}};
+    else if (b.kind == BuildPart::Sink) d = {{"w", "Width", "8", "Along x"}, {"h", "Height", "4", "Along y, from under its plate to the tips of its fins"}, {"depth", "Depth", "8", "Along z"},
+             {"leg", "Plate", "0.6", "Thickness of the plate that has the fins"}, {"fins", "Fins", "12", "How many of them"}, {"thick", "thick", "0.1", "Thickness of each fin"}};
+    else if (b.kind == BuildPart::Room) d = {{"w", "Width", "5", "Along x, with its walls"}, {"h", "Height", "2.7", "Along y, with its floor and its ceiling"}, {"depth", "Depth", "4", "Along z"}, {"thick", "Walls", "0.15", "Thickness of the walls, the floor and the ceiling. A block of air opens a door or a window"}};
     else if (ring) d = {{"hole", "Inner radius", "2", "Of the ring that it is wound on"}, {"radius", "Outer radius", "3", "Of the ring that it is wound on"},
              {"length", "Height", "1", "Of the ring, along its axis"}, {"thick", "Wire", "0.3", "Thickness of all its wire over the ring"}};
     else {
@@ -274,10 +316,12 @@ double& dimension(BuildPart& b, const std::string& name) {
     if (name == "depth") return b.depth;
     if (name == "leg") return b.leg;
     if (name == "gap") return b.gap;
+    if (name == "contact") return b.contact;
     if (name == "radius") return b.radius;
     if (name == "hole") return b.hole;
     if (name == "length") return b.length;
     if (name == "thick") return b.thick;
+    if (name == "fins") return b.turns;
     if (name == "x") return b.at.x;
     if (name == "y") return b.at.y;
     if (name == "z") return b.at.z;
@@ -299,6 +343,10 @@ glm::vec3 materialColor(const std::string& m) {
     if (m == "glass") return {0.65f, 0.82f, 0.86f};
     if (m == "fr4") return {0.27f, 0.52f, 0.33f};
     if (m == "wood") return {0.66f, 0.50f, 0.32f};
+    if (m == "tungsten") return {0.42f, 0.42f, 0.46f};
+    if (m == "silicon") return {0.30f, 0.33f, 0.40f};
+    if (m == "brick") return {0.70f, 0.42f, 0.33f};
+    if (m == "concrete") return {0.66f, 0.66f, 0.64f};
     if (m == "wool") return {0.82f, 0.74f, 0.50f};
     return {0.72f, 0.70f, 0.66f};
 }
@@ -430,6 +478,20 @@ void addPart(Model& model, const BuildPart& part, int owner, double size, const 
     if (part.kind == BuildPart::Block) return straightBody(b, {-part.width / 2, part.width / 2}, {-part.height / 2, part.height / 2}, -part.depth / 2, part.depth / 2, [](double, double) { return true; }, at);
     std::vector<double> planes[3];
     local.planes(planes);
+    if (part.kind == BuildPart::Room) {
+        straightBody(b, sorted(planes[0]), sorted(planes[1]), -part.depth / 2, part.depth / 2, [&](double x, double y) { return local.inside({x, y, 0}); }, at);
+        for (const double side : {-1.0, 1.0}) straightBody(b, {-part.width / 2 + part.thick, part.width / 2 - part.thick}, {-part.height / 2 + part.thick, part.height / 2 - part.thick}, -part.thick / 2, part.thick / 2, [](double, double) { return true; }, at + dvec3(0, 0, side * (part.depth - part.thick) / 2));
+        return;
+    }
+    if (part.kind == BuildPart::Sink) {
+        const double h = part.height / 2, w = part.width / 2, z = part.depth / 2;
+        straightBody(b, {-w, w}, {-h, -h + part.leg}, -z, z, [](double, double) { return true; }, at);
+        for (const double f : part.fins()) {
+            if (part.axis == 0) straightBody(b, {-w, w}, {-h + part.leg, h}, f - part.thick / 2, f + part.thick / 2, [](double, double) { return true; }, at);
+            else straightBody(b, {f - part.thick / 2, f + part.thick / 2}, {-h + part.leg, h}, -z, z, [](double, double) { return true; }, at);
+        }
+        return;
+    }
     if (part.kind == BuildPart::Core && part.shape != BuildPart::Pot)
         return straightBody(b, sorted(planes[0]), sorted(planes[1]), -part.depth / 2, part.depth / 2, [&](double x, double y) { return local.inside({x, y, 0}); }, at);
     if (part.kind == BuildPart::Core) {

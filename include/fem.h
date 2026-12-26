@@ -59,7 +59,7 @@ struct FemWinding {
     std::function<double(double)> voltsAt, ohmsAt;       // when they change with time
 };
 struct FemProblem {
-    enum Kind { Magnetic, Electric, Heat, Wave };
+    enum Kind { Magnetic, Electric, Heat, Wave, Air };      // Air: only in 3D, see flow.h
     int kind = Magnetic;
     bool axial = false;                          // it turns around the axis y
     double unit = 1;                             // metres of 1 in the mesh

@@ -38,13 +38,19 @@ const std::vector<NamedMaterial>& materialList() {
         {"ceramics", "Alumina", of(1, 0, 0, 9.8, 30)},
         {"wood", "Wood", of(1, 0, 0, 2, 0.15)},
         {"wool", "Mineral wool", of(1, 0, 0, 1.2, 0.04)},
+        {"tungsten", "Tungsten alloy (90 %)", of(1, 0, 8e6, 1, 100)},
+        {"silicon", "Silicon", of(1, 0, 0, 11.7, 150)},
+        {"brick", "Brick", of(1, 0, 0, 4, 0.7)},
+        {"concrete", "Concrete", of(1, 0, 0, 5, 1.6)},
         {"custom", "Your own values", of(1, 0, 0, 1, 1)},
     };
     // Density by specific heat
     static const std::map<std::string, double> capacity = {{"copper", 3.45e6}, {"aluminium", 2.42e6}, {"iron", 3.54e6}, {"steel", 3.8e6}, {"sheets", 3.5e6}, {"ferrite", 3.6e6}, {"stainless", 4e6}, {"neodymium", 3.4e6}, {"ceramic", 3.7e6}, {"alnico", 3.2e6},
-        {"superconductor", 3e6}, {"air", 1.2e3}, {"water", 4.18e6}, {"glass", 2.1e6}, {"fr4", 2e6}, {"teflon", 2.2e6}, {"plastic", 2.1e6}, {"ceramics", 3.4e6}, {"wood", 1e6}, {"wool", 8e4}, {"custom", 2e6}};
+        {"superconductor", 3e6}, {"air", 1.2e3}, {"water", 4.18e6}, {"glass", 2.1e6}, {"fr4", 2e6}, {"teflon", 2.2e6}, {"plastic", 2.1e6}, {"ceramics", 3.4e6}, {"wood", 1e6}, {"wool", 8e4}, {"custom", 2e6}, {"tungsten", 2.4e6}, {"silicon", 1.65e6}, {"brick", 1.5e6}, {"concrete", 2e6}};
+    static const std::map<std::string, double> density = {{"copper", 8960}, {"aluminium", 2700}, {"iron", 7870}, {"steel", 7850}, {"sheets", 7650}, {"ferrite", 4800}, {"stainless", 7900}, {"neodymium", 7500}, {"ceramic", 4900}, {"alnico", 7200},
+        {"superconductor", 6300}, {"air", 0}, {"water", 1000}, {"glass", 2500}, {"fr4", 1900}, {"teflon", 2200}, {"plastic", 950}, {"ceramics", 3900}, {"wood", 600}, {"wool", 50}, {"custom", 1000}, {"tungsten", 17000}, {"silicon", 2330}, {"brick", 1800}, {"concrete", 2300}};
     for (NamedMaterial& m : list) {
-        m.material.capacity = capacity.at(m.id);
+        m.material.capacity = capacity.at(m.id); m.density = density.at(m.id);
         // Sheets of 0.35 mm of a good quality: about 2.7 W/kg at 1.5 T and 50 Hz. Ferrite at 100 degrees: about 375 kW/m3 at 0.2 T and 100 kHz
         if (!std::strcmp(m.id, "sheets")) { m.material.lossK = 35.3; m.material.lossF = 1.4; m.material.lossB = 2.2; }
         if (!std::strcmp(m.id, "ferrite")) { m.material.lossK = 1.57; m.material.lossF = 1.46; m.material.lossB = 2.75; }
@@ -62,8 +68,8 @@ std::string MaterialOptions::text() const {
     std::ostringstream out;
     const auto whole = [&](const char* name, int v, int usual) { if (v != usual) out << name << '=' << v << ' '; };
     whole("study", study, normal.study); whole("round", round, normal.round); whole("unit", unit, normal.unit); whole("show", show, normal.show);
-    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("flat", flat, normal.flat); whole("evolves", evolves, normal.evolves); whole("plot", plot, normal.plot);
-    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}, {"span", span}, {"steps", steps}})
+    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("flat", flat, normal.flat); whole("evolves", evolves, normal.evolves); whole("plot", plot, normal.plot); whole("swirls", swirls, normal.swirls); whole("square", square, normal.square);
+    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}, {"span", span}, {"steps", steps}, {"pulse", pulse}})
         if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); out << name << '=' << value << ' '; }
     whole("stage", stage, normal.stage); whole("space", space, normal.space); whole("painted", painted, normal.painted); whole("open", open, normal.open);
     // The ones of the drawing in 3D that are not the usual ones
@@ -83,8 +89,11 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     else if (name == "space") space = whole != 0;
     else if (name == "painted") painted = whole != 0;
     else if (name == "open") open = whole != 0;
-    else if (name == "study") study = std::clamp(whole, 0, 3);
+    else if (name == "study") study = std::clamp(whole, 0, 4);
     else if (name == "round") round = whole != 0;
+    else if (name == "square") square = whole != 0;
+    else if (name == "pulse") pulse = text;
+    else if (name == "swirls") swirls = std::clamp(whole, -1, 2);
     else if (name == "unit") unit = std::clamp(whole, 0, 2);
     else if (name == "show") show = std::clamp(whole, 0, 2);
     else if (name == "lines") lines = whole != 0;
@@ -109,10 +118,10 @@ std::string MaterialRequest::key() const {
     std::ostringstream out;
     out.precision(17);
     const MaterialOptions& o = options;
-    out << o.study << ' ' << o.round << ' ' << o.unit << ' ' << o.detail << ' ' << o.length << ' ' << o.hertz << ' ' << o.celsius << ' ' << o.exchange << ' ' << o.outside.x << ' ' << o.outside.y << ' ' << o.strength << ' ' << o.angle << ' ' << o.flat;
+    out << o.study << ' ' << o.round << ' ' << o.unit << ' ' << o.detail << ' ' << o.length << ' ' << o.hertz << ' ' << o.celsius << ' ' << o.exchange << ' ' << o.outside.x << ' ' << o.outside.y << ' ' << o.strength << ' ' << o.angle << ' ' << o.flat << ' ' << o.airModel() << ' ' << (o.square ? o.on : 0);
     if (o.moves()) out << " t " << o.lapse << ' ' << o.parts;
     for (const MaterialPiece& p : pieces) { out << '\n' << p.id << ' ' << p.material << ' ' << p.content; for (const auto& [name, v] : p.amounts) out << ' ' << name << '=' << v; }
-    for (const BuildPart& p : parts) out << "\nin 3D " << p.kind << ' ' << p.shape << ' ' << p.around << ' ' << p.axis << ' ' << p.at.x << ' ' << p.at.y << ' ' << p.at.z << ' ' << p.width << ' ' << p.height << ' ' << p.depth << ' ' << p.leg << ' ' << p.gap << ' ' << p.radius << ' ' << p.hole << ' ' << p.length << ' ' << p.thick;
+    for (const BuildPart& p : parts) out << "\nin 3D " << p.kind << ' ' << p.shape << ' ' << p.around << ' ' << p.axis << ' ' << p.at.x << ' ' << p.at.y << ' ' << p.at.z << ' ' << p.width << ' ' << p.height << ' ' << p.depth << ' ' << p.leg << ' ' << p.gap << ' ' << p.radius << ' ' << p.hole << ' ' << p.length << ' ' << p.thick << ' ' << p.turns << ' ' << p.contact;
     return out.str();
 }
 
@@ -125,7 +134,7 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
     p.unit = o.unit == 0 ? 1 : o.unit == 1 ? 0.01 : 0.001;
     p.depth = o.length > 0 && !wave ? o.length * p.unit : 1;
     p.frequency = study == FemProblem::Magnetic || wave ? o.hertz : 0;
-    if (wave) { p.arrives = o.strength; p.angle = o.angle; p.flat = o.flat; }
+    if (wave || study == FemProblem::Air) { p.arrives = o.strength; p.angle = o.angle; p.flat = o.flat; }
     if (study == o.study) p.outside = o.round ? dvec2(0, o.outside.y) : o.outside;
     if (study == FemProblem::Heat || wave) p.outside = dvec2(0);
     p.air = o.celsius; p.exchange = o.exchange;

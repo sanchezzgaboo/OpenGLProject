@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# The same fins and the same heat, with a fan that sends air between them. The fins are only the surface: what takes the heat away is new cold air next to it, all the time. Move V to change the speed of the fan.
+Materials study=4 space=1 unit=1 show=1 look_plane=0 look_slice=1 look_lines=1
+color=5 at_part=sink at_of=aluminium at_w=8 at_h=4 at_depth=8 at_leg=0.5 at_fins=14 at_thick=0.1 at_axis=x : Heat sink
+color=2 at_part=block at_of=silicon at_w=3 at_h=0.2 at_depth=3 at_y=-2.1 at_watts=P : Processor
+color=1 at_part=cylinder at_of=plastic at_axis=x at_radius=3.8 at_hole=1.2 at_length=1.5 at_x=-5.5 at_y=0.3 at_speed=V : Fan
+color=4 min=0.5 max=6 step=0.5 : V = 2
+color=3 min=10 max=150 step=5 : P = 65

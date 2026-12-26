@@ -17,7 +17,7 @@ static std::string nameOf(const Expression& e) {
     if (!blank(e.text)) return e.text;
     const BuildPart& p = *e.part;
     const bool magnet = findMaterial(p.material).material.remanence != glm::dvec2(0);
-    return p.kind == BuildPart::Core ? "Core" : p.kind == BuildPart::Coil ? "Coil" : magnet ? "Magnet" : p.kind == BuildPart::Cylinder ? (p.hole > 0 ? "Ring" : "Cylinder") : "Block";
+    return p.kind == BuildPart::Core ? "Core" : p.kind == BuildPart::Coil ? "Coil" : p.kind == BuildPart::Sink ? "Heat sink" : p.kind == BuildPart::Room ? "Room" : magnet ? "Magnet" : p.kind == BuildPart::Cylinder ? (p.hole > 0 ? "Ring" : "Cylinder") : "Block";
 }
 
 static std::string celsius(double v) { char t[40]; std::snprintf(t, sizeof t, "%.4g \xC2\xB0""C", v); return t; }
@@ -81,7 +81,32 @@ void UI::build(const std::string& what) {
         last = add("coil", "Winding", {{"around", "ring"}, {"axis", "z"}, {"hole", "2"}, {"radius", "3"}, {"length", "1"}, {"thick", "0.3"}, {"turns", "40"}});
         graph.expressions[last].current = "1";
     }
-    if (first) { o.stage = MaterialOptions::Build; o.study = FemProblem::Magnetic; o.evolves = false; o.round = false; fitMaterials_ = true; }
+    else if (what == "sink") last = add("sink", "", {});
+    else if (what == "room") last = add("room", "", {});
+    else if (what == "fan") last = add("cylinder", "Fan", {{"of", "plastic"}, {"axis", "x"}, {"radius", "3.5"}, {"hole", "1.2"}, {"length", "1"}, {"speed", "2"}});
+    else if (what == "cooler") {
+        add("sink", "Heat sink", {{"w", "8"}, {"h", "4"}, {"depth", "8"}, {"leg", "0.5"}, {"fins", "14"}, {"thick", "0.1"}, {"axis", "x"}});
+        add("block", "Chip", {{"of", "silicon"}, {"w", "3"}, {"h", "0.2"}, {"depth", "3"}, {"y", "-2.1"}, {"watts", "65"}});
+        last = add("cylinder", "Fan", {{"of", "plastic"}, {"axis", "x"}, {"radius", "3.8"}, {"hole", "1.2"}, {"length", "1.5"}, {"x", "-5.5"}, {"y", "0.5"}, {"speed", "2"}});
+    } else if (what == "house") {
+        o.unit = 0;
+        add("room", "House", {{"w", "9"}, {"h", "2.8"}, {"depth", "7"}, {"thick", "0.15"}});
+        add("block", "Inner wall", {{"of", "brick"}, {"w", "0.1"}, {"h", "2.5"}, {"depth", "6.7"}, {"x", "0.5"}});
+        add("block", "Door", {{"of", "air"}, {"w", "0.3"}, {"h", "2"}, {"depth", "0.9"}, {"x", "0.5"}, {"y", "-0.25"}, {"z", "1.5"}});
+        add("block", "Window", {{"of", "air"}, {"w", "0.4"}, {"h", "1.2"}, {"depth", "1.5"}, {"x", "-4.4"}, {"y", "0.2"}, {"z", "-1"}});
+        last = add("block", "Other window", {{"of", "air"}, {"w", "0.4"}, {"h", "1.2"}, {"depth", "1.5"}, {"x", "4.4"}, {"y", "0.2"}, {"z", "-1"}});
+        o.arrives = "2";
+    } else if (what == "dart") {
+        add("cylinder", "Point", {{"of", "steel"}, {"axis", "x"}, {"radius", "0.12"}, {"length", "3"}, {"x", "-6.5"}});
+        add("cylinder", "Barrel", {{"of", "tungsten"}, {"axis", "x"}, {"radius", "0.33"}, {"length", "5"}, {"x", "-2.5"}});
+        add("cylinder", "Shaft", {{"of", "plastic"}, {"axis", "x"}, {"radius", "0.25"}, {"length", "4"}, {"x", "2"}});
+        add("block", "Flights", {{"of", "plastic"}, {"w", "4"}, {"h", "4"}, {"depth", "0.05"}, {"x", "6"}});
+        last = add("block", "Other flights", {{"of", "plastic"}, {"w", "4"}, {"h", "0.05"}, {"depth", "4"}, {"x", "6"}});
+        o.arrives = "17"; o.direction = "8";
+    }
+    const bool airy = what == "fan" || what == "cooler" || what == "house" || what == "dart";
+    if (airy && first) { o.study = FemProblem::Air; o.space = graph.is3D = true; o.look.slice = true; o.stage = MaterialOptions::Build; o.evolves = o.round = false; fitMaterials_ = true; }
+    else if (first) { o.stage = MaterialOptions::Build; o.study = FemProblem::Magnetic; o.evolves = false; o.round = false; fitMaterials_ = true; }
     activeId_ = graph.expressions[last].id;
     focused_ = 0;
     changed_ = true;
@@ -110,12 +135,14 @@ void UI::partRow(Expression& e, float width) {
     // The kinds are also read here, because a part that cannot be built does not have "part"
     BuildPart p;
     const auto word = [&](const char* name) { const auto it = e.start.find(name); return it == e.start.end() ? std::string() : it->second; };
-    p.kind = word("part") == "core" ? BuildPart::Core : word("part") == "cylinder" ? BuildPart::Cylinder : word("part") == "coil" ? BuildPart::Coil : BuildPart::Block;
+    p.kind = word("part") == "core" ? BuildPart::Core : word("part") == "cylinder" ? BuildPart::Cylinder : word("part") == "coil" ? BuildPart::Coil : word("part") == "sink" ? BuildPart::Sink : word("part") == "room" ? BuildPart::Room : BuildPart::Block;
     p.shape = word("shape") == "e" ? BuildPart::E : word("shape") == "u" ? BuildPart::U : word("shape") == "pot" ? BuildPart::Pot : BuildPart::Window;
     p.around = word("around") == "round" ? BuildPart::Round : word("around") == "ring" ? BuildPart::Ring : BuildPart::Square;
     p.axis = word("axis") == "x" ? 0 : word("axis") == "z" ? 2 : 1;
     if (p.kind == BuildPart::Core) pick("shape", {{"window", "One window"}, {"e", "Two windows (E)"}, {"u", "Open (U)"}, {"pot", "Pot"}}, p.shape, "Shape of the core. The pot is round, around the axis y");
     if (p.kind == BuildPart::Coil) pick("around", {{"square", "Square"}, {"round", "Round"}, {"ring", "On a ring"}}, p.around, "What the wire goes around");
+    p.axis = word("axis") == "x" ? 0 : word("axis") == "z" ? 2 : 1;
+    if (p.kind == BuildPart::Sink) pick("axis", {{"x", "Fins along x"}, {"z", "Fins along z"}}, p.axis == 0 ? 0 : 1, "The air has to go along them");
     if (p.kind == BuildPart::Coil || p.kind == BuildPart::Cylinder) pick("axis", {{"x", "Axis x"}, {"y", "Axis y"}, {"z", "Axis z"}}, p.axis, "Direction of its axis");
     if (p.kind == BuildPart::Coil) {
         place(80 * scale_);
@@ -329,7 +356,7 @@ std::vector<UI::Handle> UI::handlesOf(const Expression& e) {
     };
     const auto twice = [](double v) { return 2 * v; };
     const auto same = [](double v) { return v; };
-    if (b.kind == BuildPart::Core || b.kind == BuildPart::Block) {
+    if (b.kind == BuildPart::Core || b.kind == BuildPart::Block || b.kind == BuildPart::Sink || b.kind == BuildPart::Room) {
         size(0, b.width / 2, "w", twice); size(1, b.height / 2, "h", twice);
         if (b.kind == BuildPart::Core) {
             const bool two = b.shape == BuildPart::E || b.shape == BuildPart::Pot;
@@ -463,6 +490,7 @@ SolidSolution::Quantity UI::solidQuantity() const {
     const auto now = solidNow_;
     if (!now || !now->solution || now->solution->wave) return SolidSolution::Field;
     const SolidSolution& s = *now->solution;
+    if (s.air) return graph.mat.show == 1 ? SolidSolution::Heat : graph.mat.show == 2 ? SolidSolution::Pressure : SolidSolution::Field;
     return s.request.options.study == FemProblem::Heat ? SolidSolution::Heat : graph.mat.show == 1 && s.dense > 0 ? SolidSolution::Current : SolidSolution::Field;
 }
 
@@ -499,9 +527,9 @@ void UI::askSolids() {
     const SolidSolution::Quantity what = solidQuantity();
     if (ready) {
         solidScale_.linear = true;
-        if (what == SolidSolution::Heat) {
+        if (what == SolidSolution::Heat || what == SolidSolution::Pressure) {
             const SolidMovie* all = now->movie.get();            // the limits of all the time
-            const double low = all ? all->least(what) : now->solution->coldest, high = std::max(all ? all->most(what) : now->solution->hottest, low + 0.1), away = std::max(std::fabs(low - solidScale_.low), std::fabs(high - solidScale_.high));
+            const double low = all ? all->least(what) : now->solution->least(what), high = std::max(all ? all->most(what) : now->solution->most(what), low + (what == SolidSolution::Heat ? 0.1 : 1e-9)), away = std::max(std::fabs(low - solidScale_.low), std::fabs(high - solidScale_.high));
             if (away > (all && all->finished ? 1e-9 : 0.03) * (high - low)) { solidScale_.low = low; solidScale_.high = high; }
         } else {
             const double high = niceAbove(now->movie ? now->movie->most(what) : now->solution->most(what));
@@ -540,9 +568,18 @@ void UI::askSolids() {
             // Of what there is just under each face. The wires stay as copper, but not their temperature. A round part is made of bricks,
             // so at some places its first one is deeper
             const SolidSolution& s = *now->solution;
+            const auto air = [&](Model::Vertex& v, int owner) {     // under the face for the temperature, and over it for the pressure
+                if (what == SolidSolution::Field) return;
+                for (const float away : {0.02f, 0.1f, 0.3f, 0.8f}) {
+                    const glm::dvec3 p(v.place + v.normal * (float)(away * size * (what == SolidSolution::Heat ? -1 : 1)));
+                    if (what == SolidSolution::Heat ? s.partAt(p) != owner : s.partAt(p) >= 0) continue;
+                    if (const double value = s.value(what, p); std::isfinite(value)) { v.color = strengthColor(solidScale_.part(value)); return; }
+                }
+            };
             parallelFor(((int)model->vertices.size() + 1023) / 1024, [&](int block) {
                 for (size_t i = (size_t)block * 1024; i < std::min(model->vertices.size(), (size_t)(block + 1) * 1024); i++) {
                     Model::Vertex& v = model->vertices[i];
+                    if (s.air) { air(v, model->owner[i]); continue; }
                     if (r.parts[model->owner[i]].kind == BuildPart::Coil && what != SolidSolution::Heat) continue;
                     for (const float deep : {0.35f, 0.8f, 1.6f}) {
                         const double value = s.value(what, glm::dvec3(v.place - v.normal * (float)(deep * size)));
@@ -594,15 +631,15 @@ void UI::lookRows(FieldOptions& o, float width, float after) {
         return pressed;
     };
     const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + after); };
-    const bool heat = !graph.magnetic && graph.mat.study == FemProblem::Heat, currents = !graph.magnetic && solidQuantity() == SolidSolution::Current;
+    const bool heat = !graph.magnetic && graph.mat.study == FemProblem::Heat, air = !graph.magnetic && graph.mat.study == FemProblem::Air, currents = !graph.magnetic && solidQuantity() == SolidSolution::Current;
     label("Show");
     if (!heat) {
-        if (choice("Lines", o.lines, currents ? "Lines that follow the currents" : "Lines that follow the field")) o.lines = !o.lines;
+        if (choice("Lines", o.lines, air ? "The way that the air follows" : currents ? "Lines that follow the currents" : "Lines that follow the field")) o.lines = !o.lines;
         ImGui::SameLine(0, gap);
         if (choice("Arrows", o.arrows, currents ? "The direction of the currents" : "The direction of the field")) o.arrows = !o.arrows;
         ImGui::SameLine(0, gap);
     }
-    if (choice(heat ? "Plane of colors" : "Strength", o.slice, "A plane with colors")) o.slice = !o.slice;
+    if (choice(heat || air ? "Plane of colors" : "Strength", o.slice, "A plane with colors")) o.slice = !o.slice;
     label("Space");
     if (choice("Whole field", o.volume, "The colors in all the space, that can be seen through. The strongest places hide more. With the plane, only what is in front of it")) o.volume = !o.volume;
     if (o.volume) {
@@ -655,7 +692,8 @@ void UI::solidPanel(float width) {
                 std::snprintf(t, sizeof t, "Directivity %.3g (%.3g dBi) towards (%.2g, %.2g, %.2g)", s.directivity, 10 * std::log10(s.directivity), s.best.x + 0.0, s.best.y + 0.0, s.best.z + 0.0);
                 result(t, "How much stronger it is in its best direction than if it were the same in all of them");
             }
-        } else if (graph.mat.stage == MaterialOptions::Field && s.request.options.study == FemProblem::Heat) {
+        } else if (graph.mat.stage == MaterialOptions::Field && s.air) airResults(width);
+        else if (graph.mat.stage == MaterialOptions::Field && s.request.options.study == FemProblem::Heat) {
             result("Hottest place " + celsius(s.hottest), p->movie ? "At this moment" : "When the temperature does not change any more");
             result("Heat " + withUnit(s.watts, "W", 4), "Of the currents, the core, and what is written in each part");
             if (s.induced > 0) result("Of induced currents " + withUnit(s.induced, "W", 4), "The part that appears in the solid metals");
@@ -687,11 +725,47 @@ void UI::solidPanel(float width) {
         ImGui::SetCursorPosX(pad);
         std::string more = s.finished ? "" : "...";
         if (p->movie) more = ", " + std::to_string((int)p->movie->times.size() - 1) + " of " + std::to_string(p->movie->steps) + " steps";
-        else if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, s.wave ? ", the power changed %.2g %% with them" : s.request.options.study == FemProblem::Heat ? ", the rise changed %.2g %% with them" : ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
+        else if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, s.wave ? ", the power changed %.2g %% with them" : s.air ? ", the result changed %.2g %% with them" : s.request.options.study == FemProblem::Heat ? ", the rise changed %.2g %% with them" : ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
         ImGui::TextDisabled("%d %s%s", (s.size[0] - 1) * (s.size[1] - 1) * (s.size[2] - 1), s.wave ? "cubes" : "bricks", more.c_str());
         tooltip("They are smaller near the parts. The change is from a calculation with fewer bricks, and it says how much more of them would change");
     } else if (graph.mat.stage != MaterialOptions::Build) ImGui::TextDisabled(model_ ? "Calculating..." : "Add a core or a coil. The regions with inequalities are only in 2D");
     ImGui::PopTextWrapPos();
+}
+
+// What the air does to all the parts together
+void UI::airResults(float width) {
+    const SolidSolution& s = *solidNow_->solution;
+    const float pad = 10 * scale_;
+    (void)width;
+    const auto result = [&](const std::string& name, const char* help) { ImGui::SetCursorPosX(pad); ImGui::TextUnformatted(name.c_str()); tooltip(help); };
+    char t[160];
+    result("Fastest air " + withUnit(s.highest, "m/s", 3), "In all the space that is calculated");
+    double hot = -1e300;
+    for (size_t i = 0; i < s.parts.size(); i++) if (s.parts[i].volume > 0 && !(s.parts[i].room > 0)) hot = std::max(hot, s.parts[i].hottest);
+    if (s.hottest - s.coldest > 1e-6) {
+        if (hot > -1e300) result("Hottest part " + celsius(hot), solidNow_->movie ? "At this moment" : "When the temperature does not change any more");
+        if (s.watts != 0) result("Heat " + withUnit(s.watts, "W", 4), "Of the currents, and what is written in each part");
+        if (s.watts > 0 && hot > s.problem.air && !solidNow_->movie) { std::snprintf(t, sizeof t, "Thermal resistance %.3g \xC2\xB0""C/W", (hot - s.problem.air) / s.watts); result(t, "How much hotter than the air the hottest part is, for each watt. The lower, the better it cools"); }
+    }
+    const double push = glm::length(s.force);
+    if (!(s.problem.arrives != 0) || !(push > 0)) return;
+    const glm::dvec3 wind(std::cos(s.problem.angle), std::sin(s.problem.angle), 0);
+    const double drag = glm::dot(s.force, wind);
+    const glm::dvec3 across = s.force - drag * wind;
+    std::snprintf(t, sizeof t, "Drag %s,  lift %s", withUnit(drag, "N", 3).c_str(), withUnit(glm::length(across), "N", 3).c_str());
+    result(t, "The force of the air on all the parts: along the wind, and across it");
+    if (!(s.mass > 0)) return;
+    const glm::dvec3 size = s.partsHigh - s.partsLow;
+    const int longest = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+    glm::dvec3 axis(0);
+    axis[longest] = wind[longest] < 0 ? -1 : 1;                                          // towards its tail
+    const glm::dvec3 arm = glm::cross(axis, s.force), turn = s.torque - glm::cross(s.balance * s.problem.unit, s.force);
+    std::snprintf(t, sizeof t, "Mass %s", withUnit(1000 * s.mass, "g", 3).c_str());
+    result(t, "From the volume and the material of each part");
+    if (glm::length(arm) < 0.03 * push || std::fabs(wind[longest]) < 0.5) return;
+    const double behind = glm::dot(arm, turn) / glm::dot(arm, arm);
+    result("Center of pressure " + withUnit(std::fabs(behind), "m", 3) + (behind > 0 ? " behind the one of mass" : " in front of the one of mass"), "Where the force of the air pushes, along its longest side. The body turns around its center of mass");
+    result(std::fabs(behind) < 0.02 * size[longest] * s.problem.unit ? "Neutral: the air almost does not turn it" : behind > 0 ? "Stable: the air points it to the wind" : "Not stable: the air makes it tumble", "Behind the center of mass the force turns its tail away from the wind, as in a weather vane. In front of it, it turns its nose away");
 }
 
 void UI::solidResults(const Expression& e, float width) {
@@ -704,6 +778,13 @@ void UI::solidResults(const Expression& e, float width) {
     if (e.kind == Kind::Point) {
         const glm::dvec3 b = s.wave ? s.sizes(e.place) : s.at(e.place);
         if (s.wave) { result("|E| = " + withUnit(s.strength(e.place), "V/m", 4), "The largest one of each turn"); result(parts(b, "V/m", 0), "Its parts along x, y and z"); ImGui::Dummy({1, 4 * scale_}); return; }
+        if (s.air) {
+            const double t = s.value(SolidSolution::Heat, e.place), p = s.value(SolidSolution::Pressure, e.place);
+            if (s.partAt(e.place) < 0) { result("v = " + withUnit(glm::length(b), "m/s", 3), ""); result(parts(b, "m/s", 1e-3 * glm::length(b)), "Its parts along x, y and z"); }
+            if (std::isfinite(t)) result("T = " + celsius(t) + (std::isfinite(p) ? ",  p = " + withUnit(p, "Pa", 3) : ""), "Temperature, and pressure without the one of the weight of the air");
+            ImGui::Dummy({1, 4 * scale_});
+            return;
+        }
         if (s.request.options.study == FemProblem::Heat) {
             const double t = s.value(SolidSolution::Heat, e.place);
             result(std::isnan(t) ? "In the air" : "T = " + celsius(t), "");
@@ -728,6 +809,25 @@ void UI::solidResults(const Expression& e, float width) {
         return;
     }
     const SolidSolution::Part& q = s.parts[i];
+    if (s.air) {
+        char t[120];
+        if (q.room > 0) {
+            std::snprintf(t, sizeof t, ",  from %.4g to %.4g", q.coldest, q.hottest);
+            result("Air at " + celsius(q.indoors) + t, "Mean temperature of the air inside, and its limits");
+            std::snprintf(t, sizeof t, "Changes %.3g times each hour,  mean speed %.2g m/s", q.breathes / q.room * 3600, q.breeze);
+            result(t, "How many times all its air is replaced by the one that enters. For a bedroom, 4 to 10 is fresh, and less than 0.5 is stale");
+            result("Enters " + withUnit(q.breathes, "m\xC2\xB3/s", 3) + " in " + withUnit(q.room, "m\xC2\xB3", 3), "Through all its openings");
+        } else if (q.volume > 0) {
+            if (s.hottest - s.coldest > 1e-6) {
+                std::snprintf(t, sizeof t, ",  from %.4g to %.4g", q.coldest, q.hottest);
+                result(celsius(q.warm) + t, "Mean temperature, and the limits");
+                if (std::fabs(q.gives) > 1e-9) result("The air takes " + withUnit(q.gives, "W", 3), "From its faces. The rest goes to the parts that touch it");
+            }
+            if (const double size = glm::length(q.force); size > 1e-4 * glm::length(s.force)) result("Force " + withUnit(size, "N", 3) + "  " + parts(q.force, "N", 0.01 * size), "Of the pressure and the friction of the air, along x, y and z");
+        }
+        ImGui::Dummy({1, 4 * scale_});
+        return;
+    }
     if (s.request.options.study == FemProblem::Heat) {
         char t[80]; std::snprintf(t, sizeof t, ",  from %.4g to %.4g", q.coldest, q.hottest);
         result(celsius(q.warm) + t, "Mean temperature, and the limits");
@@ -770,9 +870,9 @@ void UI::solidLabels() {
     const JobPtr job = solids_.job();
     const SolidSolution& s = *p->solution;
     const SolidSolution::Quantity what = solidQuantity();
-    const char* name = s.wave ? "|E|" : what == SolidSolution::Heat ? "T" : what == SolidSolution::Current ? "|J|" : "|B|";
-    const auto written = [&](double v, int digits) { return what == SolidSolution::Heat ? celsius(v) : withUnit(v, s.wave ? "V/m" : what == SolidSolution::Current ? "A/m\xC2\xB2" : "T", digits); };
-    const std::string title = s.wave ? "Electric field |E|" : what == SolidSolution::Heat ? "Temperature" : what == SolidSolution::Current ? "Induced currents |J|" : "Magnetic field |B|";
+    const char* name = what == SolidSolution::Pressure ? "p" : s.air && what == SolidSolution::Field ? "v" : s.wave ? "|E|" : what == SolidSolution::Heat ? "T" : what == SolidSolution::Current ? "|J|" : "|B|";
+    const auto written = [&](double v, int digits) { return what == SolidSolution::Heat ? celsius(v) : withUnit(v, what == SolidSolution::Pressure ? "Pa" : s.air ? "m/s" : s.wave ? "V/m" : what == SolidSolution::Current ? "A/m\xC2\xB2" : "T", digits); };
+    const std::string title = what == SolidSolution::Pressure ? "Pressure of the air" : s.air && what == SolidSolution::Field ? "Speed of the air" : s.wave ? "Electric field |E|" : what == SolidSolution::Heat ? "Temperature" : what == SolidSolution::Current ? "Induced currents |J|" : "Magnetic field |B|";
     materialGraph();
     legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : title, false, written(solidScale_.low, 3), written((solidScale_.low + solidScale_.high) / 2, 3), written(solidScale_.high, 3));
     const ImGuiIO& io = ImGui::GetIO();
@@ -782,6 +882,7 @@ void UI::solidLabels() {
     char where[160];
     std::snprintf(where, sizeof where, "(%.3g, %.3g, %.3g)%s%s", place.x, place.y, place.z, part < 0 ? "" : "  ", part < 0 ? "" : findMaterial(p->solution->request.parts[part].material).name);
     const double value = s.value(what, place);
+    if (s.air && std::isnan(value)) return;
     mouseLabel({std::isnan(value) ? "In the air" : name + (" = " + written(value, 4)), where});
 }
 

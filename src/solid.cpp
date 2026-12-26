@@ -23,7 +23,7 @@ static std::vector<double> joined(std::vector<double> v) {
 // From the faces of the parts: equal steps between two of them, and longer and longer ones outside. Near some faces the field changes in a short
 // distance, and the steps start small there and grow. thin: for the space between two faces, where a current goes in a thin layer. edge: for each
 // face, as the ones around a gap. 0: nothing special. least: steps between two faces, or 0
-static std::vector<double> gridOf(const std::vector<double>& faces, const std::vector<double>& thin, const std::vector<double>& edge, const std::vector<int>& least, double step, double span) {
+std::vector<double> gridOf(const std::vector<double>& faces, const std::vector<double>& thin, const std::vector<double>& edge, const std::vector<int>& least, double step, double span, double under, double over) {
     std::vector<double> in = {faces[0]};
     const auto start = [&](size_t face, double other) { const double v = edge[face] > 0 ? std::min(edge[face], step) : step; return other > 0 ? std::min(v, other) : v; };
     for (size_t i = 1; i < faces.size(); i++) {
@@ -48,9 +48,8 @@ static std::vector<double> gridOf(const std::vector<double>& faces, const std::v
         const int n = std::max({l < 0.02 * span ? 1 : 2, least[i - 1], (int)std::ceil(l / step - 1e-6)});
         for (int k = 1; k <= n; k++) in.push_back(faces[i - 1] + l * k / n);
     }
-    const double far = 2.6 * span;
-    const auto away = [&](size_t face) { std::vector<double> out; for (double d = start(face, 0), x = 0; x < far; d *= d < step ? 1.45 : 1.25) { x += d; out.push_back(x); } return out; };
-    const std::vector<double> before = away(0), after = away(faces.size() - 1);
+    const auto away = [&](size_t face, double far) { std::vector<double> out; for (double d = start(face, 0), x = 0; x < far; d *= d < step ? 1.45 : 1.25) { x += d; out.push_back(x); } return out; };
+    const std::vector<double> before = away(0, under), after = away(faces.size() - 1, over);
     std::vector<double> out;
     for (size_t i = before.size(); i-- > 0;) out.push_back(in.front() - before[i]);
     out.insert(out.end(), in.begin(), in.end());
@@ -119,11 +118,11 @@ bool Solids::prepare(int bricks) {
     for (int k = 0; k < 40; k++) {
         const double step = std::sqrt(low * high);
         double all = 1;
-        for (int d = 0; d < 3; d++) all *= gridOf(faces[d], thin[d], edge[d], least[d], step * share(d), span).size() - 1.0;
+        for (int d = 0; d < 3; d++) all *= gridOf(faces[d], thin[d], edge[d], least[d], step * share(d), span, 2.6 * span, 2.6 * span).size() - 1.0;
         (all > bricks ? low : high) = step;
     }
     for (int k = 0; k < 3; k++) {
-        s.lines[k] = gridOf(faces[k], thin[k], edge[k], least[k], high * share(k), span);
+        s.lines[k] = gridOf(faces[k], thin[k], edge[k], least[k], high * share(k), span, 2.6 * span, 2.6 * span);
         n[k] = s.size[k] = (int)s.lines[k].size();
         c[k] = n[k] - 1;
         for (int i = 0; i < c[k]; i++) h[k].push_back((s.lines[k][i + 1] - s.lines[k][i]) * unit);
@@ -263,6 +262,14 @@ bool Solids::prepare(int bricks) {
     }
     for (auto& v : metal) v.assign(cells, (float)MU0);
     strong.assign(cells, 0);
+    // The two halves of a core never touch in all their face: a very thin gap, much thinner than a brick
+    joint.clear(); eased.clear();
+    for (size_t p = 0; p < parts.size(); p++) if (const BuildPart& b = parts[p]; b.kind == BuildPart::Core && b.contact > 0) {
+        if (joint.empty()) { joint.assign(cells, 0); eased.assign(cells, 1); }
+        const auto& y = s.lines[1];
+        const int j = std::clamp((int)(std::upper_bound(y.begin(), y.end(), b.at.y + 1e-9 * span) - y.begin()) - 1, 0, c[1] - 1);
+        for (int k = 0; k < c[2]; k++) for (int i = 0; i < c[0]; i++) if (const int q = cell(i, j, k); s.part[q] == (short)p) joint[q] = (float)std::min(b.contact / (y[j + 1] - y[j]), 0.9);
+    }
     if (magnets) for (int d = 0; d < 3; d++) { brought[d].assign(m.n, 0); around(d, [&](int q, double, double area, const std::array<int, 4>& on) { if (s.part[q] >= 0 && d < 2) for (int e = 0; e < 4; e++) brought[d][on[e]] += problem.parts[s.part[q]].material.remanence[d] * filled(q, d, e) * area / 4; }); }
     if (induces) conduct();
     return true;
@@ -376,15 +383,18 @@ void Solids::combine() {
         }
     });
 }
+// Permeability of iron with a thin part of air, one after the other
+static double across(double mu, double air) { return 1 / ((1 - air) / mu + air / MU0); }
 void Solids::magnetize() {
     for (int d = 0; d < 3; d++) std::fill(d ? strong.end() : strong.begin(), strong.end(), 0.0f);
     for (int d = 0; d < 3; d++) around(d, [&](int q, double, double, const std::array<int, 4>& on) {
         if (s.part[q] < 0 || fraction[q] <= 0) return;
-        for (int e = 0; e < 4; e++) strong[q] += filled(q, d, e) / fraction[q] * (s.h[d][on[e]] * s.h[d][on[e]] + (omega > 0 ? s.hi[d][on[e]] * s.hi[d][on[e]] : 0)) / 4;
+        for (int e = 0; e < 4; e++) strong[q] += (d == 1 && !eased.empty() ? eased[q] * eased[q] : 1) * filled(q, d, e) / fraction[q] * (s.h[d][on[e]] * s.h[d][on[e]] + (omega > 0 ? s.hi[d][on[e]] * s.hi[d][on[e]] : 0)) / 4;
     });
     for (int q = 0; q < cells; q++) if (s.part[q] >= 0) {
         const double f = fraction[q], mu = iron[s.part[q]].permeability(std::sqrt((double)strong[q]));
         for (int d = 0; d < 3; d++) { metal[d][q] = (float)mu; s.mu[d][q] = (float)(f * mu + (1 - f) * MU0); }
+        if (!joint.empty() && joint[q] > 0) { const double all = across(mu, joint[q]); eased[q] = (float)(all / mu); metal[1][q] = (float)all; s.mu[1][q] = (float)(f * all + (1 - f) * MU0); }
     }
 }
 // Integral of B dH, without the part of the magnets
@@ -402,6 +412,7 @@ double Solids::coenergy() const {
             const Iron& own = iron[p];
             const double x = strong[q], r = std::sqrt(x);
             density += fraction[q] * (own.a > 0 ? MU0 * x / 2 + own.a * (r * std::atan(own.c * r) - std::log1p(own.c * own.c * x) / (2 * own.c)) : MU0 * own.mu * x / 2);
+            if (!joint.empty() && joint[q] > 0) { const double b2 = std::pow(own.permeability(r), 2) * x; density += joint[q] * b2 / (2 * MU0); }      // almost all of it goes across
         }
         size += density * h[0][i] * h[1][j] * h[2][k];
     }
@@ -417,6 +428,7 @@ void Solids::steepen() {
             double along = 0;
             for (const int e : {at, at + a, at + b, at + a + b}) along += s.h[d][e] * (double)s.h[d][e] / 4;
             metal[d][q] = (float)(mu + (slope - mu) * std::min(along / strong[q], 1.0));
+            if (d == 1 && !joint.empty() && joint[q] > 0) metal[d][q] = (float)across(metal[d][q], joint[q]);
         }
     }
 }
@@ -564,6 +576,7 @@ SolidSolution solveSolid(const MaterialRequest& request, int bricks, const std::
 
 void solveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send) {
     if (request.options.study == FemProblem::Wave) { solveSolidWaves(request, send); return; }
+    if (request.options.study == FemProblem::Air) { solveSolidAir(request, send); return; }
     if (request.options.moves()) { moveSolids(request, send); return; }
     static const int bricks[] = {60000, 220000, 700000};
     const bool heat = request.options.study == FemProblem::Heat;
@@ -652,10 +665,10 @@ bool SolidSolution::around(const dvec3& p, const std::function<void(int, double)
         next[k] = i[k] = std::clamp((int)(std::upper_bound(l.begin(), l.end(), p[k]) - l.begin()) - 1, 0, size[k] - 2);
     }
     const auto place = [&](int x, int y, int z) { return x + (size[0] - 1) * (y + (size[1] - 1) * z); };
-    const auto good = [&](int q) { return part[q] >= 0 && (degrees.empty() || !std::isnan(degrees[q])); };
+    const auto good = [&](int q) { return (part[q] >= 0 || air) && (degrees.empty() || !std::isnan(degrees[q])); };
     int home = place(i[0], i[1], i[2]);
     if (!good(home)) {                           // the border of a round part
-        if (part[home] < 0) return false;
+        if (part[home] < 0 || air) return false;
         for (int d = 0; d < 3 && !good(home); d++) { int c[] = {i[0], i[1], i[2]}; for (const int way : {-1, 1}) { c[d] = std::clamp(i[d] + way, 0, size[d] - 2); if (good(place(c[0], c[1], c[2]))) { home = place(c[0], c[1], c[2]); break; } } }
         if (!good(home)) return false;
         add(home, 1);
@@ -710,6 +723,11 @@ double SolidSolution::value(Quantity q, const dvec3& p, double turn) const {
         dvec3 a, b;
         return around(p, [&](int c, double w) { sum += w * degrees[c]; }, a, b) ? sum : NAN;
     }
+    if (q == Pressure) {
+        double sum = 0;
+        dvec3 a, b;
+        return !pressure.empty() && partAt(p) < 0 && around(p, [&](int c, double w) { sum += w * pressure[c]; }, a, b) ? sum : NAN;
+    }
     if (const int here = partAt(p); here < 0 || !parts[here].solid || j[0].empty()) return NAN;
     if (!std::isnan(turn)) return glm::length(current(p, turn));
     const dvec3 a = current(p), b = current(p, 1.5707963267948966);
@@ -742,7 +760,7 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
         const auto slice = std::make_shared<std::vector<float>>(f.size * f.size);
         parallelFor(f.size, [&](int j) { for (int i = 0; i < f.size; i++) (*slice)[j * f.size + i] = [&] {
             const dvec3 p = o.place(range * (2.0 * i / (f.size - 1) - 1), range * (2.0 * j / (f.size - 1) - 1));
-            if (s.wave && (glm::any(glm::lessThan(p, s.low())) || glm::any(glm::greaterThan(p, s.high())))) return -1e9f;       // nothing is known there
+            if ((s.wave || s.air) && (glm::any(glm::lessThan(p, s.low())) || glm::any(glm::greaterThan(p, s.high())))) return -1e9f;       // nothing is known there
             const double v = s.value(quantity, p, turn);
             return std::isnan(v) ? -1e9f : (float)v;
         }(); });
@@ -755,23 +773,25 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
         parallelFor(f.depth, [&](int k) { for (int j = 0; j < f.depth; j++) for (int i = 0; i < f.depth; i++) (*cloud)[(k * f.depth + j) * f.depth + i] = (float)strength({place(i), place(j), place(k)}); });
         f.cloud = cloud;
     }
-    if (o.arrows && quantity != SolidSolution::Heat) {
+    const bool follows = s.air || (quantity != SolidSolution::Heat && quantity != SolidSolution::Pressure);
+    const double strongest = s.air ? s.highest : f.high;
+    if (o.arrows && follows) {
         const double apart = 2 * range / (o.space ? std::min(o.density, 12) : o.density * 1.5);
         const int half = (int)std::floor(range * 0.99 / apart);
         for (int i = -half; i <= half; i++) for (int j = -half; j <= half; j++) for (int k = o.space ? -half : 0; k <= (o.space ? half : 0); k++) {
             const dvec3 p = o.space ? dvec3(i, j, k) * apart : o.place(i * apart, j * apart), b = at(p);
-            if (const double l = glm::length(b); l > 1e-4 * f.high) f.arrows.push_back({p - b / l * (0.42 * apart), p + b / l * (0.42 * apart), strength(p)});
+            if (const double l = glm::length(b); l > (s.air ? 1e-2 : 1e-4) * strongest) f.arrows.push_back({p - b / l * (0.42 * apart), p + b / l * (0.42 * apart), strength(p)});
         }
     }
     const auto lines = std::make_shared<std::vector<FieldLine>>();
-    if (o.lines && f.high > 0 && quantity != SolidSolution::Heat) {
+    if (o.lines && strongest > 0 && follows) {
         // They start where the field is strongest, so the ones of the iron are the first ones, and never next to another one
-        const double apart = 2 * range / std::clamp(o.density, 2, 60) * 0.7, step = 0.12 * apart;
+        const double apart = 2 * range / std::clamp(o.density, 2, 60) * (s.rooms.empty() ? 0.7 : s.request.options.strength != 0 ? 0.9 : 0.45), step = 0.12 * apart;
         const int half = (int)std::floor(range * 0.98 / (apart / 2));
         std::vector<std::pair<double, dvec3>> seeds;
         for (int i = -half; i <= half; i++) for (int j = -half; j <= half; j++) for (int k = o.space ? -half : 0; k <= (o.space ? half : 0); k++) {
             const dvec3 p = o.space ? dvec3(i, j, k) * (apart / 2) : o.place(i * apart / 2, j * apart / 2);
-            if (const double b = glm::length(at(p)); b > 4e-3 * f.high) seeds.push_back({b, p});
+            if (const double b = glm::length(at(p)); b > (s.rooms.empty() ? s.air ? 2e-2 : 4e-3 : 2e-3) * strongest) if (s.rooms.empty() || std::any_of(s.rooms.begin(), s.rooms.end(), [&](const BuildPart& r) { return r.indoors(p); })) seeds.push_back({b, p});
         }
         std::stable_sort(seeds.begin(), seeds.end(), [](const auto& a, const auto& b) { return a.first > b.first * 1.02; });
         const int side = (int)std::ceil(2 * range / apart) + 2;
@@ -804,6 +824,7 @@ std::shared_ptr<FieldPicture> pictureOf(const std::shared_ptr<const SolidSolutio
                     p = next; travelled += step;
                     if (std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(p.z)}) > range) break;
                     if (crowded.count(spot(p))) break;
+                    if (s.air) if (const int body = s.partAt(p); body >= 0) break;       // the air ends at a wall
                     path.push_back(p);
                     if (travelled > 4 * step && glm::length(p - seed) < step) { path.push_back(seed); line.closed = true; break; }
                 }

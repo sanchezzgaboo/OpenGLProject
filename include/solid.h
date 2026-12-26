@@ -4,6 +4,9 @@
 #include "magnetic.h"
 #include "materials.h"
 
+// Grid of one direction: from the faces of the parts, some steps between them, and longer and longer ones for a distance under and over them. See solid.cpp
+std::vector<double> gridOf(const std::vector<double>& faces, const std::vector<double>& thin, const std::vector<double>& edge, const std::vector<int>& least, double step, double span, double under, double over);
+
 // Magnetic field of the parts of build.h, in 3D, with finite elements. The elements are bricks of eight points, whose sides follow
 // the faces of the parts, and their integrals use the corners. The unknown is the scalar potential: H = T - grad(W), where T is the
 // known vector potential of the current of each coil, that only exists in its hole and in its wire. So the currents are exact around
@@ -18,7 +21,7 @@ struct SolidSolution {
     MaterialRequest request;
     FemProblem problem;                          // the same parts, with their materials and circuits
     std::string error, warning;
-    struct Part { double volume = 0, mean = 0, highest = 0, core = 0, lost = 0, dense = 0, coldest = 0, hottest = 0, warm = 0; glm::dvec3 force{0}; bool alone = true, body = false, solid = false; };      // lost: watts of its currents. dense: its largest one, in A/m2. solid: they are induced. warm: its mean temperature
+    struct Part { double volume = 0, mean = 0, highest = 0, core = 0, lost = 0, dense = 0, coldest = 0, hottest = 0, warm = 0; glm::dvec3 force{0}; double gives = 0, room = 0, breathes = 0, indoors = 0, breeze = 0; bool alone = true, body = false, solid = false; };      // lost: watts of its currents. dense: its largest one, in A/m2. solid: they are induced. warm: its mean temperature. gives: watts to the air. Of the air of a room: its m3, the m3/s that enter, its mean temperature and its mean speed
     std::vector<Part> parts;                     // of the request
     // A coil, or several that are joined in series
     struct Coil { int winding = -1; std::vector<int> parts; std::complex<double> amperes = 0, volts = 0, linkage = 0; double resistance = 0, load = 0, gives = 0, direct = 0, near = 0; };      // direct: its resistance for a constant current. near: watts that the field of all the turns makes in its wires
@@ -41,14 +44,22 @@ struct SolidSolution {
     double radiated = 0, absorbed = 0, directivity = 0, shadow = 0, radar = 0, cube = 0;
     glm::dvec3 best{0};
     std::vector<std::complex<double>> impedance;              // of each part with a current
+    // Of the air: then h is its velocity in m/s, mu is 1, and "at" gives it. Its bricks also have a temperature
+    bool air = false;
+    std::vector<BuildPart> rooms;                // of a house. The lines of the air start in them
+    std::vector<float> pressure;                 // Pa of each brick, or NAN
+    double lowest = 0, pushes = 0;               // limits of it
+    glm::dvec3 force{0}, torque{0}, balance{0};  // N and N m of all the parts, around the origin, and their center of mass in the graph
+    glm::dvec3 partsLow{0}, partsHigh{0};        // the box of the solid ones
+    double mass = 0;                             // kg
     bool finished = false;
 
-    // What is drawn: the field, the density of the induced currents, or the temperature
-    enum Quantity { Field, Current, Heat };
+    // What is drawn: the field, the density of the induced currents, the temperature, or the pressure of the air
+    enum Quantity { Field, Current, Heat, Pressure };
     glm::dvec3 current(const glm::dvec3& p, double turn = 0) const;       // A/m2
     double value(Quantity q, const glm::dvec3& p, double turn = NAN) const;   // its strength. NAN where there is nothing
-    double most(Quantity q) const { return q == Heat ? hottest : q == Current ? dense : highest; }
-    double least(Quantity q) const { return q == Heat ? coldest : 0; }
+    double most(Quantity q) const { return q == Pressure ? pushes : q == Heat ? hottest : q == Current ? dense : highest; }
+    double least(Quantity q) const { return q == Pressure ? lowest : q == Heat ? coldest : 0; }
     bool alternating() const { return !hi[0].empty(); }
     // In teslas. The place is in the unit of the graph. of an alternating field: at the moment of its largest energy
     glm::dvec3 at(const glm::dvec3& p) const;
@@ -67,10 +78,10 @@ private:
 struct SolidFrame {
     double time = 0;
     std::vector<float> h[3], j[3], mu, heat;     // j, mu and heat: of the bricks of "cells"
-    std::vector<float> degrees;                  // the same
+    std::vector<float> degrees, pressure;        // the same
     std::vector<SolidSolution::Part> parts;
     std::vector<SolidSolution::Coil> coils;
-    double induced = 0, dense = 0, coldest = 0, hottest = 0, watts = 0, cooled = 0, energy = 0, core = 0, lost = 0, highest = 0;
+    double induced = 0, dense = 0, coldest = 0, hottest = 0, watts = 0, cooled = 0, energy = 0, core = 0, lost = 0, highest = 0, lowest = 0, pushes = 0;
 };
 struct SolidMovie {
     std::shared_ptr<const SolidSolution> base;   // the bricks and the problem
@@ -91,6 +102,8 @@ struct SolidPicture { std::shared_ptr<const SolidSolution> solution; std::string
 SolidSolution solveSolid(const MaterialRequest& request, int bricks, const std::vector<double>& degrees = {});
 SolidSolution solveSolidHeat(const MaterialRequest& request, int bricks, std::vector<double>& degrees);       // both, until they agree. degrees: where it starts, and where it ends
 void solveSolidWaves(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);   // called by the last one. See solid_waves.cpp
+struct FlowProblem airProblem(const MaterialRequest& request, int bricks, int gaps);      // its bricks, see flow.h. gaps: the least of them between two fins
+void solveSolidAir(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);     // the same, see solid_air.cpp
 void moveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send, int bricks = 0, int steps = 0);        // the same, see solid_time.cpp. 0: the usual ones
 void solveSolids(const MaterialRequest& request, const std::function<void(SolidPicture)>& send);       // from larger bricks to smaller ones
 using SolidSolver = Newest<MaterialRequest, SolidPicture>;

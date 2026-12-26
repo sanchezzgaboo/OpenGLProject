@@ -176,6 +176,50 @@ static void transformer(int count) {
     check("Losses of the wires", s.lost - s.core, d.coil[0].watts + d.coil[1].watts, 0.03);
 }
 
+// A square voltage, and the thin gap between the two halves of a core
+static void square(int) {
+    // The definition of iGSE, step by step, against the short formula
+    for (const double a : {1.2, 1.46, 2.0}) for (const double on : {1.0, 0.4}) {
+        const double b = 2.6, f = 1e5, top = 0.1;
+        double c = 0, mean = 0;
+        const int n = 20000;
+        for (int i = 0; i < n; i++) c += std::pow(std::fabs(std::cos(2 * PI * (i + 0.5) / n)), a) * std::pow(2, b - a) * 2 * PI / n;
+        const double k = 1 / (std::pow(2 * PI, a - 1) * c);
+        for (int i = 0; i < n; i++) { const double x = std::fmod(2.0 * i / n, 1.0); mean += (x < on ? k * std::pow(2 * top / (on / (2 * f)), a) * std::pow(2 * top, b - a) : 0) / n; }
+        char t[80]; std::snprintf(t, sizeof t, "Square voltage by a sine, exponent %g, on %g", a, on);
+        check(t, squareLoss(a, on), mean / (std::pow(f, a) * std::pow(top, b)), 2e-3);
+    }
+    check("With small currents (exponent 2) it is 8 / pi^2", squareLoss(2, 1), 8 / (PI * PI), 1e-6);
+    Problem p(50000);
+    p.add(core(42.15, 42.0, 11.95, 14.95, 0), "ferrite");
+    BuildPart a = wound(around(14, 17, 1, 26), {0.1e-3, 60}, 20), b = wound(around(14 + 2 * a.thick + 0.4, 17 + 2 * a.thick + 0.4, 1, 26), {0.1e-3, 200}, 5);
+    p.add(a, "copper", amounts(a, {{"winding", 1}, {"feed", 100}}));
+    p.add(b, "copper", amounts(b, {{"winding", 2}, {"ohms", 2}}));
+    const Design sine = designOf(p.r, 40000);
+    p.r.options.square = true; p.r.options.on = 1;
+    const Design d = designOf(p.r, 40000);
+    check("Field with a square voltage", d.field, 100.0 / (4 * 50000 * 20 * 11.95e-3 * 14.95e-3), 0.015);
+    check("Power that comes out of the source", d.taken, d.given + d.coreWatts + d.coil[0].watts + d.coil[1].watts, 1e-3);
+    check("The load of 25 V effective", d.given, 25 * 25 / 2.0, 0.03);
+    check("Twice the one of the sine", d.given / sine.given, 2, 0.02);
+}
+// The contact adds its reluctance two times: in the central leg, and in the other two together
+static void contact(int) {
+    const double gap = 0.02;
+    double value[2];
+    for (const int k : {0, 1}) {
+        Problem p(1000);
+        BuildPart c = core(42.15, 42.0, 11.95, 14.95, 0);
+        c.contact = k * gap;
+        p.add(c, "custom", {{"mu", 2300}});
+        p.add(around(14, 17, 5, 26), "copper", {{"turns", 100}, {"current", 0.01}});
+        value[k] = solveSolid(p.r, 60000).inductance[0];
+    }
+    const double A = 11.95e-3 * 14.95e-3;
+    check("Reluctance of a contact of 0.02 mm", 1e4 / value[1] - 1e4 / value[0], 2 * gap * 1e-3 / (4e-7 * PI * A), 0.05);
+    check("Inductance that is left", value[1] / value[0], 1 / (1 + 2 * gap * 2300 / 97.0), 0.06);
+}
+
 int main(int count, char** words) {
     const std::string only = count > 1 ? words[1] : "";
     const int bricks = count > 2 ? std::atoi(words[2]) : 220000;
@@ -185,6 +229,8 @@ int main(int count, char** words) {
     if (only.empty() || only == "alternating") alternating(bricks);
     if (only.empty() || only == "saturation") saturation(count > 2 ? bricks : 20000);
     if (only.empty() || only == "transformer") transformer(bricks);
+    if (only.empty() || only == "square") square(bricks);
+    if (only.empty() || only == "contact") contact(bricks);
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;
 }

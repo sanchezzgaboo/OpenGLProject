@@ -68,6 +68,7 @@ void UI::designPanel(float width) {
         result(name + " = " + withUnit(c.direct, "ohm", 4) + (d.hertz > 0 ? words(" x %.3g", c.ohms / c.direct) : ""), "With a constant current, and how many times larger it is at this frequency, because the current does not use all the metal of the wires");
         if (const double j = std::abs(c.amperes) / std::sqrt(d.hertz > 0 ? 2.0 : 1.0) / c.area * 1e-6; c.area > 0 && j > 0) result(words("     %.3g A/mm\xC2\xB2", j), "Effective current in each square millimetre of its metal. Usual: 2 to 6 without a fan");
     }
+    if (d.on > 0) result("Square voltage" + (d.on < 0.999 ? words(", on for %.3g %% of the time", 100 * d.on) : ""), "The field is a triangle, and the core loses what the improved formula of Steinmetz (iGSE) says. The voltages and currents of the circuit are the ones of a sine with the same heat: 1.41 times the effective ones");
     if (d.field > 0 && d.limit > 0) result("Field in the leg " + withUnit(d.field, "T", 3) + words(",  %.0f %% of its limit", 100 * d.field / d.limit), "The largest one of each turn. With more turns or a larger core it is smaller. The iron begins to saturate before 80 %");
     if (!d.warning.empty()) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("%s", d.warning.c_str()); }
     ImGui::SetCursorPosX(pad);

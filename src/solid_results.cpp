@@ -71,6 +71,7 @@ void Solids::results(const std::function<void(std::vector<double>&)>& flows) {
             const double inside = b * f - MU0 * f * f / 2 - own->a * (f * std::atan(own->c * f) - std::log1p(own->c * own->c * f * f) / (2 * own->c));
             density = fraction[q] * inside + (1 - fraction[q]) * MU0 * f * f / 2;
         } else density = stored[q];
+        if (own && own->a > 0 && !joint.empty() && joint[q] > 0) density += joint[q] * (std::pow(at[q].y, 2) + (omega > 0 ? std::pow(other[q].y, 2) : 0)) / (2 * MU0);
         s.energy += density * v;
         if (p < 0) continue;
         SolidSolution::Part& part = s.parts[p];

@@ -297,6 +297,7 @@ private:
     void materialLabels();
     float timeHeight() const;             // of its window, before it is changed
     void materialGraph();                 // of what changes with time, over the bottom of the drawing
+    void airResults(float width);
     void solidPanel(float width);         // the same in 3D, in ui_build.cpp
     void solidResults(const Expression& e, float width);
     void solidLabels();

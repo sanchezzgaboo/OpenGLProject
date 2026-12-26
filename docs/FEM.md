@@ -130,6 +130,11 @@ It is the same as the tests of open circuit and short circuit of a laboratory, t
 
 **Saturation of an inductor.** The flux with 9 constant currents, each one starting from the solution before it. Its slope is the inductance for small changes, and the current is the one where it has lost 10 %.
 
+Two options were added after the first version:
+
+- **Square voltage**: the field of the core is a triangle with a flat top, and not a sine. The largest field is the voltage during half of the time that it is on. The losses are the improved formula of Steinmetz (iGSE, K. Venkatachalam and others, 2002), which needs only the numbers of the usual one. With an exponent of the frequency of 2, a square wave loses `8 / pi^2` of a sine with the same largest field. In the circuit, the voltage is a sum of 200 sines, and the powers are added. The resistances and the leakage are the ones of the first sine, so the wires really lose a little more.
+- **Contact**: what is left between the two halves of a core. It is much thinner than a brick, so the bricks at that height have, along y, the permeability of the iron and the thin air one after the other. In the test, 0.02 mm add the reluctance of the formula with 2.4 % of difference.
+
 What `tests_design` compares:
 
 | | Compared with | Here | There |

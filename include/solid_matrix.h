@@ -58,7 +58,7 @@ struct SolidMatrix {
         }
     }
     // Conjugate gradients. x starts with the last solution. size: the one of the sources, to know when the rest is small
-    int gradients(const std::vector<double>& right, std::vector<double>& x, double tolerance) const {
+    int gradients(const std::vector<double>& right, std::vector<double>& x, double tolerance, int most = 2000) const {
         std::vector<double> r(n), z(n), p(n), q(n);
         times(x, q);
         double size = 0, now = 0, rz = 0;
@@ -71,7 +71,7 @@ struct SolidMatrix {
         rz = dot(r, z);
         p = z;
         int k = 0;
-        for (; k < 2000 && rz > tolerance * tolerance * size; k++) {
+        for (; k < most && rz > tolerance * tolerance * size; k++) {
             times(p, q);
             const double a = rz / dot(p, q);
             for (int i = 0; i < n; i++) { x[i] += a * p[i]; r[i] -= a * q[i]; }

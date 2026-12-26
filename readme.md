@@ -530,6 +530,8 @@ Draw the core and one or two coils, write their turns and their gauge, and choos
 
 - **Transformer**: the resistance of each coil, the leakage of each one, the inductance and the resistance of the core, and the ideal transformer. Also the voltage with and without the load, the regulation, the losses and the efficiency.
 - **Inductor**: its resistance, its inductance, the losses of the core, and the inductance that is left over a constant current. The point is where it has lost 10 %, which is how the makers of cores give the saturation.
+- With **Square**, the voltage is the one of a converter, on for a part of each half turn, and the losses of the core are the ones of a triangle (iGSE).
+- **Contact** of a core is the very thin gap that is left between its two halves. With 0.02 mm, a core of ferrite without a gap has only half of its inductance.
 - **Copy for SPICE** has the same circuit as a text, to paste it in another simulator.
 - The resistance includes the skin effect, and the currents that the field of all the turns makes inside of each wire. The panel says how many times larger it is than with a constant current.
 - All the voltages and currents are the largest ones of each turn, not the effective ones: 170 V is 120 V of a wall.
@@ -695,6 +697,22 @@ The study **Waves** has light or radio waves of one frequency, with their reflec
 - The circle where the triangles end lets all the waves go, without layers that absorb, so it can be near the pieces.
 - The field around cylinders of metal and glass, with and without losses, differs 1.5% or less from the exact series, and the power 0.5% or less. The power that enters is the one that goes away or is absorbed, with a difference under 0.3%.
 - The pieces can have a size of about 20 waves. There are no pulses: for them, use the equations in time.
+
+### Air, fans and ventilation
+
+![Air](docs/air.png)
+
+*The same heat sink of 65 W without a fan and with one, a house of two rooms with the wind across it, and a dart that is 8 degrees crooked.*
+
+The study **Air**, in 3D, is for how the air moves, the heat that it takes, and its force on the parts. The examples are in the topic **Air**:
+
+- **Processor cooler**, with and without a fan. The fins are the same, and with the fan the processor is 39 degrees over the room and not 106. The fins are only surface: what takes the heat away is new cold air next to them.
+- **House** with the wind across it, with a heater, and at night. Its walls are a **Room**, a window is a **Block** of air through a wall, and you can hide it to close it. Write your own sizes to have your house.
+- **Dart** with and without its flights. The panel says where the force of the air is, and if it straightens the dart.
+
+How to use it: choose **Air** in the third step, **Field**. **Wind** is the air that arrives and its angle. A **Heat sink**, a **Room** and a **Fan** are in the list to add parts, and a part with **Heat** has its watts. **Swirls** has one option for small things, one for rooms and one for bodies in the wind. With **In time** it begins with a temperature and you can play it.
+
+It agrees with the usual references with 0.2 to 2.2 % of difference, and it was compared with another program, SU2. The turbulence is simple, there is no radiation, and round bodies have steps. [How it works, the comparisons and the limits](docs/FLOW.md).
 
 Limits of all the studies:
 
@@ -986,6 +1004,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/solid_currents.cpp`, `src/solid_heat.cpp`, `src/solid_results.cpp` | Induced currents, heat, and losses and forces in 3D |
 | `src/solid_time.cpp` | The same with time |
 | `src/wire.cpp`, `src/design.cpp`, `src/ui_design.cpp` | Gauges and layers of the wires and what they lose, and the circuit of a transformer or an inductor |
+| `src/flow.cpp`, `src/solid_air.cpp` | Air that moves: the method, and the parts in it |
 | `src/yee.cpp`, `src/solid_waves.cpp` | Waves in 3D: the method of Yee, and the parts in it |
 | `src/ui_cuts.cpp` | Straight cuts and their graph |
 | `src/ui_windows.cpp` | Windows: where they are, and the space that they leave to the graph |
@@ -1012,8 +1031,8 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/background.cpp` | Calculations in other threads |
 | `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
 | `res/shaders/` | Shaders, included in the program when it is built |
-| `tests/` | Tests of the parser, the list, the formula editor, vectors, the magnetic field, the equations in time and the antennas |
-| `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms, finite elements, and converters in QSPICE |
+| `tests/` | Tests of the parser, the list, the formula editor, vectors, the magnetic field, the equations in time, the antennas, the circuits of transformers and the air |
+| `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms, finite elements, air in SU2, and converters in QSPICE |
 | `packaging/` | Windows script, installer and icon |
 
 ## Credits
@@ -1112,6 +1131,10 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - [x] Induced currents and heat in 3D, of one frequency
 - [x] Magnetic fields, induced currents and heat in 3D with time
 - [x] Circuit of a transformer and an inductor from their core, turns and gauge
+- [x] Air, fans and ventilation in 3D, also in time
+- [x] Losses of a core with a square voltage, and the contact between its two halves
+- [ ] Radiation of heat, and fans with their curve ([road](docs/ROADMAP.md#air-and-heat))
+- [ ] What the circuit of a transformer does not have ([road](docs/ROADMAP.md#what-the-circuit-of-a-transformer-does-not-have))
 - [ ] Any shape in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
 - [ ] Tables of data
 - [x] Save and open different files, and examples by topic

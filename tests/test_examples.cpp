@@ -48,12 +48,16 @@ int main(int argc, char** argv) {
             solveSolids(g.pieces(), [&](SolidPicture p) { last = std::move(p); });
             check(last.solution && last.solution->finished && last.error.empty() && (g.mat.study == FemProblem::Heat ? last.solution->hottest > g.mat.celsius && std::isfinite(last.solution->hottest) && std::fabs(last.solution->watts) > 0 : last.solution->highest > 0), name + " has a field: " + last.error);
             if (g.mat.moves()) check(last.movie && last.movie->finished && last.movie->frames.size() > 20 && (int)last.movie->times.size() == last.movie->steps + 1, name + " has all its steps");
-            if (last.solution) check(last.solution->warning.empty(), name + " has no warning: " + last.solution->warning);
+            if (last.solution) check(last.solution->warning.empty() || (last.solution->air && last.solution->warning.find("keeps swirling") != std::string::npos), name + " has no warning: " + last.solution->warning);
             if (last.solution && last.solution->wave) {
                 const SolidSolution& w = *last.solution;
                 check(w.radiated > 0 && w.warning.find("still changing") == std::string::npos, name + ": the wave is steady");
                 for (size_t i = 0; i < w.impedance.size(); i++) if (w.problem.parts[i].driven) check(w.impedance[i].real() > 0, name + ": its sources give power");
-            } else if (last.solution) for (const auto& part : last.solution->parts) check(part.volume > 0, name + ": all its parts have bricks");
+            } else if (last.solution) for (size_t i = 0; i < last.solution->parts.size(); i++) {
+                const MaterialRequest& r = last.solution->request;
+                const bool open = last.solution->air && (r.parts[i].material == "air" || r.pieces[i].amounts.count("speed"));      // a window and a fan are not solid
+                check(open || last.solution->parts[i].volume > 0, name + ": all its parts have bricks");
+            }
         } else if (g.materials) {
             MaterialPicture last;
             solveMaterials(g.pieces(), [&](MaterialPicture p) { last = std::move(p); });
@@ -82,7 +86,7 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Air"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
     // Parts with their sizes, and straight cuts
     {
