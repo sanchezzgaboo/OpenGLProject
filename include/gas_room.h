@@ -16,6 +16,9 @@ struct GasRoom {
     double reynolds = 0, steps = 0;              // about
     double seconds(double rate) const { return steps * problem.bricks() / rate; }
     size_t walls = 0;                            // bricks
+    double usualFaster = 1;                      // see GasProblem::faster
+    int thin = -1;                               // id of a piece that is thinner than a brick and a half, so a part of it would not be there
+    double thickness = 0;                        // of it, metres
     struct Outline { int id; bool solid; std::vector<glm::dvec2> points; };      // of each piece in the plane: pairs, in the graph
     std::vector<Outline> lines;
     std::vector<unsigned char> cover;            // how much of each one is solid, to draw their border

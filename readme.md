@@ -57,13 +57,13 @@ The examples are files too, in the folder [examples](examples), with one folder 
 
 | | | | |
 |---|---|---|---|
-| Air | Antennas | Calculus | Circuits |
-| Complex numbers | Dynamical systems | Electric fields | Electromagnetic waves |
-| Fourier | Functions | Heat | Induced currents |
-| Laplace | Linear algebra | Magnetic materials | Magnetism |
-| Mechanics | Optics | Probability | Quantum mechanics |
-| Signals | Smoke | Special functions | Surfaces |
-| Transmission lines | Vector calculus | Waves | |
+| Antennas | Calculus | Circuits | Complex numbers |
+| Dynamical systems | Electric fields | Electromagnetic waves | Fourier |
+| Functions | Heat | Induced currents | Laplace |
+| Linear algebra | Magnetic materials | Magnetism | Mechanics |
+| Optics | Probability | Quantum mechanics | Signals |
+| Smoke | Special functions | Surfaces | Transmission lines |
+| Vector calculus | Waves | | |
 
 A new file or folder there appears in the menu the next time that the program starts. **Examples**, **Open their folder** shows where it is. Saving an example asks for another name, so the original does not change.
 
@@ -700,47 +700,55 @@ The study **Waves** has light or radio waves of one frequency, with their reflec
 - The field around cylinders of metal and glass, with and without losses, differs 1.5% or less from the exact series, and the power 0.5% or less. The power that enters is the one that goes away or is absorbed, with a difference under 0.3%.
 - The pieces can have a size of about 20 waves. There are no pulses: for them, use the equations in time.
 
-### Air, fans and ventilation
-
-![Air](docs/air.png)
-
-*The same heat sink of 65 W without a fan and with one, a house of two rooms with the wind across it, and a dart that is 8 degrees crooked.*
-
-The study **Air**, in 3D, is for how the air moves, the heat that it takes, and its force on the parts. The examples are in the topic **Air**:
-
-- **Processor cooler**, with and without a fan. The fins are the same, and with the fan the processor is 39 degrees over the room and not 101. The fins are only surface: what takes the heat away is new cold air next to them.
-- **Processor cooler painted black**. Hot parts also radiate, and with black paint the same fins are colder. Each part has its emissivity.
-- **Fan that has to push between fins**. A real fan gives less air when it has to push. Write the pressure that stops it, from the data of its maker.
-- **How fresh the air of a house is**. The colors are how long ago the air of each place entered. The corners with old air have more dust and CO2.
-- **House** with the wind across it, with a heater, and at night. Its walls are a **Room**, a window is a **Block** of air through a wall, and you can hide it to close it. Write your own sizes to have your house.
-- **Room heated by the sun**, through a window of glass. **Sun** has its power, its height and where it is, and each part takes a part of it.
-- **House with insulated walls**. A wall of several layers is one **Room** inside of another one.
-- **Dart** with and without its flights. The panel says where the force of the air is, and if it straightens the dart.
-
-How to use it: choose **Air** in the third step, **Field**. **Wind** is the air that arrives and its angle. A **Heat sink**, a **Room** and a **Fan** are in the list to add parts, and a part with **Heat** has its watts. **Swirls** has one option for small things, one for rooms and one for bodies in the wind. With **In time** it begins with a temperature and you can play it.
-
-It agrees with the usual references with 0.2 to 2.2 % of difference, and it was compared with another program, SU2. The turbulence is simple, and round bodies have steps. [How it works, the comparisons and the limits](docs/FLOW.md).
-
-### Smoke, flames and shock waves
+### Smoke, air and heat
 
 ![Smoke](docs/smoke.png)
 
 *A cylinder in a smoke tunnel, a wing that stalls, an explosion next to a wall and white smoke around a ball in 3D.*
 
-The study **Smoke** solves the complete equations of Navier and Stokes for a gas that can be compressed: slow smoke, hot air that goes up, sound and shock waves are the same equations. It is inspired by the simulations of [Sebastian Lague](https://github.com/SebLague/Smoke-Simulation), but it is not in real time: each moment is calculated once and saved as a film, that can be played and seen as smoke, heat, speed, whirls, pressure or shocks. The examples are in the topic **Smoke**.
+The study **Smoke** is for everything that air does: wind, fans, ventilation, flames, explosions and shock waves, the heat that it takes from the parts, and its force on them. It uses the equations of Navier and Stokes. **Result** chooses what is calculated:
 
-- Press **Calculate**. The panel says before how long it takes, from half a minute to some hours. A bar shows the progress, the time that is left and if the calculation is stable.
-- **Pause**, **Stop** and **Continue** work at any moment, also after the program is closed, and the film is the same one bit by bit.
-- If a value becomes impossible, it goes back to the last good picture and tries with shorter steps. It does not start without enough memory or disk.
-- The solids are inequalities or parts. A piece of air can blow, be hot, have smoke or explode.
+| Result | What it gives | Equations |
+|---|---|---|
+| **Film** | Each moment, with its whirls and its smoke, and how the parts become warm. It is calculated once, saved, and played. In 2D and 3D | Complete, for a gas that can be compressed. Sound and shock waves are in it |
+| **Final state** | How the air and the temperatures end, after a very long time. Only in 3D | For air that is much slower than sound, with a formula for the small whirls |
+| **Hours** | How it becomes hot or cold in minutes or hours, that are too long for a film. Only in 3D | The same ones, with time |
 
-It agrees with exact solutions with 0.003 to 4 % of difference. The forces need at least 24 bricks across a solid. [How it works, the comparisons and the limits](docs/GAS.md).
+The parts are the same for the three, so a design can be seen as a film and then have its final numbers. The film is inspired by the simulations of [Sebastian Lague](https://github.com/SebLague/Smoke-Simulation), but it is not in real time.
+
+- Press **Calculate** for a film. The panel says before how long it takes, from half a minute to some hours. A bar shows the progress, the time that is left and if the calculation is stable.
+- **Pause**, **Stop** and **Continue** work at any moment, also after the program is closed, and the film is the same one bit by bit. If a value becomes impossible, it goes back to the last good picture and tries with shorter steps.
+- The film can be seen as smoke, heat, speed, whirls, pressure or shocks.
+- A part with **Heat** has its watts, and its temperature is calculated in the solid and in the air at the same time, with conduction and radiation. The panel has the temperature of each part and a graph of all of them.
+- The air needs seconds and a solid needs minutes, so in a film **the solids change many times faster than the real ones**. The panel says how many, and you can write another number. How they end is almost the same: the cooler of the examples ends at 76 °C in its film, still rising, and at 79 °C as a final state, that is calculated with another method.
+
+![Heat](docs/heat.png)
+
+*Films with the temperature of the air and the solids: three chips in a wind, a house with a heater, a bar of steel over a flame, and a cooler with a fan in 3D.*
+
+![Air](docs/air.png)
+
+*Final states: the same heat sink of 65 W without a fan and with one, a house of two rooms with the wind across it, and a dart that is 8 degrees crooked.*
+
+The examples are in the topic **Smoke**. Some of them:
+
+- **Chips that heat each other**, as a film. The three have the same watts and the last one is the hottest, because the air arrives already warm.
+- **Iron over a flame** and **Warm air of a heater**, as films: how the heat goes from the air to a solid, and how warm air moves through a house.
+- **Processor cooler**, with and without a fan. The fins are the same, and with the fan the processor is 39 degrees over the room and not 101. Painted black it is colder, because hot parts also radiate.
+- **Fan that has to push between fins**. A real fan gives less air when it has to push. Write the pressure that stops it, from the data of its maker.
+- **House** with the wind across it, with a heater, with insulated walls, and at night. Its walls are a **Room**, a window is a **Block** of air through a wall, and you can hide it to close it. Write your own sizes to have your house.
+- **How fresh the air of a house is**. The colors are how long ago the air of each place entered.
+- **Room heated by the sun**, through a window of glass.
+- **Dart** with and without its flights. The panel says where the force of the air is, and if it straightens the dart.
+- **Cylinder in a smoke tunnel**, **Wing that stalls**, **Explosion next to a wall** and **Shock wave of a capsule**, as films.
+
+The film agrees with exact solutions and with the usual references with less than 5 % of difference in almost all the cases, and the other two with 0.2 to 2.2 %. The forces of a film need at least 24 bricks across a solid. How they work, the comparisons and the limits: [the film](docs/GAS.md), [the final state and the hours](docs/FLOW.md).
 
 Limits of all the studies:
 
-- In 3D there are only the parts with sizes, and not any shape. Only **Smoke** also takes inequalities. The waves are only of one frequency. The parts do not move.
+- In 3D there are only the parts with sizes, and not any shape. Only the films of **Smoke** also take inequalities. The waves are only of one frequency. The parts do not move.
 - With a frequency the iron does not saturate. There is no hysteresis, and in time the losses of the core are not included.
-- Only the study **Air** has radiation of heat. In **Heat** it is a part of the number of **Cooling**.
+- Only the study **Smoke** has radiation of heat. In **Heat** it is a part of the number of **Cooling**.
 - The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
 - With FEMM only the wires of a coil have been compared.
 
@@ -1026,8 +1034,8 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/solid_currents.cpp`, `src/solid_heat.cpp`, `src/solid_results.cpp` | Induced currents, heat, and losses and forces in 3D |
 | `src/solid_time.cpp` | The same with time |
 | `src/wire.cpp`, `src/design.cpp`, `src/ui_design.cpp` | Gauges and layers of the wires and what they lose, and the circuit of a transformer or an inductor |
-| `src/flow.cpp`, `src/solid_air.cpp` | Air that moves: the method, and the parts in it |
-| `src/gas.cpp`, `src/gas_kernel.cpp`, `src/gas_room.cpp` | Smoke: a gas that can be compressed, and the pieces in it |
+| `src/flow.cpp`, `src/solid_air.cpp` | The final state and the hours of the air: the method, and the parts in it |
+| `src/gas.cpp`, `src/gas_kernel.cpp`, `src/gas_heat.cpp`, `src/gas_room.cpp` | Smoke: a gas that can be compressed, the temperature of the solids, and the pieces in it |
 | `src/gas_film.cpp`, `src/ui_gas.cpp`, `src/renderer_gas.cpp` | The films of the smoke, their calculation, their panel and their drawing |
 | `src/yee.cpp`, `src/solid_waves.cpp` | Waves in 3D: the method of Yee, and the parts in it |
 | `src/ui_cuts.cpp` | Straight cuts and their graph |
@@ -1159,7 +1167,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - [x] Air, fans and ventilation in 3D, also in time
 - [x] Losses of a core with a square voltage, and the contact between its two halves
 - [x] Radiation of heat, fans with their curve, and the sun through windows
-- [x] Smoke, flames, shock waves and explosions, saved as films
+- [x] Smoke, flames, shock waves and explosions, saved as films, with the temperature of the solids
 - [x] Windings of foil, and the losses of the wires with a square voltage
 - [ ] Doors, a plan as a picture, and a dart that flies ([road](docs/ROADMAP.md#air-and-heat))
 - [ ] What the circuit of a transformer does not have ([road](docs/ROADMAP.md#what-the-circuit-of-a-transformer-does-not-have))

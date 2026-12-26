@@ -33,6 +33,7 @@ uniform float u_kelvin;
 uniform vec3 u_colors[9];
 uniform float u_solid;                   // 0: there are no solids
 uniform float u_phase;                   // the lines of the speed move with it
+uniform float u_heats;                   // 1: they also have a temperature
 uniform float u_empty;                   // 1: there is no film yet
 uniform vec3 u_ink;                      // border of the solids
 
@@ -66,7 +67,7 @@ void main() {
     vec2 edge = min(vGraph - u_low, u_high - vGraph) / u_pixel;
     float inside = clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
     if (inside <= 0.0) discard;
-    vec3 color = vec3(0.0);
+    vec3 color = vec3(0.0), body = vec3(0.085, 0.09, 0.105);
     if (u_empty < 0.5) {
         // Each picture is moved with the air to the moment that is seen, and only then they are mixed
         vec2 go = speedAt(at) * u_move;
@@ -84,6 +85,7 @@ void main() {
                 vec3 light = smoke * u_light / max(most, 1e-4) * (1.0 - exp(-1.9 * most * (0.35 + 0.65 * min(most, 1.0))));
                 color = 1.0 - (1.0 - clamp(light * 1.08, 0.0, 1.0)) * exp(-1.9 * glow(u_kelvin + warm));
             } else color = paint(0.5 + 0.5 * warm / u_most) + 0.10 * u_light * vec3(dot(smoke, vec3(0.333)));
+            if (u_show == 1 && u_heats > 0.5) body = paint(0.5 + 0.5 * warm / u_most);
         } else if (u_show == 2) {
             vec2 v = speedAt(at);
             float size = length(v);
@@ -115,7 +117,7 @@ void main() {
     if (u_solid > 0.5) {
         float in3 = smooth4(u_cover, at).r, sharp = max(fwidth(in3), 1e-4), over = clamp((in3 - 0.5) / sharp + 0.5, 0.0, 1.0);
         float rim = 1.0 - clamp(abs(in3 - 0.5) / sharp - 0.6, 0.0, 1.0);
-        color = mix(color, vec3(0.085, 0.09, 0.105), over);
+        color = mix(color, body, over);
         color = mix(color, u_ink, 0.75 * rim);
     }
     // Less than one level of noise, or the dark parts have steps

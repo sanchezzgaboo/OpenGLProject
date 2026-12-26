@@ -64,7 +64,7 @@ static void codec() {
 }
 
 static bool same(const GasFrame& a, const GasFrame& b) {
-    bool good = a.time == b.time && !std::memcmp(a.high, b.high, sizeof a.high) && a.force == b.force;
+    bool good = a.time == b.time && !std::memcmp(a.high, b.high, sizeof a.high) && a.force == b.force && a.heat.size() == b.heat.size() && (a.heat.empty() || !std::memcmp(a.heat.data(), b.heat.data(), a.heat.size() * sizeof(GasHeat)));
     for (int c = 0; c < GAS_CHANNELS; c++) good = good && a.part[c] == b.part[c];
     return good;
 }
@@ -79,8 +79,8 @@ static std::shared_ptr<GasFilm> filmOf(const MaterialRequest& r, const char* nam
 }
 static const char* const SMALL = "unit=0 arrives=3 detail=0 steps=24 span=0.2 sticky=30 x0=-1 x1=3 y0=-1 y1=1";
 
-static void film() {
-    const MaterialRequest r = request(SMALL, {"color=1 at_of=steel : x^2 + y^2 < 0.1"});
+static void filmWith(const char* piece) {
+    const MaterialRequest r = request(SMALL, {piece});
     GasRoom room = roomOf(r, true);
     auto f = filmOf(r, "Test film");
     if (!f) return;
@@ -89,6 +89,7 @@ static void film() {
     for (int k = 0; k <= 5; k++) {
         while (solver.status().time < k * 0.004) solver.step(k * 0.004);
         frames.push_back(frameOf(solver, room.problem));
+        solver.meanHeat(frames.back().heat);
         f->add(frames.back());
     }
     const std::string path = f->path;
@@ -124,6 +125,12 @@ static void film() {
     check("Another file is not a film", GasFilm::open(path) == nullptr, 1, 0);
     films::remove(path);
     check("It is removed", films::find(gasKey(r)).empty(), 1, 0);
+}
+
+static void film() {
+    filmWith("color=1 at_of=steel : x^2 + y^2 < 0.1");
+    std::printf("   With the temperature of the solid\n");
+    filmWith("color=1 at_of=steel at_watts=500 : x^2 + y^2 < 0.1");
 }
 
 static void run() {
@@ -228,10 +235,35 @@ static void rooms() {
     check("Without wind nothing happens, and it says so", !error("unit=0", {"at_of=steel : x^2 + y^2 < 1"}).empty(), 1, 0);
     check("A space without a size", !error("unit=0 arrives=1 x0=2 x1=1", {"at_of=steel : x^2 + y^2 < 1"}).empty(), 1, 0);
     check("A burst does not need a wind", error("unit=0", {"at_of=air at_burst=20 : x^2 + y^2 < 1"}).empty(), 1, 0);
+    // The solids have a temperature only when something changes it
+    const auto heats = [&](const char* options, const std::vector<std::string>& lines) { return roomOf(request(options, lines), false).info.heats; };
+    const std::string ball = "at_of=steel : x^2 + y^2 < 1", hot = "at_of=steel at_watts=100 : x^2 + y^2 < 1";
+    check("In a wind they do not change", heats("unit=0 arrives=3 detail=0", {ball}), 0, 0);
+    check("   nor in an explosion", heats("unit=0 detail=0", {ball, "at_of=air at_burst=20 : (x-3)^2 + y^2 < 1"}), 0, 0);
+    check("   nor when all of them are fixed", heats("unit=0 detail=0", {"at_of=steel at_hot=90 : x^2 + y^2 < 1"}), 0, 0);
+    check("   but they do with watts", heats("unit=0 detail=0", {hot}), 1, 0);
+    check("   next to something hot", heats("unit=0 detail=0", {ball, "at_of=air at_hot=500 : (x-3)^2 + y^2 < 1"}), 1, 0);
+    check("   with the sun", heats("unit=0 arrives=1 sun=900 detail=0", {ball}), 1, 0);
+    check("   and when they are warm at the beginning", heats("unit=0 detail=0", {"at_of=steel at_begins=80 : x^2 + y^2 < 1"}), 1, 0);
+    check("Something with watts moves the air", error("unit=0 detail=0", {hot}).empty(), 1, 0);
+    {
+        const GasRoom slow = roomOf(request("unit=0 detail=0 hurry=1", {hot}), false), usual = roomOf(request("unit=0 detail=0", {hot}), true);
+        check("How much faster can be written", slow.problem.faster, 1, 0);
+        check("   and if not it is chosen", usual.problem.faster > 100, 1, 0);
+        const GasRoom deep = roomOf(request("unit=0 detail=0 depth=4", {hot}), true);
+        check("The watts are for all the depth", deep.problem.bodies[0].watts, 25, 1e-9);
+        check("   or for each metre", usual.problem.bodies[0].watts, 100, 1e-9);
+        const GasRoom fan = roomOf(request("unit=1 detail=0", {"at_part=cylinder at_of=plastic at_axis=x at_radius=3 at_length=1 at_speed=2 at_pressure=20 : Fan"}), true);
+        check("A fan blows along its axis", fan.problem.sources.size() == 1 && fan.problem.sources[0].speed.x == 2 && fan.problem.sources[0].stops == 20, 1, 0);
+        const GasRoom thin = roomOf(request("unit=1 detail=0 arrives=1", {"at_part=block at_of=steel at_w=10 at_h=0.01 at_depth=10 : Sheet"}), true);
+        check("It says when a wall is thinner than a brick", thin.thin >= 0, 1, 0);
+    }
     // The film is another one only when the result is another one
     const std::string base = gasKey(request(SMALL, {"color=1 at_of=steel : x^2 + y^2 < 0.1"}));
     check("The same film with another view", base == gasKey(request(std::string(SMALL) + " show=3 bright=2 pace=20", {"color=4 at_of=steel : x^2 + y^2 < 0.1"})), 1, 0);
     check("Another film with another size", base == gasKey(request(SMALL, {"color=1 at_of=steel : x^2 + y^2 < 0.11"})), 0, 0);
+    check("   with watts", base == gasKey(request(SMALL, {"color=1 at_of=steel at_watts=5 : x^2 + y^2 < 0.1"})), 0, 0);
+    check("   but not with a number that is not used", base == gasKey(request(std::string(SMALL) + " hurry=50", {"color=1 at_of=steel at_emissivity=0.3 : x^2 + y^2 < 0.1"})), 1, 0);
     check("   with another wind", base == gasKey(request("unit=0 arrives=3.1 detail=0 steps=24 span=0.2 sticky=30 x0=-1 x1=3 y0=-1 y1=1", {"color=1 at_of=steel : x^2 + y^2 < 0.1"})), 0, 0);
 }
 
@@ -245,7 +277,9 @@ static void calculate(const std::string& path, const std::string& only) {
     const auto& p = room.problem;
     std::printf("%d x %d x %d bricks of %.3g m, %.0f steps expected, span %.3g s, sound %.4g (real %.4g), Reynolds %.3g %s\n", p.c[0], p.c[1], p.c[2], p.step, room.steps, room.info.span, room.info.sound, room.info.realSound, room.reynolds, room.error.c_str());
     for (const Expression& e : g.expressions) if (!e.error.empty()) std::printf("   %s: %s\n", e.text.c_str(), e.error.c_str());
-    std::printf("   x %.4g to %.4g, y %.4g to %.4g, z %.4g to %.4g, %d solids, about %.0f s\n", room.low.x, room.high.x, room.low.y, room.high.y, room.low.z, room.high.z, (int)room.info.bodies.size(), room.seconds(p.c[2] > 1 ? 1.7e6 : 4.2e6));
+    if (room.info.heats) std::printf("   the solids become warm %g times faster\n", room.info.faster);
+    if (room.thin >= 0) std::printf("   the line %d is thinner than its bricks: %g m\n", room.thin, room.thickness);
+    std::printf("   x %.4g to %.4g, y %.4g to %.4g, z %.4g to %.4g, %d solids, about %.0f s\n", room.low.x, room.high.x, room.low.y, room.high.y, room.low.z, room.high.z, (int)room.info.bodies.size(), room.seconds(p.c[2] > 1 ? 1.3e6 : 3e6));
     if (!room.error.empty() || only == "sizes") return;
     GasFilmInfo info = room.info;
     info.key = gasKey(r); info.name = std::filesystem::u8path(path).stem().u8string();
@@ -278,10 +312,22 @@ static void calculate(const std::string& path, const std::string& only) {
         std::fflush(stdout);
     }
     const auto n = run.report();
+    for (const auto& m : film->moments()) if (!m.heat.empty() && (int)std::lround(m.time / film->info.span * film->info.frames) % std::max(1, film->info.frames / 12) == 0) {
+        std::printf("   %8.3g s:", m.time);
+        if (const auto f = film->read((int)std::lround(m.time / film->info.span * film->info.frames))) {
+            double low = 1e9, high = -1e9, fast = 0; size_t where = 0, top = 0;
+            for (size_t n = 0; n < film->info.bricks(); n++) { const double t = f->value(Warm, n); if (t < low) { low = t; where = n; } if (t > high) { high = t; top = n; } fast = std::max(fast, std::hypot(f->value(SpeedX, n), f->value(SpeedY, n))); }
+            const int c = film->info.c[0];
+            std::printf(" all %.2f at %d %d, to %.2f at %d %d, %.3g m/s;", low + film->info.kelvin - 273.15, (int)where % c, (int)where / c, high + film->info.kelvin - 273.15, (int)top % c, (int)top / c, fast);
+        }
+        for (const GasHeat& h : m.heat) std::printf("  %.2f C (%.2f to %.2f) gives %.4g radiates %.4g sun %.4g;", h.warm - 273.15, h.coldest - 273.15, h.hottest - 273.15, h.gives, h.radiates, h.sun);
+        std::printf("\n");
+    }
     std::printf("%.1f s, state %d %s, %ld steps, %d pictures, %.1f MB, retries %d\n", seconds() - start, n.state, n.message.c_str(), n.steps, film->count(), film->bytes() / 1048576, n.retries);
 }
 
 int main(int count, char** words) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);      // if it crashes, the last line is the one before
     const std::string only = count > 1 ? words[1] : "";
     if (only.size() > 6 && only.substr(only.size() - 6) == ".graph") { calculate(only, count > 2 ? words[2] : ""); Background::finish(); return 0; }
     if (!std::getenv("OPENGL_GRAPHER_FILMS")) {

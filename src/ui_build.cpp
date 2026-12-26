@@ -751,7 +751,7 @@ void UI::solidPanel(float width) {
 }
 
 // What the air does to all the parts together
-static std::string lasting(double seconds) { return seconds < 90 ? withUnit(seconds, "s", 3) : seconds < 5400 ? withUnit(seconds / 60, "min", 3) : withUnit(seconds / 3600, "h", 3); }
+std::string lasting(double seconds) { return seconds >= 172800 ? withUnit(seconds / 86400, "days", 3) : seconds < 90 ? withUnit(seconds, "s", 3) : seconds < 5400 ? withUnit(seconds / 60, "min", 3) : withUnit(seconds / 3600, "h", 3); }
 
 void UI::airResults(float width) {
     const SolidSolution& s = *solidNow_->solution;
@@ -791,6 +791,7 @@ void UI::airResults(float width) {
 }
 
 void UI::solidResults(const Expression& e, float width) {
+    if (smoky()) { gasResults(e, width); return; }
     const auto p = solidNow_;
     if (!e.visible || !p || !p->solution || !p->error.empty() || graph.mat.stage != MaterialOptions::Field) { ImGui::Dummy({1, 1}); return; }
     const SolidSolution& s = *p->solution;

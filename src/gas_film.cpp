@@ -164,7 +164,7 @@ GasFrame frameOf(const GasSolver& solver, const GasProblem& p) {
             parallelFor(nz, [&](int k) { for (size_t n = (size_t)nx * ny * k; n < (size_t)nx * ny * (k + 1); n++) v[n] = std::sqrt(v[n] * v[n] + y[n] * y[n] + z[n] * z[n]); });
         }
         if (c == Warm) parallelFor(ny * nz, [&](int r) { for (int i = 0; i < nx; i++) v[(size_t)nx * r + i] -= (float)p.kelvin; });
-        if (c != SpeedX && c != SpeedY && c != Swirl) for (const auto& [n, m] : beside) v[n] = v[m];
+        if (c != SpeedX && c != SpeedY && c != Swirl && !(c == Warm && p.heats)) for (const auto& [n, m] : beside) v[n] = v[m];
         std::vector<float> most(ny * nz, 0.0f);
         parallelFor(ny * nz, [&](int r) { float h = 0; for (int i = 0; i < nx; i++) { const float a = std::fabs(v[(size_t)nx * r + i]); if (a > h) h = a; } most[r] = h; });
         float high = *std::max_element(most.begin(), most.end());
@@ -193,7 +193,9 @@ std::string GasFilmInfo::text() const {
     std::ostringstream o;
     o.precision(17);
     o << "key=" << key << "\nname=" << name << "\nbricks=" << c[0] << ' ' << c[1] << ' ' << c[2] << "\nstep=" << step << "\nlow=" << low.x << ' ' << low.y << ' ' << low.z << "\nunit=" << unit
-      << "\nspan=" << span << "\nframes=" << frames << "\nair=" << kelvin << ' ' << density << ' ' << speed << ' ' << sound << ' ' << realSound << ' ' << size << ' ' << viscosity << "\nbodies=";
+      << "\nspan=" << span << "\nframes=" << frames << "\nair=" << kelvin << ' ' << density << ' ' << speed << ' ' << sound << ' ' << realSound << ' ' << size << ' ' << viscosity;
+    if (heats) o << "\nheats=" << faster << ' ' << depth;
+    o << "\nbodies=";
     for (const int b : bodies) o << b << ' ';
     o << "\ngraph=\n" << graph;
     return o.str();
@@ -215,6 +217,7 @@ bool GasFilmInfo::read(const std::string& text) {
         else if (name_ == "span") o >> span;
         else if (name_ == "frames") o >> frames;
         else if (name_ == "air") o >> kelvin >> density >> speed >> sound >> realSound >> size >> viscosity;
+        else if (name_ == "heats") heats = (bool)(o >> faster >> depth);
         else if (name_ == "bodies") { bodies.clear(); for (int b; o >> b;) bodies.push_back(b); }
         else if (name_ == "graph") { graph = text.substr(std::min(text.size(), (size_t)in.tellg() == (size_t)-1 ? text.size() : (size_t)in.tellg())); break; }
     }
@@ -272,10 +275,17 @@ std::shared_ptr<GasFilm> GasFilm::open(const std::string& path) {
         unsigned head[2];
         double time;
         if (!go(f, at) || std::fread(head, 4, 2, f) != 2 || std::fread(&time, 8, 1, f) != 1 || head[0] != FRAME || at + 8 + head[1] > all) break;
-        Place place{at + 8, head[1], time, {}};
+        Place place{at + 8, head[1], {time, {}, {}}};
         double some[3];
         unsigned forces = 0;
-        if (std::fread(some, 8, 3, f) == 3 && std::fread(&forces, 4, 1, f) == 1 && forces > 0 && forces < 1000 && 40 + 24ull * forces < head[1]) { place.force.resize(forces); if (std::fread(place.force.data(), 24, forces, f) != forces) place.force.clear(); }
+        if (std::fread(some, 8, 3, f) == 3 && std::fread(&forces, 4, 1, f) == 1 && forces < 1000 && 40 + 24ull * forces < head[1]) {
+            auto& force = place.is.force;
+            force.resize(forces);
+            if (forces && std::fread(force.data(), 24, forces, f) != forces) force.clear();
+            unsigned solids = 0;
+            auto& heat = place.is.heat;
+            if (info.heats && std::fread(&solids, 4, 1, f) == 1 && solids < 1000 && 44 + 24ull * forces + sizeof(GasHeat) * solids < head[1]) { heat.resize(solids); if (solids && std::fread(heat.data(), sizeof(GasHeat), solids, f) != solids) heat.clear(); }
+        }
         film->places_.push_back(place);
         at += 8 + (long long)head[1];
     }
@@ -283,13 +293,13 @@ std::shared_ptr<GasFilm> GasFilm::open(const std::string& path) {
     return film;
 }
 int GasFilm::count() const { std::lock_guard<std::mutex> lock(mutex_); return (int)places_.size(); }
-double GasFilm::time(int k) const { std::lock_guard<std::mutex> lock(mutex_); return k >= 0 && k < (int)places_.size() ? places_[k].time : 0; }
+double GasFilm::time(int k) const { std::lock_guard<std::mutex> lock(mutex_); return k >= 0 && k < (int)places_.size() ? places_[k].is.time : 0; }
 double GasFilm::bytes() const { std::lock_guard<std::mutex> lock(mutex_); return (double)end_; }
 
-std::vector<std::pair<double, std::vector<dvec3>>> GasFilm::forces() const {
+std::vector<GasFilm::Moment> GasFilm::moments() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    std::vector<std::pair<double, std::vector<dvec3>>> out;
-    for (const Place& p : places_) out.push_back({p.time, p.force});
+    std::vector<Moment> out;
+    for (const Place& p : places_) out.push_back(p.is);
     return out;
 }
 
@@ -301,13 +311,14 @@ bool GasFilm::add(const GasFrame& f) {
     put(o, f.time); put(o, f.mach); put(o, f.mass); put(o, f.thinnest);
     put(o, (unsigned)f.force.size());
     for (const dvec3& v : f.force) put(o, v);
+    if (info.heats) { put(o, (unsigned)f.heat.size()); for (const GasHeat& h : f.heat) put(o, h); }
     for (int c = 0; c < GAS_CHANNELS; c++) { put(o, f.high[c]); put(o, (unsigned)parts[c].size()); }
     for (const auto& p : parts) o.insert(o.end(), p.begin(), p.end());
     const unsigned size = (unsigned)(o.size() - 8);
     std::memcpy(&o[4], &size, 4);
     std::lock_guard<std::mutex> lock(mutex_);
     if (!go(file_, end_) || std::fwrite(o.data(), 1, o.size(), file_) != o.size() || std::fflush(file_)) { std::clearerr(file_); return false; }
-    places_.push_back({end_ + 8, size, f.time, f.force});
+    places_.push_back({end_ + 8, size, {f.time, f.force, f.heat}});
     end_ += (long long)o.size();
     return true;
 }
@@ -324,6 +335,7 @@ std::shared_ptr<GasFrame> GasFilm::read(int k) const {
     unsigned forces = 0, sizes[GAS_CHANNELS] = {};
     if (!get(o, at, f->time) || !get(o, at, f->mach) || !get(o, at, f->mass) || !get(o, at, f->thinnest) || !get(o, at, forces) || forces > 100000) return nullptr;
     for (unsigned i = 0; i < forces; i++) { dvec3 v; if (!get(o, at, v)) return nullptr; f->force.push_back(v); }
+    if (info.heats) { unsigned solids = 0; if (!get(o, at, solids) || solids > 100000) return nullptr; for (unsigned i = 0; i < solids; i++) { GasHeat h; if (!get(o, at, h)) return nullptr; f->heat.push_back(h); } }
     for (int c = 0; c < GAS_CHANNELS; c++) if (!get(o, at, f->high[c]) || !get(o, at, sizes[c])) return nullptr;
     for (int c = 0; c < GAS_CHANNELS; c++) { where[c] = at; at += sizes[c]; }
     if (at > o.size()) return nullptr;
@@ -335,7 +347,7 @@ void GasFilm::cut(double time) {
     std::lock_guard<std::mutex> lock(mutex_);
     // The files are not made shorter: the next pictures are written over the old ones, and what is left behind has to stop being a picture
     bool some = false;
-    while (!places_.empty() && places_.back().time > time * (1 + 1e-12)) { end_ = places_.back().at - 8; places_.pop_back(); some = true; }
+    while (!places_.empty() && places_.back().is.time > time * (1 + 1e-12)) { end_ = places_.back().at - 8; places_.pop_back(); some = true; }
     if (!some) return;
     std::fflush(file_);
 #ifdef _WIN32
@@ -488,7 +500,9 @@ void GasRun::work(Shared& s, const GasProblem& p, const JobPtr& job) {
     if (film.count() > 0 && film.readState(good) && solver.resume(good) && solver.status().time <= span * (1 + 1e-9) && solver.status().time >= film.time(0)) film.cut(solver.status().time);
     else {
         film.cut(-1);
-        if (!film.add(frameOf(solver, p))) { say(Failed, "The film cannot be written. Is the disk full?"); return; }
+        GasFrame first = frameOf(solver, p);
+        solver.meanHeat(first.heat);
+        if (!film.add(first)) { say(Failed, "The film cannot be written. Is the disk full?"); return; }
     }
     solver.keep(good);
     say(film.finished() ? Finished : Running);
@@ -528,6 +542,7 @@ void GasRun::work(Shared& s, const GasProblem& p, const JobPtr& job) {
             GasFrame f = frameOf(solver, p);
             solver.meanForces(force);
             f.force = force; f.time = next;
+            solver.meanHeat(f.heat);
             if (!film.add(f)) { trouble = "The film cannot be written. Is the disk full? What was already saved is still there"; solver.resume(good); break; }
             solver.keep(good);
             if (++fine > 5) { retries = 0; solver.careful = std::min(1.0, solver.careful * 1.2); }

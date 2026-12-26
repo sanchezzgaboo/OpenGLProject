@@ -32,6 +32,7 @@ Radiation::Radiation(const std::vector<double> (&lines)[3], const std::vector<sh
     first.assign(n + 1, 0); outside.assign(n, 0); all.assign(n, 0); leaves.assign(n, 0);
     if (!n) return;
     const int many = std::clamp(rays / n, 24, 512);
+    const bool plane = c[2] == 1 && sides[2][0].kind == Mirrors && sides[2][1].kind == Mirrors;
     std::vector<int> hits((size_t)n * many, -1);
     parallelFor((n + 255) / 256, [&](int block) { for (int a = block * 256; a < std::min(n, (block + 1) * 256); a++) {
         const Face& f = faces[a];
@@ -53,6 +54,7 @@ Radiation::Radiation(const std::vector<double> (&lines)[3], const std::vector<sh
             // From brick to brick
             double next[3], back[3];
             for (int d = 0; d < 3; d++) { back[d] = std::fabs(way[d]) > 1e-12 ? 1 / way[d] : 1e30; next[d] = std::fabs(way[d]) > 1e-12 ? (lines[d][at[d] + (way[d] > 0)] - place[d]) * back[d] : 1e30; }
+            if (plane) next[2] = 1e30;
             for (int s = 0, turns = 0; s < 20000; s++) {
                 const int d = next[0] < next[1] ? next[0] < next[2] ? 0 : 2 : next[1] < next[2] ? 1 : 2;
                 const bool up = way[d] > 0;

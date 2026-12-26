@@ -124,7 +124,7 @@ void UI::materialsPanel(float width) {
     const bool space = o.space, building = o.stage == MaterialOptions::Build, elements = o.stage == MaterialOptions::Elements, results = o.stage == MaterialOptions::Field, circuit = o.stage == MaterialOptions::Circuit;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
     label("View");
-    if (choice("2D cut", !o.space, "The cut of the parts at z = 0. It has all the studies, and what changes with time") && o.space) { if (air) o.study = FemProblem::Heat; o.space = graph.is3D = false; fitMaterials_ = true; }
+    if (choice("2D cut", !o.space, "The cut of the parts at z = 0. It has all the studies, and what changes with time") && o.space) { if (air) airWay(FemProblem::Gas, false); o.space = graph.is3D = false; fitMaterials_ = true; }
     ImGui::SameLine(0, small);
     if (choice("3D", o.space, "The whole parts, with their depth. The magnetic field of the coils and magnets, the currents that are induced, the heat, waves, and the air that moves around them") && !o.space) {
         if (o.study == FemProblem::Electric) { o.study = FemProblem::Magnetic; o.show = 0; }
@@ -148,7 +148,7 @@ void UI::materialsPanel(float width) {
     if (building) {
         label("Add");
         static const char* const parts[][3] = {{"Core", "core", "Iron with a window for the wire: closed, E, U or a pot"}, {"Coil", "coil", "Turns of wire. It goes to the first free leg of a core"}, {"Magnet", "magnet", "A block of neodymium"},
-            {"Block", "block", "A block of any material"}, {"Cylinder", "cylinder", "A bar or a ring of any material"}, {"Heat sink", "sink", "A plate with fins"}, {"Room", "room", "Walls, a floor and a ceiling. Blocks of air open its doors and windows"}, {"Fan", "fan", "Air that is moved with a known speed, for the study of the air in 3D"}};
+            {"Block", "block", "A block of any material"}, {"Cylinder", "cylinder", "A bar or a ring of any material"}, {"Heat sink", "sink", "A plate with fins"}, {"Room", "room", "Walls, a floor and a ceiling. Blocks of air open its doors and windows"}, {"Fan", "fan", "Air that is moved with a known speed, for the study Smoke"}};
         for (int i = 0; i < 8; i++) {
             if (i) ImGui::SameLine(0, small);
             if (i && ImGui::GetCursorPosX() + ImGui::CalcTextSize(parts[i][0]).x + 16 * scale_ > width - pad) { ImGui::NewLine(); label(""); }
@@ -163,12 +163,24 @@ void UI::materialsPanel(float width) {
         }
     }
     if (!elements) label("Study");
-    static const char* const studies[] = {"Magnetic", "Electric", "Heat", "Waves", "Air", "Smoke"}, * const about[] = {"The field of currents and magnets, with iron that saturates and currents that are induced", "The field of metals with a voltage, and of insulators", "The temperature, with the heat of the currents of the magnetic study", "Light or radio waves of one frequency, with their reflections, in metals and insulators", "How the air moves around and inside of the parts, the heat that it takes from them, and its forces. Only in 3D", "Smoke in moving air, as a film: whirls, flames, shock waves and explosions. Each moment is calculated and saved"};
-    if (!elements) for (int i = 0; i < 6; i++) {
+    static const char* const studies[] = {"Magnetic", "Electric", "Heat", "Waves", "Smoke"}, * const about[] = {"The field of currents and magnets, with iron that saturates and currents that are induced", "The field of metals with a voltage, and of insulators", "The temperature, with the heat of the currents of the magnetic study", "Light or radio waves of one frequency, with their reflections, in metals and insulators", "Air that moves around and inside of the parts, with the equations of Navier and Stokes: smoke, wind, fans, flames and shock waves, the heat that it takes from the parts, and its forces"};
+    if (!elements) for (int i = 0; i < 5; i++) {
         if (space && i == FemProblem::Electric) continue;
         if (i) ImGui::SameLine(0, 2 * scale_);
         if (i && ImGui::GetCursorPosX() + ImGui::CalcTextSize(studies[i]).x + 16 * scale_ > width - pad) { ImGui::NewLine(); label(""); }
-        if (choice(studies[i], o.study == i || (space && i == FemProblem::Magnetic && electric), about[i])) { o.study = i; o.show = 0; if (space || i >= FemProblem::Air) fitMaterials_ = true; if (i == FemProblem::Air) { o.space = graph.is3D = true; o.look.slice = true; } }
+        const bool smoke = i == FemProblem::Air;
+        if (choice(studies[i], smoke ? o.airy() : o.study == i || (space && i == FemProblem::Magnetic && electric), about[i]) && !(smoke && o.airy())) { o.study = smoke ? (int)FemProblem::Gas : i; o.show = 0; if (space || smoke) fitMaterials_ = true; }
+    }
+    if (o.airy() && !elements) {
+        label("Result");
+        static const char* const ways[] = {"Film", "Final state", "Hours"}, * const why[] = {"Each moment of the air, with its whirls, its smoke and its sound, and the temperature of the parts. It uses the complete equations, for a gas that can be compressed. It is calculated once, and it is saved",
+            "How the air and the temperatures are after a very long time. It is ready in much less time than a film, but it is for air that is much slower than the sound, and small whirls are only a formula", "How it becomes hot or cold in minutes or hours, that are too long for a film. It is for air that is much slower than the sound, and small whirls are only a formula"};
+        for (int i = 0; i < 3; i++) {
+            if (i) ImGui::SameLine(0, small);
+            ImGui::BeginDisabled(i && !space);
+            if (choice(ways[i], i ? air && o.evolves == (i == 2) : gas, i && !space ? "Only in 3D" : why[i])) airWay(i ? FemProblem::Air : FemProblem::Gas, i == 2);
+            ImGui::EndDisabled();
+        }
     }
 
     if (gas) { gasPanel(width); ImGui::PopStyleVar(); return; }
@@ -245,12 +257,12 @@ void UI::materialsPanel(float width) {
         for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(models[i], o.airModel() == i, how[i])) o.swirls = i; }
     }
     if ((magnetic || heat || air) && results) {
-        label("Time");
-        if (choice("Steady", !o.evolves, magnetic ? "One result: the one of a constant current, or of one frequency" : air ? "How the air moves after a very long time" : "The temperature after a very long time")) o.evolves = false;
-        ImGui::SameLine(0, 2 * scale_);
-        if (choice("In time", o.evolves, magnetic ? "All that happens since the sources are connected. The iron saturates at each moment, and the voltages and currents can be formulas with t, such as 24 {mod(t, 0.001) < 0.0005}" : "How it becomes hot or cold, since the beginning")) { o.evolves = true; simPlaying_ = true; simStill_ = false; }
+        if (!air || o.evolves) label("Time");
+        if (!air && choice("Steady", !o.evolves, magnetic ? "One result: the one of a constant current, or of one frequency" : "The temperature after a very long time")) o.evolves = false;
+        if (!air) ImGui::SameLine(0, 2 * scale_);
+        if (!air && choice("In time", o.evolves, magnetic ? "All that happens since the sources are connected. The iron saturates at each moment, and the voltages and currents can be formulas with t, such as 24 {mod(t, 0.001) < 0.0005}" : "How it becomes hot or cold, since the beginning")) { o.evolves = true; simPlaying_ = true; simStill_ = false; }
         if (o.evolves) {
-            word("for");
+            if (!air) word("for");
             char usual[30];
             std::snprintf(usual, sizeof usual, "%.3g", o.lapse);
             textBox(0, "span", o.span, usual, 56 * scale_, "Seconds that are calculated");
@@ -451,8 +463,8 @@ void UI::materialRow(Expression& e, float width) {
     }
     if (custom && !gas) box("conductivity", e.start["conductivity"], "\xCF\x83", "S/m", "0", 60, "Conductivity. Copper has 5.8e7");
     if (custom && (wave || o.study == FemProblem::Electric)) box("epsilon", e.start["epsilon"], "\xCE\xB5r", "", "1", 50, "Relative permittivity");
-    if (custom && heat) box("conduction", e.start["conduction"], "k", "W/(m K)", "1", 50, "How well it conducts heat. Copper has 400, and plastic 0.3");
-    if (custom && heat && o.evolves) box("capacity", e.start["capacity"], "c", "J/(m\xC2\xB3 K)", "2e6", 60, "Energy that each cubic metre needs for one degree more: density by specific heat");
+    if (custom && (heat || gas)) box("conduction", e.start["conduction"], "k", "W/(m K)", "1", 50, "How well it conducts heat. Copper has 400, and plastic 0.3");
+    if (custom && ((heat && o.evolves) || gas)) box("capacity", e.start["capacity"], "c", "J/(m\xC2\xB3 K)", "2e6", 60, "Energy that each cubic metre needs for one degree more: density by specific heat");
     if (magnetic && (f.remanence != glm::dvec2(0) || custom)) {
         box("remanence", e.start["remanence"], "Br", "T", custom ? "0" : text("%.3g", glm::length(f.remanence)).c_str(), 40, "Remanence: field that the magnet has inside when it is closed on itself");
         box("angle", e.start["angle"], "at", "\xC2\xB0", "90", 40, o.round ? "Direction of its north: 90 is up and -90 is down" : "Direction of its north: 0 is to the right and 90 is up");
@@ -506,7 +518,15 @@ void UI::materialRow(Expression& e, float width) {
         const bool source = std::string(m.id) == "air", blower = e.part && (e.part->kind == BuildPart::Block || e.part->kind == BuildPart::Cylinder);
         if (source || blower) box("speed", e.start["speed"], source ? "Blows" : "Fan", "m/s", "no", 46, blower && o.space ? "Speed of the air in it, along the axis of a cylinder or the thinnest side of a block. Negative: to the other side" : "Speed that the air always has in it. It can be the name of a slider");
         if (!o.space && e.start["speed"].find_first_not_of(' ') != std::string::npos) box("angle", e.start["angle"], "at", "\xC2\xB0", "0", 40, "Where it goes: 0 is to the right and 90 is up");
-        box("hot", e.start["hot"], source ? "At" : "Fixed at", "\xC2\xB0""C", source ? "same" : "none", 50, source ? "Temperature of this air. Over 700 it glows" : "Temperature of its surface. If it is empty, it does not give or take heat");
+        const bool blows = !source && e.start["speed"].find_first_not_of(' ') != std::string::npos;
+        if (blower && e.start["speed"].find_first_not_of(' ') != std::string::npos) box("pressure", e.start["pressure"], "Up to", "Pa", "any", 50, "The pressure that stops all its air, from the data of its maker. Then the speed is the one when nothing stops it. If it is empty, its speed never changes. A fan of 8 cm for a computer has about 20 Pa");
+        box("watts", e.start["watts"], "Heat", o.space || o.length > 0 ? "W" : "W/m", "0", 50, source ? "That this air receives, as over a heater" : "That appears in it, as in a processor");
+        box("hot", e.start["hot"], source || blows ? "At" : "Fixed at", "\xC2\xB0""C", source || blows ? "same" : "free", 50, source || blows ? "Temperature of this air. Over 700 it glows" : "Something keeps this temperature. If it is empty, it is calculated when there is something hot or cold");
+        if (!source && !blows) {
+            box("begins", e.start["begins"], "Starts at", "\xC2\xB0""C", text("%.3g", o.celsius).c_str(), 50, "Its temperature at the beginning. If it is empty, the one of the air");
+            if (gas_.room.info.heats) box("emissivity", e.start["emissivity"], "Emissivity", "", text("%.3g", m.emits).c_str(), 40, "How much heat its surface radiates, from 0 to 1. Clean metal 0.05 to 0.1, and black, painted or anodized 0.9. With 0 there is no radiation");
+            if (o.light != glm::dvec3(0) && m.clear < 0.5) box("absorbs", e.start["absorbs"], "Takes sun", "", text("%.3g", m.takes).c_str(), 40, "Part of the light of the sun that its surface takes, from 0 to 1. White paint 0.2, red brick 0.65, black 0.95");
+        }
         if (source) {
             box("smoke", e.start["smoke"], "Smoke", "", "1", 36, "How much smoke of its color there is in it, from 0 to 1");
             box("burst", e.start["burst"], "Bursts with", "x", "no", 40, "Only at the beginning: how many times the pressure of the air. With 20 it is an explosion");
@@ -517,6 +537,7 @@ void UI::materialRow(Expression& e, float width) {
 }
 
 void UI::materialResults(const Expression& e, float width) {
+    if (smoky()) { gasResults(e, width); return; }
     const auto p = materialNow_;
     if (!e.visible || graph.mat.stage != MaterialOptions::Field || !p || !p->error.empty() || !p->solution || p->request.options.study != graph.mat.study) { ImGui::Dummy({1, 1}); return; }
     const FemSolution& s = *p->solution;
@@ -680,12 +701,13 @@ float UI::timeHeight() const { return std::clamp((bottomEdge() - area_.y) * 0.4f
 
 void UI::materialGraph() {
     const MaterialOptions& o = graph.mat;
-    const auto p = o.space ? nullptr : materialNow_;
-    const auto solid = o.space ? solidNow_ : nullptr;
-    if (!settings.showTime || !o.plot || !(solid ? solid->movie && solid->movie->frames.size() > 1 : p && p->movie && p->solution && p->movie->frames.size() > 1)) return;
-    const MaterialRequest& request = solid ? solid->solution->request : p->request;
-    const bool heat = request.options.study == FemProblem::Heat || request.options.study == FemProblem::Air;
-    const double seconds = solid ? solid->movie->seconds : p->movie->seconds;
+    const auto film = smoky() && gas_.film && gas_.film->info.heats && gas_.film->count() > 1 ? gas_.film : nullptr;
+    const auto p = o.space || film ? nullptr : materialNow_;
+    const auto solid = o.space && !film ? solidNow_ : nullptr;
+    if (!settings.showTime || !o.plot || !(film ? true : solid ? solid->movie && solid->movie->frames.size() > 1 : p && p->movie && p->solution && p->movie->frames.size() > 1)) return;
+    const MaterialRequest& request = film ? gas_.request : solid ? solid->solution->request : p->request;
+    const bool heat = film || request.options.study == FemProblem::Heat || request.options.study == FemProblem::Air;
+    const double seconds = film ? film->info.span : solid ? solid->movie->seconds : p->movie->seconds;
     struct Curve { std::string name; glm::vec3 ink; std::vector<double> t, v; };
     std::vector<Curve> curves;
     const auto inkOf = [&](size_t part) { for (const Expression& e : graph.expressions) if (e.id == request.pieces[part].id) return colorOf(e, theme_); return theme_.text; };
@@ -693,7 +715,15 @@ void UI::materialGraph() {
     const std::string title = heat ? "Mean temperature" : o.plot == 1 ? "Current" : o.plot == 2 ? "Voltage" : o.plot == 3 ? "Energy" : "Force";
     std::string per;
     const auto collect = [&](const auto& m, const std::string& name, const glm::vec3& ink, const auto& value) { Curve c{name, ink, {}, {}}; for (const auto& q : m.frames) { c.t.push_back(q->time); c.v.push_back(value(*q)); } curves.push_back(std::move(c)); };
-    if (solid) {
+    if (film) {
+        const auto moments = film->moments();
+        for (size_t b = 0; b < film->info.bodies.size(); b++) {
+            Curve c{"", theme_.text, {}, {}};
+            for (const Expression& e : graph.expressions) if (e.id == film->info.bodies[b]) c.ink = colorOf(e, theme_);
+            for (const auto& m : moments) if (b < m.heat.size()) { c.t.push_back(m.time); c.v.push_back(m.heat[b].warm - 273.15); }
+            if (c.v.size() > 1) curves.push_back(std::move(c));
+        }
+    } else if (solid) {
         const SolidMovie& m = *solid->movie;
         const auto frames = [&](const std::string& name, const glm::vec3& ink, const auto& value) { collect(m, name, ink, value); };
         const std::vector<SolidSolution::Part>& parts = m.base->parts;
@@ -744,7 +774,7 @@ void UI::materialGraph() {
     const auto y = [&](double v) { return d.y - (float)((v - low) / (high - low)) * (d.y - c.y); };
     if (low < 0 && high > 0) list->AddLine({c.x, y(0)}, {d.x, y(0)}, color(t.text, 0.25f), scale_);
     list->AddLine({c.x, d.y}, {d.x, d.y}, color(t.text, 0.25f), scale_);
-    const std::string end = withUnit(seconds, "s", 3);
+    const std::string end = withUnit(seconds, "s", 3) + (film && film->info.faster > 1 ? ", and " + lasting(seconds * film->info.faster) + " of the solids" : "");
     list->AddText({c.x, d.y + 3 * scale_}, color(t.dimText), "0");
     list->AddText({d.x - ImGui::CalcTextSize(end.c_str()).x, d.y + 3 * scale_}, color(t.dimText), end.c_str());
     const float now = x(simTime_);

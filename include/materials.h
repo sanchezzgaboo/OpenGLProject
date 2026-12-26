@@ -35,7 +35,7 @@ struct MaterialOptions {
     bool flat = false;
     // In time, for the magnetic study and the heat. span: seconds. steps: empty for the usual ones. plot: what the graph of below has, 0 for nothing
     bool evolves = false;
-    std::string span, steps;
+    std::string span, steps, otherSpan, otherSteps;      // other: of the film, while the hours are seen, and the other way around
     int plot = 1;
     // The voltage of the source in the circuit of a transformer: a sine, or a square one that is on for this part of each half turn
     bool square = false;
@@ -52,12 +52,17 @@ struct MaterialOptions {
     bool space = false;                          // in 3D
     bool painted = true, open = true;            // the parts have the color of the field, and they are cut by the plane
     FieldOptions look = [] { FieldOptions f; f.plane = 0; f.lines = true; return f; }();
-    // Of the study of the gas (FemProblem::Gas), see gas_room.h. The space is written as from and to, along x, y and z
+    // The air has one study, Smoke, and two ways to calculate it. FemProblem::Gas is a film with the complete equations, see gas_room.h. FemProblem::Air is
+    // for slow air in 3D: how it ends, or minutes and hours of it, see solid_air.cpp. The parts are the same ones for both
+    bool airy() const { return study == FemProblem::Air || study == FemProblem::Gas; }
+    // Of the film. The space is written as from and to, along x, y and z
     enum Sides { OpenSides, Ground, Tunnel, Closed };
     enum Smoke { Rainbow, Two, White, NoSmoke };
     int sides = OpenSides, smoke = Rainbow;
     bool fast = false;                           // the real speed of the sound, also with slow air
     std::string edges[6], lineCount, sticky, pace;       // pace: seconds of the clock that the film takes
+    std::string hurry;                           // how many times faster than the real ones the solids become warm
+    double faster = 0;                           // calculated from it. 0: it is chosen for the length of the film
     double around[6] = {NAN, NAN, NAN, NAN, NAN, NAN}, rows = 0, thicker = 1, gasSpan = 0, pictures = 0, lasts = 10;      // calculated from the texts
     double bright = 1;                           // of the smoke
     // Calculated from the texts. depth: 0 when it is not written, then the results are for each metre
@@ -78,6 +83,8 @@ struct MaterialPiece {
     std::string material;
     std::map<std::string, double> amounts;       // of what is written in its boxes
     glm::vec3 color{1};                          // of its smoke
+    int kind = -1;                               // of the part that made it, see BuildPart, or -1
+    double thin = 0;                             // its thinnest side, or 0 when it is not known
     std::map<std::string, std::shared_ptr<const Tape>> formulas;     // the ones that change with t. Then "amounts" has their largest value
 };
 struct MaterialRequest {

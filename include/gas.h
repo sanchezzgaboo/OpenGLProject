@@ -14,13 +14,23 @@ struct GasProblem {
     int c[3] = {1, 1, 1};                        // bricks. One along z is a flow in the plane
     double step = 1;                             // side of a brick, in metres
     std::vector<short> body;                     // of each brick, x first: -1 for the air, or its position in "bodies"
-    struct Body { double kelvin = NAN; bool slips = false; };        // NAN: no heat goes through its surface. slips: the air goes along it without friction
+    struct Body {
+        double kelvin = NAN; bool slips = false;           // kelvin: something keeps it. slips: the air goes along it without friction
+        // The rest is only used with "heats". W/(m K), J/(m3 K), and W of all of it, or for each metre in the plane. begins: NAN for the one of the air
+        double conduction = 1, capacity = 2e6, watts = 0, begins = NAN, emits = 0, takes = 0.7, clear = 0;      // the last three as in flow.h
+    };
     std::vector<Body> bodies;
     // A brick of a solid near a surface that does not follow the bricks: where it is, and its direction to the air. The others are flat
     struct Slope { int brick; glm::vec3 normal; float deep; };       // deep: bricks until the surface
     std::vector<Slope> slopes;
-    // Air that is kept at some values, or only at the beginning. NAN: free
-    struct Source { std::vector<int> bricks; glm::dvec3 speed{NAN}; double kelvin = NAN, pressure = NAN; glm::vec3 smoke{NAN}; bool once = false; };
+    // The temperature inside of the solids is also calculated, see gas_heat.h. Without it, no heat goes through the surface of a body without "kelvin"
+    bool heats = false;
+    // The solids need minutes or hours, and the air seconds. With 100, they become warm 100 times faster than the real ones: where they end is the same
+    double faster = 1;
+    glm::dvec3 sun{0};                           // towards it, with a length of W/m2
+    // Air that is kept at some values, or only at the beginning. NAN: free. watts: the heat that appears in it, of all of it or for each metre. stops: it
+    // is a real fan, with its speed when nothing stops the air, and this is the pressure that stops all of it. Between them, a line
+    struct Source { std::vector<int> bricks; glm::dvec3 speed{NAN}; double kelvin = NAN, pressure = NAN; glm::vec3 smoke{NAN}; bool once = false; double watts = 0, stops = NAN; };
     std::vector<Source> sources;
     enum Side { Open, Wall, Slip, Loop };        // Slip: a wall without friction. Loop: what leaves enters at the other side
     Side side[3][2] = {{Open, Open}, {Open, Open}, {Open, Open}};
@@ -38,10 +48,14 @@ struct GasProblem {
     size_t bricks() const { return (size_t)c[0] * c[1] * c[2]; }
     double realSound() const;
     double density() const;                      // kg/m3 of the air outside
+    double airConduction() const;                // W/(m K)
 };
 
 // What is kept of each moment, in m/s, K, Pa, 1/s and 1/m. Swirl: how fast the air turns. In the plane it has a sign. Edge: change of the density in each metre, by the density
 enum GasChannel { Smoke1, Smoke2, Smoke3, Warm, SpeedX, SpeedY, SpeedZ, Press, Swirl, Edge, GAS_CHANNELS };
+
+// Of a solid, with "heats". gives, radiates, sun: W, or W for each metre in the plane, to the air, to other surfaces, and from the sun
+struct GasHeat { double warm = 0, hottest = 0, coldest = 0, gives = 0, radiates = 0, sun = 0; };
 
 struct GasStatus {
     double time = 0, last = 0;                   // seconds, and the ones of the last step
@@ -62,6 +76,7 @@ public:
     std::vector<float> channel(GasChannel which) const;
     const GasStatus& status() const;
     void meanForces(std::vector<glm::dvec3>& out);           // since the last time that it was called
+    void meanHeat(std::vector<GasHeat>& out);    // the same. Nothing without "heats"
     double careful = 1;                          // part of the usual length of the steps
     // All what is needed to continue later. The same numbers as if it had not stopped
     void keep(std::vector<float>& out) const;

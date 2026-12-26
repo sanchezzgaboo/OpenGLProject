@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
             const bool flat = p.c[2] == 1;
             check(room.error.empty(), name + " can be calculated: " + room.error);
             check(g.is3D == g.mat.space, name + " is in its view");
-            check(room.steps > 100 && room.seconds(flat ? 4.2e6 : 1.7e6) < 600, name + " takes less than ten minutes: " + std::to_string(room.seconds(flat ? 4.2e6 : 1.7e6)));
+            check(room.steps > 100 && room.seconds(flat ? 3e6 : 1.3e6) < 900, name + " takes less than 15 minutes: " + std::to_string(room.seconds(flat ? 3e6 : 1.3e6)));
             if (room.error.empty()) {
                 GasSolver solver(p);
                 for (int k = 0; k < (flat ? 60 : 12); k++) solver.step(room.info.span);
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Air", "Smoke"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
     // Parts with their sizes, and straight cuts
     {

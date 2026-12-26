@@ -97,7 +97,7 @@ INLINE V face(V a, V b, V c, V d, V e) {
 template <bool Flat> void row(const GasRow& r) {
     const ptrdiff_t s = r.along, t = r.side, o = r.other;
     const int N = 1 + r.normal, T = 1 + (r.normal + 1) % (Flat ? 2 : 3), O = Flat ? 3 : 1 + (r.normal + 2) % 3;
-    const V half(0.5f), one(1), zero(0), more(1 / (GAMMA - 1));
+    const V half(0.5f), one(1), zero(0), more(1 / (GAMMA - 1)), moves(r.slow ? 0.0f : 0.5f), stiff(r.slow ? 1.0f : GAMMA), work(r.slow ? 0.0f : 1.0f);      // moves: of the energy of the speed
     for (int i = 0; i < r.count; i += WIDE) {
         V left[5], right[5], cell[2][5];
         const int order[] = {0, N, T, O, 4};     // density, across the face, along it, and pressure
@@ -132,7 +132,7 @@ template <bool Flat> void row(const GasRow& r) {
                 full[side] = q[4] + V(STILL);
             }
         }
-        const V c0 = root(V(GAMMA) * full[0] / left[0]), c1 = root(V(GAMMA) * full[1] / right[0]);
+        const V c0 = root(stiff * full[0] / left[0]), c1 = root(stiff * full[1] / right[0]);
         // In slow air the flux of a shock would stop the small swirls (Thornber, Mosedale, Drikakis, Youngs and Williams, 2008). But
         // where a speed goes up and down from each brick to the next one, that is not air, and it has to stop
         const V m0 = left[1] * left[1] + left[2] * left[2] + left[3] * left[3], m1 = right[1] * right[1] + right[2] * right[2] + right[3] * right[3];
@@ -152,14 +152,21 @@ template <bool Flat> void row(const GasRow& r) {
         V q[5];
         for (int k = 0; k < 5; k++) q[k] = pick(back, right[k], left[k]);
         const V press = pick(back, full[1], full[0]), wave = pick(back, s1, s0), reach = pick(back, high(s1, zero), low(s0, zero));
-        const V kinetic = half * (q[1] * q[1] + q[2] * q[2] + q[3] * q[3]), energy = press * more + q[0] * kinetic;
+        const V kinetic = moves * (q[1] * q[1] + q[2] * q[2] + q[3] * q[3]), energy = press * more + q[0] * kinetic;
         const V ahead = wave - q[1], dense = q[0] * ahead / (wave - middle);
         const V mass = q[0] * q[1] + reach * (dense - q[0]);
         V flux[5];
         flux[0] = mass;
         flux[1] = q[0] * q[1] * q[1] + q[4] + reach * (dense * middle - q[0] * q[1]);
         flux[2] = mass * q[2]; flux[3] = mass * q[3];
-        flux[4] = q[1] * (energy + press) + reach * (dense * (energy / q[0] + (middle - q[1]) * (middle + press / (q[0] * ahead))) - energy);
+        if (r.slow) {
+            // It is never hotter or colder than what is around it, or a parabola next to something hot would make cold air from nothing (as in MP5: Suresh and Huynh, 1997)
+            const auto warm = [&](ptrdiff_t d) { return (load(r.w[4] + i + d) + V(STILL)) / load(r.w[0] + i + d); };
+            const V to = mass < zero, t0 = warm(0), t1 = warm(s), c = pick(to, t1, t0), d = pick(to, t0, t1), b = pick(to, warm(2 * s), warm(-s));
+            const V ahead2 = d - c, behind2 = V(2) * (c - b), end = c + pick(ahead2 * behind2 < zero, zero, pick(size(ahead2) < size(behind2), ahead2, behind2));
+            flux[4] = mass * high(low(c, end), low(high(c, end), press / q[0])) * more;
+        }
+        else flux[4] = q[1] * (energy + press) + reach * (dense * (energy / q[0] + (middle - q[1]) * (middle + press / (q[0] * ahead))) - energy);
         // A strong shock along the face makes that flux unstable. There, the one without the contact, that is more diffuse
         {
             const float* p = r.w[4] + i;
@@ -172,10 +179,10 @@ template <bool Flat> void row(const GasRow& r) {
             strong = low(one, high(zero, V(6) * (strong - V(0.12f))));
             if (some(zero < strong)) {
                 const V b0 = low(s0, zero), b1 = high(s1, zero), over = one / (b1 - b0);
-                const V e0 = full[0] * more + half * left[0] * (left[1] * left[1] + left[2] * left[2] + left[3] * left[3]), e1 = full[1] * more + half * right[0] * (right[1] * right[1] + right[2] * right[2] + right[3] * right[3]);
+                const V e0 = full[0] * more + moves * left[0] * (left[1] * left[1] + left[2] * left[2] + left[3] * left[3]), e1 = full[1] * more + moves * right[0] * (right[1] * right[1] + right[2] * right[2] + right[3] * right[3]);
                 const V u0[] = {left[0], left[0] * left[1], left[0] * left[2], left[0] * left[3], e0}, u1[] = {right[0], right[0] * right[1], right[0] * right[2], right[0] * right[3], e1};
                 for (int k = 0; k < 5; k++) {
-                    const V f0 = left[1] * u0[k] + (k == 1 ? left[4] : k == 4 ? left[1] * full[0] : zero), f1 = right[1] * u1[k] + (k == 1 ? right[4] : k == 4 ? right[1] * full[1] : zero);
+                    const V f0 = left[1] * u0[k] + (k == 1 ? left[4] : k == 4 ? work * left[1] * full[0] : zero), f1 = right[1] * u1[k] + (k == 1 ? right[4] : k == 4 ? work * right[1] * full[1] : zero);
                     flux[k] = flux[k] + strong * ((b1 * f0 - b0 * f1 + b0 * b1 * (u1[k] - u0[k])) * over - flux[k]);
                 }
             }
@@ -190,7 +197,7 @@ template <bool Flat> void row(const GasRow& r) {
             const V nn = across(1), tt = beside(2, t), oo = Flat ? zero : beside(3, o);
             const V pull = sticky * (V(4 / 3.0f) * nn - V(2 / 3.0f) * (tt + oo)), shear = sticky * (across(2) + beside(1, t)), twist = Flat ? zero : sticky * (across(3) + beside(1, o));
             flux[1] = flux[1] - pull; flux[2] = flux[2] - shear; flux[3] = flux[3] - twist;
-            flux[4] = flux[4] - half * (pull * (cell[0][1] + cell[1][1]) + shear * (cell[0][2] + cell[1][2]) + twist * (cell[0][3] + cell[1][3])) - sticky * V(GAMMA / ((GAMMA - 1) * PRANDTL)) * (t1 - t0);
+            flux[4] = flux[4] - moves * (pull * (cell[0][1] + cell[1][1]) + shear * (cell[0][2] + cell[1][2]) + twist * (cell[0][3] + cell[1][3])) - sticky * stiff * V(1 / ((GAMMA - 1) * PRANDTL)) * (t1 - t0);
         }
         store(r.f[0] + i, flux[0]); store(r.f[N] + i, flux[1]); store(r.f[T] + i, flux[2]);
         if (!Flat) store(r.f[O] + i, flux[3]);
@@ -209,8 +216,8 @@ template <bool Flat> void row(const GasRow& r) {
 }
 void fluxes(const GasRow& r) { r.flat ? row<true>(r) : row<false>(r); }
 
-void values(float* const u[GAS_VALUES], float* const w[GAS_VALUES], const float* air, int count, bool flat, GasLimits& out) {
-    const V thin(0.005f), weak(0.002f * STILL), half(0.5f);
+void values(float* const u[GAS_VALUES], float* const w[GAS_VALUES], const float* air, int count, bool flat, bool slow, GasLimits& out) {
+    const V thin(0.005f), weak(0.002f * STILL), half(0.5f), moves(slow ? 0.0f : 0.5f), stiff(slow ? 1.0f : GAMMA);
     V speed(0), mach(0), least(1e9f), lower(1e9f);
     for (int i = 0; i < count; i += WIDE) {
         const V in = load(air + i), solid = in < half;
@@ -225,14 +232,14 @@ void values(float* const u[GAS_VALUES], float* const w[GAS_VALUES], const float*
         const V over = V(1) / d;
         x = x * over; y = y * over; z = z * over;
         const V fast = x * x + y * y + z * z;
-        V p = V(GAMMA - 1) * (e - half * d * fast);
+        V p = V(GAMMA - 1) * (e - moves * d * fast);
         const V fine = weak < (p + V(STILL));
         if (int lanes = some(fine); lanes != (1 << WIDE) - 1) {
             p = pick(fine, p, weak - V(STILL));
             for (int k = 0; k < WIDE; k++) out.bad += !(lanes >> k & 1);
-            store(u[4] + i, p * V(1 / (GAMMA - 1)) + half * d * fast);
+            store(u[4] + i, p * V(1 / (GAMMA - 1)) + moves * d * fast);
         }
-        const V sound = root(V(GAMMA) * (p + V(STILL)) * over);
+        const V sound = root(stiff * (p + V(STILL)) * over);
         store(w[0] + i, d); store(w[1] + i, x); store(w[2] + i, y); if (!flat) store(w[3] + i, z); store(w[4] + i, p);
         for (int k = 5; k < GAS_VALUES; k++) store(w[k] + i, load(u[k] + i) * over);
         speed = high(speed, pick(solid, V(0), size(x) + size(y) + size(z) + V(flat ? 2.0f : 3.0f) * sound));

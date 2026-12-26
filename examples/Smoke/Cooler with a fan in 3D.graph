@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A small cooler with a fan, as a film. The fins become warm from the processor, and the air takes that heat between them. Turn it with the mouse. The fins are thicker than the real ones, because a film in 3D has large bricks: for thin ones choose Final state.
+Materials study=5 space=1 unit=1 show=1 detail=0 steps=160 pace=10 x0=-6 x1=7 y0=-3 y1=3.5 z0=-3.5 z1=3.5
+color=5 at_part=sink at_of=aluminium at_w=5 at_h=2.6 at_depth=5 at_leg=0.6 at_fins=5 at_thick=0.35 at_axis=x : Heat sink
+color=2 at_part=block at_of=silicon at_w=2 at_h=0.4 at_depth=2 at_y=-1.5 at_watts=20 : Processor
+color=1 at_part=cylinder at_of=plastic at_axis=x at_radius=1.8 at_hole=0.5 at_length=0.8 at_x=-4 at_y=0.3 at_speed=1.5 : Fan

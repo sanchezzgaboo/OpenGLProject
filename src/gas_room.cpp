@@ -90,6 +90,35 @@ vec3 hue(double part) {                          // colors that add up to white,
     const auto wave = [&](double at) { const double d = std::fabs(part - at); return (float)std::clamp(1.5 - 3 * std::min(d, 1 - d) * 1.0, 0.0, 1.0); };
     return {wave(0.02), wave(0.36), wave(0.67)};
 }
+// The temperature of the solids is calculated when something heats or cools them for a long time, and there is one that is free to change
+bool warms(const MaterialRequest& r) {
+    bool free = false, some = r.options.light != dvec3(0);
+    for (const MaterialPiece& p : r.pieces) {
+        const auto has = [&](const char* name) { const auto it = p.amounts.find(name); return it != p.amounts.end() && std::isfinite(it->second); };
+        const auto much = [&](const char* name) { return has(name) ? p.amounts.at(name) : 0.0; };
+        const bool solid = p.material != "air" && !has("speed");
+        free = free || (solid && !has("hot"));
+        some = some || much("watts") != 0 || (solid && has("begins")) || (has("hot") && much("hot") != r.options.celsius && !has("burst"));
+    }
+    return free && some;
+}
+// Its volume and its surface, from many points, for one metre in the plane. In metres
+void sizesOf(const Piece& q, bool flat, double unit, dvec3 a, dvec3 b, double& volume, double& surface) {
+    if (q.bounded) { a = glm::max(a, q.low); b = glm::min(b, q.high); }
+    const int n = flat ? 150 : 44, nz = flat ? 1 : n;
+    const dvec3 one = (b - a) / dvec3(n, n, nz) * unit;
+    volume = surface = 0;
+    if (!(one.x > 0 && one.y > 0 && (flat || one.z > 0))) return;
+    std::vector<char> in((size_t)n * n * nz);
+    parallelFor(nz * n, [&](int r) { for (int i = 0; i < n; i++) { dvec3 x = a + (dvec3(i, r % n, r / n) + 0.5) * one / unit; if (flat) x.z = 0; in[i + (size_t)n * r] = q.inside(x); } });
+    const double deep = flat ? 1 : one.z, cell = one.x * one.y * deep, area[] = {one.y * deep, one.x * deep, one.x * one.y};
+    const int along[] = {1, n, n * n};
+    for (int k = 0, m = 0; k < nz; k++) for (int j = 0; j < n; j++) for (int i = 0; i < n; i++, m++) if (in[m]) {
+        volume += cell;
+        const int x[] = {i, j, k};
+        for (int d = 0; d < (flat ? 2 : 3); d++) for (const int up : {0, 1}) if (up ? x[d] + 1 >= n : x[d] == 0) surface += area[d]; else if (!in[m + (up ? along[d] : -along[d])]) surface += area[d];
+    }
+}
 double twoDigits(double v) { const double p = std::pow(10, std::floor(std::log10(v)) - 1); return std::round(v / p) * p; }
 }
 
@@ -97,12 +126,17 @@ std::string gasKey(const MaterialRequest& r) {
     std::ostringstream out;
     out.precision(12);
     const MaterialOptions& o = r.options;
-    out << "gas 1 " << o.space << ' ' << o.unit << ' ' << o.detail << ' ' << o.celsius << ' ' << o.strength << ' ' << o.angle << ' ' << o.sides << ' ' << o.smoke << ' ' << o.rows << ' ' << o.fast << ' ' << o.thicker << ' ' << o.gasSpan << ' ' << o.pictures;
+    const bool heats = warms(r);
+    out << "gas 2 " << o.space << ' ' << o.unit << ' ' << o.detail << ' ' << o.celsius << ' ' << o.strength << ' ' << o.angle << ' ' << o.sides << ' ' << o.smoke << ' ' << o.rows << ' ' << o.fast << ' ' << o.thicker << ' ' << o.gasSpan << ' ' << o.pictures;
     for (const double v : o.around) out << ' ' << v;
+    if (heats) out << " heats " << o.faster << ' ' << o.light.x << ' ' << o.light.y << ' ' << o.light.z << ' ' << (o.space ? 0 : o.length);
     for (const MaterialPiece& p : r.pieces) {
         out << '\n' << (p.material == "air") << ' ' << p.content;
-        for (const char* name : {"speed", "angle", "hot", "smoke", "burst"}) if (const auto it = p.amounts.find(name); it != p.amounts.end()) out << ' ' << name << '=' << it->second;
+        for (const char* name : {"speed", "angle", "hot", "smoke", "burst", "pressure"}) if (const auto it = p.amounts.find(name); it != p.amounts.end()) out << ' ' << name << '=' << it->second;
         if (p.material == "air" || p.amounts.count("speed")) out << ' ' << p.color.r << ' ' << p.color.g << ' ' << p.color.b;
+        if (p.kind == BuildPart::Room) out << " room";
+        if (heats) { out << ' ' << p.material; for (const char* name : {"watts", "begins", "emissivity", "absorbs", "conduction", "capacity", "wire", "fill"}) if (const auto it = p.amounts.find(name); it != p.amounts.end()) out << ' ' << name << '=' << it->second; }
+        else if (const auto it = p.amounts.find("begins"); it != p.amounts.end()) out << " begins=" << it->second;
     }
     for (const BuildPart& p : r.parts) out << "\nin 3D " << p.kind << ' ' << p.shape << ' ' << p.around << ' ' << p.axis << ' ' << p.at.x << ' ' << p.at.y << ' ' << p.at.z << ' ' << p.width << ' ' << p.height << ' ' << p.depth << ' ' << p.leg << ' ' << p.gap << ' ' << p.contact << ' ' << p.radius << ' ' << p.hole << ' ' << p.length << ' ' << p.thick << ' ' << p.turns;
     unsigned long long h = 14695981039346656037ull;
@@ -135,23 +169,37 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
     }
     // What moves the air
     dvec3 low(1e300), high(-1e300);
+    bool house = false, grounded = false;
     const dvec3 wind = o.strength * dvec3(std::cos(o.angle), std::sin(o.angle), 0);
     p.wind = wind;
     for (int k = 0; k < 2; k++) if (std::fabs(p.wind[k]) < 1e-9 * std::fabs(o.strength)) p.wind[k] = 0;
-    double fastest = std::fabs(o.strength), warmest = 0, burst = 1;
+    double fastest = std::fabs(o.strength), warmest = 0, burst = 1, watts = 0;
+    p.heats = warms(request);
+    const FemProblem made = problemOf(request, FemProblem::Heat);
+    const double deep = flat && o.length > 0 ? o.length * unit : 1;           // what a piece of the plane says is for all its depth
+    const auto kelvinOf = [&](double celsius) { return std::max(celsius + 273.15, 50.0); };
     for (const Piece& q : pieces) {
         if (q.bounded) { low = glm::min(low, q.low); high = glm::max(high, q.high); }
         if (!q.solid) { fastest = std::max(fastest, std::fabs(q.amount("speed", 0))); burst = std::max(burst, q.amount("burst", 1)); }
-        if (const double hot = q.amount("hot", NAN); std::isfinite(hot)) warmest = std::max(warmest, std::fabs(hot + 273.15 - p.kelvin) / std::min(p.kelvin, std::max(hot + 273.15, 50.0)));
+        for (const char* name : {"hot", "begins"}) if (const double hot = q.amount(name, NAN); std::isfinite(hot) && !(q.solid && !p.heats && name[0] == 'b')) warmest = std::max(warmest, std::fabs(hot + 273.15 - p.kelvin) / std::min(p.kelvin, kelvinOf(hot)));
+        watts += std::fabs(q.amount("watts", 0)) / deep;
+        house = house || q.piece->kind == BuildPart::Room;
     }
+    // A house is on the ground, if nothing is under it
+    if (house) for (const Piece& q : pieces) if (q.piece->kind == BuildPart::Room && q.piece->material != "air" && q.bounded && q.low.y < low.y + 1e-6 * (high.y - low.y)) grounded = true;
     if (!(high.x >= low.x)) { low = dvec3(-1, -1, 0); high = dvec3(1, 1, 0); if (!flat) { low.z = -1; high.z = 1; } }
-    const bool blows = o.strength != 0, ground = o.sides == MaterialOptions::Ground, closed = o.sides == MaterialOptions::Closed;
+    const bool blows = o.strength != 0, ground = o.sides == MaterialOptions::Ground || (grounded && o.sides == MaterialOptions::OpenSides), closed = o.sides == MaterialOptions::Closed;
 
     // The space: more of it where the wind goes, or over what is hot
     const dvec3 size = high - low, middle = (low + high) / 2.0;
     const double body = std::max({size.x * 0.6, size.y, flat ? 0.0 : size.z * 0.7, 1e-9});
     dvec3 a, b;
     if (closed) { a = low - 0.05 * body; b = high + 0.05 * body; }
+    else if (house) {
+        // What matters is inside, and the walls need their bricks
+        const double around = (blows ? 0.3 : 0.08) * std::max({size.x, size.y, flat ? 0.0 : size.z});
+        a = low - around; b = high + around;
+    }
     else if (blows) {
         const dvec3 to = p.wind / glm::length(p.wind);
         const double tall = 4.2 * body, wide = std::max(16 / 9.0 * tall, 3 * size.x);
@@ -165,7 +213,7 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
         const dvec3 center = middle + dvec3(0, warmest > 0 ? 0.55 * half.y : 0, 0);
         a = center - half; b = center + half;
     }
-    if (ground) { const double up = b.y - a.y; a.y = low.y; b.y = a.y + (blows ? 0.75 : 1) * up; }
+    if (ground) { const double up = b.y - a.y; a.y = low.y; if (!house) b.y = a.y + (blows ? 0.75 : 1) * up; }
     if (flat) { a.z = 0; b.z = 1; }
     room.usualLow = a; room.usualHigh = b;
     for (int k = 0; k < dims; k++) { if (std::isfinite(o.around[2 * k])) a[k] = o.around[2 * k]; if (std::isfinite(o.around[2 * k + 1])) b[k] = o.around[2 * k + 1]; }
@@ -194,14 +242,17 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
     if (closed) p.wind = dvec3(0);
 
     // Its speeds. Hot air goes up about as fast as if it fell, by the part of its weight that it lost
-    const double tall = whole.y, lifts = warmest > 0 ? std::sqrt(GRAVITY * std::min(warmest, 3.0) * std::max(0.35 * tall, 1e-9)) : 0;
-    const double real = p.realSound(), reference = std::max({fastest, 0.55 * lifts, 1e-6});
+    // And the air over something that gives heat goes up with the cube root of it
+    if (o.light != dvec3(0) && p.heats) watts += 0.5 * glm::length(o.light) * std::max(size.x, size.y) * unit * (flat ? 1 : std::max(size.x, size.z) * unit);
+    const double tall = whole.y, lifts = warmest > 0 ? std::sqrt(GRAVITY * std::min(warmest, 3.0) * std::max(0.35 * (house ? (high.y - low.y) * unit : tall), 1e-9)) : 0;
+    const double carries = GRAVITY * watts / (p.density() * 1005 * p.kelvin), rises = flat ? 1.9 * std::cbrt(carries) : 2 * std::cbrt(carries / std::max(0.35 * tall, 1e-9));
+    const double real = p.realSound(), reference = std::max({fastest, 0.55 * lifts, rises, 1e-6});
     const bool shock = burst > 1.03;
     if (!shock && !o.fast && 6 * reference < 0.6 * real) p.sound = 6 * reference;
     room.slowed = p.sound > 0;
     const double sound = p.sound > 0 ? p.sound : real;
-    if (!shock && fastest == 0 && warmest == 0) room.error = "Nothing moves the air. Write a wind, or give a piece of air a speed, a temperature or a pressure";
-    if (warmest > 0) p.gravity = {0, -GRAVITY, 0};
+    if (!shock && fastest == 0 && warmest == 0 && watts == 0) room.error = "Nothing moves the air. Write a wind, give heat to a piece, or give a piece of air a speed, a temperature or a pressure";
+    if (warmest > 0 || watts > 0) p.gravity = {0, -GRAVITY, 0};
     if (fastest > 12 * real) { room.error = "The air is not a gas like this one at such a speed. Up to Mach 12"; return room; }
 
     room.usualSpan = twoDigits(shock && fastest < 0.3 * real ? 2.2 * std::max(whole.x, whole.y) / real : blows ? 3.2 * std::max(whole.x, whole.y) / fastest : 3.6 * tall / reference);
@@ -216,6 +267,26 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
         // In hot air the sound is faster
         const double fast = std::max(1.35 * reference, shock ? 1.2 * real : 0.0) / sound, dt = 1.9 / (fast * (flat ? 1.3 : 1.4) + dims * (shock ? 1.25 : warmest > 0.2 ? 1.08 * std::sqrt(1 + warmest) : 1.0));
         room.steps = info.span * sound / step / dt;
+    }
+    for (const Piece& q : pieces) if (q.solid && q.piece->thin > 0 && q.piece->thin * unit < 1.5 * step && (room.thin < 0 || q.piece->thin * unit < room.thickness)) { room.thin = q.piece->id; room.thickness = q.piece->thin * unit; }
+    if (p.heats) {
+        // The solids need many minutes, and the film has seconds. They become warm so much faster that they are near the end when the film ends
+        double holds = 0, gives = 0;
+        for (size_t m = 0; m < pieces.size(); m++) if (const Piece& q = pieces[m]; q.solid && !made.parts[m].fixed) {
+            double volume = 0, surface = 0;
+            sizesOf(q, flat, unit, a, b, volume, surface);
+            if (!(volume > 0 && surface > 0)) continue;
+            // Between fins the air is slower and already warm, so they do not give as much as if they were alone
+            if (q.bounded) { const dvec3 size3 = (q.high - q.low) * unit; surface = std::min(surface, 1.5 * (flat ? 2 * (size3.x + size3.y) : 2 * (size3.x * size3.y + size3.y * size3.z + size3.z * size3.x))); }
+            const double thick = volume / surface, length = std::max(std::max({q.high.x - q.low.x, q.high.y - q.low.y, 0.0}) * unit, 1e-6), emits = q.amount("emissivity", findMaterial(q.piece->material).emits);
+            const double takes = std::max(6.0, 0.6 * p.airConduction() / length * std::sqrt(fastest * length / p.viscosity)) + 5.7 * emits * std::pow(p.kelvin / 293.15, 3);
+            holds += volume * made.parts[m].material.capacity; gives += surface / (1 / takes + thick / (2 * made.parts[m].material.heat));
+        }
+        const double needs = gives > 0 ? 4 * holds / gives / (0.7 * info.span) : 1;
+        room.usualFaster = needs > 1.5 ? twoDigits(needs) : 1;
+        p.faster = o.faster > 0 ? o.faster : room.usualFaster;
+        p.sun = closed ? dvec3(0) : o.light;
+        info.heats = true; info.faster = p.faster; info.depth = flat ? (o.length > 0 ? deep : 0) : 0;
     }
     p.calm = blows;
     p.noise = blows ? flat ? 0.02 : 0.04 : 0;
@@ -290,7 +361,14 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
     for (size_t m = 0; m < pieces.size(); m++) if (pieces[m].solid) {
         number[m] = (int)solids.size();
         GasProblem::Body w;
-        if (const double hot = pieces[m].amount("hot", NAN); std::isfinite(hot)) w.kelvin = std::max(hot + 273.15, 50.0);
+        if (const double hot = pieces[m].amount("hot", NAN); std::isfinite(hot)) w.kelvin = kelvinOf(hot);
+        if (p.heats) {
+            const NamedMaterial& of = findMaterial(pieces[m].piece->material);
+            const FemPart& q = made.parts[m];
+            w.conduction = q.material.heat; w.capacity = q.material.capacity; w.watts = q.watts / deep;
+            if (std::isfinite(q.start)) w.begins = kelvinOf(q.start);
+            w.emits = std::clamp(pieces[m].amount("emissivity", of.emits), 0.0, 1.0); w.takes = std::clamp(pieces[m].amount("absorbs", of.takes), 0.0, 1.0); w.clear = of.clear;
+        }
         p.bodies.push_back(w); solids.push_back(&pieces[m]); curved.push_back(pieces[m].curved());
     }
     for (size_t n = 0; n < owner.size(); n++) if (owner[n] >= 0 && number[owner[n]] >= 0) { p.body[n] = (short)number[owner[n]]; room.walls++; }
@@ -299,19 +377,29 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
     for (size_t m = 0; m < pieces.size(); m++) if (!pieces[m].solid) {
         const Piece& q = pieces[m];
         GasProblem::Source s;
-        const double speed = q.amount("speed", NAN), hot = q.amount("hot", NAN), smoke = q.amount("smoke", NAN), press = q.amount("burst", NAN);
+        const double speed = q.amount("speed", NAN), hot = q.amount("hot", NAN), smoke = q.amount("smoke", NAN), press = q.amount("burst", NAN), stops = q.amount("pressure", 0), begins = q.amount("begins", NAN);
+        s.watts = q.amount("watts", 0) / deep;
+        if (stops > 0 && std::isfinite(speed)) s.stops = stops;
         if (std::isfinite(speed)) {
             dvec3 way(0);
             if (flat) { const double t = q.amount("angle", 0) * PI / 180; way = {std::cos(t), std::sin(t), 0}; }
             else { const BuildPart* b = q.part; way[!b ? 0 : b->kind == BuildPart::Cylinder ? b->axis : b->width <= b->height && b->width <= b->depth ? 0 : b->height <= b->depth ? 1 : 2] = 1; }
             s.speed = speed * way;
         }
-        if (std::isfinite(hot)) s.kelvin = std::max(hot + 273.15, 50.0);
+        if (std::isfinite(hot)) s.kelvin = kelvinOf(hot);
         if (std::isfinite(press)) { s.pressure = std::clamp(press, 0.01, 1000.0) * p.pressure; s.once = true; if (std::isfinite(speed)) s.once = false; }
-        if (std::isfinite(speed) || std::isfinite(hot) || std::isfinite(press) || std::isfinite(smoke)) s.smoke = (float)std::clamp(std::isfinite(smoke) ? smoke : 1.0, 0.0, 10.0) * q.piece->color;
+        if (std::isfinite(begins) && !std::isfinite(speed) && !std::isfinite(hot) && !std::isfinite(press) && s.watts == 0) { s.kelvin = kelvinOf(begins); s.once = true; if (std::isfinite(smoke)) s.smoke = (float)std::clamp(smoke, 0.0, 10.0) * q.piece->color; }
+        else if (std::isfinite(speed) || std::isfinite(hot) || std::isfinite(press) || std::isfinite(smoke) || s.watts != 0) s.smoke = (float)std::clamp(std::isfinite(smoke) ? smoke : 1.0, 0.0, 10.0) * q.piece->color;
         else continue;
         for (size_t n = 0; n < owner.size(); n++) if (owner[n] == (int)m) s.bricks.push_back((int)n);
         if (!s.bricks.empty()) p.sources.push_back(std::move(s));
+    }
+    // The air of a house starts as warm as its walls. In the plane it is already a piece
+    if (!flat) for (size_t m = 0; m < pieces.size(); m++) if (const Piece& q = pieces[m]; q.part && q.part->kind == BuildPart::Room && std::isfinite(q.amount("begins", NAN))) {
+        GasProblem::Source s;
+        s.kelvin = kelvinOf(q.amount("begins", NAN)); s.once = true;
+        for (size_t n = 0; n < owner.size(); n++) if (p.body[n] < 0) if (const dvec3 at = (origin + step * (dvec3(n % p.c[0], n / p.c[0] % p.c[1], n / p.c[0] / p.c[1]) + 0.5)) / unit; q.part->indoors(at)) s.bricks.push_back((int)n);
+        if (!s.bricks.empty()) p.sources.insert(p.sources.begin(), std::move(s));
     }
 
     // Lines of smoke in the wind

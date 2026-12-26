@@ -29,6 +29,8 @@ SolidLooks makeSolidLooks();
 
 // Interface: list of expressions, switch between 2D and 3D, and mouse on the graph.
 // All positions are in window units; main converts them to framebuffer pixels.
+std::string lasting(double seconds);           // with the unit that is easy to read. In ui_build.cpp
+
 class UI {
 public:
     Graph graph;
@@ -335,6 +337,8 @@ private:
     void gasPanel(float width);
     void filmList();
     void gasForces(float width);
+    void gasResults(const Expression& e, float width);        // its temperature and its heat
+    void airWay(int study, bool evolves);        // how the study Smoke is calculated, see MaterialOptions::airy
     void gasLabels();
     void gasProgress();                  // over the drawing, when its panel is not seen
     void gasModel();                     // the parts in 3D

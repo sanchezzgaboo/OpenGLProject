@@ -13,6 +13,9 @@ struct GasRow {
     bool flat;                                   // one brick along z
     int count;                                   // faces. The ones until the next multiple of 8 are also written
     float viscosity;                             // of the air that is still
+    // The sound is slower than the real one. Then the pressure of the wind would heat and cool the air many times more than it really does, and the centers
+    // of the whirls would freeze. So the temperature only goes with the air, or through it: what is conserved is density by temperature, the pressure
+    bool slow;
     float* f[GAS_VALUES];                        // what goes through each face
 };
 struct GasLimits { float speed, mach, thin, weak; int bad; };     // largest sum of the speeds in each direction, largest Mach number, least density and pressure, and bricks that were repaired
@@ -20,7 +23,7 @@ struct GasLimits { float speed, mach, thin, weak; int bad; };     // largest sum
 struct GasKernels {
     void (*fluxes)(const GasRow&);
     // From density, momentum and energy to density, velocity and pressure. It repairs what is not possible. air: 1, or 0 in the solids
-    void (*values)(float* const u[GAS_VALUES], float* const w[GAS_VALUES], const float* air, int count, bool flat, GasLimits&);
+    void (*values)(float* const u[GAS_VALUES], float* const w[GAS_VALUES], const float* air, int count, bool flat, bool slow, GasLimits&);
     // u = keep * before + (1 - keep) * (u + step * change)
     void (*advance)(float* u, const float* before, const float* change, const float* air, float keep, float step, int count);
 };

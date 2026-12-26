@@ -1,5 +1,6 @@
 #include "gas.h"
 #include "background.h"
+#include "gas_heat.h"
 #include "gas_kernel.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <cstring>
 
 using glm::dvec3;
+using glm::vec2;
 using glm::vec3;
 
 extern const GasKernels gasBasic;
@@ -30,6 +32,7 @@ static const float STILL = 1 / 1.4f;
 
 double GasProblem::realSound() const { return std::sqrt(GAMMA * AIR * kelvin); }
 double GasProblem::density() const { return pressure / (AIR * kelvin); }
+double GasProblem::airConduction() const { return density() * viscosity * GAMMA / (GAMMA - 1) * AIR / 0.71; }
 
 // Units inside: the side of a brick, the speed of sound that is used, and the density of the air outside. So its pressure is 1/gamma. What is
 // kept is the difference with it, because single precision has only seven digits
@@ -44,14 +47,15 @@ struct GasSolver::Work {
     double sound = 0, second = 0, viscosity = 0; // second: the unit of time
     std::vector<float> u[GAS_VALUES], before[GAS_VALUES], w[GAS_VALUES], air;
     // The bricks of the solids next to the air have the values that make the surface stop it
-    struct Mirror { int brick, from; short body; int across; };
-    struct Curved { int brick; int from[8]; float part[8], turn; short body; vec3 normal; };     // turn: of the velocity
+    // skin: with "heats", the brick of the surface in the list of the solids
+    struct Mirror { int brick, from; short body; int across, skin; };
+    struct Curved { int brick; int from[8]; float part[8], turn; short body; vec3 normal; int skin; };     // turn: of the velocity
     std::vector<Mirror> mirrors;
     std::vector<Curved> curves;
     std::vector<int> still;
     // Faces near corners and thin walls, whose six bricks are chosen one by one
-    struct Special { int left; int from[6]; short wall[6]; };
-    struct Touch { int left; short body; float sign; };
+    struct Special { int left; int from[6]; short wall[6]; int skin[6]; };
+    struct Touch { int left; short body; float sign; int skin, special; bool border, tight; };       // special: its place in that list, or -1. border: there is no air, the space ends there. tight: the surface is this face
     std::vector<Special> special[3];
     std::vector<Touch> touches[3];
     std::vector<int> specialRow[3], touchRow[3]; // where the ones of each row start
@@ -59,10 +63,34 @@ struct GasSolver::Work {
     std::vector<vec3> enters[3][2];              // smoke
     std::vector<dvec3> pushed;                   // of each body, by the time
     double pushedFor = 0, firstMass = 0;
+    float moves = 0.5f;                          // of the energy of the speed, that does not count with a slower sound. See GasRow
+    float stays = 1;                             // part of the heat that is seen as pressure and not as air that expands, see GasRow::slow
+    // The temperature of the solids. It is calculated once for each 8 steps of the air
+    std::unique_ptr<GasSolids> solids;
+    std::vector<float> skins;                    // of each solid brick, as pressure by density
+    std::vector<float> felt[3];                  // heat that went through each touch in this step
+    // A surface that is not along the bricks lets a little air go through some of its faces and come back through the other ones. What does not come back
+    // would be air and heat from nothing, so it is given back
+    std::vector<vec2> through[3];                // air and energy through each touch in this step
+    std::vector<int> faced;                      // touches of each body
+    double joules = 0, waiting = 0;              // of one unit of that heat. waiting: seconds since the last time
+    // With a slower sound, the pressure of the wind compresses the air too much, and that part has no weight. But it is not the pressure of a closed room that
+    // becomes warm, that is the same in all of it
+    std::vector<std::vector<int>> rooms;
+    std::vector<float> inner;                    // that pressure, of each brick. Empty when there are no closed rooms
 
     ptrdiff_t at(int i, int j, int k) const { return i + pad[0] + stride[1] * (j + pad[1]) + stride[2] * (k + pad[2]); }
     int row(int j, int k) const { return j + (c[1] + 1) * k; }
     double warmth(short b) const { return p.bodies[b].kelvin / p.kelvin / GAMMA; }        // pressure by density
+    // The one of the surface that is next to a brick of the air, or NAN when no heat goes through it. The temperature changes along a line in the last half
+    // of the solid and in the air: there it falls much more, because it conducts less
+    float surface(short b, int skin, ptrdiff_t from) const {
+        if (!solids) return (float)warmth(b);
+        const float s = skins[skin];
+        return s + solids->share[skin] * ((w[4][from] + STILL) / w[0][from] - s);
+    }
+    // The density of a brick of a solid, so that between it and the air there is this temperature. turn: its distance to the surface by the one of the air
+    static float behind(float press, float t, float wanted, float turn) { return press / std::clamp(wanted + turn * (wanted - t), 0.2f * wanted, 4 * wanted); }
 
     explicit Work(const GasProblem& given) : p(given) {
         flat = p.c[2] == 1;
@@ -70,6 +98,7 @@ struct GasSolver::Work {
         stride[0] = 1; stride[1] = (size[0] + 15) / 8 * 8; stride[2] = stride[1] * size[1];
         all = (size_t)stride[2] * size[2] + 16;
         sound = p.sound > 0 ? p.sound : p.realSound();
+        if (p.sound > 0) { moves = 0; stays = (float)(1 / GAMMA); sound *= std::sqrt(GAMMA); }      // the square of the one that is seen is pressure by density
         second = p.step / sound;
         viscosity = p.viscosity / (sound * p.step);
         for (int k = 0; k < GAS_VALUES; k++) if (!(flat && k == 3)) { u[k].assign(all, 0); before[k].assign(all, 0); w[k].assign(all, 0); }
@@ -77,8 +106,15 @@ struct GasSolver::Work {
         std::fill(u[0].begin(), u[0].end(), 1.0f);
         std::fill(w[0].begin(), w[0].end(), 1.0f);
         s.force.resize(p.bodies.size()); pushed.assign(p.bodies.size(), dvec3(0));
+        if (p.heats && !p.bodies.empty() && std::any_of(p.body.begin(), p.body.end(), [](short b) { return b >= 0; })) {
+            solids = std::make_unique<GasSolids>(p);
+            joules = GAMMA * p.pressure * p.step * p.step * (flat ? 1 : p.step);
+            skins.resize(solids->kelvin.size());
+            showSkins();
+        }
         start();
         walls();
+        findRooms();
         for (int d = 0; d < (flat ? 2 : 3); d++) for (const int up : {0, 1}) if (p.side[d][up] == GasProblem::Open) {
             const int a = d == 0 ? 1 : 0, b = d == 2 ? 1 : 2;
             outside[d][up].assign((size_t)c[a] * c[b], (float)(p.wind[d] / sound));
@@ -89,6 +125,60 @@ struct GasSolver::Work {
             }
         }
         firstMass = mass();
+        faced.assign(p.bodies.size(), 0);
+        for (const auto& list : touches) for (const Touch& t : list) if (!t.border && !t.tight) faced[t.body]++;
+    }
+    void giveBack() {
+        // With shocks the air that enters at the front would come out where there is almost none
+        const double much = std::clamp((0.7 - s.mach) / 0.3, 0.0, 1.0);
+        std::vector<glm::dvec2> lost(p.bodies.size(), glm::dvec2(0));
+        for (int d = 0; d < 3; d++) for (size_t e = 0; e < through[d].size(); e++) {
+            const Touch& t = touches[d][e];
+            if (!t.border && !t.tight) lost[t.body] += (double)t.sign * glm::dvec2(through[d][e].x, through[d][e].y - (solids ? t.sign * stays * felt[d][e] : 0));
+            through[d][e] = vec2(0);
+        }
+        for (size_t b = 0; b < lost.size(); b++) if (faced[b]) lost[b] *= much / faced[b];
+        for (int d = 0; d < 3; d++) for (const Touch& t : touches[d]) if (!t.border && !t.tight && lost[t.body] != glm::dvec2(0)) {
+            const ptrdiff_t q = t.sign > 0 ? t.left : t.left + stride[d];
+            const float more = std::max(1 + (float)lost[t.body].x / u[0][q], 0.5f);
+            for (int k = 0; k < GAS_VALUES; k++) if (k != 4 && !u[k].empty()) u[k][q] *= more;
+            u[4][q] += (float)lost[t.body].y;
+        }
+    }
+    void showSkins() { for (size_t i = 0; i < skins.size(); i++) skins[i] = (float)(solids->kelvin[i] / p.kelvin / GAMMA); }
+    // The air that no open side can reach
+    void findRooms() {
+        if (!(p.sound > 0) || p.body.empty()) return;
+        const long long along[] = {1, c[0], (long long)c[0] * c[1]};
+        std::vector<char> seen(p.bricks(), 0);
+        for (size_t first = 0; first < seen.size(); first++) if (!seen[first] && p.body[first] < 0) {
+            std::vector<int> all = {(int)first};
+            seen[first] = 1;
+            bool open = false;
+            for (size_t n = 0; n < all.size(); n++) {
+                const int x[] = {all[n] % c[0], all[n] / c[0] % c[1], (int)(all[n] / along[2])};
+                for (int d = 0; d < (flat ? 2 : 3); d++) for (const int up : {0, 1}) {
+                    long long o = all[n] + (up ? along[d] : -along[d]);
+                    if (up ? x[d] + 1 >= c[d] : x[d] == 0) {
+                        open = open || p.side[d][up] == GasProblem::Open;
+                        if (p.side[d][up] != GasProblem::Loop) continue;
+                        o += (up ? -c[d] : c[d]) * along[d];
+                    }
+                    if (!seen[o] && p.body[o] < 0) { seen[o] = 1; all.push_back((int)o); }
+                }
+            }
+            if (open) continue;
+            for (int& n : all) n = (int)at(n % c[0], n / c[0] % c[1], (int)(n / along[2]));
+            rooms.push_back(std::move(all));
+        }
+        if (!rooms.empty()) inner.assign(this->all, 0);
+    }
+    void lookRooms() {
+        for (const auto& r : rooms) {
+            double sum = 0;
+            for (const int q : r) sum += w[4][q];
+            for (const int q : r) inner[q] = (float)(sum / r.size());
+        }
     }
     double mass() const {
         double sum = 0;
@@ -97,7 +187,7 @@ struct GasSolver::Work {
     }
     void set(ptrdiff_t q, double d, dvec3 v, double pressure) {      // pressure: more than the one outside
         u[0][q] = (float)d; u[1][q] = (float)(d * v.x); u[2][q] = (float)(d * v.y); if (!flat) u[3][q] = (float)(d * v.z);
-        u[4][q] = (float)(pressure / (GAMMA - 1) + 0.5 * d * (v.x * v.x + v.y * v.y + (flat ? 0 : v.z * v.z)));
+        u[4][q] = (float)(pressure / (GAMMA - 1) + moves * d * (v.x * v.x + v.y * v.y + (flat ? 0 : v.z * v.z)));
     }
     void start() {
         const dvec3 wind = p.wind / sound;
@@ -135,15 +225,32 @@ struct GasSolver::Work {
     }
     void source(const GasProblem::Source& o, bool first) {
         if (o.once && !first) return;
+        const bool real = std::isfinite(o.stops);
+        dvec3 push(0);
+        if (real && !first) {
+            // As the data of its maker: more pressure than in the air that is still in front of it. And what it gives to the speed of the air is also its work
+            dvec3 way(0);
+            for (int k = 0; k < 3; k++) if (std::isfinite(o.speed[k])) way[k] = o.speed[k];
+            const double full = glm::length(way);
+            if (full > 0) {
+                way /= full;
+                double sum = 0, least = 1e300, most = -1e300;
+                for (const int n : o.bricks) { const dvec3 x(n % c[0], n / c[0] % c[1], n / c[0] / c[1]); const ptrdiff_t q = at((int)x.x, (int)x.y, (int)x.z); least = std::min(least, glm::dot(x, way)); most = std::max(most, glm::dot(x, way)); sum += air[q] * (u[1][q] * way.x + u[2][q] * way.y + (flat ? 0 : u[3][q] * way.z)) / u[0][q]; }
+                const double speed = sum / o.bricks.size() * sound, gives = o.stops * (1 - speed / full) + 0.5 * p.density() * speed * std::fabs(speed);
+                push = way * (gives / (p.density() * sound * sound) / (most - least + 1) * s.last / second);
+            }
+        }
         for (const int n : o.bricks) {
             const ptrdiff_t q = at(n % c[0], n / c[0] % c[1], n / c[0] / c[1]);
             if (air[q] == 0) continue;
             const float d = u[0][q];
             dvec3 v(u[1][q] / d, u[2][q] / d, flat ? 0 : u[3][q] / d);
-            double b = (GAMMA - 1) * (u[4][q] - 0.5 * d * glm::dot(v, v)), heavy = d;
-            for (int k = 0; k < (flat ? 2 : 3); k++) if (std::isfinite(o.speed[k])) v[k] = o.speed[k] / sound;
+            double b = (GAMMA - 1) * (u[4][q] - moves * d * glm::dot(v, v)), heavy = d;
+            if (real) v += push / (double)d;
+            else for (int k = 0; k < (flat ? 2 : 3); k++) if (std::isfinite(o.speed[k])) v[k] = o.speed[k] / sound;
             if (std::isfinite(o.pressure)) { b = (o.pressure / p.pressure - 1) / GAMMA; heavy = o.pressure / p.pressure; }
             if (std::isfinite(o.kelvin)) heavy = (b * GAMMA + 1) / (o.kelvin / p.kelvin);
+            if (!first && o.watts != 0) b += stays * (GAMMA - 1) * o.watts * s.last / ((GAMMA * p.pressure * p.step * p.step * (flat ? 1 : p.step)) * o.bricks.size());
             for (int k = 0; k < 3; k++) u[5 + k][q] = (float)(std::isfinite(o.smoke[k]) ? o.smoke[k] * heavy : u[5 + k][q] / d * heavy);
             set(q, heavy, v, b);
         }
@@ -192,7 +299,15 @@ struct GasSolver::Work {
                 for (int d = 0; d < dims; d++) { const ptrdiff_t s = stride[d]; sum += f[q - 2 * s] + f[q + 2 * s] - 4 * (f[q - s] + f[q + s]) + 6 * f[q]; }
                 less[n] = 0.005f * sum;
             }
-            for (size_t n = 0; n < around.size(); n++) u[v][around[n]] -= less[n];
+            for (size_t n = 0; n < around.size(); n++) {
+                const ptrdiff_t q = around[n];
+                if (v == 4 && moves == 0) {
+                    // With a slower sound another pressure in the same air would be another temperature. So there is also more or less air
+                    const float more = 1 - less[n] / (u[4][q] + (float)(1 / (GAMMA * (GAMMA - 1))));
+                    for (int k = 0; k < GAS_VALUES; k++) if (k != 4 && !u[k].empty()) u[k][q] *= more;
+                }
+                u[v][q] -= less[n];
+            }
         }
     }
 
@@ -209,6 +324,7 @@ struct GasSolver::Work {
         };
         const auto bodyOf = [&](const int* x) -> short { const long long n = brickOf(x); return n < 0 ? -1 : p.body[n]; };
         // Solid bricks near the air. side: 0 is not a mirror, or the direction of the air: 1 + 2 axis + up. deep: bricks
+        const auto skinOf = [&](const int* x) { const long long n = solids ? brickOf(x) : -1; return n < 0 ? -1 : solids->slot[n]; };
         struct Near { signed char way = 0, deep = 0; vec3 normal{0}; };
         std::vector<Near> near(p.bricks());
         for (const auto& l : p.slopes) { near[l.brick].way = 7; near[l.brick].normal = l.normal; }
@@ -220,7 +336,16 @@ struct GasSolver::Work {
             // The place at the other side of the surface, but not so near that its own neighbors are solid
             const float away = std::max(l.deep, 1.3f);
             const vec3 place = vec3(x[0], x[1], x[2]) + (l.deep + away) * l.normal;
-            Curved v{(int)at(x[0], x[1], x[2]), {}, {}, -std::min(l.deep / away, 1.0f), p.body[l.brick], l.normal};
+            Curved v{(int)at(x[0], x[1], x[2]), {}, {}, -std::min(l.deep / away, 1.0f), p.body[l.brick], l.normal, -1};
+            if (solids) {
+                // The brick of the solid that is under that place of the surface
+                v.skin = solids->slot[l.brick];
+                for (float under = 0.3f; under < l.deep; under += 0.3f) {
+                    const vec3 s = vec3(x[0], x[1], x[2]) + (l.deep - under) * l.normal;
+                    const int y[] = {(int)std::lround(s.x), (int)std::lround(s.y), (int)std::lround(s.z)};
+                    if (const int i = skinOf(y); i >= 0) { v.skin = i; break; }
+                }
+            }
             float sum = 0;
             int found = 0, first[3];
             for (int d = 0; d < 3; d++) first[d] = (int)std::floor(place[d]);
@@ -252,7 +377,9 @@ struct GasSolver::Work {
             y[d] += up ? best : -best;
             for (int m = 0; m < best; m++) { if (bodyOf(y) >= 0 || y[d] < -3 || y[d] >= c[d] + 3) break; std::copy(y, y + 3, last); y[d] += up ? 1 : -1; }
             near[n].way = (signed char)way; near[n].deep = (signed char)best;
-            mirrors.push_back({(int)at(x[0], x[1], x[2]), (int)at(last[0], last[1], last[2]), p.body[n], d});
+            int top[] = {x[0], x[1], x[2]};
+            top[d] += (up ? 1 : -1) * (best - 1);
+            mirrors.push_back({(int)at(x[0], x[1], x[2]), (int)at(last[0], last[1], last[2]), p.body[n], d, skinOf(top)});
         }
         for (int d = 0; d < dims; d++) {
             specialRow[d].assign((size_t)(c[1] + 1) * (c[2] + 1) + 1, 0); touchRow[d] = specialRow[d];
@@ -267,11 +394,11 @@ struct GasSolver::Work {
                     for (int m = 0; m < 6; m++) { x[m][0] = i; x[m][1] = j; x[m][2] = k; x[m][d] += m - 3; own[m] = bodyOf(x[m]); solid = solid || own[m] >= 0; }
                     if (!solid || (own[2] >= 0 && own[3] >= 0)) continue;
                     const int left = (int)at(x[2][0], x[2][1], x[2][2]);
-                    if (own[2] >= 0) touches[d].push_back({left, own[2], -1}); else if (own[3] >= 0) touches[d].push_back({left, own[3], 1});
+                    for (const int m : {2, 3}) if (own[m] >= 0) touches[d].push_back({left, own[m], m == 2 ? -1.0f : 1.0f, skinOf(x[m]), -1, brickOf(x[5 - m]) < 0, near[brickOf(x[m])].way != 7});
                     Special f;
                     f.left = left;
                     bool needs = false;
-                    for (int m = 0; m < 6; m++) { f.from[m] = (int)at(x[m][0], x[m][1], x[m][2]); f.wall[m] = -1; }
+                    for (int m = 0; m < 6; m++) { f.from[m] = (int)at(x[m][0], x[m][1], x[m][2]); f.wall[m] = -1; f.skin[m] = -1; }
                     // From the air to each side, until there is a wall
                     for (const int way : {-1, 1}) {
                         const int first = way < 0 ? own[2] < 0 ? 2 : 3 : own[3] < 0 ? 3 : 2;
@@ -281,16 +408,18 @@ struct GasSolver::Work {
                             if (wall < 0) continue;
                             int from = wall - way;                 // at the same distance of the face, or the last one before another wall
                             for (int g = (m - wall) * way; g > 0 && from - way >= 0 && from - way < 6 && own[from - way] < 0; g--) from -= way;
-                            f.from[m] = (int)at(x[from][0], x[from][1], x[from][2]); f.wall[m] = own[wall];
+                            f.from[m] = (int)at(x[from][0], x[from][1], x[from][2]); f.wall[m] = own[wall]; f.skin[m] = skinOf(x[wall]);
                             const Near none, &v = own[m] < 0 ? none : near[brickOf(x[m])];
                             const bool fine = own[m] >= 0 && (v.way == 7 ? v.normal[d] * way < 0.3f : v.way && (v.way - 1) / 2 == d && ((v.way - 1) % 2 ? 1 : -1) == -way && v.deep == (m - wall) * way + 1);
                             needs = needs || !fine;
                         }
                     }
-                    if (needs) special[d].push_back(f);
+                    if (needs) { if (own[2] >= 0 || own[3] >= 0) { touches[d].back().special = (int)special[d].size(); touches[d].back().tight = true; } special[d].push_back(f); }
                 }
             }
             specialRow[d].back() = (int)special[d].size(); touchRow[d].back() = (int)touches[d].size();
+            through[d].assign(touches[d].size(), vec2(0));
+            if (solids) felt[d].assign(touches[d].size(), 0);
         }
     }
 
@@ -327,16 +456,14 @@ struct GasSolver::Work {
                 }
             } });
         }
-        const auto warm = [&](int q, short body) {            // the mean with the air is the temperature of the surface
-            const double wanted = warmth(body);
-            if (!std::isfinite(wanted)) return;
-            const float b = w[4][q] + STILL, t = b / w[0][q];
-            w[0][q] = b / std::clamp((float)(2 * wanted) - t, 0.2f * (float)wanted, 4 * (float)wanted);
+        const auto warm = [&](int q, short body, int skin, int from, float turn) {
+            const float wanted = surface(body, skin, from);
+            if (std::isfinite(wanted)) w[0][q] = behind(w[4][q] + STILL, (w[4][q] + STILL) / w[0][q], wanted, turn);
         };
         for (const int q : still) { w[0][q] = 1; w[1][q] = w[2][q] = w[4][q] = 0; if (!flat) w[3][q] = 0; }
         for (const Mirror& m : mirrors) {
             for (int k = 0; k < GAS_VALUES; k++) if (!w[k].empty()) w[k][m.brick] = (k == 1 + m.across || (k >= 1 && k <= 3 && !p.bodies[m.body].slips) ? -1 : 1) * w[k][m.from];
-            warm(m.brick, m.body);
+            warm(m.brick, m.body, m.skin, m.from, 1);
         }
         for (const Curved& m : curves) {
             float v[GAS_VALUES] = {};
@@ -348,7 +475,7 @@ struct GasSolver::Work {
             const float turn = m.turn - hits * (1 + m.turn);
             for (int k = 1; k <= 3; k++) v[k] = p.bodies[m.body].slips ? v[k] - (1 - turn) * out * m.normal[k - 1] : turn * v[k];
             for (int k = 0; k < GAS_VALUES; k++) if (!w[k].empty()) w[k][m.brick] = v[k];
-            warm(m.brick, m.body);
+            warm(m.brick, m.body, m.skin, m.from[0], -m.turn);
         }
     }
     // The open sides follow the air that goes through them, but more slowly than the sound
@@ -373,7 +500,7 @@ struct GasSolver::Work {
             for (int r = b * 16; r < std::min(rows, (b + 1) * 16); r++) {
                 float *a[GAS_VALUES], *o[GAS_VALUES];
                 for (int k = 0; k < GAS_VALUES; k++) { a[k] = u[k].empty() ? nullptr : &u[k][r * stride[1]]; o[k] = w[k].empty() ? nullptr : &w[k][r * stride[1]]; }
-                kernels.values(a, o, &air[r * stride[1]], size[0], flat, each[b]);
+                kernels.values(a, o, &air[r * stride[1]], size[0], flat, moves == 0, each[b]);
             }
         });
         GasLimits out{0, 0, 1e9f, 1e9f, 0};
@@ -382,13 +509,14 @@ struct GasSolver::Work {
     }
 
     // The flux through a row of faces. The first one is before the brick 0 of the row
-    void faces(int d, int j, int k, float* const* f, std::vector<dvec3>* push) const {
+    // part: of this flux in the whole step, or 0 when another thread counts the heat of these faces
+    void faces(int d, int j, int k, float* const* f, std::vector<dvec3>* push, float part) {
         int x[] = {0, j, k};
         x[d]--;
         const ptrdiff_t q = at(x[0], x[1], x[2]);
         GasRow r;
         for (int n = 0; n < GAS_VALUES; n++) { r.w[n] = w[n].empty() ? nullptr : &w[n][q]; r.f[n] = f[n]; }
-        r.normal = d; r.flat = flat; r.viscosity = (float)viscosity; r.count = c[0] + (d == 0);
+        r.normal = d; r.flat = flat; r.slow = moves == 0; r.viscosity = (float)viscosity; r.count = c[0] + (d == 0);
         const int side = (d + 1) % (flat ? 2 : 3), other = flat ? side : (d + 2) % 3;
         r.along = stride[d]; r.side = stride[side]; r.other = stride[other];
         kernels.fluxes(r);
@@ -408,10 +536,7 @@ struct GasSolver::Work {
                     const auto copy = [&](ptrdiff_t to, ptrdiff_t from) { for (int n = 0; n < GAS_VALUES; n++) if (!w[n].empty()) box[n][to + e] = (n == 1 + d || (n >= 1 && n <= 3 && !slips) ? turn : 1) * w[n][from]; };
                     const ptrdiff_t to = middle + S * (m - 2);
                     copy(to, v.from[m]);
-                    if (v.wall[m] >= 0) if (const double wanted = warmth(v.wall[m]); std::isfinite(wanted)) {
-                        const float b = box[4][to + e] + STILL, t = b / box[0][to + e];
-                        box[0][to + e] = b / std::clamp((float)(2 * wanted) - t, 0.2f * (float)wanted, 4 * (float)wanted);
-                    }
+                    if (v.wall[m] >= 0) if (const float wanted = surface(v.wall[m], v.skin[m], v.from[m]); std::isfinite(wanted)) box[0][to + e] = behind(box[4][to + e] + STILL, (box[4][to + e] + STILL) / box[0][to + e], wanted, 1);
                     if (m == 2 || m == 3) { copy(to - T, v.from[m] - stride[side]); copy(to + T, v.from[m] + stride[side]); if (!flat) { copy(to - O, v.from[m] - stride[other]); copy(to + O, v.from[m] + stride[other]); } }
                 }
             }
@@ -426,10 +551,36 @@ struct GasSolver::Work {
             const ptrdiff_t at = v.left - q;
             (*push)[v.body] += (double)v.sign * dvec3(f[1][at], f[2][at], flat ? 0 : f[3][at]);
         }
+        // The heat that the air lost there, with the same formula as in the kernel: what one of them gives is what the other one takes. If the surface is
+        // this face, only that heat goes through it. Between two sides with different densities the method would also let some air go
+        for (int e = touchRow[d][line]; e < touchRow[d][line + 1]; e++) {
+            const Touch& v = touches[d][e];
+            if (v.border) continue;
+            const ptrdiff_t at = v.left - q;
+            float heat = 0;
+            if (viscosity > 0) {
+                const ptrdiff_t here = v.sign > 0 ? v.left : v.left + stride[d], there = v.sign > 0 ? v.left + stride[d] : v.left;
+                const auto warmOf = [&](ptrdiff_t o) { return (w[4][o] + STILL) / w[0][o]; };
+                const float t = warmOf(here);
+                float s;
+                if (v.special >= 0) {
+                    const Special& a = special[d][v.special];
+                    const int m = v.sign > 0 ? 3 : 2;
+                    const float wanted = surface(a.wall[m], a.skin[m], a.from[m]);
+                    s = std::isfinite(wanted) ? 1 / behind(1, warmOf(a.from[m]), wanted, 1) : t;
+                } else s = warmOf(there);
+                const float mean = std::max(0.05f, 0.5f * (float)GAMMA * (t + s));
+                heat = (float)(viscosity * GAMMA / ((GAMMA - 1) * 0.71)) * std::sqrt(mean * std::sqrt(mean)) * (t - s);
+            }
+            if (v.tight) { f[0][at] = 0; f[4][at] = v.sign * stays * heat; for (int n = 5; n < GAS_VALUES; n++) if (f[n]) f[n][at] = 0; }
+            else if (part > 0) through[d][e] += part * vec2(f[0][at], f[4][at]);
+            if (part > 0 && solids) felt[d][e] += part * heat;
+        }
     }
 
     // One part of a step: u = keep * before + (1 - keep) * (u + dt * change)
-    void part(float dt, float keep, bool first) {
+    // counts: this change by the one of the whole step
+    void part(float dt, float keep, bool first, float counts) {
         const int wide = (c[0] + 1 + 15) / 8 * 8;
         const float gravity[] = {(float)(p.gravity.x * second / sound), (float)(p.gravity.y * second / sound), (float)(p.gravity.z * second / sound)};
         const bool heavy = p.gravity != dvec3(0);
@@ -448,9 +599,10 @@ struct GasSolver::Work {
             take(across); take(under); take(over); take(change);
             for (auto& f : below) take(f);
             for (auto& f : above) take(f);
-            const auto some = [&](bool mine) { return first && mine ? &push : nullptr; };          // each force is added once
+            const auto some = [&](bool mine) { return first && mine ? &push : nullptr; };          // each force is added once, and so is the heat
+            const auto much = [&](bool mine) { return mine ? counts : 0.0f; };
             const auto rowOf = [&](int j, int k) {
-                faces(0, j, k, across.data(), some(true));
+                faces(0, j, k, across.data(), some(true), much(true));
                 const ptrdiff_t q = at(0, j, k);
                 for (int n = 0; n < GAS_VALUES; n++) {
                     if (u[n].empty()) continue;
@@ -461,20 +613,22 @@ struct GasSolver::Work {
                 if (heavy) for (int n = 0; n < (flat ? 2 : 3); n++) if (gravity[n] != 0) {
                     const float *d = &w[0][q], *v = &w[1 + n][q]; float *o = change[1 + n], *e = change[4]; const float g = gravity[n];
                     // With a slower sound the pressure of the wind changes the density more than it should, and that part has no weight
-                    const float* b = &w[4][q]; const float squeezed = p.sound > 0 ? 1.0f : 0.0f;
-                    for (int i = 0; i < c[0]; i++) { const float pull = (d[i] - 1 - squeezed * b[i]) * g; o[i] += pull; e[i] += pull * v[i]; }
+                    const float* b = &w[4][q];
+                    if (moves > 0) for (int i = 0; i < c[0]; i++) { const float pull = (d[i] - 1) * g; o[i] += pull; e[i] += pull * v[i]; }
+                    else if (inner.empty()) for (int i = 0; i < c[0]; i++) o[i] += (d[i] - 1 - (float)GAMMA * b[i]) * g;
+                    else for (int i = 0; i < c[0]; i++) o[i] += (d[i] - 1 - (float)GAMMA * (b[i] - inner[q + i])) * g;
                 }
                 for (int n = 0; n < GAS_VALUES; n++) if (!u[n].empty()) kernels.advance(&u[n][q], &before[n][q], change[n], &air[q], keep, dt, c[0]);
             };
             if (flat) {
-                faces(1, from, 0, under.data(), some(true));
-                for (int j = from; j < to; j++) { faces(1, j + 1, 0, over.data(), some(j + 1 < to || to == c[1])); rowOf(j, 0); std::swap(under, over); }
+                faces(1, from, 0, under.data(), some(true), much(true));
+                for (int j = from; j < to; j++) { faces(1, j + 1, 0, over.data(), some(j + 1 < to || to == c[1]), much(j + 1 < to || to == c[1])); rowOf(j, 0); std::swap(under, over); }
             } else {
-                for (int j = 0; j < c[1]; j++) faces(2, j, from, below[j].data(), some(true));
+                for (int j = 0; j < c[1]; j++) faces(2, j, from, below[j].data(), some(true), much(true));
                 for (int k = from; k < to; k++) {
-                    for (int j = 0; j < c[1]; j++) faces(2, j, k + 1, above[j].data(), some(k + 1 < to || to == c[2]));
-                    faces(1, 0, k, under.data(), some(true));
-                    for (int j = 0; j < c[1]; j++) { faces(1, j + 1, k, over.data(), some(true)); rowOf(j, k); std::swap(under, over); }
+                    for (int j = 0; j < c[1]; j++) faces(2, j, k + 1, above[j].data(), some(k + 1 < to || to == c[2]), much(k + 1 < to || to == c[2]));
+                    faces(1, 0, k, under.data(), some(true), much(true));
+                    for (int j = 0; j < c[1]; j++) { faces(1, j + 1, k, over.data(), some(true), much(true)); rowOf(j, k); std::swap(under, over); }
                     std::swap(below, above);
                 }
             }
@@ -522,11 +676,11 @@ struct GasSolver::Work {
                         const float thick = u[0][q];
                         float w1[3] = {};
                         for (int k = 0; k < (flat ? 2 : 3); k++) { w1[k] = u[1 + k][q] / thick; squares += w1[k] * w1[k]; w1[k] += part * ((float)(p.wind[k] / sound) - w1[k]); after += w1[k] * w1[k]; }
-                        const float press = (u[4][q] - 0.5f * thick * squares) * 0.4f, thicker = std::max(thick - part * press, 0.2f * thick);
+                        const float press = (u[4][q] - moves * thick * squares) * 0.4f, thicker = std::max(thick - part * press, 0.2f * thick);
                         for (int k = 5; k < GAS_VALUES; k++) if (!u[k].empty()) u[k][q] *= thicker / thick;
                         u[0][q] = thicker;
                         for (int k = 0; k < (flat ? 2 : 3); k++) u[1 + k][q] = thicker * w1[k];
-                        u[4][q] = (1 - part) * press / 0.4f + 0.5f * thicker * after;
+                        u[4][q] = (1 - part) * press / 0.4f + moves * thicker * after;
                     }
                 }
             });
@@ -545,15 +699,22 @@ struct GasSolver::Work {
         s.mach = l.mach; s.thinnest = l.thin; s.weakest = l.weak * GAMMA;
         parallelFor(GAS_VALUES, [&](int k) { if (!u[k].empty()) std::memcpy(before[k].data(), u[k].data(), all * sizeof(float)); });
         const float half = (float)(0.5 * dt);
-        borders(); sides(dt); part(half, 0, true);
-        look(limits()); borders(); part(half, 0, false);
-        look(limits()); borders(); part(half, 2 / 3.0f, false);
-        look(limits()); borders(); part(half, 0, false);
+        lookRooms();
+        borders(); sides(dt); part(half, 0, true, half / 3);
+        look(limits()); borders(); part(half, 0, false, half / 3);
+        look(limits()); borders(); part(half, 2 / 3.0f, false, half / 3);
+        look(limits()); borders(); part(half, 0, false, half);
+        giveBack();
         quiet(dt);
         smooth();
+        s.last = dt * second; s.time += s.last; s.steps++;
         for (const auto& o : p.sources) source(o, false);
         pushedFor += dt;
-        s.last = dt * second; s.time += s.last; s.steps++;
+        if (solids) {
+            for (int d = 0; d < 3; d++) for (size_t e = 0; e < felt[d].size(); e++) if (!touches[d][e].border) { solids->arrived[touches[d][e].skin] += felt[d][e] * joules; felt[d][e] = 0; }
+            waiting += s.last;
+            if (s.steps % 8 == 0) { solids->step(waiting); waiting = 0; showSkins(); }
+        }
     }
 };
 
@@ -574,9 +735,11 @@ void GasSolver::meanForces(std::vector<dvec3>& out) {
     w->s.force = out;
 }
 
+void GasSolver::meanHeat(std::vector<GasHeat>& out) { if (w->solids) w->solids->report(out); else out.clear(); }
+
 double GasSolver::memory(const GasProblem& p) {
     const double pad = p.c[2] == 1 ? 0 : 6;
-    return (p.c[0] + 14.0) * (p.c[1] + 6.0) * (p.c[2] + pad) * (p.c[2] == 1 ? 22 : 25) * 4 / 1048576 + p.bricks() * 24.0 / 1048576;
+    return (p.c[0] + 14.0) * (p.c[1] + 6.0) * (p.c[2] + pad) * (p.c[2] == 1 ? 22 : 25) * 4 / 1048576 + p.bricks() * (p.heats ? 60.0 : 24.0) / 1048576;
 }
 
 std::vector<float> GasSolver::channel(GasChannel which) const {
@@ -590,15 +753,14 @@ std::vector<float> GasSolver::channel(GasChannel which) const {
         float* o = &out[(size_t)m.c[0] * r];
         for (int i = 0; i < m.c[0]; i++) {
             const ptrdiff_t q = m.at(i, j, k);
-            if (m.air[q] == 0) { o[i] = which == Warm ? (float)m.p.kelvin : 0; if (const short b = m.p.body[i + (size_t)m.c[0] * r]; which == Warm && std::isfinite(m.p.bodies[b].kelvin)) o[i] = (float)m.p.bodies[b].kelvin; continue; }
+            if (m.air[q] == 0) { o[i] = which == Warm ? (float)m.p.kelvin : 0; if (const size_t n = i + (size_t)m.c[0] * r; which != Warm) {} else if (m.solids) o[i] = (float)m.solids->kelvin[m.solids->slot[n]]; else if (const short b = m.p.body[n]; std::isfinite(m.p.bodies[b].kelvin)) o[i] = (float)m.p.bodies[b].kelvin; continue; }
             const float d = u[0][q];
             if (which <= Smoke3) { o[i] = u[5 + which][q] / d; continue; }
             if (which >= SpeedX && which <= SpeedZ) { const int n = 1 + which - SpeedX; o[i] = u[n].empty() ? 0 : u[n][q] / d * sound; continue; }
             if (which == Warm || which == Press) {
                 float fast = u[1][q] * u[1][q] + u[2][q] * u[2][q] + (m.flat ? 0 : u[3][q] * u[3][q]);
-                const float b = 0.4f * (u[4][q] - 0.5f * fast / d);
-                // The same with the heat of what is compressed
-                o[i] = which == Press ? b * press : (m.p.sound > 0 ? std::pow(b * 1.4f + 1, 1 / 1.4f) : b * 1.4f + 1) / d * (float)m.p.kelvin;
+                const float b = 0.4f * (u[4][q] - m.moves * fast / d);
+                o[i] = which == Press ? b * press : (b * 1.4f + 1) / d * (float)m.p.kelvin;
                 continue;
             }
             // Next to a wall or to a side, the differences are only to the air
@@ -627,12 +789,15 @@ void GasSolver::keep(std::vector<float>& out) const {
     const auto number = [&](double v) { float a[2]; std::memcpy(a, &v, 8); out.push_back(a[0]); out.push_back(a[1]); };
     number(m.s.time); number((double)m.s.steps); number(m.firstMass); number((double)m.s.repaired); number(careful); number(m.pushedFor);
     for (const dvec3& f : m.pushed) for (int k = 0; k < 3; k++) number(f[k]);
+    if (m.solids) { std::vector<double> warm; m.solids->keep(warm); number(m.waiting); number((double)warm.size()); for (const double v : warm) number(v); }
     for (const auto& d : m.outside) for (const auto& v : d) out.insert(out.end(), v.begin(), v.end());
     for (const auto& v : m.u) out.insert(out.end(), v.begin(), v.end());
 }
 bool GasSolver::resume(const std::vector<float>& from) {
     Work& m = *w;
     size_t many = 12 + 6 * m.pushed.size(), at = 0;
+    std::vector<double> warm;
+    if (m.solids) { m.solids->keep(warm); many += 4 + 2 * warm.size(); }
     for (const auto& d : m.outside) for (const auto& v : d) many += v.size();
     for (const auto& v : m.u) many += v.size();
     if (from.size() != many) return false;
@@ -640,6 +805,14 @@ bool GasSolver::resume(const std::vector<float>& from) {
     m.s.time = number(); m.s.steps = (long)number(); m.firstMass = number(); m.s.repaired = (long)number(); careful = number(); m.pushedFor = number();
     m.s.broken = false;
     for (dvec3& f : m.pushed) for (int k = 0; k < 3; k++) f[k] = number();
+    if (m.solids) {
+        m.waiting = number();
+        if ((size_t)number() != warm.size()) return false;
+        for (double& v : warm) v = number();
+        if (!m.solids->resume(warm)) return false;
+        m.showSkins();
+        for (auto& f : m.felt) std::fill(f.begin(), f.end(), 0.0f);
+    }
     for (auto& d : m.outside) for (auto& v : d) { std::copy_n(from.begin() + at, v.size(), v.begin()); at += v.size(); }
     for (auto& v : m.u) { std::copy_n(from.begin() + at, v.size(), v.begin()); at += v.size(); }
     return true;

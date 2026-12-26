@@ -26,6 +26,8 @@ struct GasFilmInfo {
     int frames = 1;                              // without the one of the beginning
     double kelvin = 293.15, density = 1.2, speed = 1, sound = 343, realSound = 343, size = 1, viscosity = 1.5e-5;     // speed and size: the ones of its Reynolds number
     std::vector<int> bodies;                     // id of the line of each one
+    bool heats = false;                          // it has the temperature of the solids, that become warm "faster" times faster than the real ones
+    double faster = 1, depth = 0;                // depth: metres along z of what is seen in the plane, or 0 when it is not known
     bool flat() const { return c[2] == 1; }
     size_t bricks() const { return (size_t)c[0] * c[1] * c[2]; }
     std::string text() const;
@@ -38,6 +40,7 @@ struct GasFrame {
     float high[GAS_CHANNELS] = {};               // of the largest value
     std::vector<unsigned char> part[GAS_CHANNELS];       // empty when all is 0
     std::vector<glm::dvec3> force;
+    std::vector<GasHeat> heat;                   // of each body
     std::vector<unsigned char> light;            // how much of the one of above arrives to each brick. It is not in the file
 
     static bool both(int channel) { return channel == Warm || channel == Press || channel == Swirl || channel == SpeedX || channel == SpeedY; }      // it can be negative. Warm: over the air outside
@@ -59,7 +62,8 @@ public:
     int count() const;
     double time(int k) const;
     double bytes() const;
-    std::vector<std::pair<double, std::vector<glm::dvec3>>> forces() const;      // of each picture
+    struct Moment { double time = 0; std::vector<glm::dvec3> force; std::vector<GasHeat> heat; };
+    std::vector<Moment> moments() const;         // what each picture says about the solids
     bool finished() const { return count() > info.frames; }
     std::shared_ptr<GasFrame> read(int k) const;
     bool add(const GasFrame& frame);             // false when the disk is full
@@ -71,7 +75,7 @@ public:
 
 private:
     GasFilm(const GasFilmInfo& i, const std::string& p, std::FILE* f) : info(i), path(p), file_(f) {}
-    struct Place { long long at; unsigned size; double time; std::vector<glm::dvec3> force; };
+    struct Place { long long at; unsigned size; Moment is; };
     mutable std::mutex mutex_;
     std::FILE* file_;
     std::vector<Place> places_;

@@ -269,7 +269,7 @@ MaterialRequest Graph::pieces() const {
 void Graph::analyzePieces(const std::function<double(const std::string&)>& number) {
     const auto written = [](const std::string& s) { return s.find_first_not_of(' ') != std::string::npos; };
     const auto option = [&](const std::string& text, double usual, double low, double high) { if (!written(text)) return usual; const double v = number(text); return std::isfinite(v) ? std::clamp(v, low, high) : usual; };
-    if (!mat.space && mat.study == FemProblem::Air) mat.study = FemProblem::Heat;            // the air is only in 3D
+    if (!mat.space && mat.study == FemProblem::Air) mat.study = FemProblem::Gas;             // in the plane there is only the film
     mat.length = option(mat.depth, partDepth_, 0, 1e9);
     mat.look.offset = option(mat.look.at, 0, -1e9, 1e9);
     mat.hertz = option(mat.frequency, 0, 0, 1e12);
@@ -277,11 +277,11 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     if (wave && !(mat.hertz > 0)) mat.hertz = 1e9;
     // Without currents, something has to arrive
     const bool sources = std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) { return e.visible && ((e.inequality && !e.part && !mat.space) || (e.part && mat.space)) && (written(e.current) || (e.part && e.part->kind == BuildPart::Coil)); });
-    mat.strength = option(mat.arrives, sources || mat.study == FemProblem::Air || mat.study == FemProblem::Gas ? 0 : 1, -1e9, 1e9);
+    mat.strength = option(mat.arrives, sources || mat.airy() ? 0 : 1, -1e9, 1e9);
     mat.angle = option(mat.direction, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
     {
         const double high = option(mat.high, 45, 0, 90) * 3.14159265358979323846 / 180, from = option(mat.from, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
-        mat.light = mat.study == FemProblem::Air ? option(mat.sun, 0, 0, 1e6) * glm::dvec3(std::cos(high) * std::cos(from), std::sin(high), std::cos(high) * std::sin(from)) : glm::dvec3(0);
+        mat.light = mat.airy() ? option(mat.sun, 0, 0, 1e6) * glm::dvec3(std::cos(high) * std::cos(from), std::sin(high), std::cos(high) * std::sin(from)) : glm::dvec3(0);
         for (int k = 0; k < 3; k++) if (std::fabs(mat.light[k]) < 1e-9 * glm::length(mat.light)) mat.light[k] = 0;
     }
     mat.outside = {option(mat.outsideX, 0, -1e9, 1e9), option(mat.outsideY, 0, -1e9, 1e9)};
@@ -290,6 +290,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     for (int k = 0; k < 6; k++) mat.around[k] = option(mat.edges[k], NAN, -1e9, 1e9);
     mat.rows = option(mat.lineCount, 0, 1, 200); mat.thicker = option(mat.sticky, 1, 1e-6, 1e9);
     mat.gasSpan = option(mat.span, 0, 0, 1e9); mat.pictures = option(mat.steps, 0, 0, 5000); mat.lasts = option(mat.pace, 10, 0.1, 3600);
+    mat.faster = option(mat.hurry, 0, 0, 1e9);
     const bool magnetic = mat.study == FemProblem::Magnetic;
     mat.lapse = option(mat.span, magnetic ? mat.hertz > 0 ? 5 / mat.hertz : 0.1 : 3600, 1e-12, 1e12);
     mat.on = option(mat.pulse, 100, 1, 100) / 100;
@@ -305,6 +306,14 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
         piece->material = findMaterial(e.part ? e.part->material : of == e.start.end() ? "" : of->second).id;
         if (written(e.current)) piece->amounts["current"] = number(e.current);
         for (const std::string& name : names) if (const auto it = e.start.find(name); it != e.start.end() && written(it->second)) piece->amounts[name] = number(it->second);
+        if (e.part) {
+            const BuildPart& p = *e.part;
+            piece->kind = p.kind;
+            piece->thin = p.kind == BuildPart::Sink ? std::min(p.thick, p.leg) : p.kind == BuildPart::Room || p.kind == BuildPart::Coil ? p.thick : p.kind == BuildPart::Core ? p.leg : p.kind == BuildPart::Cylinder ? std::min(p.length, p.hole > 0 ? p.radius - p.hole : 2 * p.radius) : std::min({p.width, p.height, p.depth});
+            // A fan blows along its axis, also in the plane
+            if (!mat.space && mat.study == FemProblem::Gas && piece->amounts.count("speed") && !piece->amounts.count("angle"))
+                piece->amounts["angle"] = p.kind == BuildPart::Cylinder ? p.axis == 1 ? 90 : 0 : p.height < p.width ? 90 : 0;
+        }
         const bool coil = e.part && e.part->kind == BuildPart::Coil;
         if (coil) {
             piece->amounts["turns"] = e.part->turns;
@@ -340,8 +349,8 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
                 const Section& s = e.sections[k];
                 if (k == 0) { cut(*piece, s); continue; }
                 const auto next = std::make_shared<MaterialPiece>();
-                next->id = e.id;
-                if (s.role == Section::Air) next->material = "air";
+                next->id = e.id; next->kind = piece->kind; next->thin = piece->thin; next->color = piece->color;
+                if (s.role == Section::Air) { next->material = "air"; if (const auto it = piece->amounts.find("begins"); it != piece->amounts.end() && e.part->kind == BuildPart::Room) next->amounts["begins"] = it->second; }
                 else {
                     next->material = piece->material; next->amounts = piece->amounts;
                     if (s.role == Section::Back) {             // the same current, that returns

@@ -1,6 +1,6 @@
 // A gas that is compressed, against exact solutions and well known results
 //   tests_gas [group]
-#include "../include/gas.h"
+#include "../include/gas_heat.h"
 
 #include <algorithm>
 #include <chrono>
@@ -250,6 +250,13 @@ static void street() {
     check("   Whirls (Strouhal)", whirls, 0.3, 0.08);
 }
 // A closed room keeps its air, with a strong explosion inside. And the calculation can stop and continue
+// Only with its name, because it takes minutes: how the forces change with more bricks
+static void finer(double across) {
+    double drag = 0, top = 0, lift = 0, whirls = 0;
+    channel(100, across, 0.15, 26, drag, top, lift, whirls);
+    std::printf("Cylinder in a channel, Reynolds 100, %g bricks across it: largest drag %.4g (3.23), largest lift %.4g (1.0), whirls %.4g (0.30)\n", across, top, lift, whirls);
+}
+
 static void closed() {
     for (const int nz : {1, 40}) {
         GasProblem p = simple(nz == 1 ? 128 : 48, nz == 1 ? 96 : 40, 0.01, GasProblem::Wall, GasProblem::Wall, nz);
@@ -282,6 +289,208 @@ static void closed() {
         check("   It does not continue from another problem", GasSolver(simple(32, 32, 1, GasProblem::Wall, GasProblem::Wall)).resume(state), 0, 0);
     }
 }
+// The temperature of the solids. First alone, and then with the air
+static void conducts() {
+    // A rod of steel whose ends are suddenly at 100 and 0 degrees
+    GasProblem p;
+    p.c[0] = 66; p.c[1] = 4; p.step = 0.001; p.heats = true;
+    p.bodies.resize(3);
+    p.bodies[0].kelvin = 393.15; p.bodies[1].kelvin = 293.15;
+    p.bodies[2].conduction = 50; p.bodies[2].capacity = 3.8e6;
+    for (int n = 0; n < 264; n++) p.body.push_back(n % 66 == 0 ? 0 : n % 66 == 65 ? 1 : 2);
+    GasSolids rod(p);
+    // The ends are at the borders of their bricks, because they conduct 1 W/(m K) and then their half would count
+    GasProblem good = p;
+    good.bodies[0].conduction = good.bodies[1].conduction = 1e9;
+    GasSolids s(good);
+    const double L = 0.064, rate = 50 / 3.8e6, until = 0.12 * L * L / rate;
+    const int many = 400;
+    for (int i = 0; i < many; i++) s.step(until / many);
+    double worst = 0;
+    for (int i = 1; i < 65; i++) {
+        const double x = (i - 0.5) / 64;
+        double t = 1 - x;
+        for (int n = 1; n < 60; n++) t -= 2 / (n * PI) * std::sin(n * PI * x) * std::exp(-n * n * PI * PI * 0.12);
+        worst = std::max(worst, std::fabs((s.kelvin[s.slot[i]] - 293.15) / 100 - t));
+    }
+    check("Rod that becomes warm from one end: worst place, part of the 100 degrees", worst, 0, 3e-3);
+    std::vector<GasHeat> h;
+    s.report(h);
+    check("   Its middle temperature", h[2].warm, 293.15 + 100 * (0.5 - [&] { double t = 0; for (int n = 1; n < 60; n += 2) t += 4 / (n * n * PI * PI) * std::exp(-n * n * PI * PI * 0.12); return t; }()), 5e-4);
+    // A plate that makes heat, 100 times faster than real, with a second layer of a bad conductor
+    p.bodies[0].conduction = p.bodies[1].conduction = 1e9; p.bodies[0].kelvin = 293.15;
+    p.bodies.resize(4);
+    p.bodies[3].conduction = 0.5; p.bodies[2].watts = 200; p.faster = 100;
+    for (int n = 0; n < 264; n++) if (n % 66 > 32 && n % 66 < 65) p.body[n] = 3;
+    GasSolids w(p);
+    for (int i = 0; i < 400; i++) w.step(10);
+    // The heat goes out by both sides, as their resistances say
+    const double height = 0.004, half = 0.032, heat = 200 / (height * half), a = half / 50, b = half / 0.5, right = heat * half * (a / 2) / (a + b), hottest = right * b;
+    check("Plate with heat inside and a bad conductor at one side: between them", (w.kelvin[w.slot[32]] + w.kelvin[w.slot[32]] - w.kelvin[w.slot[31]]) / 2 + w.kelvin[w.slot[32]] / 2 - 293.15, hottest, 0.01);
+}
+static GasProblem airOf(int nx, int ny, double step, GasProblem::Side x, GasProblem::Side y, double sound) {
+    GasProblem p;
+    p.c[0] = nx; p.c[1] = ny; p.step = step; p.sound = sound;
+    p.side[0][0] = p.side[0][1] = x; p.side[1][0] = p.side[1][1] = y;
+    p.viscosity = 1.516e-5; p.heats = true;
+    p.body.assign(p.bricks(), -1);
+    return p;
+}
+static void layer() {
+    // A warm plate, 1 mm of air that is still, a sheet of foam, and a cold plate
+    GasProblem p = airOf(40, 8, 1e-3 / 16, GasProblem::Wall, GasProblem::Loop, 5);
+    p.bodies.resize(3);
+    p.bodies[0].kelvin = 295.15; p.bodies[1].kelvin = 293.15;
+    p.bodies[2].conduction = 0.04; p.bodies[2].capacity = 2e3;
+    for (int n = 0; n < 320; n++) { const int i = n % 40; p.body[n] = i < 8 ? 0 : i >= 32 ? 1 : i >= 24 ? 2 : -1; }
+    for (GasProblem::Body* b : {&p.bodies[0], &p.bodies[1]}) b->conduction = 1e9;
+    GasSolver s(p);
+    run(s, 0.12);
+    std::vector<GasHeat> h;
+    s.meanHeat(h);
+    run(s, 0.125);
+    s.meanHeat(h);
+    const double k = p.airConduction() * std::pow(1.002, 0.75), flux = 2 / (1e-3 / k + 0.5e-3 / 0.04), tall = 8 * p.step;
+    check("Heat through a layer of air and one of foam, W/m", h[0].gives, flux * tall, 0.003);
+    check("   and from that air to the foam", -h[2].gives, flux * tall, 0.003);
+    check("   Mean temperature of the foam", h[2].warm - 293.15, flux * 0.25e-3 / 0.04, 0.003);
+}
+static void balance() {
+    // A body of 40 W/m and air with a heater of 30 W/m, in a closed box
+    for (const double sound : {0.0, 4.0}) {
+        const bool slow = sound > 0;
+        GasProblem p = airOf(48, 48, 0.002, GasProblem::Wall, GasProblem::Wall, sound);
+        p.gravity = {0, -9.81, 0};
+        p.bodies.resize(2);
+        p.bodies[0].conduction = 200; p.bodies[0].capacity = 2e4; p.bodies[0].watts = 40;
+        p.bodies[1].conduction = 0.2; p.bodies[1].capacity = 1e4;
+        GasProblem::Source air;
+        air.watts = 30;
+        for (int n = 0; n < 48 * 48; n++) { const dvec3 x((n % 48 + 0.5) - 24, n / 48 + 0.5 - 12, 0); if (x.x * x.x + x.y * x.y < 36) p.body[n] = 0; else if (n % 48 == 4) p.body[n] = 1; else if (n % 48 > 38 && n / 48 < 4) air.bricks.push_back(n); }
+        findSlopes(p, {1, 0}, [&](int, dvec3 x) { return std::hypot(x.x - 0.048, x.y - 0.024) - 0.012; });
+        p.sources = {air};
+        GasSolver s(p);
+        const double until = slow ? 1.5 : 0.04;
+        run(s, until);
+        std::vector<GasHeat> h;
+        s.meanHeat(h);
+        const auto press = s.channel(Press);
+        const double used = slow ? sound * std::sqrt(GAMMA) : p.realSound();
+        double inside = 0;
+        for (const float v : press) inside += v / (p.density() * used * used) * GAMMA * p.pressure / (GAMMA - 1) * (slow ? GAMMA : 1) * p.step * p.step;      // slow air expands freely, so it holds cp for each degree
+        double solids = 0;
+        for (int b : {0, 1}) { int bricks = 0; for (const short v : p.body) bricks += v == b; solids += bricks * p.step * p.step * p.bodies[b].capacity * (h[b].warm - 293.15); }
+        const std::string name = slow ? " with a slower sound" : "";
+        check("Closed box with a hot body and a heater" + name + ": all the energy, J/m", inside + solids, 70 * s.status().time, 0.004);
+        check("   What the bodies give is what the air has", h[0].gives * until + h[1].gives * until + 30 * until, inside, 0.006);
+        // The same numbers when it stops and continues
+        GasSolver one(p), two(p);
+        while (one.status().steps < 61) one.step();
+        std::vector<float> state, a, b;
+        one.keep(state);
+        const bool good = two.resume(state);
+        for (int k = 0; k < 40; k++) { one.step(); two.step(); }
+        one.keep(a); two.keep(b);
+        check("   It continues with the same numbers", good && a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(float)) == 0, 1, 0);
+    }
+}
+static void bounded() {
+    // Warm air that goes up in a room with a slower sound. In a first version the centers of its whirls became 60 degrees colder than anything around them
+    GasProblem p = airOf(96, 80, 0.03, GasProblem::Wall, GasProblem::Wall, 1.7);
+    p.gravity = {0, -9.81, 0};
+    p.bodies.clear(); p.body.clear();
+    GasProblem::Source hot;
+    hot.kelvin = 298.15;
+    for (int n = 0; n < 96 * 80; n++) if (const int i = n % 96, j = n / 96; i >= 20 && i < 30 && j >= 6 && j < 24) hot.bricks.push_back(n);
+    p.sources = {hot};
+    GasSolver s(p);
+    double least = 1e9, most = 0;
+    for (int k = 1; k <= 12; k++) { run(s, k * 1.5); for (const float t : s.channel(Warm)) { least = std::min(least, (double)t); most = std::max(most, (double)t); } }
+    check("Room at 20 degrees with something at 25: its coldest air", least - 273.15, 20, 5e-4);
+    check("   and its hottest one", most - 273.15, 25, 5e-4);
+
+    // A fan only moves the air. In a first version it was 4 degrees colder at its edges
+    GasProblem q = airOf(80, 64, 1.35e-3, GasProblem::Open, GasProblem::Open, 9);
+    q.bodies.clear(); q.body.clear();
+    GasProblem::Source blows;
+    blows.speed = {1.5, 0, 0};
+    for (int n = 0; n < 80 * 64; n++) if (const int i = n % 80, j = n / 80; i >= 12 && i < 18 && j >= 20 && j < 44) blows.bricks.push_back(n);
+    q.sources = {blows};
+    GasSolver f(q);
+    double off = 0;
+    for (int k = 1; k <= 6; k++) { run(f, k * 0.01); for (const float t : f.channel(Warm)) off = std::max(off, std::fabs(t - 293.15)); }
+    check("Fan in air at 20 degrees: the largest change of temperature", off, 0, 0.01);
+}
+static void convects() {
+    // Between a warm wall and a cold one (de Vahl Davis, 1983: 4.519 at Ra = 10^5)
+    const int n = 48, wall = 4;
+    const double H = 0.02, warm = 4, U = std::sqrt(9.81 * warm / 293.15 * H);
+    GasProblem p = airOf(n + 2 * wall, n, H / n, GasProblem::Wall, GasProblem::Wall, 5 * U);
+    p.kelvin = 293.15; p.gravity = {0, -9.81, 0};
+    p.viscosity = std::sqrt(9.81 * warm / 293.15 * H * H * H * 0.71 / 1e5);
+    p.bodies.resize(2);
+    p.bodies[0].kelvin = 293.15 + warm / 2; p.bodies[1].kelvin = 293.15 - warm / 2;
+    for (size_t q = 0; q < p.body.size(); q++) { const int i = (int)(q % p.c[0]); p.body[q] = i < wall ? 0 : i >= n + wall ? 1 : -1; }
+    GasSolver s(p);
+    std::vector<GasHeat> h;
+    run(s, 45 * H / U);
+    s.meanHeat(h);
+    run(s, 50 * H / U);
+    s.meanHeat(h);
+    check("Box with a warm wall and a cold one, Ra = 10^5: its heat, by the one of still air", h[0].gives / (p.airConduction() * warm), 4.519, 0.02);
+    check("   What arrives at the cold one", -h[1].gives / h[0].gives, 1, 0.01);
+}
+static void cools() {
+    // A round bar in a wind, Re = 40: 3.28 (Dennis, Hudson and Smith, 1968), in a tunnel that is 12 times wider
+    const double d = 12, U = 1;
+    const int ny = 144;
+    GasProblem p = airOf(152, ny, 1 / d, GasProblem::Open, GasProblem::Slip, 5 * U);
+    p.wind = {U, 0, 0}; p.viscosity = 1 / 40.0; p.calm = true;
+    p.bodies.resize(1);
+    p.bodies[0].kelvin = 298.15;
+    const dvec3 middle(5, 6, 0);
+    for (size_t q = 0; q < p.body.size(); q++) if (std::hypot((q % p.c[0] + 0.5) / d - middle.x, (q / p.c[0] + 0.5) / d - middle.y) < 0.5) p.body[q] = 0;
+    findSlopes(p, {1}, [&](int, dvec3 x) { return std::hypot(x.x - middle.x, x.y - middle.y) - 0.5; });
+    GasSolver s(p);
+    std::vector<GasHeat> h;
+    run(s, 16);
+    s.meanHeat(h);
+    run(s, 20);
+    s.meanHeat(h);
+    check("Round bar in a wind, Re = 40: its Nusselt number", h[0].gives / (PI * p.airConduction() * 5), 3.28, 0.05);
+}
+static void shines() {
+    // A hot square bar that radiates, and a plate at the sun
+    GasProblem p = airOf(64, 64, 0.005, GasProblem::Open, GasProblem::Open, 6);
+    p.bodies.resize(2);
+    p.bodies[0].begins = 800; p.bodies[0].conduction = 400; p.bodies[0].capacity = 3.45e6; p.bodies[0].emits = 0.5; p.bodies[0].takes = 1;
+    p.bodies[1].begins = 293.15; p.bodies[1].conduction = 400; p.bodies[1].capacity = 3.45e6; p.bodies[1].takes = 0.6; p.bodies[1].emits = 0.001;
+    for (int n = 0; n < 64 * 64; n++) if (const int i = n % 64, j = n / 64; i >= 20 && i < 30 && j >= 20 && j < 30) p.body[n] = 0; else if (i >= 45 && i < 47 && j >= 40 && j < 60) p.body[n] = 1;
+    p.sun = {800, 0, 0};
+    GasSolver s(p);
+    run(s, 0.02);
+    std::vector<GasHeat> h;
+    s.meanHeat(h);
+    check("Hot bar that radiates, W/m", h[0].radiates, 0.5 * 5.670374e-8 * (std::pow(800, 4) - std::pow(293.15, 4)) * 0.2, 0.02);
+    check("Sun that a plate takes, W/m", h[1].sun, 0.6 * 800 * 0.1, 1e-3);
+}
+static void fan() {
+    // A duct without friction whose ends are joined: rho L v' = P (1 - v / V) + rho v^2 / 2
+    GasProblem p = airOf(64, 8, 0.01, GasProblem::Loop, GasProblem::Loop, 20);
+    p.heats = false;
+    GasProblem::Source f;
+    f.speed = {3, NAN, NAN}; f.stops = 12;
+    for (int n = 0; n < 64 * 8; n++) if (n % 64 >= 10 && n % 64 < 13) f.bricks.push_back(n);
+    p.sources = {f};
+    GasSolver s(p);
+    run(s, 0.1);
+    double v = 0;
+    for (int i = 0; i < 100000; i++) v += 1e-6 * (12 * (1 - v / 3) / p.density() + v * v / 2) / 0.64;
+    double mean = 0;
+    for (const float a : s.channel(SpeedX)) mean += a / 512;
+    check("Fan with a curve in a duct that is closed on itself, m/s", mean, v, 0.02);
+}
+
 static void speed() {
     for (const int nz : {1, 64}) {
         GasProblem p = simple(nz == 1 ? 768 : 128, nz == 1 ? 384 : 64, 0.01, GasProblem::Open, GasProblem::Open, nz);
@@ -297,7 +506,8 @@ static void speed() {
 
 int main(int count, char** words) {
     const std::string only = count > 1 ? words[1] : "";
-    const std::pair<const char*, void (*)()> groups[] = {{"tube", tube}, {"whirl", whirl}, {"slow", slow}, {"wedge", wedge}, {"bow", bow}, {"slope", slope}, {"street", street}, {"closed", closed}, {"speed", speed}};
+    if (only == "finer") { finer(count > 2 ? std::atof(words[2]) : 24); return 0; }
+    const std::pair<const char*, void (*)()> groups[] = {{"tube", tube}, {"whirl", whirl}, {"slow", slow}, {"wedge", wedge}, {"bow", bow}, {"slope", slope}, {"street", street}, {"closed", closed}, {"conducts", conducts}, {"layer", layer}, {"balance", balance}, {"bounded", bounded}, {"convects", convects}, {"cools", cools}, {"shines", shines}, {"fan", fan}, {"speed", speed}};
     for (const auto& [name, work] : groups) if (only.empty() || only == name) work();
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;

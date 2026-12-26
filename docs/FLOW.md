@@ -1,6 +1,8 @@
-# Air that moves, and heat
+# Air that moves, and heat: the final state and the hours
 
-The study **Air** of the part **Materials** calculates how air moves around and inside of solid bodies, how much heat it takes from them, and the force that it makes on them. `src/flow.cpp` has the method, and it knows nothing about the drawing. `src/solid_air.cpp` makes the problem from the parts.
+This is about two of the three results of the study **Smoke**, in the part **Materials**: **Final state** and **Hours**. The other one, **Film**, has each moment with its whirls and its sound, and it is [another method](GAS.md). Use this one for the final numbers of a heat sink or a house: a film has some seconds, and they need hours. Before, it was a study with the name **Air**, and the graphs of then open here.
+
+It calculates how air moves around and inside of solid bodies, how much heat it takes from them, and the force that it makes on them. `src/flow.cpp` has the method, and it knows nothing about the drawing. `src/solid_air.cpp` makes the problem from the parts.
 
 ## What it can answer
 
@@ -83,7 +85,7 @@ OpenFOAM was the first choice, but its installer for Windows was closed before i
 - A fan is a face with one speed. It has no blades and it does not turn the air. With a pressure it becomes slower when the fins are closer, but its curve is a straight line, and the one of a real fan has a wave in the middle.
 - **The sun** does not move with the time, and there is no light from the rest of the sky. The glass does not become warm with the light, and it lets pass the same part at any angle. A real one reflects more when the sun is low against it.
 - There is no humidity, and no air that enters through small holes. The outside of a house is a box with wind.
-- The air has always the same density, so nothing near the speed of sound.
+- The air has always the same density, so nothing near the speed of sound. For that there is the film.
 - The change with the last bricks is in the panel. It was 10 % for the heat sink with a fan in **Normal**. Use **Fine** for a number that matters.
 
 ## References

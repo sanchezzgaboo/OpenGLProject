@@ -161,6 +161,7 @@ void UI::askGas(double seconds) {
         const GasFilmInfo& info = g.film->info;
         view->low = info.low / info.unit; view->high = (info.low + info.step * dvec3(info.c[0], info.c[1], info.c[2])) / info.unit; view->step = info.step; view->kelvin = (float)info.kelvin;
         std::copy(info.c, info.c + 3, view->c);
+        view->heats = info.heats;
     }
     if (g.shape && std::equal(view->c, view->c + 3, g.shape->c)) view->cover = g.shape->cover;
     const int count = g.film ? g.film->count() : 0;
@@ -250,6 +251,20 @@ void UI::deleteFilm(const std::string& path) {
     g.listed = false;
 }
 
+// The film and the final state do not have the same colors, nor the same time: one has seconds and the other one hours
+void UI::airWay(int study, bool evolves) {
+    MaterialOptions& o = graph.mat;
+    if (study != o.study) {
+        static const int toFilm[] = {GasView::Speed, GasView::Heat, GasView::Pressure, GasView::Dye}, fromFilm[] = {0, 1, 0, 0, 2, 0};
+        o.show = study == FemProblem::Gas ? toFilm[std::clamp(o.show, 0, 3)] : fromFilm[std::clamp(o.show, 0, 5)];
+        std::swap(o.span, o.otherSpan); std::swap(o.steps, o.otherSteps);
+        o.look.slice = true;
+        fitMaterials_ = true;
+    }
+    o.study = study; o.evolves = evolves;
+    if (evolves) { simPlaying_ = true; simStill_ = false; }
+}
+
 void UI::gasPanel(float width) {
     MaterialOptions& o = graph.mat;
     GasNow& g = gas_;
@@ -315,7 +330,7 @@ void UI::gasPanel(float width) {
             ImGui::PopStyleColor();
             ImGui::EndDisabled();
             tooltip("It works in other threads with little priority, and it can be stopped at any moment. The film is saved while it is made");
-            if (!g.film || !g.film->count()) if (room.error.empty()) { const double rate = g.rate > 0 ? g.rate : o.space ? 1.7e6 : 4.2e6; after(("about " + lapse(room.seconds(rate)) + ", " + megabytes(GasSolver::memory(room.problem) + room.problem.bricks() * 80.0 / 1048576) + " of memory").c_str()); }
+            if (!g.film || !g.film->count()) if (room.error.empty()) { const double rate = g.rate > 0 ? g.rate : o.space ? 1.3e6 : 3e6; after(("about " + lapse(room.seconds(rate)) + ", " + megabytes(GasSolver::memory(room.problem) + room.problem.bricks() * 80.0 / 1048576) + " of memory").c_str()); }
         }
         if (mine && !now.message.empty() && now.state == GasRun::Failed) { ImGui::SetCursorPosX(pad); ImGui::PushTextWrapPos(width - pad); ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(now.message.c_str()); ImGui::PopStyleColor(); ImGui::PopTextWrapPos(); }
         if (!g.note.empty()) { ImGui::SetCursorPosX(pad); ImGui::PushTextWrapPos(width - pad); ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(g.note.c_str()); ImGui::PopStyleColor(); ImGui::PopTextWrapPos(); }
@@ -342,7 +357,7 @@ void UI::gasPanel(float width) {
         timeBar(g.film->info.span, width);
         if (g.follow && (simTime_ != before || simPlaying_ != played)) g.follow = false;
         label("Show");
-        static const char* const shows[] = {"Smoke", "Heat", "Speed", "Whirls", "Pressure", "Shocks"}, * const about[] = {"The smoke. What is very hot also glows", "Red where the air is hotter than outside, and blue where it is colder", "How fast it goes, and lines along it", "How fast the air turns at each place, and to which side", "Red where there is more than outside, and blue where there is less",
+        static const char* const shows[] = {"Smoke", "Heat", "Speed", "Whirls", "Pressure", "Shocks"}, * const about[] = {"The smoke. What is very hot also glows", "Red where it is hotter than the air outside, and blue where it is colder", "How fast it goes, and lines along it", "How fast the air turns at each place, and to which side", "Red where there is more than outside, and blue where there is less",
             "Where the density changes, as a schlieren camera sees it: shock waves, sound and hot air"};
         for (int i = 0; i < 6; i++) { if (i == 3) label(" "); else if (i) ImGui::SameLine(0, small); if (choice(shows[i], o.show == i, about[i])) o.show = i; }
         label("Light");
@@ -353,6 +368,17 @@ void UI::gasPanel(float width) {
         textBox(0, "pace", o.pace, "10", 40 * scale_, "Seconds that the whole film takes on the screen");
         const double slower = o.lasts / g.film->info.span;
         after(("s, " + (slower >= 1 ? text("%.3g", slower) + " times slower" : text("%.3g", 1 / slower) + " times faster") + " than real").c_str());
+        if (g.film->info.heats) {
+            label("Graph");
+            if (choice("Temperature", o.plot != 0, "The mean one of each solid, along the film")) o.plot = o.plot ? 0 : 1;
+            // How much the solids still change in the last tenth of it, against all that they changed
+            if (const auto moments = g.film->moments(); g.film->finished() && moments.size() > 20) {
+                double still = 0, all = 0;
+                const auto &last = moments.back().heat, &before = moments[moments.size() * 9 / 10].heat, &first = moments.front().heat;
+                for (size_t b = 0; b < last.size() && b < before.size() && b < first.size(); b++) if (std::fabs(last[b].warm - first[b].warm) > all) { all = std::fabs(last[b].warm - first[b].warm); still = last[b].warm - before[b].warm; }
+                if (all > 0.5 && std::fabs(still) > 0.05 * all) say(std::string("At the end they still ") + (still > 0 ? "rise" : "fall") + ": " + text("%.2g", std::fabs(still)) + " \xC2\xB0""C in the last tenth", "The film ends before the temperatures do. For their final values make the solids change faster, or use a longer time");
+            }
+        }
         gasForces(width);
     }
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 3 * scale_});
@@ -387,6 +413,19 @@ void UI::gasPanel(float width) {
     textBox(0, "air", o.air, "20", 40 * scale_, "Its temperature");
     word("\xC2\xB0""C, viscosity x");
     textBox(0, "sticky", o.sticky, "1", rest(46), "How many times the viscosity of the air. More of it is as a smaller or slower thing: the whirls are larger and calmer");
+    if (room.info.heats) {
+        label("Solids");
+        ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("change"); ImGui::SameLine(0, gap);
+        textBox(0, "hurry", o.hurry, text("%.9g", room.usualFaster).c_str(), 60 * scale_, "The air needs some seconds, and a solid minutes or hours. So in the film the solids become hot or cold this many times faster, and how they end is the same. With 1 they are as slow as the real ones");
+        after("times faster");
+        say("The film has " + withUnit(room.info.span, "s", 3) + " of the air and " + lasting(room.info.span * room.info.faster) + " of the solids", "The heat that goes through each surface is the real one. Only the energy that a solid needs for each degree is divided by this number");
+    }
+    label("Sun");
+    textBox(0, "sun", o.sun, "0", 40 * scale_, "Its power on something that faces it, 0 to 1000 W/m\xC2\xB2. On a clear day about 900. It goes through glass, and the heat inside does not");
+    word("W/m\xC2\xB2 at");
+    textBox(0, "high", o.high, "45", 32 * scale_, "Degrees over the horizon. 90 is just above");
+    if (o.space) { word("from"); textBox(0, "from", o.from, "0", rest(40), "Where it is, in degrees seen from above: 0 is at the right (x) and 90 at the front (z)"); }
+    after("\xC2\xB0");
     label("Sides");
     static const char* const sides[] = {"Open", "Ground", "Tunnel", "Closed"}, * const kinds[] = {"The air comes and goes at all of them, and so does the sound", "There is a floor under it", "A wind tunnel: the air cannot go through the sides that are along the wind", "A closed box"};
     for (int i = 0; i < 4; i++) { if (i) ImGui::SameLine(0, small); if (choice(sides[i], o.sides == i, kinds[i])) o.sides = i; }
@@ -421,6 +460,11 @@ void UI::gasPanel(float width) {
     // What it will be
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_);
     if (room.error.empty()) {
+        if (room.thin >= 0) {
+            std::string name;
+            for (size_t i = 0; i < graph.expressions.size(); i++) if (graph.expressions[i].id == room.thin) name = "The line " + std::to_string(i + 1);
+            say(name + " has only " + withUnit(room.thickness, "m", 3) + ", and a brick " + withUnit(room.info.step, "m", 2) + ". Choose a finer detail, less space" + (o.space ? ", or the final state" : ""), "A wall needs two bricks at least. If not, it has holes, and its temperature is not good");
+        }
         const int* c = room.info.c;
         const std::string bricks = std::to_string(c[0]) + " x " + std::to_string(c[1]) + (o.space ? " x " + std::to_string(c[2]) : "") + " bricks";
         const std::string number = room.reynolds >= 1e4 ? text("%.2e", room.reynolds) : text("%.0f", room.reynolds);
@@ -508,13 +552,40 @@ void UI::filmList() {
     ImGui::EndPopup();
 }
 
+// The temperature of a solid at the moment that is seen
+void UI::gasResults(const Expression& e, float width) {
+    const GasNow& g = gas_;
+    const float left = ImGui::GetCursorPosX();
+    if (g.film && g.film->info.heats && graph.mat.stage != MaterialOptions::Build && e.visible) {
+        const GasFilmInfo& info = g.film->info;
+        const size_t b = std::find(info.bodies.begin(), info.bodies.end(), e.id) - info.bodies.begin();
+        const auto moments = g.film->moments();
+        const GasFilm::Moment* now = nullptr;
+        for (const auto& m : moments) if (b < m.heat.size() && (!now || m.time <= simTime_ * (1 + 1e-9))) now = &m;
+        if (now) {
+            const GasHeat& h = now->heat[b];
+            const double deep = info.flat() && info.depth > 0 ? info.depth : 1;
+            const char* const unit = info.flat() && !(info.depth > 0) ? "W/m" : "W";
+            const auto result = [&](const std::string& name, const char* help) { ImGui::SetCursorPosX(left); ImGui::PushTextWrapPos(left + width); ImGui::TextUnformatted(name.c_str()); ImGui::PopTextWrapPos(); tooltip(help); };
+            result(text("%.4g", h.warm - 273.15) + " \xC2\xB0""C,  from " + text("%.4g", h.coldest - 273.15) + " to " + text("%.4g", h.hottest - 273.15), "Mean temperature at this moment, and the limits");
+            std::string takes = h.gives < 0 ? "Takes " + withUnit(-h.gives * deep, unit, 3) + " from the air" : "Gives " + withUnit(h.gives * deep, unit, 3) + " to the air";
+            if (std::fabs(h.radiates) > 1e-3 * std::fabs(h.gives)) takes += ",  radiates " + withUnit(h.radiates * deep, unit, 3);
+            if (h.sun > 0) takes += ",  takes " + withUnit(h.sun * deep, unit, 3) + " of sun";
+            result(takes, "The mean heat since the picture before. What is radiated goes to the other solids and to the outside, as light that is not seen");
+            ImGui::Dummy({1, 4 * scale_});
+            return;
+        }
+    }
+    ImGui::Dummy({1, 1});
+}
+
 // What the air does to each solid, along the time
 void UI::gasForces(float width) {
     const auto film = gas_.film;
-    const auto moments = film->forces();
+    const auto moments = film->moments();
     const GasFilmInfo& info = film->info;
-    if (moments.size() < 4 || info.bodies.empty()) return;
-    for (size_t k = 1; k < moments.size(); k++) if (moments[k].second.size() < info.bodies.size()) return;      // a damaged file
+    if (moments.size() < 4 || info.bodies.empty() || (info.heats && graph.mat.strength == 0)) return;
+    for (size_t k = 1; k < moments.size(); k++) if (moments[k].force.size() < info.bodies.size()) return;      // a damaged file
     const float pad = 10 * scale_, height = 74 * scale_;
     const char* const unit = info.flat() ? "N/m" : "N";
     // The first moments are only how it starts
@@ -524,12 +595,12 @@ void UI::gasForces(float width) {
         for (const Expression& e : graph.expressions) if (e.id == info.bodies[b]) line = &e;
         double low = 1e300, high = -1e300, mean[3] = {};
         std::vector<double> sorted;
-        for (size_t k = 1; k < moments.size(); k++) if (b < moments[k].second.size()) for (int d = 0; d < 2; d++) sorted.push_back(moments[k].second[b][d]);
+        for (size_t k = 1; k < moments.size(); k++) for (int d = 0; d < 2; d++) sorted.push_back(moments[k].force[b][d]);
         if (sorted.size() < 6) return;
         std::sort(sorted.begin(), sorted.end());
         low = std::min(0.0, sorted[sorted.size() / 50]); high = std::max(0.0, sorted[sorted.size() - 1 - sorted.size() / 50]);
         if (!(high > low)) continue;
-        for (size_t k = from; k < moments.size(); k++) for (int d = 0; d < 3; d++) mean[d] += moments[k].second[b][d] / (moments.size() - from);
+        for (size_t k = from; k < moments.size(); k++) for (int d = 0; d < 3; d++) mean[d] += moments[k].force[b][d] / (moments.size() - from);
         ImGui::SetCursorPosX(pad);
         const std::string name = info.bodies.size() > 1 && line ? "On the line " + std::to_string(line - graph.expressions.data() + 1) + ": " : "";
         ImGui::TextUnformatted((name + "Force " + withUnit(mean[0], unit, 3) + " to the right, " + withUnit(mean[1], unit, 3) + " up").c_str());
@@ -559,7 +630,7 @@ void UI::gasForces(float width) {
         list->AddLine(place(0, 0), place(info.span, 0), color(theme_.text, 0.25f));
         for (int d = 0; d < 2; d++) {
             std::vector<ImVec2> points;
-            for (size_t k = 1; k < moments.size(); k++) points.push_back(place(moments[k].first, moments[k].second[b][d]));
+            for (size_t k = 1; k < moments.size(); k++) points.push_back(place(moments[k].time, moments[k].force[b][d]));
             list->AddPolyline(points.data(), (int)points.size(), color(theme_.palette[d ? 1 : 0]), 0, 1.5f * scale_);
         }
         list->AddLine({place(simTime_, 0).x, p.y}, {place(simTime_, 0).x, p.y + height}, color(theme_.text, 0.5f));
@@ -602,8 +673,9 @@ void UI::gasLabels() {
             list->AddText({q.x + (q.x - middle.x) / away * (size.x / 2 + 8 * scale_) - size.x / 2, q.y + (q.y - middle.y) / away * (size.y / 2 + 8 * scale_) - size.y / 2}, color(theme_.text, 0.75f), t.c_str());
         }
     }
+    materialGraph();
     if (!g.view || !g.view->a) return;
-    static const char* const titles[] = {"", "Hotter than the air outside", "Speed", "Whirls", "Pressure over the one outside", "Change of the density"}, * const units[] = {"", " \xC2\xB0""C", "m/s", " 1/s", "Pa", " 1/m"};
+    const char* const titles[] = {"", g.view->heats ? "Temperature" : "Hotter than the air outside", "Speed", "Whirls", "Pressure over the one outside", "Change of the density"}, * const units[] = {"", " \xC2\xB0""C", "m/s", " 1/s", "Pa", " 1/m"};
     const int show = g.view->show;
     if (show != GasView::Dye && settings.showLegend) {
         const float margin = 16 * scale_, line = ImGui::GetTextLineHeight(), pad = 8 * scale_, height = 12 * scale_, w = std::min(220 * scale_, area_.width * 0.5f);
@@ -616,7 +688,8 @@ void UI::gasLabels() {
             list->AddRectFilledMultiColor({a.x + w * i / 32, a.y}, {a.x + w * (i + 1) / 32, a.y + height}, at(i), at(i + 1), at(i + 1), at(i));
         }
         const auto value = [&](double v) { return show == GasView::Speed || show == GasView::Pressure ? withUnit(v, units[show], 3) : text("%.4g", v) + units[show]; };
-        const std::string low = value(two ? -g.view->most : 0), high = value(g.view->most);
+        const double middle = show == GasView::Heat && g.view->heats ? g.view->kelvin - 273.15 : 0;
+        const std::string low = value(middle + (two ? -g.view->most : 0)), high = value(middle + g.view->most);
         const float y = a.y + height + 3 * scale_;
         list->AddText({a.x, y}, color(theme_.text, 0.8f), low.c_str());
         list->AddText({a.x + w - ImGui::CalcTextSize(high.c_str()).x, y}, color(theme_.text, 0.8f), high.c_str());
@@ -627,8 +700,8 @@ void UI::gasLabels() {
     const glm::dvec2 place = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_), in = (place - glm::dvec2(g.view->low)) / glm::dvec2(g.view->high - g.view->low) * glm::dvec2(g.view->c[0], g.view->c[1]);
     if (!(in.x >= 0 && in.y >= 0 && in.x < g.view->c[0] && in.y < g.view->c[1])) return;
     const size_t n = (size_t)in.x + (size_t)g.view->c[0] * (size_t)in.y;
-    if (g.view->cover && (*g.view->cover)[n] > 200) return;
     const GasFrame& f = g.view->part > 0.5f && g.view->b ? *g.view->b : *g.view->a;
+    if (g.view->cover && (*g.view->cover)[n] > 200) { if (g.view->heats && !f.part[Warm].empty()) mouseLabel({"T = " + text("%.4g", f.value(Warm, n) + g.view->kelvin - 273.15) + units[1]}); return; }
     std::vector<std::string> texts = {"v = " + withUnit(std::hypot(f.value(SpeedX, n), f.value(SpeedY, n)), "m/s", 3) + "   (" + withUnit(f.value(SpeedX, n), "m/s", 2) + ", " + withUnit(f.value(SpeedY, n), "m/s", 2) + ")", "p = " + withUnit(f.value(Press, n), "Pa", 3) + " over the one outside"};
     if (!f.part[Warm].empty()) texts.push_back("T = " + text("%.4g", f.value(Warm, n) + g.view->kelvin - 273.15) + units[1]);
     mouseLabel(texts);

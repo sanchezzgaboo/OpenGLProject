@@ -179,6 +179,7 @@ A gas that can be compressed, calculated once and played later. [How it works, a
 | Stage | What can be done with it | New mathematics | Compare with | Size |
 |---|---|---|---|---|
 | S1. Films in 2D and 3D (done) | Smoke tunnels, flames, explosions, supersonic air | Complete Navier-Stokes, TENO5 and HLLC | Tubes, whirls, a wedge, a cylinder in a channel | Large |
+| S7. The solids become warm (done) | Chips, heat sinks and houses in a film, with conduction, radiation, sun and fans. The studies Air and Smoke are now one | Heat of the solids together with the one of the gas, and a slower sound that does not change the temperature | Layers, a closed box, a warm wall, a bar in a wind | Medium |
 | S2. The graphics card calculates | The same films about ten times faster, so fine 3D takes minutes | The same formulas in shaders, in short parts so the screen never waits | The one of the processor | Large |
 | S3. Small bricks only where they are needed | Forces of small solids and thin shocks, with the same memory | Blocks of bricks of several sizes | The same cases | Large |
 | S4. Solids that move | A fan that turns, a door that closes, the wing of a bird | Walls with a speed | A cylinder that oscillates | Medium |

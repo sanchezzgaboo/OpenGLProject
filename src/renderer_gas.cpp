@@ -124,7 +124,7 @@ void Renderer::drawGas(const View2D& view, const Viewport& v) {
     glm::vec3 colors[9];
     for (int i = 0; i < 9; i++) colors[i] = gasColor(g.show, i / 8.0);
     glUniform3fv(glGetUniformLocation(p, "u_colors"), 9, &colors[0].x);
-    set(p, "u_solid", g.cover ? 1.0f : 0.0f);
+    set(p, "u_solid", g.cover ? 1.0f : 0.0f); set(p, "u_heats", g.heats ? 1.0f : 0.0f);
     set(p, "u_empty", g.a ? 0.0f : 1.0f);
     set(p, "u_phase", (float)((g.a ? g.a->time : 0) / std::max(g.lapse, 1e-300) * 0.05 + 0.05 * g.part - std::floor((g.a ? g.a->time : 0) / std::max(g.lapse, 1e-300) * 0.05)));
     set(p, "u_ink", glm::vec3(0.62f, 0.66f, 0.72f));
@@ -167,7 +167,7 @@ void Renderer::drawCloud(const View3D& view, const glm::mat4& mvp, const Theme& 
     bind(p, "u_cover", 4, GL_TEXTURE_3D, gasCover_);
     glActiveTexture(GL_TEXTURE0);
     set(p, "u_inverse", glm::inverse(mvp)); set(p, "u_eye", eye); set(p, "u_low", low); set(p, "u_high", high); set(p, "u_size", glm::vec3(g.c[0], g.c[1], g.c[2]));
-    set(p, "u_solid", g.cover ? 1.0f : 0.0f);
+    set(p, "u_solid", g.cover ? 1.0f : 0.0f); set(p, "u_heats", g.heats ? 1.0f : 0.0f);
     const GasFrame &fa = *g.a, &fb = g.b ? *g.b : *g.a;
     set(p, "u_scaleA", glm::vec3(fa.high[Smoke1], fa.high[Smoke2], fa.high[Smoke3])); set(p, "u_scaleB", glm::vec3(fb.high[Smoke1], fb.high[Smoke2], fb.high[Smoke3]));
     const int channel = channelOf(g.show);

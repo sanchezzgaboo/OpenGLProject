@@ -18,13 +18,14 @@ public:
         double sees = 293.15, conducts = 0;      // it gives conducts (kelvin - sees) watts. When it is much hotter, "sees" is only the number that makes it so
     };
     std::vector<Face> faces;
-    // body: of each brick, or -1. emits: of each body
+    // body: of each brick, or -1. emits: of each body. With one brick along z between two mirrors it is a plane: the bodies never end along z
     Radiation(const std::vector<double> (&lines)[3], const std::vector<short>& body, const std::vector<double>& emits, const Side (&sides)[3][2], int rays = 3000000);
     void exchange(double tolerance = 1e-5, int most = 8);      // "sees" and "conducts", from the temperatures
     // Watts of the sun that each face takes. to: towards it, a unit vector. power: W/m2 across its rays. takes, clear: of each body, the part that its
     // surface takes and the part that goes through it. What is given back goes in all directions, and leaves through what is clear
     std::vector<double> sunlight(const double (&to)[3], double power, const std::vector<double>& takes, const std::vector<double>& clear) const;
     double watts(const Face& f) const { return f.conducts * (f.kelvin - f.sees); }
+    std::vector<double>& shines() { return leaves; }           // W/m2 of each face, where the next exchange starts
 private:
     std::vector<double> grid[3];
     std::vector<short> owner;

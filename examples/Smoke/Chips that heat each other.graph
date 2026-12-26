@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Three chips of 8 W on a board, and a fan that sends air over them. All give the same heat, but the air arrives at the last one already warm, so it is the hottest. In the film the solids become warm many times faster than the real ones. Choose Smoke or Speed to see why.
+Materials study=5 unit=1 show=1 detail=0 arrives=1.5 sides=2 x0=-6 x1=12 y0=-1.2 y1=5 depth=4 pace=12
+color=4 at_part=block at_of=plastic at_w=15 at_h=0.4 at_depth=4 at_x=3 at_y=0 at_conduction=0.8 : Board
+color=1 at_part=block at_of=silicon at_w=1.6 at_h=0.8 at_depth=4 at_x=-2 at_y=0.6 at_watts=8 : First chip
+color=2 at_part=block at_of=silicon at_w=1.6 at_h=0.8 at_depth=4 at_x=2 at_y=0.6 at_watts=8 : Second chip
+color=3 at_part=block at_of=silicon at_w=1.6 at_h=0.8 at_depth=4 at_x=6 at_y=0.6 at_watts=8 : Third chip

@@ -23,6 +23,7 @@ uniform sampler3D u_smokeA, u_smokeB;    // three colors, and the light that arr
 uniform sampler3D u_valueA, u_valueB;    // what is seen: heat, speed...
 uniform sampler3D u_cover;
 uniform float u_solid;
+uniform float u_heats;                   // 1: the solids also have a temperature
 uniform vec3 u_scaleA, u_scaleB;         // of the smoke
 uniform vec2 u_scale;                    // of the values of A and B
 uniform float u_signed;
@@ -64,7 +65,21 @@ void main() {
     for (int i = 0; i < 220 && place < end && open > 0.015; i++, place += size) {
         vec3 at = (u_eye + place * direction - u_low) / whole;
         float wall = u_solid > 0.5 ? texture(u_cover, at).r : 0.0;
-        if (wall > 0.55) break;
+        if (wall > 0.55) {
+            if (u_heats < 0.5 || u_show != 1) break;
+            // The surface is between this step and the one before
+            float out1 = max(place - size, start), in1 = place;
+            for (int k = 0; k < 6; k++) { float m = 0.5 * (out1 + in1); if (texture(u_cover, (u_eye + m * direction - u_low) / whole).r > 0.5) in1 = m; else out1 = m; }
+            at = (u_eye + in1 * direction - u_low) / whole;
+            vec3 e = 1.0 / u_size, n = vec3(0.0);
+            for (int k = 0; k < 3; k++) { vec3 d = vec3(0.0); d[k] = e[k]; n[k] = texture(u_cover, at - d).r - texture(u_cover, at + d).r; }
+            n = length(n) > 1e-3 ? normalize(n) : -direction;
+            vec3 deeper = at - 0.75 * n * e;
+            float t = mix(valueOf(texture(u_valueA, deeper).r, u_scale.x), valueOf(texture(u_valueB, deeper).r, u_scale.y), u_part) / u_most;
+            color += open * paint(0.5 + 0.5 * t) * (0.55 + 0.5 * max(dot(n, normalize(vec3(0.35, 0.85, 0.45))), 0.0) + 0.2 * max(-dot(n, direction), 0.0));
+            open = 0.0;
+            break;
+        }
         // What is half inside of a solid is not air, and it would be seen as dots over it
         float length1 = size / longest * (1.0 - smoothstep(0.0, 0.4, wall));
         if (u_show == 0) {
