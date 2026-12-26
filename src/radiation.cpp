@@ -9,6 +9,8 @@ static const double SIGMA = 5.670374419e-8;      // of Stefan and Boltzmann, W/(
 static double fourth(double t) { return t * t * t * t; }
 
 Radiation::Radiation(const std::vector<double> (&lines)[3], const std::vector<short>& body, const std::vector<double>& emits, const Side (&sides)[3][2], int rays) {
+    for (int d = 0; d < 3; d++) grid[d] = lines[d];
+    owner = body;
     const int c[] = {(int)lines[0].size() - 1, (int)lines[1].size() - 1, (int)lines[2].size() - 1}, along[] = {1, c[0], c[0] * c[1]};
     std::vector<int> index[3][2];                // the face of each solid brick
     for (int d = 0; d < 3; d++) for (auto& v : index[d]) v.assign(body.size(), -1);
@@ -107,6 +109,59 @@ void Radiation::exchange(double tolerance, int most) {
         if (!(all[a] > 0) || !(f.emits > 0)) continue;
         const double c = f.area * f.emits / (1 - f.emits);
         f.sees = std::pow(arrives(a) / all[a] / SIGMA, 0.25);
-        f.conducts = c * all[a] / (c + all[a]) * SIGMA * (f.kelvin * f.kelvin + f.sees * f.sees) * (f.kelvin + f.sees);
+        const double most = c * all[a] / (c + all[a]) * SIGMA;
+        if (f.kelvin > 1.3 * f.sees) {           // the slope there, or the temperature would jump from one side to the other
+            const double gives = most * (fourth(f.kelvin) - fourth(f.sees));
+            f.conducts = 4 * most * f.kelvin * f.kelvin * f.kelvin; f.sees = f.kelvin - gives / f.conducts;
+        } else f.conducts = most * (f.kelvin * f.kelvin + f.sees * f.sees) * (f.kelvin + f.sees);
     } });
+}
+
+std::vector<double> Radiation::sunlight(const double (&to)[3], double power, const std::vector<double>& takes, const std::vector<double>& clear) const {
+    const int n = (int)faces.size(), c[] = {(int)grid[0].size() - 1, (int)grid[1].size() - 1, (int)grid[2].size() - 1}, many = 64;
+    std::vector<double> direct(n, 0), taken(n, 0), back(n, 0);
+    parallelFor((n + 255) / 256, [&](int block) { for (int a = block * 256; a < std::min(n, (block + 1) * 256); a++) {
+        const Face& f = faces[a];
+        const double facing = (f.up ? 1 : -1) * to[f.axis];
+        if (!(facing > 1e-9) || clear[owner[f.solid]] > 0) continue;
+        const int e = (f.axis + 1) % 3, g = (f.axis + 2) % 3, start[] = {f.air % c[0], f.air / c[0] % c[1], f.air / c[0] / c[1]};
+        double sum = 0;
+        for (int r = 0; r < many; r++) {
+            int at[] = {start[0], start[1], start[2]};
+            double place[3], next[3];
+            place[f.axis] = grid[f.axis][at[f.axis] + !f.up];
+            place[e] = grid[e][at[e]] + (r % 8 + 0.5) / 8 * (grid[e][at[e] + 1] - grid[e][at[e]]); place[g] = grid[g][at[g]] + (r / 8 + 0.5) / 8 * (grid[g][at[g] + 1] - grid[g][at[g]]);
+            const auto reach = [&](int d) { next[d] = std::fabs(to[d]) > 1e-12 ? (grid[d][at[d] + (to[d] > 0)] - place[d]) / to[d] : 1e30; };
+            for (int d = 0; d < 3; d++) reach(d);
+            double light = 1;
+            int last = -1;
+            while (light > 0) {
+                const int d = next[0] < next[1] ? next[0] < next[2] ? 0 : 2 : next[1] < next[2] ? 1 : 2;
+                at[d] += to[d] > 0 ? 1 : -1;
+                if (at[d] < 0 || at[d] >= c[d]) break;
+                const int body = owner[at[0] + c[0] * (at[1] + c[1] * at[2])];
+                if (body >= 0 && body != last) light *= clear[body];
+                last = body;
+                reach(d);
+            }
+            sum += light / many;
+        }
+        direct[a] = sum * facing * power * f.area;
+    } });
+    // The light that is given back, from face to face
+    const double large = power;
+    for (int k = 0; k < 200; k++) {
+        double change = 0;
+        for (int a = 0; a < n; a++) {
+            const int body = owner[faces[a].solid];
+            double arrives = direct[a];
+            for (size_t i = first[a]; i < first[a + 1]; i++) arrives += weight[i] * back[other[i]];
+            const double part = clear[body] > 0 ? 1 : takes[body], now = (1 - part) * arrives / faces[a].area;
+            taken[a] = clear[body] > 0 ? 0 : part * arrives;
+            change = std::max(change, std::fabs(now - back[a]));
+            back[a] = now;
+        }
+        if (change < 1e-6 * large) break;
+    }
+    return taken;
 }

@@ -21,7 +21,7 @@ struct SolidSolution {
     MaterialRequest request;
     FemProblem problem;                          // the same parts, with their materials and circuits
     std::string error, warning;
-    struct Part { double volume = 0, mean = 0, highest = 0, core = 0, lost = 0, dense = 0, coldest = 0, hottest = 0, warm = 0; glm::dvec3 force{0}; double gives = 0, room = 0, breathes = 0, indoors = 0, breeze = 0, radiates = 0, blows = 0, pressure = 0, age = 0; bool alone = true, body = false, solid = false; };      // lost: watts of its currents. dense: its largest one, in A/m2. solid: they are induced. warm: its mean temperature. gives: watts to the air. Of the air of a room: its m3, the m3/s that enter, its mean temperature and its mean speed
+    struct Part { double volume = 0, mean = 0, highest = 0, core = 0, lost = 0, dense = 0, coldest = 0, hottest = 0, warm = 0; glm::dvec3 force{0}; double gives = 0, room = 0, breathes = 0, indoors = 0, breeze = 0, radiates = 0, sun = 0, blows = 0, pressure = 0, age = 0; bool alone = true, body = false, solid = false; };      // lost: watts of its currents. dense: its largest one, in A/m2. solid: they are induced. warm: its mean temperature. gives: watts to the air. Of the air of a room: its m3, the m3/s that enter, its mean temperature and its mean speed
     std::vector<Part> parts;                     // of the request
     // A coil, or several that are joined in series
     struct Coil { int winding = -1; std::vector<int> parts; std::complex<double> amperes = 0, volts = 0, linkage = 0; double resistance = 0, load = 0, gives = 0, direct = 0, near = 0; };      // direct: its resistance for a constant current. near: watts that the field of all the turns makes in its wires
@@ -50,7 +50,7 @@ struct SolidSolution {
     std::vector<float> pressure;                 // Pa of each brick, or NAN
     double lowest = 0, pushes = 0;               // limits of it
     std::vector<float> age;                      // seconds since the air of each brick entered in its room, or NAN. Or empty
-    double oldest = 0, radiates = 0;             // radiates: watts of all the parts, inside of "cooled"
+    double oldest = 0, radiates = 0, sun = 0;    // radiates: watts of all the parts, inside of "cooled". sun: the ones that they take from it
     glm::dvec3 force{0}, torque{0}, balance{0};  // N and N m of all the parts, around the origin, and their center of mass in the graph
     glm::dvec3 partsLow{0}, partsHigh{0};        // the box of the solid ones
     double mass = 0;                             // kg

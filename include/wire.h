@@ -8,12 +8,14 @@
 struct Gauge {
     double copper = 0;                           // diameter of the metal of one strand, in metres. 0: no gauge was written
     int strands = 1;                             // insulated and twisted together (Litz wire), when there are more than one
+    double wide = 0;                             // of a foil, in metres: each turn is a sheet as tall as the coil, and "copper" is its thickness. 0: a round wire
     double strand() const;                       // diameter with its enamel
     double outer() const;                        // of the whole wire
     double area() const;                         // of the metal of all its strands
 };
 double gaugeDiameter(double awg);                // in metres
-// "AWG 24", "24 AWG" or a diameter in mm. value: calculates a formula. 0 when it cannot be read
+bool isFoil(const std::string& text);            // "foil 0.2"
+// "AWG 24", "24 AWG", "foil 0.2" or a diameter in mm. value: calculates a formula. 0 when it cannot be read
 double wireDiameter(const std::string& text, double (*value)(const std::string&, void*), void* context);
 
 // How the turns are placed: complete layers, one over the other
@@ -33,6 +35,9 @@ double layerCapacitance(const Gauge& wire, double turns, int each, double first)
 // mu: relative permeability. Its imaginary part is what the field of all the turns loses in them (proximity)
 struct Wound { double skin = 1; std::complex<double> mu = 1; };
 Wound woundMaterial(double diameter, double fill, double conductivity, double hertz);
+// The same for sheets, exact when the field goes along them (Dowell, 1966). With both, each layer has what its own current and the one of the others lose in it
+Wound woundFoil(double thickness, double fill, double conductivity, double hertz);
+Wound woundOf(const Gauge& wire, double fill, double conductivity, double hertz);
 // Conductivity for heat across the wires, that are in enamel (Hashin and Shtrikman)
 double woundHeat(double metal, double fill);
 

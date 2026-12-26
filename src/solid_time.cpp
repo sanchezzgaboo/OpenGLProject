@@ -36,7 +36,7 @@ std::shared_ptr<SolidSolution> SolidMovie::at(int k) const {
     }
     spread(f.heat, s->heat, 0); spread(f.degrees, s->degrees, NAN); spread(f.pressure, s->pressure, NAN);
     s->parts = f.parts; s->coils = f.coils;
-    s->radiates = 0; for (const auto& p : s->parts) s->radiates += p.radiates;
+    s->radiates = s->sun = 0; for (const auto& p : s->parts) { s->radiates += p.radiates; s->sun += p.sun; }
     s->induced = f.induced; s->dense = f.dense; s->coldest = f.coldest; s->hottest = f.hottest; s->watts = f.watts; s->cooled = f.cooled;
     s->energy = f.energy; s->core = f.core; s->lost = f.lost; s->highest = f.highest; s->lowest = f.lowest; s->pushes = f.pushes;
     return s;

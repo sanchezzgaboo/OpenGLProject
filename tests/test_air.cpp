@@ -143,6 +143,30 @@ static void heater(int) {
     check("Nothing is colder than outside", r->coldest > 9.9, text("%.4g", r->coldest));
 }
 
+// A closed room with a window of glass, at the sun. And one that has mineral wool inside of its bricks
+static void glass(int) {
+    double inside[3];
+    for (const int k : {0, 1, 2}) {
+        Scene s(0);
+        const double h = 35 * 0.017453292519943295;
+        s.r.options.celsius = 10;
+        if (k < 2) s.r.options.light = 800.0 * glm::dvec3(std::cos(h), std::sin(h), 0);
+        sizes(s.add(BuildPart::Room, "brick"), 5, 2.8, 4); s.r.parts[0].thick = 0.15;
+        if (k == 2) { sizes(s.add(BuildPart::Room, "wool"), 4.7, 2.5, 3.7); s.r.parts[1].thick = 0.1; }
+        if (k == 1) { sizes(s.add(BuildPart::Block, "air"), 0.4, 1.5, 2.5, {2.425, 0.2, 0}); sizes(s.add(BuildPart::Block, "glass"), 0.02, 1.5, 2.5, {2.42, 0.2, 0}); }
+        if (k == 2) sizes(s.add(BuildPart::Block, "air", {{"watts", 500}}), 0.4, 0.6, 1, {-1.6, -0.7, 0});
+        const auto r = s.solve();
+        const auto& p = r->parts[k == 2 ? 1 : 0];
+        inside[k] = p.indoors - 10;
+        std::printf("   %.4g degrees over the outside, sun %.4g W, radiated %.4g W, given %.4g W\n", inside[k], r->sun, r->radiates, r->cooled);
+        check("Nothing is colder than outside", r->coldest > 9.9, text("%.4g", r->coldest));
+        if (k < 2) check("The heat of the sun leaves", std::fabs(r->cooled / r->sun - 1) < 0.06, text("%.4g of %.4g W", r->cooled, r->sun));
+        // 500 W through all the surface in the middle of the wool, with the layers of air of a building code: 0.13 and 0.04 m2 K / W
+        if (k == 2) { const double area = 2 * (4.6 * 2.4 + 4.6 * 3.6 + 2.4 * 3.6) - 4.6 * 3.6, U = 1 / (0.13 + 0.1 / 0.04 + 0.15 / 0.7 + 0.04); check("Wool inside of the bricks", std::fabs(inside[k] / (500 / (U * area)) - 1) < 0.3, text("%.4g degrees, by the formula %.4g", inside[k], 500 / (U * area))); }
+    }
+    check("The window heats the room", inside[1] > 1.3 * inside[0], text("%.4g and %.4g degrees", inside[1], inside[0]));
+}
+
 // The same bricks for another program, and what this one has with them: tests_air export folder. See benchmarks/flow
 static void write(const std::string& folder, const std::string& name, const FlowProblem& f) {
     FILE* out = std::fopen((folder + "/" + name + ".txt").c_str(), "w");
@@ -216,7 +240,7 @@ int main(int count, char** given) {
     const std::string only = count > 1 ? given[1] : "";
     if (only == "export" && count > 2) { comparisons(given[2]); return 0; }
     const auto run = [&](const char* name, void (*work)(int)) { if (only.empty() || only == name) work(0); };
-    run("still", still); run("black", black); run("fins", fins); run("fan", fan); run("house", house); run("dart", dart); run("cools", cools); run("heater", heater);
+    run("still", still); run("black", black); run("fins", fins); run("glass", glass); run("fan", fan); run("house", house); run("dart", dart); run("cools", cools); run("heater", heater);
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;
 }

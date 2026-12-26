@@ -16,6 +16,7 @@ struct NamedMaterial {
     double angle = NAN;                          // of a magnet, in degrees
     double density = 0;                          // kg/m3
     double emits = 0.9;                          // emissivity of its surface
+    double takes = 0.7, clear = 0;               // part of the light of the sun that its surface takes, and that goes through it
 };
 const std::vector<NamedMaterial>& materialList();
 const NamedMaterial& findMaterial(const std::string& id);    // copper when it does not exist
@@ -30,6 +31,7 @@ struct MaterialOptions {
     std::string depth, frequency, outsideX, outsideY, air, cooling;
     // Waves. The one that arrives (V/m, and its direction in degrees), and if E is in the plane
     std::string arrives, direction;              // of the air: the wind, in m/s
+    std::string sun, high, from;                 // of the air: W/m2 of the sun, degrees over the horizon, and from where. 0: from the right, 90: from the front
     bool flat = false;
     // In time, for the magnetic study and the heat. span: seconds. steps: empty for the usual ones. plot: what the graph of below has, 0 for nothing
     bool evolves = false;
@@ -54,6 +56,7 @@ struct MaterialOptions {
     double strength = 0, angle = 0;              // of that wave, in radians
     double length = 0, hertz = 0, celsius = 20, exchange = 10;
     glm::dvec2 outside{0};
+    glm::dvec3 light{0};                         // towards the sun, with its W/m2
 
     std::string text() const;
     void set(const std::string& name, const std::string& value);

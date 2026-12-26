@@ -13,7 +13,7 @@
 struct FlowProblem {
     std::vector<double> lines[3];                // faces of the bricks, in metres. One brick along z is a flow in the plane
     std::vector<short> body;                     // of each brick, x first: -1 for the air, or its position in "bodies"
-    struct Body { double conduction = 1, capacity = 2e6, watts = 0; bool fixed = false; double temperature = 0, emits = 0; };        // watts: of all of it. emits: part of the heat of a black body that its surface radiates
+    struct Body { double conduction = 1, capacity = 2e6, watts = 0; bool fixed = false; double temperature = 0, emits = 0, takes = 0.7, clear = 0; };        // watts: of all of it. emits: part of the heat of a black body that its surface radiates. takes, clear: part of the light of the sun that stays in its surface, and that goes through it
     std::vector<Body> bodies;
     std::vector<float> heat;                     // W/m3 of each brick, also of the air, more than the ones of the bodies. Or empty
     std::vector<float> begins;                   // temperature of each brick at the beginning, or NAN for the usual one. Or empty
@@ -27,6 +27,7 @@ struct FlowProblem {
     glm::dvec3 slides[3][2] = {};
     double warm[3][2] = {{NAN, NAN}, {NAN, NAN}, {NAN, NAN}};     // temperature of a wall. NAN: no heat goes through it
     glm::dvec3 wind{0}, gravity{0};
+    glm::dvec3 sun{0};                           // towards it, with a length of W/m2
     double air = 20;                             // temperature of what enters
     double density = 1.2, viscosity = 1.5e-5, conduction = 0.026, capacity = 1206;    // kg/m3, m2/s, W/(m K), J/(m3 K)
     double expansion = NAN;                      // 1 / K. NAN: of a gas at that temperature
@@ -39,7 +40,7 @@ struct FlowState {
     std::vector<double> u[3];                    // through the lower face of each brick, m/s
     std::vector<double> p, t;                    // pressure in Pa without the weight of the air, and degrees
     std::vector<float> swirl;                    // viscosity by the one of the air
-    struct Body { glm::dvec3 push{0}, drag{0}, torque{0}; double gives = 0, radiates = 0, warm = 0, hottest = -1e300; };      // forces of the pressure and of the friction, N, around the origin. gives: watts to the air. radiates: the ones that it loses as light
+    struct Body { glm::dvec3 push{0}, drag{0}, torque{0}; double gives = 0, radiates = 0, sun = 0, warm = 0, hottest = -1e300; };      // forces of the pressure and of the friction, N, around the origin. gives: watts to the air. radiates: the ones that it loses as light. sun: the ones that it takes from it
     std::vector<Body> bodies;
     struct Fan { double flow = 0, pressure = 0; };          // m3/s, and the static pressure that it makes, Pa
     std::vector<Fan> fans;                       // of each group

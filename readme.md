@@ -502,7 +502,7 @@ The part **Materials** of **Simulate** has four steps, and you can go back to an
 - **Core** is a frame of iron with its width, height, leg and depth, and an air gap. It can have one window, two (E), be open (U), or be a pot.
 - **Coil** has its turns, and goes to the first free leg of the core. **Fit to core** does it again when the core changes. It can also be round, or go around a ring. A dot is a wire whose current comes to you, and a cross one that goes away.
 - **Magnet**, **Block** and **Cylinder** are the other parts. The button with the name of the material changes it.
-- **Gauge** is the wire of a coil: `AWG 24`, or the diameter of its metal in mm. Then the thickness of the coil is calculated from its layers, with their enamel, and there is a message if it does not fit in the core. **strands** is for Litz wire, and **over the last coil by** puts a coil around the one before it.
+- **Gauge** is the wire of a coil: `AWG 24`, or the diameter of its metal in mm. `foil 0.2` is a sheet of that thickness in each turn. Then the thickness of the coil is calculated from its layers, with their enamel, and there is a message if it does not fit in the core. **strands** is for Litz wire, and **over the last coil by** puts a coil around the one before it.
 - **Size...** has the sizes of some cores that can be bought.
 - **Ready-made** has transformers and inductors, with and without the gauge of their wires, a solenoid with a plunger, and a toroid.
 - In the 2D cut, drag a part to move it, with the coils that it has, and drag its points to change its sizes. All the sizes can have sliders.
@@ -530,7 +530,7 @@ Draw the core and one or two coils, write their turns and their gauge, and choos
 
 - **Transformer**: the resistance of each coil, the leakage of each one, the inductance and the resistance of the core, and the ideal transformer. Also the voltage with and without the load, the regulation, the losses and the efficiency.
 - **Inductor**: its resistance, its inductance, the losses of the core, and the inductance that is left over a constant current. The point is where it has lost 10 %, which is how the makers of cores give the saturation.
-- With **Square**, the voltage is the one of a converter, on for a part of each half turn, and the losses of the core are the ones of a triangle (iGSE).
+- With **Square**, the voltage is the one of a converter, on for a part of each half turn, the losses of the core are the ones of a triangle (iGSE), and the ones of the wires have all the frequencies of the current.
 - **Contact** of a core is the very thin gap that is left between its two halves. With 0.02 mm, a core of ferrite without a gap has only half of its inductance.
 - **Capacitance** between the layers of each coil and from one coil to the other, and the frequency where they resonate, for coils with a gauge. It is a formula, compared with finite elements and not with a real coil.
 - **Copy for SPICE** has the same circuit as a text, to paste it in another simulator.
@@ -545,10 +545,11 @@ How it was checked. [More, and how it works](docs/FEM.md#the-circuit-of-a-transf
 | The same | data sheets of TDK. Another maker gives 7 % more than TDK for the same core | 2 to 12 % more |
 | Current where a core saturates | data sheet of TDK, at 100 degrees | 3 % |
 | Resistance of 36 wires up to 300 kHz | FEMM, with each wire drawn | 1 to 5 % |
+| Resistance of coils of foil, with a sine and with a square current | formula of Dowell | 2 to 9 % |
 | Leakage of two coils | NGSolve | 2 % |
 | Currents, voltages and losses with a load | the complete field in 3D with its load | 0.2 % |
 
-It is not a measured transformer. What it does not have: the capacitance to the core, the hysteresis, more than two coils, and foil windings. The losses of the core come from a formula for a sine, and these formulas can easily be wrong by 30 %.
+It is not a measured transformer. What it does not have: the capacitance to the core, the hysteresis, more than two coils, and what a foil loses next to a gap. The losses of the core come from a formula for a sine, and these formulas can easily be wrong by 30 %.
 
 ### Induced currents and heat in 3D
 
@@ -712,6 +713,8 @@ The study **Air**, in 3D, is for how the air moves, the heat that it takes, and 
 - **Fan that has to push between fins**. A real fan gives less air when it has to push. Write the pressure that stops it, from the data of its maker.
 - **How fresh the air of a house is**. The colors are how long ago the air of each place entered. The corners with old air have more dust and CO2.
 - **House** with the wind across it, with a heater, and at night. Its walls are a **Room**, a window is a **Block** of air through a wall, and you can hide it to close it. Write your own sizes to have your house.
+- **Room heated by the sun**, through a window of glass. **Sun** has its power, its height and where it is, and each part takes a part of it.
+- **House with insulated walls**. A wall of several layers is one **Room** inside of another one.
 - **Dart** with and without its flights. The panel says where the force of the air is, and if it straightens the dart.
 
 How to use it: choose **Air** in the third step, **Field**. **Wind** is the air that arrives and its angle. A **Heat sink**, a **Room** and a **Fan** are in the list to add parts, and a part with **Heat** has its watts. **Swirls** has one option for small things, one for rooms and one for bodies in the wind. With **In time** it begins with a temperature and you can play it.
@@ -1137,7 +1140,9 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - [x] Circuit of a transformer and an inductor from their core, turns and gauge
 - [x] Air, fans and ventilation in 3D, also in time
 - [x] Losses of a core with a square voltage, and the contact between its two halves
-- [ ] Radiation of heat, and fans with their curve ([road](docs/ROADMAP.md#air-and-heat))
+- [x] Radiation of heat, fans with their curve, and the sun through windows
+- [x] Windings of foil, and the losses of the wires with a square voltage
+- [ ] Doors, a plan as a picture, and a dart that flies ([road](docs/ROADMAP.md#air-and-heat))
 - [ ] What the circuit of a transformer does not have ([road](docs/ROADMAP.md#what-the-circuit-of-a-transformer-does-not-have))
 - [ ] Any shape in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
 - [ ] Tables of data

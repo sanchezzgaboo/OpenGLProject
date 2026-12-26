@@ -98,6 +98,8 @@ struct FlowSolver::Work {
     bool hot = false, lifts = false;
     std::unique_ptr<Radiation> rays;
     std::vector<int> seen[3];                    // the surface that is at each face, or -1
+    std::vector<double> felt;                    // the temperature that lifts the air
+    std::vector<double> lit;                     // watts of the sun in each surface, or empty
     std::vector<double> inner, outer;            // W/K from each surface to the center of its solid, and to the one of its air
     std::vector<int> blows[3];                   // the fan with a pressure of each face, or -1
     std::vector<std::vector<int>> sealed;        // cells of air that nothing joins to the outside: their pressure can be any one
@@ -146,6 +148,8 @@ FlowSolver::FlowSolver(const FlowProblem& problem) : w(new Work) {
     for (const double v : w->heat) w->hot = w->hot || v != 0;
     for (const auto& b : f.bodies) w->hot = w->hot || (b.fixed && b.temperature != f.air);
     for (int d = 0; d < 3; d++) for (int e = 0; e < 2; e++) w->hot = w->hot || (f.side[d][e] == FlowProblem::Wall && std::isfinite(f.warm[d][e]) && f.warm[d][e] != f.air);
+    const double shines = glm::length(f.sun);
+    w->hot = w->hot || shines > 0;
     w->lifts = w->hot && glm::length(f.gravity) > 0;
     // The faces where the velocity is known
     for (int d = 0; d < 3; d++) {
@@ -170,7 +174,7 @@ FlowSolver::FlowSolver(const FlowProblem& problem) : w(new Work) {
         w->known[v.axis][q] = !(v.pressure > 0); s.u[v.axis][q] = v.pressure > 0 ? 0.5 * v.speed : v.speed;
         if (v.pressure > 0) { if (w->blows[v.axis].empty()) w->blows[v.axis].assign(n, -1); w->blows[v.axis][q] = (int)(&v - f.fans.data()); }
     }
-    if (w->hot && std::any_of(f.bodies.begin(), f.bodies.end(), [](const FlowProblem::Body& b) { return b.emits > 0; })) {
+    if (w->hot && std::any_of(f.bodies.begin(), f.bodies.end(), [&](const FlowProblem::Body& b) { return b.emits > 0 || shines > 0; })) {
         Radiation::Side sides[3][2];
         for (int d = 0; d < 3; d++) for (int e = 0; e < 2; e++) {
             const bool wall = f.side[d][e] == FlowProblem::Wall;
@@ -180,6 +184,12 @@ FlowSolver::FlowSolver(const FlowProblem& problem) : w(new Work) {
         std::vector<double> emits;
         for (const auto& b : f.bodies) emits.push_back(b.emits);
         w->rays = std::make_unique<Radiation>(f.lines, f.body, emits, sides);
+        if (shines > 0) {
+            std::vector<double> takes, clear;
+            for (const auto& b : f.bodies) { takes.push_back(b.takes); clear.push_back(b.clear); }
+            const double to[] = {f.sun.x / shines, f.sun.y / shines, f.sun.z / shines};
+            w->lit = w->rays->sunlight(to, shines, takes, clear);
+        }
         for (auto& v : w->seen) v.assign(n, -1);
         w->inner.assign(w->rays->faces.size(), 0); w->outer.assign(w->rays->faces.size(), 0);
         for (size_t i = 0; i < w->rays->faces.size(); i++) {
@@ -299,7 +309,7 @@ void FlowSolver::surfaces() {
         m.outer[i] = r.area * (f.conduction + f.capacity * (m.wall[r.air] - f.viscosity) / 0.9) / half(r.air);
         if (own.fixed) { r.kelvin = own.temperature + 273.15; continue; }
         const double all = m.inner[i] + m.outer[i] + r.conducts;
-        r.kelvin = std::max((m.inner[i] * s.t[r.solid] + m.outer[i] * s.t[r.air] + r.conducts * (r.sees - 273.15)) / all + 273.15, 1.0);
+        r.kelvin = std::max((m.inner[i] * s.t[r.solid] + m.outer[i] * s.t[r.air] + r.conducts * (r.sees - 273.15) + (m.lit.empty() ? 0 : m.lit[i])) / all + 273.15, 1.0);
     } });
     m.rays->exchange();
 }
@@ -327,6 +337,11 @@ void FlowSolver::round() {
     });
     const std::vector<double> before[3] = {s.u[0], s.u[1], s.u[2]};
     const std::vector<double> cold = s.t;
+    // What lifts the air follows its temperature more slowly when nothing else moves it. The temperature itself does not wait, or a room with good walls would need thousands of rounds
+    const bool slow = m.lifts && !(m.seconds > 0) && !(glm::length(f.wind) > 0) && f.fans.empty();
+    if (slow && m.felt.size() == cold.size()) for (int q = 0; q < n; q++) m.felt[q] += 0.4 * (cold[q] - m.felt[q]);
+    else if (slow) m.felt = cold;
+    const std::vector<double>& felt = slow ? m.felt : cold;
     const auto borderOf = [&](int q) { return f.side[m.edge[q] / 2][m.edge[q] % 2]; };
 
     // The three parts of the velocity, and the heat
@@ -336,8 +351,6 @@ void FlowSolver::round() {
             if (!m.hot) return;
             surfaces();
             Seven& a = m.warmth;
-            // Slower changes, for the air that only moves because it is warm. Not with a wind or a fan: the corners far away would keep the first temperatures for hundreds of rounds
-            const double loose = m.seconds > 0 || glm::length(f.wind) > 0 || !f.fans.empty() ? 1 : m.lifts ? 0.9 : 1;
             for (int k = 1; k <= s.c[2]; k++) for (int j = 1; j <= s.c[1]; j++) for (int i = 1; i <= s.c[0]; i++) {
                 const int q = i + s.stride[1] * j + s.stride[2] * k, at[] = {i, j, k};
                 const bool air = m.kind[q] == Air;
@@ -365,6 +378,7 @@ void FlowSolver::round() {
                         const double in = m.inner[r], out = m.outer[r], light = m.rays->faces[r].conducts, both = in + out + light, g = (air ? out : in) * light / both;
                         c = in * out / both;
                         sum += g; right += g * (m.rays->faces[r].sees - 273.15);
+                        if (!m.lit.empty()) right += (air ? out : in) / both * m.lit[r];
                     }
                     if (air && airy) {
                         c += std::max(-flow, 0.0);
@@ -375,7 +389,6 @@ void FlowSolver::round() {
                 }
                 if (m.seconds > 0) { const double keeps = (air ? f.capacity : own->capacity) * m.wide[q] / m.seconds; sum += keeps; right += keeps * m.cooler[q]; }
                 if (!(sum > 0)) { a.diagonal[q] = 1; a.right[q] = cold[q]; continue; }
-                if (air && loose < 1) { right += sum * (1 / loose - 1) * cold[q]; sum /= loose; }
                 a.diagonal[q] = sum; a.right[q] = right;
             }
             a.solve(s.t, m.seconds > 0 ? 1e-3 : 1e-2, 60);
@@ -441,7 +454,7 @@ void FlowSolver::round() {
                 right -= flow * (sloped(u[third], u[first], u[second], std::fabs(x0 - x2), std::fabs(x1 - x0), to) - u[first]);
             }
             if (m.lifts) {
-                const double warm = m.kind[cells[0]] == Border ? cold[q] : m.kind[q] == Border ? cold[cells[0]] : (cold[cells[0]] * half[0] + cold[q] * half[1]) / (half[0] + half[1]);
+                const double warm = m.kind[cells[0]] == Border ? felt[q] : m.kind[q] == Border ? felt[cells[0]] : (felt[cells[0]] * half[0] + felt[q] * half[1]) / (half[0] + half[1]);
                 right -= f.gravity[d] * f.expansion * (warm - f.air) * volume;
             }
             if (m.seconds > 0) { sum += volume / m.seconds; right += volume / m.seconds * m.old[d][q]; }
@@ -555,7 +568,7 @@ void FlowSolver::results() {
             b.push += push; b.drag += drag; b.torque += glm::cross(place, push + drag);
             const double k = f.conduction + f.capacity * (m.wall[o] - f.viscosity) / 0.9;
             const int r = m.rays ? m.seen[e][std::max(q, o)] : -1;
-            if (r >= 0) { b.gives += area * (m.rays->faces[r].kelvin - 273.15 - s.t[o]) * k / other; b.radiates += m.rays->watts(m.rays->faces[r]); }
+            if (r >= 0) { b.gives += area * (m.rays->faces[r].kelvin - 273.15 - s.t[o]) * k / other; b.radiates += m.rays->watts(m.rays->faces[r]); if (!m.lit.empty()) b.sun += m.lit[r]; }
             else b.gives += area * (s.t[q] - s.t[o]) / (other / k + (own.fixed ? 0 : mine / own.conduction));
         }
     }

@@ -12,7 +12,7 @@ struct Design {
     struct Coil {
         int id = 0, number = 0;                  // of the list, and of the winding
         double turns = 0, area = 0;              // area: of its metal in m2, or 0
-        double direct = 0, ohms = 0;             // resistance with a constant current, and at this frequency
+        double direct = 0, ohms = 0;             // resistance with a constant current, and at this frequency. With a square voltage, the one that has the same losses as all its sines
         double inductance = 0;                   // with the other coil open
         std::complex<double> amperes = 0;        // the largest ones, as all the amounts that alternate
         double watts = 0;

@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A closed room of brick with a window of glass, in winter: 10 degrees outside. The light of the sun goes through the glass and heats the floor, and that heat cannot leave as light, so it stays. Move the sun with H and A, or hide the glass to open the window.
+Materials study=4 space=1 unit=0 show=1 detail=0 air=10 sun=800 high=H from=A look_plane=0 look_slice=1 look_lines=1
+color=5 at_part=room at_of=brick at_w=5 at_h=2.8 at_depth=4 at_thick=0.15 : Room
+color=6 at_part=block at_of=air at_w=0.4 at_h=1.5 at_depth=2.5 at_x=2.425 at_y=0.2 : Hole of the window
+color=1 at_part=block at_of=glass at_w=0.02 at_h=1.5 at_depth=2.5 at_x=2.42 at_y=0.2 : Glass
+color=3 min=0 max=90 step=5 : H = 35
+color=4 min=-180 max=180 step=15 : A = 0

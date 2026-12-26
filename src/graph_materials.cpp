@@ -172,7 +172,9 @@ void Graph::analyzeParts(const std::function<double(const std::string&)>& number
             const double unit = mat.unit == 0 ? 1 : mat.unit == 1 ? 0.01 : 0.001;
             p.wire.copper = wireDiameter(word("wire"), [](const std::string& t, void* f) { return (*(const std::function<double(const std::string&)>*)f)(t); }, (void*)&number);
             if (const double n = written(word("strands")) ? number(word("strands")) : 1; n >= 1 && n < 1e6) p.wire.strands = (int)std::lround(n);
-            if (!(p.wire.copper > 0)) wrong = "Its wire must be a gauge, as AWG 24, or a diameter in mm";
+            if (isFoil(word("wire"))) { p.wire.wide = p.length * unit; p.wire.strands = 1; }
+            if (!(p.wire.copper > 0)) wrong = "Its wire must be a gauge, as AWG 24, a diameter in mm, or foil 0.2";
+            else if (p.wire.wide > 0 && p.around == BuildPart::Ring) wrong = "A foil cannot go through the hole of a ring";
             else {
                 if (p.around != BuildPart::Ring && written(word("over"))) if (const double v = number(word("over")); v >= 0) p.over = v;
                 if (p.over >= 0) {
@@ -187,7 +189,7 @@ void Graph::analyzeParts(const std::function<double(const std::string&)>& number
                 p.layers = p.around == BuildPart::Ring ? layersInRing(p.wire, p.turns, p.hole * unit) : layersOf(p.wire, p.turns, p.length * unit);
                 p.thick = p.layers.thick / unit;
                 if (p.layers.count == 0) wrong = "These turns do not fit in the hole of the ring. Use fewer turns or a thinner wire";
-                else if (p.around != BuildPart::Ring && p.wire.outer() > p.length * unit) wrong = "This wire is thicker than the length of the coil";
+                else if (p.around != BuildPart::Ring && !(p.wire.wide > 0) && p.wire.outer() > p.length * unit) wrong = "This wire is thicker than the length of the coil";
             }
         }
         if (p.kind == BuildPart::Core) {
@@ -258,6 +260,11 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     const bool sources = std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) { return e.visible && ((e.inequality && !e.part && !mat.space) || (e.part && mat.space)) && (written(e.current) || (e.part && e.part->kind == BuildPart::Coil)); });
     mat.strength = option(mat.arrives, sources || mat.study == FemProblem::Air ? 0 : 1, -1e9, 1e9);
     mat.angle = option(mat.direction, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
+    {
+        const double high = option(mat.high, 45, 0, 90) * 3.14159265358979323846 / 180, from = option(mat.from, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
+        mat.light = mat.study == FemProblem::Air ? option(mat.sun, 0, 0, 1e6) * glm::dvec3(std::cos(high) * std::cos(from), std::sin(high), std::cos(high) * std::sin(from)) : glm::dvec3(0);
+        for (int k = 0; k < 3; k++) if (std::fabs(mat.light[k]) < 1e-9 * glm::length(mat.light)) mat.light[k] = 0;
+    }
     mat.outside = {option(mat.outsideX, 0, -1e9, 1e9), option(mat.outsideY, 0, -1e9, 1e9)};
     mat.celsius = option(mat.air, 20, -273, 5000);
     mat.exchange = option(mat.cooling, 10, 1e-6, 1e7);
@@ -265,7 +272,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     mat.lapse = option(mat.span, magnetic ? mat.hertz > 0 ? 5 / mat.hertz : 0.1 : 3600, 1e-12, 1e12);
     mat.on = option(mat.pulse, 100, 1, 100) / 100;
     mat.parts = option(mat.steps, 0, 0, 20000);
-    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity", "speed", "density", "pressure", "emissivity"};
+    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity", "speed", "density", "pressure", "emissivity", "absorbs"};
     for (Expression& e : expressions) {
         e.piece = nullptr; e.more.clear();
         if (!e.part && (!e.inequality || !e.function)) continue;
@@ -279,7 +286,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
         if (coil) {
             piece->amounts["turns"] = e.part->turns;
             if (e.part->wire.copper > 0) {
-                piece->amounts["wire"] = e.part->wire.copper; piece->amounts["strands"] = e.part->wire.strands;
+                piece->amounts["wire"] = e.part->wire.copper; piece->amounts["strands"] = e.part->wire.strands; if (e.part->wire.wide > 0) piece->amounts["foil"] = e.part->wire.wide;
                 piece->amounts["fill"] = e.part->fill(mat.unit == 0 ? 1 : mat.unit == 1 ? 0.01 : 0.001);
             }
             if (!piece->amounts.count("winding") && !piece->amounts.count("current")) piece->amounts["current"] = 1;

@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A transformer of 50 kHz with a square voltage. The first coil is Litz wire and the second one is a sheet of copper in each turn, for a large current. A square current has also 150 kHz, 250 kHz and more, and they use less of the metal: the panel says how many times larger the resistance is. Change the thickness of the sheet with S: near 0.1 mm it loses the least, and more copper loses more.
+Materials space=1 unit=2 stage=3 frequency=50000 square=1
+color=0 at_part=core at_shape=e at_of=ferrite at_w=42.15 at_h=42 at_leg=11.95 at_depth=14.95 : Core
+color=1 at_part=coil at_w=14 at_depth=17 at_length=26 at_winding=1 at_turns=20 at_feed=100 at_wire=0.1 at_strands=60 : Primary
+color=2 at_part=coil at_over=0.3 at_length=26 at_winding=2 at_turns=5 at_ohms=2 at_wire=foil~S : Secondary
+color=3 min=0.05 max=0.6 step=0.05 : S = 0.3

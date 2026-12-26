@@ -62,7 +62,7 @@ static void cores(int bricks) {
 
 // With a gauge the thickness of the coil is calculated. In mm
 static BuildPart wound(BuildPart p, Gauge wire, double turns) { p.wire = wire; p.turns = turns; p.layers = layersOf(wire, turns, p.length / 1000); p.thick = p.layers.thick * 1000; return p; }
-static std::map<std::string, double> amounts(const BuildPart& p, std::map<std::string, double> more) { more["turns"] = p.turns; more["wire"] = p.wire.copper; more["strands"] = p.wire.strands; more["fill"] = p.fill(1e-3); return more; }
+static std::map<std::string, double> amounts(const BuildPart& p, std::map<std::string, double> more) { more["turns"] = p.turns; more["wire"] = p.wire.copper; more["strands"] = p.wire.strands; more["fill"] = p.fill(1e-3); if (p.wire.wide > 0) more["foil"] = p.wire.wide; return more; }
 
 // Bessel functions of a complex number
 static std::complex<double> bessel(int n, std::complex<double> z) { std::complex<double> sum = 0, term = n ? z / 2.0 : 1.0; for (int k = 0; k < 200; k++) { sum += term; term *= -z * z / 4.0 / double((k + 1) * (k + 1 + n)); } return sum; }
@@ -264,6 +264,52 @@ static void layers(int) {
     check("The text for SPICE has them", t.spice().find("C1 p1 p2") != std::string::npos && t.spice().find("C4 p2 s2") != std::string::npos, 1, 0);
 }
 
+// Sheets of metal: resistance by the one of a constant current of m layers, with the exact formula of P. L. Dowell, 1966. x: thickness by the skin depth
+static double dowell(double x, int m) {
+    return x * ((std::sinh(2 * x) + std::sin(2 * x)) / (std::cosh(2 * x) - std::cos(2 * x)) + 2 * (m * m - 1) / 3.0 * (std::sinh(x) - std::sin(x)) / (std::cosh(x) + std::cos(x)));
+}
+static void foil(int) {
+    const double sigma = 5.8e7, MU0 = 4e-7 * PI, t = 0.2e-3;
+    for (const double x : {0.3, 1.0, 4.0}) for (const int m : {1, 3, 10}) {
+        const double hertz = x * x / (t * t * PI * MU0 * sigma);
+        const Wound w = woundFoil(t, 0.8, sigma, hertz);
+        char name[100]; std::snprintf(name, sizeof name, "%d sheets of %g skin depths, against Dowell", m, x);
+        // The square of a ramp from 0 to m is m^2 / 3
+        check(name, w.skin - 2 * PI * hertz * MU0 * sigma * t * t * w.mu.imag() / 0.8 * m * m / 3.0, dowell(x, m), 1e-6);
+    }
+    const Gauge sheet{0.2e-3, 1, 29.6e-3}, thick{0.3e-3, 1, 29.6e-3};
+    Problem p(50000);
+    p.add(core(42.15, 42.0, 11.95, 14.95, 0), "ferrite");
+    BuildPart a = wound(around(13, 16, 1, 29.6), sheet, 10), b = wound(around(13 + 2 * a.thick + 0.8, 16 + 2 * a.thick + 0.8, 1, 29.6), thick, 5);
+    check("A layer for each turn", a.layers.count, 10, 0); check("Thickness of ten sheets in mm", a.thick, 2.5, 1e-9);
+    p.add(a, "copper", amounts(a, {{"winding", 1}, {"feed", 100}})); p.add(b, "copper", amounts(b, {{"winding", 2}, {"ohms", 5}}));
+    const auto x = [&](const Gauge& g, double hertz) { return g.copper * std::sqrt(PI * hertz * MU0 * sigma); };
+    const Design sine = designOf(p.r, 60000);
+    check("Coil of 10 sheets at 50 kHz, against Dowell", sine.coil[0].ohms / sine.coil[0].direct, dowell(x(sheet, 50000), 10), 0.1);
+    check("Coil of 5 thicker sheets", sine.coil[1].ohms / sine.coil[1].direct, dowell(x(thick, 50000), 5), 0.1);
+    // With a square voltage and a resistance the current is square, and its sines are 1, 1/3, 1/5... The leakage takes a part of the last ones
+    p.r.options.square = true; p.r.options.on = 1;
+    const Design d = designOf(p.r, 60000);
+    double both = 0, one = 0;
+    for (int n = 1; n < 400; n += 2) {
+        const double load = 5 + d.coil[1].direct, i = 1 / (n * std::hypot(1, n * 2 * PI * 50000 * d.leakage() / 4 / load));
+        one += i * i; both += i * i * dowell(x(thick, 50000 * n), 5);
+    }
+    check("The same with a square current, all its sines", d.coil[1].ohms / d.coil[1].direct, both / one, 0.1);
+    check("Its losses are its resistance and its current", d.coil[1].watts, 0.5 * std::norm(d.coil[1].amperes) * d.coil[1].ohms, 1e-9);
+    check("Power that comes out of the source", d.taken, d.given + d.coreWatts + d.coil[0].watts + d.coil[1].watts, 1e-3);
+    std::printf("   ohms by the ones of a constant current: sine %.4g and %.4g, square %.4g and %.4g. Between the coils %.4g pF\n", sine.coil[0].ohms / sine.coil[0].direct, sine.coil[1].ohms / sine.coil[1].direct, d.coil[0].ohms / d.coil[0].direct, d.coil[1].ohms / d.coil[1].direct, 1e12 * d.between);
+    // A constant current plus the triangle of a square voltage: the first sine is almost all
+    Problem q(50000);
+    q.add(core(42.15, 42.0, 11.95, 14.95, 1), "ferrite");
+    q.add(a, "copper", amounts(a, {{"winding", 1}, {"feed", 100}}));
+    const Design first = designOf(q.r, 40000);
+    q.r.options.square = true; q.r.options.on = 1;
+    const Design all = designOf(q.r, 40000);
+    check("Effective triangle, by its first sine", std::abs(all.coil[0].amperes) / (4 / PI * std::abs(first.coil[0].amperes)), std::sqrt(std::pow(PI, 4) / 96), 5e-3);
+    check("How a foil is written", wireDiameter(" Foil 0.2 mm", [](const std::string& t, void*) { return std::atof(t.c_str()); }, nullptr), 0.2e-3, 1e-9);
+}
+
 int main(int count, char** words) {
     const std::string only = count > 1 ? words[1] : "";
     const int bricks = count > 2 ? std::atoi(words[2]) : 220000;
@@ -276,6 +322,7 @@ int main(int count, char** words) {
     if (only.empty() || only == "square") square(bricks);
     if (only.empty() || only == "contact") contact(bricks);
     if (only.empty() || only == "layers") layers(bricks);
+    if (only.empty() || only == "foil") foil(bricks);
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;
 }

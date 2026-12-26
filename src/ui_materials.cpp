@@ -222,6 +222,13 @@ void UI::materialsPanel(float width) {
         label("Air");
         textBox(0, "air", o.air, "20", 46 * scale_, "Temperature of the air that comes from outside");
         after("\xC2\xB0""C");
+        label("Sun");
+        textBox(0, "sun", o.sun, "0", 46 * scale_, "Its power on something that faces it, 0 to 1000 W/m\xC2\xB2. On a clear day about 900. It goes through glass, and the heat inside does not");
+        word("W/m\xC2\xB2 at");
+        textBox(0, "high", o.high, "45", 36 * scale_, "Degrees over the horizon. 90 is just above");
+        word("from");
+        textBox(0, "from", o.from, "0", rest(46), "Where it is, in degrees seen from above: 0 is at the right (x) and 90 at the front (z)");
+        after("\xC2\xB0");
         label("Swirls");
         static const char* const models[] = {"None", "Rooms", "Near walls"}, * const how[] = {"Only what the bricks can see. For small things and slow air", "A formula for the air of buildings (Chen and Xu, 1998)", "From the distance to the walls, for electronics and for wind around things (LVEL of Agonafer, Gan-Li and Spalding, 1996)"};
         for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(models[i], o.airModel() == i, how[i])) o.swirls = i; }
@@ -477,6 +484,7 @@ void UI::materialRow(Expression& e, float width) {
     if (fans) box("speed", e.start["speed"], "Fan", "m/s", "no", 46, "Speed of the air that crosses it, along the axis of a cylinder or the thinnest side of a block. Negative: to the other side. Then it is not solid. It can be the name of a slider");
     if (fans && e.start["speed"].find_first_not_of(' ') != std::string::npos) box("pressure", e.start["pressure"], "Up to", "Pa", "any", 50, "The pressure that stops all its air, from the data of its maker. Then the speed is the one when nothing stops it, and the fan gives less when the air has less space. If it is empty, its speed never changes. A fan of 8 cm for a computer has about 20 Pa");
     if (air && e.part && e.part->material != "air" && !(fans && e.start["speed"].find_first_not_of(' ') != std::string::npos)) box("emissivity", e.start["emissivity"], "Emissivity", "", text("%.3g", findMaterial(e.part->material).emits).c_str(), 40, "How much heat its surface radiates, from 0 to 1. Clean metal 0.05 to 0.1, and black, painted or anodized 0.9. With 0 there is no radiation");
+    if (air && o.light != glm::dvec3(0) && e.part && e.part->material != "air" && e.part->material != "glass") box("absorbs", e.start["absorbs"], "Takes sun", "", text("%.3g", findMaterial(e.part->material).takes).c_str(), 40, "Part of the light of the sun that its surface takes, from 0 to 1. White paint 0.2, red brick 0.65, black 0.95");
     if (air && custom) box("density", e.start["density"], "Density", "kg/m\xC2\xB3", "1000", 50, "For its mass");
     if (heat) {
         box("watts", e.start["watts"], "Heat", o.space || o.round || o.length > 0 ? "W" : "W/m", "0", 50, "That appears in it, more than the one of its current");

@@ -182,8 +182,8 @@ void UI::partRow(Expression& e, float width) {
                 textBox(e.id, name, e.start[name], hint, box * scale_, help);
             };
             ImGui::SetCursorPosX(left); fresh = true;
-            field("wire", "Gauge", "none", 62, "The wire, as AWG 24, or the diameter of its metal in mm. Then the thickness of the coil is calculated from its layers, with their enamel, and its resistance has the space between the turns, and what they lose when the current alternates");
-            if (gauge) field("strands", "strands", "1", 36, "Litz wire: thin insulated strands that are twisted together, each one with this gauge");
+            field("wire", "Gauge", "none", 62, "The wire, as AWG 24, or the diameter of its metal in mm. For a sheet of metal as tall as the coil, foil and its thickness in mm: foil 0.2. Then the thickness of the coil is calculated from its layers, with their enamel, and its resistance has the space between the turns, and what they lose when the current alternates");
+            if (gauge && !(e.part && e.part->wire.wide > 0)) field("strands", "strands", "1", 36, "Litz wire: thin insulated strands that are twisted together, each one with this gauge");
             if (gauge && p.around != BuildPart::Ring) field("over", "over the last coil by", "no", 36, "To put it around the coil before it in the list: thickness of the insulation between them. Its hole is then calculated");
             if (gauge && e.part && e.part->layers.count) {
                 const Layers& l = e.part->layers;
@@ -747,7 +747,8 @@ void UI::airResults(float width) {
     if (s.hottest - s.coldest > 1e-6) {
         if (hot > -1e300) result("Hottest part " + celsius(hot), solidNow_->movie ? "At this moment" : "When the temperature does not change any more");
         if (s.watts != 0) result("Heat " + withUnit(s.watts, "W", 4), "Of the currents, and what is written in each part");
-        if (std::fabs(s.radiates) > 1e-3 * std::fabs(s.watts)) result("Radiated " + withUnit(s.radiates, "W", 3), "The part of the heat that leaves as light that is not seen, and not with the air");
+        if (s.sun > 0) result("From the sun " + withUnit(s.sun, "W", 4), "What all the surfaces take. The rest is given back to the outside");
+        if (std::fabs(s.radiates) > 1e-3 * (std::fabs(s.watts) + s.sun)) result("Radiated " + withUnit(s.radiates, "W", 3), "The part of the heat that leaves as light that is not seen, and not with the air");
         if (s.watts > 0 && hot > s.problem.air && !solidNow_->movie) { std::snprintf(t, sizeof t, "Thermal resistance %.3g \xC2\xB0""C/W", (hot - s.problem.air) / s.watts); result(t, "How much hotter than the air the hottest part is, for each watt. The lower, the better it cools"); }
     }
     const double push = glm::length(s.force);
@@ -829,6 +830,7 @@ void UI::solidResults(const Expression& e, float width) {
                 std::snprintf(t, sizeof t, ",  from %.4g to %.4g", q.coldest, q.hottest);
                 result(celsius(q.warm) + t, "Mean temperature, and the limits");
                 if (std::fabs(q.gives) > 1e-9) result("The air takes " + withUnit(q.gives, "W", 3), "From its faces. The rest goes to the parts that touch it, or is radiated");
+                if (q.sun > 1e-9) result("The sun gives it " + withUnit(q.sun, "W", 3), "With its shadows, what comes through the glass, and the light that the other parts give back");
                 if (std::fabs(q.radiates) > 1e-9) result((q.radiates > 0 ? "Radiates " : "Receives ") + withUnit(std::fabs(q.radiates), "W", 3), "Heat that goes from its surface to the others and to the outside without the air. It depends on its emissivity");
             }
             if (const double size = glm::length(q.force); size > 1e-4 * glm::length(s.force)) result("Force " + withUnit(size, "N", 3) + "  " + parts(q.force, "N", 0.01 * size), "Of the pressure and the friction of the air, along x, y and z");

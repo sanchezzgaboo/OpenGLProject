@@ -7,11 +7,14 @@
 static const double PI = 3.14159265358979323846, MU0 = 4e-7 * PI;
 
 double Gauge::strand() const { const double mm = copper * 1000; return copper > 0 ? (mm + 0.083 * std::pow(mm, 0.4)) / 1000 : 0; }     // close to the largest diameters of enamel of grade 2
-double Gauge::outer() const { return strands > 1 ? 1.155 * std::sqrt((double)strands) * strand() : strand(); }
-double Gauge::area() const { return strands * PI * copper * copper / 4; }
+double Gauge::outer() const { return wide > 0 ? copper + 0.05e-3 : strands > 1 ? 1.155 * std::sqrt((double)strands) * strand() : strand(); }
+double Gauge::area() const { return wide > 0 ? copper * wide : strands * PI * copper * copper / 4; }
 double gaugeDiameter(double awg) { return 0.127e-3 * std::pow(92.0, (36 - awg) / 39); }
 
+bool isFoil(const std::string& text) { std::string low; for (const char c : text) if (c != ' ') low += (char)std::tolower((unsigned char)c); return low.rfind("foil", 0) == 0; }
+
 double wireDiameter(const std::string& text, double (*value)(const std::string&, void*), void* context) {
+    if (isFoil(text)) return wireDiameter(text.substr(text.find_first_not_of(' ') + 4), value, context);
     std::string low = text;
     for (char& c : low) c = (char)std::tolower((unsigned char)c);
     if (const size_t at = low.find("awg"); at != std::string::npos) {
@@ -28,7 +31,7 @@ Layers layersOf(const Gauge& wire, double turns, double length) {
     Layers out;
     const double d = wire.outer();
     if (!(d > 0)) return out;
-    out.each = std::max(1, (int)(length / d + 1e-6));
+    out.each = wire.wide > 0 ? 1 : std::max(1, (int)(length / d + 1e-6));
     out.count = (int)std::ceil(turns / out.each - 1e-9);
     out.thick = out.count * d;
     return out;
@@ -50,6 +53,7 @@ Layers layersInRing(const Gauge& wire, double turns, double hole) {
 }
 
 double rowDistance(const Gauge& wire, double half) {
+    if (wire.wide > 0) return (wire.outer() - wire.copper) / 2 / 3 + half;           // its insulation
     // The lines leave the wire straight up, or perpendicular to it. The truth is between both: the power 0.6 is within 5 % of finite elements
     const double r = wire.outer() / 2, enamel = r / 3.5 * std::log(2 * r / (2 * r - (wire.strand() - wire.copper)));
     if (!(r > 0)) return 0;
@@ -61,7 +65,7 @@ double rowDistance(const Gauge& wire, double half) {
 double layerCapacitance(const Gauge& wire, double turns, int each, double first) {
     const int n = (int)std::lround(turns);
     if (!(wire.copper > 0) || each < 1 || n <= each) return 0;
-    const double d = wire.outer(), one = 8.8541878128e-12 * d / (2 * rowDistance(wire, 0));      // for each metre of two wires
+    const double d = wire.outer(), one = 8.8541878128e-12 * (wire.wide > 0 ? wire.wide : d) / (2 * rowDistance(wire, 0));      // for each metre of two wires
     double sum = 0;
     const auto number = [&](int layer, int place) { return layer * each + (layer % 2 ? each - 1 - place : place); };
     for (int j = 0; j * each < n; j++) {
@@ -74,6 +78,18 @@ double layerCapacitance(const Gauge& wire, double turns, int each, double first)
     }
     return sum;
 }
+
+Wound woundFoil(double thickness, double fill, double conductivity, double hertz) {
+    Wound out;
+    if (!(thickness > 0 && fill > 0 && conductivity > 0 && hertz > 0)) return out;
+    const double w = 2 * PI * hertz * conductivity * MU0 * thickness * thickness;
+    const std::complex<double> z = std::sqrt(std::complex<double>(0, w)) / 2.0, t = z.real() > 300 ? 1.0 : std::tanh(z), slow = std::abs(z) < 1e-4 ? 1.0 - z * z / 3.0 : t / z;
+    out.mu = 1 - fill + fill * slow;
+    // The field of the coil is a ramp also inside of each sheet, and that part is already in the losses of its own current
+    out.skin = std::abs(z) < 1e-4 ? 1 : (z / t).real() + w * slow.imag() / 12;
+    return out;
+}
+Wound woundOf(const Gauge& wire, double fill, double conductivity, double hertz) { return wire.wide > 0 ? woundFoil(wire.copper, fill, conductivity, hertz) : woundMaterial(wire.copper, fill, conductivity, hertz); }
 
 Wound woundMaterial(double diameter, double fill, double conductivity, double hertz) {
     Wound out;

@@ -234,6 +234,35 @@ static void radiates(int n) {
         check("Gray cube in a room", c.s.bodies[0].radiates, 6 * 0.6 * hot, 1e-3);
     }
 }
+static void sunny(int n) {
+    // A cube and a floor under it, with the sun at 60 degrees. Black, so nothing is given back
+    std::vector<double> x = {-4}; for (const double v : even(-3, 3, 6 * n)) x.push_back(v); x.push_back(4);
+    std::vector<double> y = {-0.1}; for (const double v : even(0, 2, 2 * n)) y.push_back(v); y.push_back(3);
+    FlowProblem p = dark(x, y, x);
+    for (auto& d : p.side) d[0] = d[1] = FlowProblem::Open;
+    p.bodies = {surface(300, 1), surface(300, 1), surface(300, 1)};
+    for (auto& b : p.bodies) b.takes = 1;
+    const double h = 60 * 0.017453292519943295;
+    p.sun = 800.0 * glm::dvec3(std::cos(h), std::sin(h), 0);
+    fill(p, 0, {-3, -0.1, -3}, {3, 0, 3}); fill(p, 1, {-0.5, 0, -0.5}, {0.5, 1, 0.5});
+    FlowSolver s(p); s.round(); s.results();
+    check("Sun on a cube", s.s.bodies[1].sun, 800 * (std::sin(h) + std::cos(h)), 1e-6);
+    // The base of the cube, and its shadow of 1 / tan(60) metres. The sides of the floor are at the light too
+    check("Sun on the floor, with its shadow", s.s.bodies[0].sun, 800 * (std::sin(h) * (36 - 1 - 1 / std::tan(h)) + std::cos(h) * 6 * 0.1), 2e-3);
+    // Under a roof of glass that leaves 80 %, and gray: a floor alone gives back its part
+    fill(p, -1, {-0.5, 0, -0.5}, {0.5, 1, 0.5}); fill(p, 2, {-4, 1.9, -4}, {4, 2, 4});
+    p.bodies[2].clear = 0.8; p.bodies[0].takes = 0.6; p.sun = {0, 800, 0};
+    FlowSolver g(p); g.round(); g.results();
+    check("Sun on a gray floor, through glass", g.s.bodies[0].sun, 0.6 * 0.8 * 800 * 36, 1e-3);
+    // A box of black walls with a floor of white: all the light stays inside. With a wall in the light, its temperature is a balance
+    FlowProblem q = dark(even(0, 1, n), even(0, 1, 10), even(0, 1, n));
+    q.side[1][1] = FlowProblem::Open;
+    q.bodies = {surface(300, 0.9, false)}; q.bodies[0].takes = 0.7; q.sun = {0, 500, 0};
+    fill(q, 0, {0, 0, 0}, {1, 0.1, 1});
+    FlowSolver t(q); settle(t, 1e-9, 300);
+    check("Plate that only radiates, K", t.s.bodies[0].hottest + 273.15, std::pow(0.7 * 500 / 0.9 / 5.670374419e-8, 0.25), 1e-3);
+    check("All what it takes", t.s.bodies[0].radiates, 350, 1e-3);
+}
 static void curve(int n) {
     // A fan with a curve, in a duct. The pressure that slow air loses is 12 viscosity speed length / side^2
     FlowProblem p = flat(even(0, 16, 6 * n), even(0, 1, n));
@@ -275,7 +304,7 @@ int main(int count, char** given) {
     const auto run = [&](const char* name, void (*work)(int), int usual) { if (only.empty() || only == name) work(n ? n : usual); };
     run("channel", channel, 40); run("lid", lid, 80); run("warm", warm, 48); run("cube", cube, 32); run("step", step, 40);
     run("plate", plate, 60); run("moves", moves, 40); run("fin", fin, 40); run("layers", layers, 32);
-    run("radiates", radiates, 16); run("curve", curve, 20); run("age", age, 40);
+    run("radiates", radiates, 16); run("curve", curve, 20); run("sunny", sunny, 10); run("age", age, 40);
     std::printf("%d of %d checks passed\n", passed, total);
     return passed == total ? 0 : 1;
 }

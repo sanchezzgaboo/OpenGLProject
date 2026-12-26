@@ -134,6 +134,7 @@ FlowProblem Airy::make(int bricks, int gaps) {
         FlowProblem::Body b;
         b.conduction = q.material.heat; b.capacity = q.material.capacity; b.watts = q.watts + lost[n]; b.fixed = q.fixed; b.temperature = q.temperature;
         b.emits = std::clamp(amount(n, "emissivity", findMaterial(parts[n].material).emits), 0.0, 1.0);
+        b.takes = std::clamp(amount(n, "absorbs", findMaterial(parts[n].material).takes), 0.0, 1.0); b.clear = findMaterial(parts[n].material).clear;
         f.bodies.push_back(b);
     }
     f.body.assign(cells, -1); f.heat.assign(cells, 0);
@@ -152,6 +153,7 @@ FlowProblem Airy::make(int bricks, int gaps) {
             if (parts[n].inside(p)) f.fans.push_back({a, q, speed[n], std::max(amount(n, "pressure", 0), 0.0), (int)n});
         }
     }
+    f.sun = request.options.light;
     f.wind = wind; f.air = problem.air; f.gravity = {0, -9.81, 0};
     f.density = 1.204 * 293.15 / std::max(f.air + 273.15, 50.0);
     f.viscosity = 1.516e-5 * std::pow(std::max(f.air + 273.15, 50.0) / 293.15, 1.75); f.conduction = 0.0257 * std::pow(std::max(f.air + 273.15, 50.0) / 293.15, 0.85); f.capacity = 1006 * f.density;
@@ -223,7 +225,7 @@ std::shared_ptr<SolidSolution> Airy::picture(FlowSolver& solver, const FlowProbl
     for (size_t n = 0; n < s->parts.size(); n++) {
         SolidSolution::Part& p = s->parts[n];
         const FlowState::Body& b = v.bodies[n];
-        p.warm = b.warm; p.force = b.push + b.drag; p.gives = b.gives; p.radiates = b.radiates; p.lost = lost[n];
+        p.warm = b.warm; p.force = b.push + b.drag; p.gives = b.gives; p.radiates = b.radiates; p.sun = b.sun; s->sun += b.sun; p.lost = lost[n];
         if (n < v.fans.size() && speed[n] != 0) { p.blows = v.fans[n].flow; p.pressure = v.fans[n].pressure; }
         s->watts += f.bodies[n].watts; s->cooled += b.gives + b.radiates; s->radiates += b.radiates;
         s->force += p.force; s->torque += b.torque;
@@ -366,7 +368,11 @@ void solveSolidAir(const MaterialRequest& request, const std::function<void(Soli
         if (pass) {
             s->finished = true;
             const double rise = std::max(before->hottest - f.air, f.air - before->coldest);
-            if (before->watts != 0 && rise > 1e-6) s->change = std::fabs(std::max(s->hottest - f.air, f.air - s->coldest) / rise - 1);
+            // Of a house, the mean of its air. The hottest brick is over a heater, and it moves
+            double here = 0, last = 0;
+            for (size_t i = 0; i < s->parts.size(); i++) if (s->parts[i].room > 0) { here = std::max(here, std::fabs(s->parts[i].indoors - f.air)); last = std::max(last, std::fabs(before->parts[i].indoors - f.air)); }
+            if (last > 0.05) s->change = std::fabs(here / last - 1);
+            else if ((before->watts != 0 || before->sun != 0) && rise > 1e-6) s->change = std::fabs(std::max(s->hottest - f.air, f.air - s->coldest) / rise - 1);
             else if (glm::length(before->force) > 0) s->change = std::fabs(glm::length(s->force) / glm::length(before->force) - 1);
         }
         before = s;

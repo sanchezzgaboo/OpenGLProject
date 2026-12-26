@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A room of brick with 10 cm of mineral wool inside of its walls, and a heater of only 500 W. The air is about 25 degrees over the outside. Hide the wool to see how much of that heat the bricks alone would lose. A wall of more layers is one room inside of another one.
+Materials study=4 space=1 unit=0 show=1 detail=0 air=0 look_plane=0 look_slice=1 look_lines=1
+color=5 at_part=room at_of=brick at_w=5 at_h=2.8 at_depth=4 at_thick=0.15 : Bricks
+color=3 at_part=room at_of=wool at_w=4.7 at_h=2.5 at_depth=3.7 at_thick=0.1 : Mineral wool
+color=2 at_part=block at_of=air at_w=0.4 at_h=0.6 at_depth=1 at_x=-1.6 at_y=-0.7 at_watts=P : Heater
+color=4 min=100 max=2000 step=100 : P = 500

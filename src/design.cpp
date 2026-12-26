@@ -86,7 +86,7 @@ static void capacitances(Design& d, const MaterialRequest& r, const Coils& coils
         const int e = b.part->first(), g = b.part->second(), k = b.part->axis;
         for (const Coat& c : all) if (&c != &b && c.part->axis == k && std::fabs(c.part->at[e] - b.part->at[e]) + std::fabs(c.part->at[g] - b.part->at[g]) < 1e-3 * b.outer / unit && c.outer <= b.inner * (1 + 1e-6) && (!a || c.outer > a->outer)) a = &c;
         if (!a || a->coil == b.coil) continue;
-        const auto tall = [&](const BuildPart& p) { return std::min(p.length, std::min<double>(p.layers.each, p.turns) * p.wire.outer() / unit) / 2; };
+        const auto tall = [&](const BuildPart& p) { return p.wire.wide > 0 ? p.length / 2 : std::min(p.length, std::min<double>(p.layers.each, p.turns) * p.wire.outer() / unit) / 2; };
         const double up = std::min(a->part->at[k] + tall(*a->part), b.part->at[k] + tall(*b.part)), down = std::max(a->part->at[k] - tall(*a->part), b.part->at[k] - tall(*b.part));
         const double gap = std::max(b.inner - a->outer, 0.0), half = gap / 2 / (b.part->over >= 0 ? 3 : 1);
         if (up > down) d.between += 8.8541878128e-12 * (up - down) * unit * (a->around + 2 * PI * (a->outer - a->inner + gap / 2)) / (rowDistance(a->part->wire, half) + rowDistance(b.part->wire, half));
@@ -165,11 +165,28 @@ Design designOf(const MaterialRequest& given, int bricks) {
     capacitances(d, request, coils, unit);
     // The losses that the field makes in the wires, when both coils have the same ampere-turns, one against the other
     const double sign = d.transformer && L(0, 1) < 0 ? -1 : 1, back = d.transformer ? -d.ratio * sign : 0;
+    std::vector<double> near(parts.size(), 0);
+    // The same for the sine of n times the frequency. The field has the same shape, and only what it loses in each wire changes
+    const auto ohmsAt = [&](int k, int n) {
+        double all = 0, own = 0, others = 0;
+        for (const size_t i : coils.all[k].pieces) {
+            const FemPart& q = problem.parts[i];
+            const double length = q.turns * parts[i].turnLength() * unit;
+            if (!(q.fill > 0)) { const double r = q.turns * length / parts[i].wireArea(); all += r; own += r; others += near[i]; continue; }
+            const Wound w = woundOf(q.wire, q.fill, q.material.conductivity * q.wound.skin / q.fill, n * d.hertz);
+            const double r = length / q.wire.area() * unit * unit;
+            all += r; own += r * w.skin;
+            if (q.wound.mu.imag() != 0) others += near[i] * n * w.mu.imag() / q.wound.mu.imag();
+        }
+        return d.coil[k].direct * (all > 0 ? own / all : 1) + others;
+    };
     if (!s.nearby.empty()) for (int k = 0; k < (d.transformer ? 2 : 1); k++) {
         double ohms = 0;
         for (const size_t p : coils.all[k].pieces) {
+            const double old = ohms;
             const double* m = &s.nearby[p * many * many];
             ohms += m[at[0] * many + at[0]] + (d.transformer ? 2 * back * m[at[0] * many + at[1]] + back * back * m[at[1] * many + at[1]] : 0);
+            near[p] = (ohms - old) / (k ? back * back : 1);
         }
         d.coil[k].ohms += k ? ohms / (back * back) : ohms;
     }
@@ -191,6 +208,16 @@ Design designOf(const MaterialRequest& given, int bricks) {
     d.current = std::abs(s.coils[at[0]].amperes);
     if (!d.transformer) {
         d.coil[0].amperes = d.current;
+        if (square && first.feeds && d.coil[0].inductance > 0) {
+            // The current is a triangle: the sum of the ones of all the sines
+            double sum = 0, watts = 0;
+            for (int n = 1; n < 400; n += 2) {
+                const double r = ohmsAt(0, n), i = 4 / (PI * n) * std::sin(n * PI * on / 2) * height / std::abs(Complex(r + first.ohms, n * omega * d.coil[0].inductance));
+                sum += i * i; watts += 0.5 * i * i * r;
+            }
+            d.current = std::sqrt(sum); d.coil[0].amperes = d.current;
+            if (sum > 0) d.coil[0].ohms = 2 * watts / sum;
+        }
         d.coil[0].watts = squares * d.current * d.current * d.coil[0].ohms;
         return d;
     }
@@ -202,29 +229,32 @@ Design designOf(const MaterialRequest& given, int bricks) {
     // The circuit with its load
     const Coils::One& second = coils.all[1];
     if (square) {
-        // Each sine of the voltage has its own circuit. The powers are added, and the resistances are the ones of the first
-        double open = 0, loaded = 0, one = 0, two = 0, taken = 0, given = 0, core = 0;
+        // Each sine of the voltage has its own circuit. The powers are added, and each one has its own resistance
+        double open = 0, loaded = 0, one = 0, two = 0, taken = 0, given = 0, core = 0, lost1 = 0, lost2 = 0;
         for (int n = 1; n < 400; n += 2) {
             const Complex w(0, n * omega);
+            const double r1 = ohmsAt(0, n), r2 = ohmsAt(1, n);
             const double v = 4 / (PI * n) * std::sin(n * PI * on / 2) * height, a = d.ratio;
-            const Complex main = 1.0 / (1.0 / (w * d.main) + (d.coreOhms > 0 ? 1 / d.coreOhms : 0)), own = first.ohms + (first.farads > 0 ? 1.0 / (w * first.farads) : 0.0), before = own + d.coil[0].ohms + w * d.leak1;
+            const Complex main = 1.0 / (1.0 / (w * d.main) + (d.coreOhms > 0 ? 1 / d.coreOhms : 0)), own = first.ohms + (first.farads > 0 ? 1.0 / (w * first.farads) : 0.0), before = own + r1 + w * d.leak1;
             open += std::norm(v * main / (before + main)) / (a * a);
             Complex both = main, i2 = 0;
             if (coils.all[1].loads) {
-                const Complex load = coils.all[1].ohms + (coils.all[1].farads > 0 ? 1.0 / (w * coils.all[1].farads) : 0.0), after = a * a * (d.coil[1].ohms + w * d.leak2 + load);
+                const Complex load = coils.all[1].ohms + (coils.all[1].farads > 0 ? 1.0 / (w * coils.all[1].farads) : 0.0), after = a * a * (r2 + w * d.leak2 + load);
                 both = main * after / (main + after);
                 i2 = v / (before + both) * both / after * a;
                 loaded += std::norm(i2 * load); given += 0.5 * std::norm(i2) * coils.all[1].ohms;
             }
             const Complex i1 = v / (before + both);
-            one += std::norm(i1); two += std::norm(i2);
+            one += std::norm(i1); two += std::norm(i2); lost1 += 0.5 * std::norm(i1) * r1; lost2 += 0.5 * std::norm(i2) * r2;
             taken += 0.5 * (v * std::conj(i1)).real() - 0.5 * std::norm(i1) * first.ohms;
             if (d.coreOhms > 0) core += std::norm(i1 * both) / (2 * d.coreOhms);
         }
         d.open = std::sqrt(open); d.loaded = std::sqrt(loaded); d.given = given; d.taken = taken;
         if (coils.all[1].loads) { d.load = coils.all[1].ohms; d.coreWatts = core; }
         d.coil[0].amperes = std::sqrt(one); d.coil[1].amperes = std::sqrt(two);
-        for (Design::Coil& c : d.coil) c.watts = 0.5 * std::norm(c.amperes) * c.ohms;
+        d.coil[0].watts = lost1; d.coil[1].watts = lost2;
+        if (one > 0) d.coil[0].ohms = 2 * lost1 / one;
+        if (two > 0) d.coil[1].ohms = 2 * lost2 / two;
         if (s.induced > 0) d.warning = "The currents of the other metals are not in this circuit";
         return d;
     }
