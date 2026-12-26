@@ -168,10 +168,11 @@ Pool& pool(bool low) {
     static Pool normal(false), background(true);
     return low ? background : normal;
 }
-Lane& lane(bool quick) {
+enum { Slow, Quick, Alone };
+Lane& lane(int which) {
     pool(true);
-    static Lane slow(3), fast(1);
-    return quick ? fast : slow;
+    static Lane slow(3), fast(1), alone(1);
+    return which == Quick ? fast : which == Alone ? alone : slow;
 }
 std::atomic<bool> used{false};
 
@@ -181,22 +182,23 @@ std::function<void()> Background::wake;
 
 void parallelFor(int count, const std::function<void(int)>& work) { pool(context.job != nullptr).run(count, work); }
 
-JobPtr Background::start(std::function<void()> work, bool quick) {
+static JobPtr startIn(int which, std::function<void()> work) {
     auto job = std::make_shared<Job>();
     used = true;
-    lane(quick).add({job, std::move(work), [](Lane::Item& item) {
-        try { if (!item.job->cancelled_) item.work(); }
+    lane(which).add({job, std::move(work), [](Lane::Item& item) {
+        try { if (!item.job->cancelled()) item.work(); }
         catch (...) {}                             // Cancelled. The work saves its own errors
-        item.job->done_ = true;
-        changed();
+        Background::end(*item.job);
     }});
     return job;
 }
+void Background::end(Job& job) { job.done_ = true; changed(); }
+JobPtr Background::start(std::function<void()> work, bool quick) { return startIn(quick ? Quick : Slow, std::move(work)); }
+JobPtr Background::startAlone(std::function<void()> work) { return startIn(Alone, std::move(work)); }
 
 void Background::finish() {
     if (!used) return;
-    lane(false).finish();
-    lane(true).finish();
+    for (const int which : {Alone, Slow, Quick}) lane(which).finish();
 }
 
 void Background::spend(long steps) {

@@ -1,4 +1,5 @@
 // The files: every example must open without errors, and saving a list and opening it again must give the same one
+#include "gas_room.h"
 #include "graph.h"
 #include "solid.h"
 #include "tape.h"
@@ -42,7 +43,21 @@ int main(int argc, char** argv) {
             check(e.error.empty(), name + ": " + e.text + ": " + e.error);
             check(e.kind != Kind::Empty, name + ": " + e.text + " does nothing");
         }
-        if (g.materials && g.mat.space) {
+        if (g.materials && g.mat.study == FemProblem::Gas) {
+            // The film takes minutes, so only its beginning
+            const GasRoom room = roomOf(g.pieces(), true);
+            const GasProblem& p = room.problem;
+            const bool flat = p.c[2] == 1;
+            check(room.error.empty(), name + " can be calculated: " + room.error);
+            check(g.is3D == g.mat.space, name + " is in its view");
+            check(room.steps > 100 && room.seconds(flat ? 4.2e6 : 1.7e6) < 600, name + " takes less than ten minutes: " + std::to_string(room.seconds(flat ? 4.2e6 : 1.7e6)));
+            if (room.error.empty()) {
+                GasSolver solver(p);
+                for (int k = 0; k < (flat ? 60 : 12); k++) solver.step(room.info.span);
+                const GasStatus& now = solver.status();
+                check(!now.broken && now.repaired == 0 && std::fabs(now.mass - 1) < 0.02, name + " is stable");
+            }
+        } else if (g.materials && g.mat.space) {
             SolidPicture last;
             check(g.is3D, name + " is in 3D");
             solveSolids(g.pieces(), [&](SolidPicture p) { last = std::move(p); });
@@ -86,7 +101,7 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Air"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Air", "Smoke"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
     // Parts with their sizes, and straight cuts
     {

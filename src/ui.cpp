@@ -139,7 +139,7 @@ UI::Field& UI::field(const Expression& e) {
 }
 
 bool UI::animating() const {
-    return test_.running || dragging_ || pressing_ || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && materialNow_ && materialNow_->movie && simPlaying_) || (graph.materials && !graph.mat.moves() && (graph.mat.study == FemProblem::Wave ? graph.mat.show == 0 : graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == FemProblem::Magnetic) && !simStill_ && painting_) || (graph.materials && graph.mat.space && graph.mat.study == FemProblem::Wave && graph.mat.moving && graph.mat.stage == MaterialOptions::Field && !simStill_ && solids_.now()) || (graph.materials && graph.mat.space && solidNow_ && solidNow_->movie && simPlaying_) || (graph.wave && simPlaying_ && !simStill_ && lines_.now()) || (graph.quantum && graph.quant.packet && graph.quant.space == QuantumOptions::Plane && simPlaying_ && !simStill_ && quantum_.now()) || (graph.quantum && quantumMoves_ && !quantumPause_ && !simStill_ && quantum_.now()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    return test_.running || dragging_ || pressing_ || (smoky() && simPlaying_ && !simStill_ && !gas_.follow && gas_.view && gas_.view->a) || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && materialNow_ && materialNow_->movie && simPlaying_) || (graph.materials && !graph.mat.moves() && (graph.mat.study == FemProblem::Wave ? graph.mat.show == 0 : graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == FemProblem::Magnetic) && !simStill_ && painting_) || (graph.materials && graph.mat.space && graph.mat.study == FemProblem::Wave && graph.mat.moving && graph.mat.stage == MaterialOptions::Field && !simStill_ && solids_.now()) || (graph.materials && graph.mat.space && solidNow_ && solidNow_->movie && simPlaying_) || (graph.wave && simPlaying_ && !simStill_ && lines_.now()) || (graph.quantum && graph.quant.packet && graph.quant.space == QuantumOptions::Plane && simPlaying_ && !simStill_ && quantum_.now()) || (graph.quantum && quantumMoves_ && !quantumPause_ && !simStill_ && quantum_.now()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
 }
 
 bool UI::typing() const { return lastEdit_ >= 0 && ImGui::GetTime() - lastEdit_ < 0.2; }
@@ -329,6 +329,7 @@ void UI::frame(double seconds) {
     if (graph.magnetic) askField(); else { solver_.clear(); scale3D_ = {}; easing_ = false; sweep_ = {}; }
     if (graph.simulate) askEquations(seconds); else { simulator_.clear(); simSheet_ = nullptr; simBlock_ = nullptr; }
     if (graph.antenna) askAntenna(seconds); else { antennas_.clear(); antennaSheet_ = nullptr; }
+    if (!smoky()) leaveGas();
     if (graph.materials) askMaterials(seconds); else { materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; materialMovie_.clear(); materialHigh_ = 0; solids_.clear(); designs_.clear(); solidNow_ = nullptr; looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; }
     makeCloud();
     if (graph.wave) askLine(seconds); else { lines_.clear(); lineHigh_ = 0; }
@@ -337,7 +338,8 @@ void UI::frame(double seconds) {
     if (settings.mesh && graph.magnetic && solver_.now() && solver_.now()->field) meshNodes(solver_.now()->field->nodes());
     if (settings.mesh && graph.antenna && antennas_.now()) meshNodes(antennas_.now()->nodes);
     if (graph.antenna) antennaLabels();
-    if (graph.materials) graph.mat.space ? solidLabels() : materialLabels();
+    if (gas()) gasLabels(); else if (graph.materials) graph.mat.space ? solidLabels() : materialLabels();
+    gasProgress();
     if (graph.quantum) quantumLabels();
     if (graph.wave) drawLine();
     if (graph.magnetic) fieldLabels();
@@ -668,21 +670,28 @@ void UI::labels2D() {
     };
     const float height = ImGui::GetFontSize();
     const float y = std::clamp((float)origin.y + gap, top + gap, bottom - height - gap);
+    // The film of the smoke is dark with any theme
+    const std::shared_ptr<const GasView> film = gas();
+    const auto over = [&](float x, float y) -> const Theme& {
+        if (!film) return t;
+        const glm::dvec2 p = view2D.toGraph({x, y}, area_);
+        return p.x > film->low.x && p.x < film->high.x && p.y > film->low.y && p.y < film->high.y ? baseTheme(0) : t;
+    };
     if (settings.numbers) for (double i = std::ceil(low.x / stepX); i * stepX <= high.x; i++) {
         if (i == 0) continue;
         const std::string s = text(i * stepX, stepX);
         const float w = ImGui::CalcTextSize(s.c_str()).x, px = (float)view2D.toPixel({i * stepX, 0}, area_).x;
-        if (px - w / 2 > area_.x + gap && px + w / 2 < right - gap) label(list, {px - w / 2, y}, s, t);
+        if (px - w / 2 > area_.x + gap && px + w / 2 < right - gap) label(list, {px - w / 2, y}, s, over(px, y + height / 2));
     }
     if (settings.numbers) for (double i = std::ceil(low.y / stepY); i * stepY <= high.y; i++) {
         if (i == 0) continue;
         const std::string s = text(i * stepY, stepY);
         const float w = ImGui::CalcTextSize(s.c_str()).x, py = (float)view2D.toPixel({0, i * stepY}, area_).y;
         const float x = std::clamp((float)origin.x - w - gap, area_.x + gap, right - w - gap);
-        if (py > top + height && py < bottom - height) label(list, {x, py - height / 2}, s, t);
+        if (py > top + height && py < bottom - height) label(list, {x, py - height / 2}, s, over(x + w / 2, py));
     }
     if (settings.numbers && origin.x > area_.x + 20 * scale_ && origin.x < right && origin.y > top && origin.y < bottom - height)
-        label(list, {(float)origin.x - ImGui::CalcTextSize("0").x - gap, (float)origin.y + gap}, "0", t);
+        label(list, {(float)origin.x - ImGui::CalcTextSize("0").x - gap, (float)origin.y + gap}, "0", over((float)origin.x - gap, (float)origin.y + gap));
 
     const ImGuiIO& io = ImGui::GetIO();
     // Stems: a line from the axis and a point for each value
@@ -966,7 +975,7 @@ void UI::labels3D() {
         const ImVec2 q = project(p), size = ImGui::CalcTextSize(s.c_str());
         label(list, {q.x - size.x / 2, q.y - size.y / 2}, s, t);
     };
-    if (!settings.numbers3D) return;
+    if (!settings.numbers3D || gas()) return;
     // Numbers on the edges of the box that the surfaces do not cover
     glm::vec3 eye = view3D.eye();
     if (upright) eye = {eye.x, -eye.z, eye.y};

@@ -19,6 +19,14 @@ static std::string complexUnit(Complex z, const char* unit) {
 }
 
 void UI::askMaterials(double seconds) {
+    if (smoky()) {
+        if (graph.mat.stage != MaterialOptions::Build) graph.mat.stage = MaterialOptions::Field;
+        materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; materialFrame_ = -1; materialMovie_.clear();
+        solids_.clear(); solidNow_ = nullptr; looks_.clear();
+        gasModel();
+        askGas(seconds);
+        return;
+    }
     // The regions of inequalities need the mesh to be drawn, also while the parts are built
     const bool regions = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.visible && e.piece && !e.part; });
     if (graph.mat.space || (graph.mat.stage == MaterialOptions::Build && !regions)) {
@@ -111,7 +119,7 @@ void UI::materialsPanel(float width) {
     const auto word = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(0, gap); };
     const auto after = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
-    const bool magnetic = o.study == FemProblem::Magnetic, electric = o.study == FemProblem::Electric, heat = o.study == FemProblem::Heat, wave = o.study == FemProblem::Wave, air = o.study == FemProblem::Air;
+    const bool magnetic = o.study == FemProblem::Magnetic, electric = o.study == FemProblem::Electric, heat = o.study == FemProblem::Heat, wave = o.study == FemProblem::Wave, air = o.study == FemProblem::Air, gas = o.study == FemProblem::Gas;
     const float small = 2 * scale_;
     const bool space = o.space, building = o.stage == MaterialOptions::Build, elements = o.stage == MaterialOptions::Elements, results = o.stage == MaterialOptions::Field, circuit = o.stage == MaterialOptions::Circuit;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
@@ -127,14 +135,15 @@ void UI::materialsPanel(float width) {
         "The space is divided in small pieces, that are smaller where the field changes more", "The field that these parts have, and what can be measured in it",
         "The circuit of a transformer or an inductor: its resistances, its inductances and what the core loses, to use it in another program"};
     for (int i = 0; i < (space && magnetic ? 4 : 3); i++) {
+        if (gas && i == MaterialOptions::Elements) continue;
         if (i) ImGui::SameLine(0, small);
-        if (choice(steps[i], o.stage == i, doing[i])) o.stage = i;
+        if (choice(gas && i ? "2 Smoke" : steps[i], o.stage == i, gas && i ? "The air that moves around these parts. It is calculated only when you ask for it, and it is saved as a film" : doing[i])) o.stage = i;
     }
     ImGui::SetCursorPosX(pad);
     ImGui::PushTextWrapPos(width - pad);
     static const char* const now[2][4] = {{"Add parts and write their sizes. Drag a part to move it, and its blue points to change it.", "Each triangle has a simple formula for the field. All of them together are the finite elements (FEM).", "The field that satisfies the equations in all the triangles at the same time.", ""},
         {"Add parts and write their sizes. In the 2D cut they can also be moved with the mouse.", "The parts and the air are divided in bricks. The field is calculated at their corners.", "The field that satisfies the equations in all the bricks at the same time.", "What these parts are for a circuit, from their field. The first winding needs a source, and the second one can have a load."}};
-    ImGui::TextDisabled("%s", now[space][o.stage]);
+    ImGui::TextDisabled("%s", gas && !building ? "The equations of Navier and Stokes for a gas that can be compressed. The film is calculated once, and then it is played." : now[space][o.stage]);
     ImGui::PopTextWrapPos();
     if (building) {
         label("Add");
@@ -154,13 +163,15 @@ void UI::materialsPanel(float width) {
         }
     }
     if (!elements) label("Study");
-    static const char* const studies[] = {"Magnetic", "Electric", "Heat", "Waves", "Air"}, * const about[] = {"The field of currents and magnets, with iron that saturates and currents that are induced", "The field of metals with a voltage, and of insulators", "The temperature, with the heat of the currents of the magnetic study", "Light or radio waves of one frequency, with their reflections, in metals and insulators", "How the air moves around and inside of the parts, the heat that it takes from them, and its forces. Only in 3D"};
-    if (!elements) for (int i = 0; i < 5; i++) {
+    static const char* const studies[] = {"Magnetic", "Electric", "Heat", "Waves", "Air", "Smoke"}, * const about[] = {"The field of currents and magnets, with iron that saturates and currents that are induced", "The field of metals with a voltage, and of insulators", "The temperature, with the heat of the currents of the magnetic study", "Light or radio waves of one frequency, with their reflections, in metals and insulators", "How the air moves around and inside of the parts, the heat that it takes from them, and its forces. Only in 3D", "Smoke in moving air, as a film: whirls, flames, shock waves and explosions. Each moment is calculated and saved"};
+    if (!elements) for (int i = 0; i < 6; i++) {
         if (space && i == FemProblem::Electric) continue;
         if (i) ImGui::SameLine(0, 2 * scale_);
-        if (choice(studies[i], o.study == i || (space && i == FemProblem::Magnetic && electric), about[i])) { o.study = i; o.show = 0; if (space || i == FemProblem::Air) fitMaterials_ = true; if (i == FemProblem::Air) { o.space = graph.is3D = true; o.look.slice = true; } }
+        if (i && ImGui::GetCursorPosX() + ImGui::CalcTextSize(studies[i]).x + 16 * scale_ > width - pad) { ImGui::NewLine(); label(""); }
+        if (choice(studies[i], o.study == i || (space && i == FemProblem::Magnetic && electric), about[i])) { o.study = i; o.show = 0; if (space || i >= FemProblem::Air) fitMaterials_ = true; if (i == FemProblem::Air) { o.space = graph.is3D = true; o.look.slice = true; } }
     }
 
+    if (gas) { gasPanel(width); ImGui::PopStyleVar(); return; }
     if (elements) {}
     else if (space) {
         label("1 unit");
@@ -432,13 +443,13 @@ void UI::materialRow(Expression& e, float width) {
         if (*after) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", after); }
     };
     const FemMaterial& f = m.material;
-    const bool custom = std::string(m.id) == "custom", magnetic = o.study == FemProblem::Magnetic, air = o.study == FemProblem::Air, heat = o.study == FemProblem::Heat || air;
+    const bool custom = std::string(m.id) == "custom", magnetic = o.study == FemProblem::Magnetic, air = o.study == FemProblem::Air, heat = o.study == FemProblem::Heat || air, gas = o.study == FemProblem::Gas;
     const bool conducts = custom ? e.piece->amounts.count("conductivity") != 0 : f.conductivity > 1 || std::string(m.id) == "superconductor";
     if (custom && (magnetic || wave)) box("mu", e.start["mu"], "\xCE\xBCr", "", "1", 50, "Relative permeability, with little field");
     if (custom && magnetic) {
         box("saturation", e.start["saturation"], "saturates at", "T", "never", 50, "Field that the material can add");
     }
-    if (custom) box("conductivity", e.start["conductivity"], "\xCF\x83", "S/m", "0", 60, "Conductivity. Copper has 5.8e7");
+    if (custom && !gas) box("conductivity", e.start["conductivity"], "\xCF\x83", "S/m", "0", 60, "Conductivity. Copper has 5.8e7");
     if (custom && (wave || o.study == FemProblem::Electric)) box("epsilon", e.start["epsilon"], "\xCE\xB5r", "", "1", 50, "Relative permittivity");
     if (custom && heat) box("conduction", e.start["conduction"], "k", "W/(m K)", "1", 50, "How well it conducts heat. Copper has 400, and plastic 0.3");
     if (custom && heat && o.evolves) box("capacity", e.start["capacity"], "c", "J/(m\xC2\xB3 K)", "2e6", 60, "Energy that each cubic metre needs for one degree more: density by specific heat");
@@ -490,6 +501,16 @@ void UI::materialRow(Expression& e, float width) {
         box("watts", e.start["watts"], "Heat", o.space || o.round || o.length > 0 ? "W" : "W/m", "0", 50, "That appears in it, more than the one of its current");
         box("hot", e.start["hot"], "Fixed at", "\xC2\xB0""C", "free", 50, "Something keeps this temperature. If it is empty, it is calculated");
         if (o.evolves) box("begins", e.start["begins"], "Starts at", "\xC2\xB0""C", text("%.3g", o.celsius).c_str(), 50, "Its temperature at the beginning. If it is empty, the one of the air");
+    }
+    if (gas) {
+        const bool source = std::string(m.id) == "air", blower = e.part && (e.part->kind == BuildPart::Block || e.part->kind == BuildPart::Cylinder);
+        if (source || blower) box("speed", e.start["speed"], source ? "Blows" : "Fan", "m/s", "no", 46, blower && o.space ? "Speed of the air in it, along the axis of a cylinder or the thinnest side of a block. Negative: to the other side" : "Speed that the air always has in it. It can be the name of a slider");
+        if (!o.space && e.start["speed"].find_first_not_of(' ') != std::string::npos) box("angle", e.start["angle"], "at", "\xC2\xB0", "0", 40, "Where it goes: 0 is to the right and 90 is up");
+        box("hot", e.start["hot"], source ? "At" : "Fixed at", "\xC2\xB0""C", source ? "same" : "none", 50, source ? "Temperature of this air. Over 700 it glows" : "Temperature of its surface. If it is empty, it does not give or take heat");
+        if (source) {
+            box("smoke", e.start["smoke"], "Smoke", "", "1", 36, "How much smoke of its color there is in it, from 0 to 1");
+            box("burst", e.start["burst"], "Bursts with", "x", "no", 40, "Only at the beginning: how many times the pressure of the air. With 20 it is an explosion");
+        }
     }
     ImGui::PopStyleVar();
     ImGui::Dummy({1, 1});

@@ -35,6 +35,7 @@ using JobPtr = std::shared_ptr<Job>;
 struct Background {
     // quick: for small works, which do not wait for the long ones
     static JobPtr start(std::function<void()> work, bool quick = false);
+    static JobPtr startAlone(std::function<void()> work);      // for one that can take hours, so the others do not wait for it
     static void finish();                    // cancels everything and waits. Call it before the end of the program
     static std::function<void()> wake;       // called from other threads when there is something new to draw
 
@@ -42,6 +43,7 @@ struct Background {
     static void spend(long steps);
     static void progress(double part);       // of the Job that is running
     static void changed();                   // a part of the result is ready
+    static void end(Job& job);               // only for background.cpp
 };
 
 // The calculations of this thread have this many steps while it exists. A step takes about 10 or 20 ns

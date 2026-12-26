@@ -44,19 +44,20 @@ add_custom_command(OUTPUT ${EXAMPLES_HEADER}
     DEPENDS ${EXAMPLES} cmake/EmbedExamples.cmake)
 
 # The loops of the calculator, for any processor and for the ones with AVX2
-add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/series.cpp src/colors.cpp src/shapes.cpp src/magnetic.cpp src/magnetic_kernel.cpp src/simulation.cpp src/antenna.cpp src/mesh.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/materials.cpp src/build.cpp src/solid.cpp src/solid_currents.cpp src/solid_results.cpp src/solid_heat.cpp src/solid_time.cpp src/solid_waves.cpp src/yee.cpp src/wire.cpp src/design.cpp src/flow.cpp src/radiation.cpp src/solid_air.cpp src/quantum.cpp src/packet.cpp src/line.cpp src/matrices.cpp src/matrices_complex.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
+add_library(calculator STATIC src/background.cpp src/expression.cpp src/tape.cpp src/period.cpp src/kernels.cpp src/algebra.cpp src/symbolic.cpp src/impulses.cpp src/transforms.cpp src/series.cpp src/colors.cpp src/shapes.cpp src/magnetic.cpp src/magnetic_kernel.cpp src/gas_kernel.cpp src/simulation.cpp src/antenna.cpp src/mesh.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/materials.cpp src/build.cpp src/solid.cpp src/solid_currents.cpp src/solid_results.cpp src/solid_heat.cpp src/solid_time.cpp src/solid_waves.cpp src/yee.cpp src/wire.cpp src/design.cpp src/flow.cpp src/gas.cpp src/gas_film.cpp src/gas_room.cpp src/radiation.cpp src/solid_air.cpp src/quantum.cpp src/packet.cpp src/line.cpp src/matrices.cpp src/matrices_complex.cpp src/vectors.cpp src/optimize.cpp src/intersections.cpp)
 target_include_directories(calculator PUBLIC include)
 find_package(Threads REQUIRED)
 target_link_libraries(calculator PUBLIC Threads::Threads glm::glm)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
-    add_library(kernels_avx2 OBJECT src/kernels.cpp src/magnetic_kernel.cpp)
+    add_library(kernels_avx2 OBJECT src/kernels.cpp src/magnetic_kernel.cpp src/gas_kernel.cpp)
     target_compile_definitions(kernels_avx2 PRIVATE KERNELS_AVX2)
+    target_include_directories(kernels_avx2 PRIVATE include)
     target_compile_definitions(calculator PUBLIC HAVE_AVX2_KERNELS)
     target_link_libraries(calculator PUBLIC $<TARGET_OBJECTS:kernels_avx2>)
     target_compile_options(kernels_avx2 PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/arch:AVX2,-mavx2;-mfma>)
 endif()
 set_source_files_properties(src/matrices.cpp src/matrices_complex.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/quantum.cpp src/solid_time.cpp PROPERTIES INCLUDE_DIRECTORIES ${eigen_SOURCE_DIR} COMPILE_DEFINITIONS EIGEN_MPL2_ONLY)
-set_source_files_properties(src/kernels.cpp src/magnetic_kernel.cpp PROPERTIES COMPILE_OPTIONS $<IF:$<CXX_COMPILER_ID:MSVC>,/fp:fast,-O3>)
+set_source_files_properties(src/kernels.cpp src/magnetic_kernel.cpp src/gas_kernel.cpp PROPERTIES COMPILE_OPTIONS $<IF:$<CXX_COMPILER_ID:MSVC>,/fp:fast,-O3>)
 if(MSVC)
     set_property(SOURCE src/matrices.cpp src/matrices_complex.cpp src/fem.cpp src/fem_time.cpp src/waves.cpp src/quantum.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
@@ -69,11 +70,11 @@ target_link_libraries(document PUBLIC calculator)
 # The headers of the C++ library are read once, and not again for each file
 target_precompile_headers(calculator PRIVATE include/common.h)
 target_precompile_headers(document REUSE_FROM calculator)
-set_source_files_properties(src/kernels.cpp src/magnetic_kernel.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(src/kernels.cpp src/magnetic_kernel.cpp src/gas_kernel.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 set(IMGUI external/imgui)
 add_executable(OpenGLGrapher WIN32
-    src/main.cpp src/files.cpp src/ui.cpp src/ui_files.cpp src/ui_list.cpp src/ui_simulation.cpp src/ui_field.cpp src/ui_cuts.cpp src/ui_build.cpp src/ui_windows.cpp src/ui_antenna.cpp src/ui_materials.cpp src/ui_design.cpp src/ui_quantum.cpp src/ui_line.cpp src/ui_performance.cpp src/monitor.cpp src/settings_window.cpp src/renderer.cpp src/shader.cpp src/gl_debug.cpp
+    src/main.cpp src/files.cpp src/ui.cpp src/ui_files.cpp src/ui_list.cpp src/ui_simulation.cpp src/ui_field.cpp src/ui_cuts.cpp src/ui_build.cpp src/ui_windows.cpp src/ui_antenna.cpp src/ui_materials.cpp src/ui_design.cpp src/ui_quantum.cpp src/ui_line.cpp src/ui_gas.cpp src/ui_performance.cpp src/monitor.cpp src/settings_window.cpp src/renderer.cpp src/renderer_gas.cpp src/shader.cpp src/gl_debug.cpp
     src/math_view.cpp
     ${SHADERS_HEADER} ${EXAMPLES_HEADER}
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
@@ -89,7 +90,7 @@ target_compile_definitions(OpenGLGrapher PRIVATE GRAPHER_VERSION="${PROJECT_VERS
 
 # Each one is a program that is only built when it is asked for. "checks" builds all the tests
 set(TESTS tests=test_expression tests_vectors=test_vectors tests_magnetic=test_magnetic tests_simulation=test_simulation tests_antenna=test_antenna tests_mesh=test_mesh
-    tests_quantum=test_quantum tests_waves=test_waves tests_line=test_line tests_fem=test_fem tests_build=test_build tests_solid=test_solid tests_design=test_design tests_flow=test_flow tests_air=test_air tests_yee=test_yee tests_examples=test_examples tests_mathfield=test_mathfield)
+    tests_quantum=test_quantum tests_waves=test_waves tests_line=test_line tests_fem=test_fem tests_build=test_build tests_solid=test_solid tests_design=test_design tests_flow=test_flow tests_gas=test_gas tests_smoke=test_smoke tests_air=test_air tests_yee=test_yee tests_examples=test_examples tests_mathfield=test_mathfield)
 add_custom_target(checks)
 foreach(pair ${TESTS})
     string(REPLACE "=" ";" pair ${pair})
@@ -102,7 +103,7 @@ target_compile_definitions(tests_simulation PRIVATE TEST_DATA="${CMAKE_SOURCE_DI
 add_executable(benchmarks EXCLUDE_FROM_ALL benchmarks/integrals.cpp)
 add_executable(benchmarks_magnetic EXCLUDE_FROM_ALL benchmarks/magnetic.cpp)
 add_executable(benchmarks_vectors EXCLUDE_FROM_ALL benchmarks/vectors.cpp)
-foreach(name tests tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_quantum tests_waves tests_line tests_fem tests_build tests_solid tests_design tests_flow tests_air tests_yee tests_examples tests_mathfield benchmarks benchmarks_magnetic benchmarks_vectors)
+foreach(name tests tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_quantum tests_waves tests_line tests_fem tests_build tests_solid tests_design tests_flow tests_gas tests_smoke tests_air tests_yee tests_examples tests_mathfield benchmarks benchmarks_magnetic benchmarks_vectors)
     target_link_libraries(${name} PRIVATE document)
     target_precompile_headers(${name} REUSE_FROM calculator)
 endforeach()

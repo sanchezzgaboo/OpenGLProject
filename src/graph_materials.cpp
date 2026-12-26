@@ -24,11 +24,27 @@ std::vector<NodePtr> regionSides(const Expression& e) {
     std::vector<NodePtr> sides;
     // The restrictions become sides, so the mesh knows exactly where their borders are
     NodePtr f = rewrite(e.function, [&](const NodePtr& n) -> NodePtr {
-        if (n->type != Node::Type::Choose || n->args[2]->type != Node::Type::Number || !std::isnan(n->args[2]->value)) return nullptr;
-        std::vector<NodePtr> some;
-        if (!conditionSides(n->args[0], some)) return nullptr;
-        sides.insert(sides.end(), some.begin(), some.end());
-        return n->args[1];
+        if (n->type != Node::Type::Choose) return nullptr;
+        // {a, b} is where a or b is true: one side, the least of the largest sides of each one
+        std::vector<const Node*> cases;
+        const Node* c = n.get();
+        for (; c->type == Node::Type::Choose; c = c->args[2].get()) cases.push_back(c);
+        if (c->type != Node::Type::Number || !std::isnan(c->value)) return nullptr;
+        NodePtr least;
+        for (const Node* one : cases) {
+            std::vector<NodePtr> some;
+            if (!conditionSides(one->args[0], some)) return n;
+            if (cases.size() == 1) { sides.insert(sides.end(), some.begin(), some.end()); return one->args[1]; }
+            NodePtr most = some[0];
+            for (size_t i = 1; i < some.size(); i++) most = callBuiltin("max", {most, some[i]});
+            least = least ? callBuiltin("min", {least, most}) : most;
+        }
+        sides.push_back(least);
+        NodePtr value = cases.back()->args[1];
+        bool same = true;
+        for (const Node* one : cases) same = same && one->args[1]->type == Node::Type::Number && value->type == Node::Type::Number && one->args[1]->value == value->value;
+        if (!same) for (size_t i = cases.size() - 1; i-- > 0;) value = makeNode(Node::Type::Choose, "", {cases[i]->args[0], cases[i]->args[1], value});
+        return value;
     });
     int sign = -e.inequality;                                        // 1: inside where f is negative
     if (e.kind == Kind::CurveY || e.kind == Kind::CurveX) f = makeNode(Node::Type::Binary, "", {variable(e.kind == Kind::CurveY ? "y" : "x"), f}, '-');
@@ -233,9 +249,12 @@ MaterialRequest Graph::pieces() const {
     MaterialRequest r;
     r.options = mat;
     if (mat.space) {
-        if (r.options.study != FemProblem::Wave && r.options.study != FemProblem::Heat && r.options.study != FemProblem::Air) r.options.study = FemProblem::Magnetic;
+        const bool gas = r.options.study == FemProblem::Gas;
+        if (r.options.study != FemProblem::Wave && r.options.study != FemProblem::Heat && r.options.study != FemProblem::Air && !gas) r.options.study = FemProblem::Magnetic;
         r.options.round = false;
         for (const Expression& e : expressions) if (e.part && e.piece && e.visible) { r.pieces.push_back(*e.piece); r.parts.push_back(*e.part); }
+        // Only the gas can also have regions, such as x^2 + y^2 + z^2 < 1
+        if (gas) for (const Expression& e : expressions) if (!e.part && e.piece && e.visible) { r.pieces.push_back(*e.piece); r.parts.emplace_back(); }
         return r;
     }
     // The windows of a core are air, so all the other parts go over it
@@ -258,7 +277,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     if (wave && !(mat.hertz > 0)) mat.hertz = 1e9;
     // Without currents, something has to arrive
     const bool sources = std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) { return e.visible && ((e.inequality && !e.part && !mat.space) || (e.part && mat.space)) && (written(e.current) || (e.part && e.part->kind == BuildPart::Coil)); });
-    mat.strength = option(mat.arrives, sources || mat.study == FemProblem::Air ? 0 : 1, -1e9, 1e9);
+    mat.strength = option(mat.arrives, sources || mat.study == FemProblem::Air || mat.study == FemProblem::Gas ? 0 : 1, -1e9, 1e9);
     mat.angle = option(mat.direction, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
     {
         const double high = option(mat.high, 45, 0, 90) * 3.14159265358979323846 / 180, from = option(mat.from, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
@@ -268,16 +287,20 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     mat.outside = {option(mat.outsideX, 0, -1e9, 1e9), option(mat.outsideY, 0, -1e9, 1e9)};
     mat.celsius = option(mat.air, 20, -273, 5000);
     mat.exchange = option(mat.cooling, 10, 1e-6, 1e7);
+    for (int k = 0; k < 6; k++) mat.around[k] = option(mat.edges[k], NAN, -1e9, 1e9);
+    mat.rows = option(mat.lineCount, 0, 1, 200); mat.thicker = option(mat.sticky, 1, 1e-6, 1e9);
+    mat.gasSpan = option(mat.span, 0, 0, 1e9); mat.pictures = option(mat.steps, 0, 0, 5000); mat.lasts = option(mat.pace, 10, 0.1, 3600);
     const bool magnetic = mat.study == FemProblem::Magnetic;
     mat.lapse = option(mat.span, magnetic ? mat.hertz > 0 ? 5 / mat.hertz : 0.1 : 3600, 1e-12, 1e12);
     mat.on = option(mat.pulse, 100, 1, 100) / 100;
     mat.parts = option(mat.steps, 0, 0, 20000);
-    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity", "speed", "density", "pressure", "emissivity", "absorbs"};
+    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity", "speed", "density", "pressure", "emissivity", "absorbs", "smoke", "burst"};
     for (Expression& e : expressions) {
         e.piece = nullptr; e.more.clear();
         if (!e.part && (!e.inequality || !e.function)) continue;
         auto piece = std::make_shared<MaterialPiece>();
         piece->id = e.id;
+        piece->color = colorOf(e, baseTheme(0));             // its smoke is the same one with any theme
         const auto of = e.start.find("of");
         piece->material = findMaterial(e.part ? e.part->material : of == e.start.end() ? "" : of->second).id;
         if (written(e.current)) piece->amounts["current"] = number(e.current);
@@ -342,7 +365,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
             continue;
         }
         for (const NodePtr& side : regionSides(e)) {
-            const auto tape = Tape::build(side, constants, functions, {"x", "y"});
+            const auto tape = Tape::build(side, constants, functions, is3D ? std::vector<std::string>{"x", "y", "z"} : std::vector<std::string>{"x", "y"});
             if (!tape) { e.note = "This region is too complex for a piece"; piece = nullptr; break; }
             piece->sides.push_back(tape);
             piece->content += contentOf(side, constants, functions) + ";";

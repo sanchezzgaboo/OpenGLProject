@@ -2,6 +2,8 @@
 #define UI_H
 
 #include "files.h"
+#include "gas_room.h"
+#include "gas_view.h"
 #include "math_view.h"
 #include "monitor.h"
 #include "points.h"
@@ -47,6 +49,9 @@ public:
     std::shared_ptr<const Sheet> sheet() const { return graph.simulate ? simSheet_ : graph.antenna ? antennaSheet_ : nullptr; }
     glm::dvec2 paintingTurn() const { return graph.quantum ? quantumTurn_ : glm::dvec2(std::cos(antennaPhase_), std::sin(antennaPhase_)); }
     std::shared_ptr<const Painting> painting() const { return graph.materials ? painting_ : graph.quantum ? quantumPainting_ : nullptr; }
+    std::shared_ptr<const GasView> gas() const { return smoky() && graph.mat.stage != MaterialOptions::Build ? gas_.view : nullptr; }
+    bool smoky() const { return graph.materials && graph.mat.study == FemProblem::Gas; }
+    bool calculateNow = false;            // the film of the graph is calculated without asking, for the images
     std::shared_ptr<const Block> block() const { return graph.simulate ? simBlock_ : graph.quantum ? quantumBlock_ : fieldBlock_; }
     void stopAt(double time) { simTime_ = time; simPlaying_ = false; simStill_ = true; }    // of the equations, for the images
 
@@ -58,7 +63,7 @@ public:
     void frameDone(double milliseconds, double graphics, bool busy);     // work of the processor and of the graphics card. busy: a calculation continues
     bool testing() const { return test_.running; }
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (solids_.job() || looks_.job() || designs_.job())) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()); }
+    bool searching() const { return (smoky() && ((gas_.reading && !gas_.reading->done()) || (gas_.shaping && !gas_.shaping->done()) || (gas_.measuring && !gas_.measuring->done()) || (calculateNow && gas_.run.busy()))) || points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (solids_.job() || looks_.job() || designs_.job())) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
@@ -69,9 +74,10 @@ public:
 
     // The files, in ui_files.cpp
     static constexpr const char* FIRST_EXAMPLE = "Functions/Parabola with sliders";
-    enum class Todo { None, New, Open, Example, Quit };
+    enum class Todo { None, New, Open, Example, Film, Quit };      // Film: the graph that made it
     void start(Todo what, const std::string& path = "");    // asks before losing changes. Without a path, Open shows the window of the system
     bool open(std::string path);
+    bool openFilm(const std::string& path);
     bool openExample(const std::string& place);              // Topic/Name
     bool wantsDialog() const { return dialog_ != Dialog::None; }
     void runDialog(void* window);         // between two frames, because it waits for the user
@@ -298,6 +304,41 @@ private:
     float timeHeight() const;             // of its window, before it is changed
     void materialGraph();                 // of what changes with time, over the bottom of the drawing
     void airResults(float width);
+    // Smoke, in ui_gas.cpp
+    struct GasNow {
+        struct Shared { std::mutex mutex; std::map<int, std::shared_ptr<const GasFrame>> frames; float most[GasView::SHOWS] = {1, 1, 1, 1, 1, 1}; };
+        struct Shape { std::shared_ptr<const std::vector<unsigned char>> cover; std::vector<GasRoom::Outline> lines; int c[3] = {0, 0, 0}; };
+        struct Shapes { std::mutex mutex; std::shared_ptr<const Shape> next; };
+        std::string key, shaped, note;           // key: of the problem. shaped: of the one whose shapes are known
+        MaterialRequest request;
+        GasRoom room;
+        std::shared_ptr<GasFilm> film;           // of this problem, or null
+        GasRun run;                              // it can be the one of another film
+        std::shared_ptr<Shared> shared = std::make_shared<Shared>();
+        std::shared_ptr<Shapes> shapes = std::make_shared<Shapes>();
+        std::shared_ptr<const Shape> shape;
+        JobPtr reading, shaping, measuring;
+        std::shared_ptr<const GasFrame> a, b;    // the pictures that are seen
+        float part = 0;
+        bool follow = false;                     // the last picture, while it is calculated
+        int measured = 0;                        // how many pictures there were when the colors were chosen
+        double rate = 0;                         // of the last calculation
+        std::shared_ptr<const GasView> view;
+        std::vector<films::Saved> list;
+        bool listed = false, told = false;       // told: the user already knows that it is over
+        std::string sure;                        // film whose button was pressed once
+        std::vector<std::string> trash;          // files that are deleted when nobody uses them
+    } gas_;
+    void askGas(double seconds);
+    void startGas();
+    void deleteFilm(const std::string& path);
+    void gasPanel(float width);
+    void filmList();
+    void gasForces(float width);
+    void gasLabels();
+    void gasProgress();                  // over the drawing, when its panel is not seen
+    void gasModel();                     // the parts in 3D
+    void leaveGas();                     // its memory. A calculation goes on
     void solidPanel(float width);         // the same in 3D, in ui_build.cpp
     void solidResults(const Expression& e, float width);
     void solidLabels();

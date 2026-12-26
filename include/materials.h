@@ -52,6 +52,14 @@ struct MaterialOptions {
     bool space = false;                          // in 3D
     bool painted = true, open = true;            // the parts have the color of the field, and they are cut by the plane
     FieldOptions look = [] { FieldOptions f; f.plane = 0; f.lines = true; return f; }();
+    // Of the study of the gas (FemProblem::Gas), see gas_room.h. The space is written as from and to, along x, y and z
+    enum Sides { OpenSides, Ground, Tunnel, Closed };
+    enum Smoke { Rainbow, Two, White, NoSmoke };
+    int sides = OpenSides, smoke = Rainbow;
+    bool fast = false;                           // the real speed of the sound, also with slow air
+    std::string edges[6], lineCount, sticky, pace;       // pace: seconds of the clock that the film takes
+    double around[6] = {NAN, NAN, NAN, NAN, NAN, NAN}, rows = 0, thicker = 1, gasSpan = 0, pictures = 0, lasts = 10;      // calculated from the texts
+    double bright = 1;                           // of the smoke
     // Calculated from the texts. depth: 0 when it is not written, then the results are for each metre
     double strength = 0, angle = 0;              // of that wave, in radians
     double length = 0, hertz = 0, celsius = 20, exchange = 10;
@@ -69,6 +77,7 @@ struct MaterialPiece {
     std::vector<std::shared_ptr<const Tape>> sides;      // it is where all of them are negative
     std::string material;
     std::map<std::string, double> amounts;       // of what is written in its boxes
+    glm::vec3 color{1};                          // of its smoke
     std::map<std::string, std::shared_ptr<const Tape>> formulas;     // the ones that change with t. Then "amounts" has their largest value
 };
 struct MaterialRequest {

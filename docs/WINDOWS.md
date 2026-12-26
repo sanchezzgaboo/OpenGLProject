@@ -46,7 +46,7 @@ The button **Simulate** at the top has equations in time, the magnetic field of 
 
 ## Uninstall
 
-Open **Settings**, **Apps**, search for "OpenGL Grapher" and click **Uninstall**. Your files are not deleted. The last graph and the settings stay in `%APPDATA%\OpenGL Grapher`; delete that folder too if you do not want it.
+Open **Settings**, **Apps**, search for "OpenGL Grapher" and click **Uninstall**. Your files are not deleted. The last graph and the settings stay in `%APPDATA%\OpenGL Grapher`; delete that folder too if you do not want it. The films of the smoke stay in `%LOCALAPPDATA%\OpenGL Grapher\Films`, and they can be large.
 
 ## Without installing
 

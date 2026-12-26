@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# Lines of smoke in a wind of 0.4 m/s and a cylinder of 1 cm. Behind it the air turns to one side and to the other one, always at the same pace: the street of von Karman. It is why a wire sings in the wind. The force up and down of the graph has that same pace.
+Materials study=5 unit=1 arrives=0.4 detail=0 pace=14
+color=0 at_of=steel : x^2 + y^2 < 0.25

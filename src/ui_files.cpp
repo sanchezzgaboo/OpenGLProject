@@ -92,6 +92,18 @@ bool UI::openExample(const std::string& place) {
     return false;
 }
 
+// The graph that made a film. It is a new document, as an example
+bool UI::openFilm(const std::string& path) {
+    const auto film = GasFilm::open(path);
+    if (!film) { problem_ = "This film could not be read."; return false; }
+    std::istringstream text(film->info.graph);
+    if (!graph.read(text)) return false;
+    Document d;
+    d.name = film->info.name;
+    startDocument(d);
+    return true;
+}
+
 const std::vector<files::Topic>& UI::examples() {
     if (topics_.empty()) topics_ = files::readExamples(files::examplesFolder());
     return topics_;
@@ -165,6 +177,7 @@ void UI::carryOut() {
     case Todo::New: newFile(); break;
     case Todo::Open: if (path.empty()) dialog_ = Dialog::Open; else open(path); break;
     case Todo::Example: openExample(path); break;
+    case Todo::Film: openFilm(path); break;
     case Todo::Quit: quitting_ = true; break;
     case Todo::None: break;
     }

@@ -593,6 +593,24 @@ void UI::askSolids() {
     model_ = model;
 }
 
+// The parts in the middle of the smoke. The ones of air are only their edges
+void UI::gasModel() {
+    const MaterialRequest r = graph.pieces();
+    if (!graph.mat.space || std::none_of(r.parts.begin(), r.parts.end(), [](const BuildPart& p) { return p.id != 0; })) { model_ = nullptr; modelLook_.clear(); return; }
+    std::string key = "smoke " + std::to_string(graph.mat.stage) + r.key();
+    if (model_ && key == modelLook_) return;
+    modelLook_ = std::move(key);
+    const auto model = std::make_shared<Model>();
+    double extent = 0;
+    for (const BuildPart& p : r.parts) if (p.id) { glm::dvec3 a, b; p.bounds(a, b); extent = std::max({extent, b.x - a.x, b.y - a.y, b.z - a.z}); }
+    for (size_t i = 0; i < r.parts.size(); i++) if (r.parts[i].id) {
+        const size_t before = model->indices.size();
+        addPart(*model, r.parts[i], (int)i, extent / 40, glm::dvec3(0));
+        if (r.parts[i].material == "air") model->indices.resize(before);
+    }
+    model_ = model;
+}
+
 // The whole field as a cloud of colors
 void UI::makeCloud() {
     const auto p = fieldPicture();

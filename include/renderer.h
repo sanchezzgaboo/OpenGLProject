@@ -3,6 +3,7 @@
 
 #include "build.h"
 #include "dashes.h"
+#include "gas_view.h"
 #include "graph.h"
 #include "theme.h"
 
@@ -29,6 +30,8 @@ struct View3D {
     double yaw = -60, pitch = 25;                  // degrees
     double range = 5;                              // the cube shows from -range to range
     bool upright = false;                          // y goes up, as in the drawings in 2D, and z comes to the viewer
+    glm::dvec3 center{0};                          // what is in the middle, and how many times larger it is
+    double nearer = 1;
 
     glm::vec3 eye() const;
     glm::mat4 matrix(const Viewport& v, float fieldOfView) const;  // from the cube [-1, 1] to the screen
@@ -84,6 +87,7 @@ public:
 
     glm::dvec2 paintingTurn{1, 0};                // of a wave: cos and sin of its phase, or the parts of two states
     std::shared_ptr<const Painting> painting;      // of the materials in 2D, or null
+    std::shared_ptr<const GasView> gas;            // or null. In 2D and in 3D
 
     bool receive();                                // new values from the Jobs
     std::map<int, JobPtr> jobs() const;            // the ones that are running, by the id of the expression
@@ -155,7 +159,7 @@ private:
     std::string error_;
     bool ready_ = false, parallel_ = false;
     // What the image shows
-    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; std::shared_ptr<const Painting> painting; glm::dvec2 turn{1, 0}; std::shared_ptr<const Model> model; } last_;
+    struct Shown { long version = -1; bool is3D = false; double view[4] = {}; int width = 0, height = 0; float scale = 0; Settings settings; std::shared_ptr<const FieldPicture> field; double low = 0, high = 0; std::shared_ptr<const Sheet> sheet; std::shared_ptr<const Block> block; std::shared_ptr<const Painting> painting; glm::dvec2 turn{1, 0}; std::shared_ptr<const Model> model; std::shared_ptr<const GasView> gas; } last_;
     unsigned int quadVao_ = 0, quadVbo_ = 0, meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0, lineVao_ = 0, lineVbo_ = 0;
     int meshIndices_ = 0, meshSize_ = 0;
     std::map<int, Expression> shown_;              // last version drawn, by id
@@ -195,6 +199,17 @@ private:
     unsigned int model_ = 0, modelVao_ = 0, modelVbo_ = 0, modelEbo_ = 0;
     std::shared_ptr<const Model> modelShown_;
     void drawModel(const View3D& view, const glm::mat4& mvp, const Theme& t);
+    // Of the gas: two pictures, each one with three textures. In 3D they are blocks
+    unsigned int gasFlat_ = 0, gasCloud_ = 0, gasTextures_[2][3] = {}, gasCover_ = 0, gasNoise_ = 0;
+    std::shared_ptr<const GasFrame> gasFrames_[2];
+    int gasShow_[2] = {-1, -1};
+    bool gasPlane_ = true;                         // the kind of these textures
+    void gasKind(bool plane);
+    std::shared_ptr<const std::vector<unsigned char>> gasCovered_;
+    int gasOf(const GasView& g, const std::shared_ptr<const GasFrame>& frame, int other);     // which of both has it, after it is copied
+    void copyCover(const GasView& g);
+    void drawGas(const View2D& view, const Viewport& v);
+    void drawCloud(const View3D& view, const glm::mat4& mvp, const Theme& t);
     void drawSheetMesh(const Sheet& sheet, const glm::mat4& mvp, const Theme& t);
     void copyMesh(Traced& t, const PatchMesh& mesh);
     void createMesh(int size);

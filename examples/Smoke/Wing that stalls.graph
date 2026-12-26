@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A wing of 10 cm in a wind of 3 m/s. With A = 5 the air follows its back. With 20 degrees it cannot, and the lift changes all the time: the wing stalls. All the wind turns down with it, as in the jet of a tunnel without walls. Change A and calculate another film.
+Materials study=5 unit=1 arrives=3 detail=0 x0=-4 x1=20 y0=-8 y1=5.5 pace=14
+color=0 at_of=aluminum : |x sin(A pi/180) + y cos(A pi/180)| < 6h(u(x, y)/10) {0 < u(x, y) < 10}
+color=6 : u(x, y) = x cos(A pi/180) - y sin(A pi/180)
+color=6 hidden=1 : h(s) = 0.2969sqrt(s) - 0.126s - 0.3516s^2 + 0.2843s^3 - 0.1036s^4
+color=3 min=0 max=30 step=1 : A = 20

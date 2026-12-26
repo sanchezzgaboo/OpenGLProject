@@ -45,14 +45,14 @@ static glm::vec3 turnedEye(const View3D& v) {
 
 glm::vec3 View3D::eye() const {
     const glm::vec3 e = turnedEye(*this);
-    return upright ? glm::vec3(e.x, e.z, -e.y) : e;
+    return (upright ? glm::vec3(e.x, e.z, -e.y) : e) / (float)nearer + glm::vec3(center / range);
 }
 glm::mat4 View3D::matrix(const Viewport& v, float fieldOfView) const {
     const float aspect = (float)v.width / (float)std::max(v.height, 1);
     // In a narrow window the angle grows, so the cube always fits
     const float fov = 2 * std::atan(std::tan(glm::radians(fieldOfView * 0.5f)) / std::min(aspect, 1.0f));
     const glm::mat4 turn = upright ? glm::mat4(glm::vec4(1, 0, 0, 0), glm::vec4(0, 0, 1, 0), glm::vec4(0, -1, 0, 0), glm::vec4(0, 0, 0, 1)) : glm::mat4(1);
-    return glm::perspective(fov, aspect, 0.5f, 40.0f) * glm::lookAt(turnedEye(*this), glm::vec3(0), glm::vec3(0, 0, 1)) * turn;
+    return glm::perspective(fov, aspect, 0.5f, 40.0f) * glm::lookAt(turnedEye(*this), glm::vec3(0), glm::vec3(0, 0, 1)) * turn * glm::translate(glm::scale(glm::mat4(1), glm::vec3((float)nearer)), glm::vec3(-center / range));
 }
 
 // The shader with its functions, and with the color of the expression: one, or a map
@@ -73,6 +73,16 @@ static std::string complete(const char* base, const std::string& functions, cons
 static const char* const NOTHING = "float F(float x, float y, float z) { return 0.0; }\n";
 
 glm::vec3 signedColor(double part);        // in ui_simulation.cpp
+
+static int at(unsigned int program, const char* name) { return glGetUniformLocation(program, name); }
+void set(unsigned int p, const char* name, float v) { glUniform1f(at(p, name), v); }
+void set(unsigned int p, const char* name, int v) { glUniform1i(at(p, name), v); }
+void set(unsigned int p, const char* name, glm::vec2 v) { glUniform2f(at(p, name), v.x, v.y); }
+void set(unsigned int p, const char* name, glm::vec3 v) { glUniform3f(at(p, name), v.x, v.y, v.z); }
+void set(unsigned int p, const char* name, const glm::mat4& v) { glUniformMatrix4fv(at(p, name), 1, GL_FALSE, glm::value_ptr(v)); }
+
+// The regions of air where the smoke comes from would hide it
+static bool smokes(const Graph& graph, const Expression& e) { return graph.materials && graph.mat.study == FemProblem::Gas && graph.mat.stage != MaterialOptions::Build && e.piece && e.piece->material == "air"; }
 
 struct PathVertex { glm::vec4 place; glm::vec3 point, side; };    // see Path.shader
 
@@ -101,6 +111,10 @@ bool Renderer::create(std::string& error) {
     if (!slice_) return false;
     volume_ = CreateShader(ParseShader(SHADER_Volume), error);
     if (!volume_) return false;
+    gasFlat_ = CreateShader(ParseShader(SHADER_Gas), error);
+    if (!gasFlat_) return false;
+    gasCloud_ = CreateShader(ParseShader(SHADER_Cloud), error);
+    if (!gasCloud_) return false;
     model_ = CreateShader(ParseShader(SHADER_Model), error);
     if (!model_) return false;
     glGenVertexArrays(1, &modelVao_); glGenBuffers(1, &modelVbo_); glGenBuffers(1, &modelEbo_);
@@ -230,6 +244,8 @@ void Renderer::createMesh(int N) {
 }
 
 void Renderer::destroy() {
+    gasKind(!gasPlane_);
+    glDeleteProgram(gasFlat_); glDeleteProgram(gasCloud_); glDeleteTextures(1, &gasNoise_);
     glDeleteProgram(painting_); glDeleteTextures(1, &paintingColors_);
     for (unsigned int* b : {&paintingVbo_, &paintingMesh_}) glDeleteBuffers(1, b);
     for (unsigned int* a : {&paintingVao_, &paintingLines_}) glDeleteVertexArrays(1, a);
@@ -528,12 +544,6 @@ void Renderer::removeUnused() {
 
 namespace {
 
-int at(unsigned int program, const char* name) { return glGetUniformLocation(program, name); }
-void set(unsigned int p, const char* name, float v) { glUniform1f(at(p, name), v); }
-void set(unsigned int p, const char* name, int v) { glUniform1i(at(p, name), v); }
-void set(unsigned int p, const char* name, glm::vec2 v) { glUniform2f(at(p, name), v.x, v.y); }
-void set(unsigned int p, const char* name, glm::vec3 v) { glUniform3f(at(p, name), v.x, v.y, v.z); }
-void set(unsigned int p, const char* name, const glm::mat4& v) { glUniformMatrix4fv(at(p, name), 1, GL_FALSE, glm::value_ptr(v)); }
 
 void begin(const Viewport& v, glm::vec3 background) {
     glViewport(0, 0, v.width, v.height);
@@ -567,7 +577,7 @@ unsigned long long contentKey(const Graph& graph, const Expression& e, double ra
 bool Renderer::same(const Shown& now) {
     static_assert(std::is_trivially_copyable_v<Settings>, "Settings are compared by their bytes");
     const bool equal = ready_ && now.version == last_.version && now.is3D == last_.is3D && now.width == last_.width && now.height == last_.height &&
-                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && now.model == last_.model && now.painting == last_.painting && now.turn == last_.turn && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
+                       now.scale == last_.scale && now.field == last_.field && now.low == last_.low && now.high == last_.high && now.sheet == last_.sheet && now.block == last_.block && now.model == last_.model && now.painting == last_.painting && now.gas == last_.gas && now.turn == last_.turn && std::equal(now.view, now.view + 4, last_.view) && !std::memcmp(&now.settings, &last_.settings, sizeof(Settings));
     if (!equal) { last_ = now; std::memcpy(&last_.settings, &now.settings, sizeof(Settings)); }
     return equal;
 }
@@ -616,7 +626,7 @@ void Renderer::setValues(unsigned int program, const Graph& graph, const Express
 
 std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
     if (receive()) ready_ = false;
-    if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y}, v.width, v.height, scale, settings, nullptr, 0, 0, nullptr, nullptr, painting, painting && painting->turns && (!painting->mean || painting->sum) ? paintingTurn : glm::dvec2(1, 0)})) {
+    if (!same({graph.version(), false, {view.center.x, view.center.y, view.unitsPerPixel.x, view.unitsPerPixel.y}, v.width, v.height, scale, settings, nullptr, 0, 0, nullptr, nullptr, painting, painting && painting->turns && (!painting->mean || painting->sum) ? paintingTurn : glm::dvec2(1, 0), nullptr, gas})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(image_, v.width, v.height, 0);
@@ -630,7 +640,7 @@ std::string Renderer::draw(const Graph& graph, const View2D& view, const Viewpor
 
 std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings) {
     if (receive()) ready_ = false;
-    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range}, v.width, v.height, scale, settings, field, field ? fieldScale.low : 0, field ? fieldScale.high : 0, sheet, block, nullptr, {1, 0}, model})) {
+    if (!same({graph.version(), true, {view.yaw, view.pitch, view.range, view.nearer + view.center.x + 1.7 * view.center.y + 2.3 * view.center.z}, v.width, v.height, scale, settings, field, field ? fieldScale.low : 0, field ? fieldScale.high : 0, sheet, block, nullptr, {1, 0}, model, gas})) {
         pending_ = compiled_ = false;
         error_.clear();
         prepare(smooth_, v.width, v.height, 4);
@@ -722,6 +732,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
     set(grid_, "u_axisColor", t.axis());
     GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
     if (painting) drawPainting(view, v, scale, settings, t);
+    if (gas && gas->c[2] == 1) drawGas(view, v);
     glBindVertexArray(quadVao_);
 
     for (const Expression& item : graph.expressions) {
@@ -778,7 +789,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
             continue;
         }
         const bool curve = ready && (ready->kind == Kind::CurveY || ready->kind == Kind::CurveX || ready->kind == Kind::Implicit);
-        if (!curve || !item.visible || (painting && item.piece)) continue;
+        if (!curve || !item.visible || ((painting || gas) && item.piece)) continue;
         const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
         const float fill = !item.style.fill ? 0 : item.fillOpacity < 0 ? settings.regionOpacity : item.fillOpacity;
         const bool line = item.style.lines && item.opacity > 0 && width > 0, dashed = line && dashOf(item) != Style::Solid;
@@ -1213,7 +1224,7 @@ void Renderer::drawCrossings(const Graph& graph, const glm::mat4& mvp, double ra
     std::vector<const Expression*> surfaces;
     if (settings.crossings) for (const Expression& item : graph.expressions) {
         const Expression* e = last(item);
-        if (!e || !item.visible || item.opacity <= 0 || !(e->kind == Kind::Surface || e->kind == Kind::Implicit3D || e->kind == Kind::Patch)) continue;
+        if (!e || !item.visible || smokes(graph, item) || item.opacity <= 0 || !(e->kind == Kind::Surface || e->kind == Kind::Implicit3D || e->kind == Kind::Patch)) continue;
         if (e->slow && e->kind == Kind::Implicit3D && e->slow->terms() > 200) continue;
         surfaces.push_back(e);
         if (surfaces.size() == 8) break;
@@ -1497,7 +1508,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             layers([&] { drawMesh(*found, item, color); });
             continue;
         }
-        if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible || item.opacity <= 0 || (item.opacity < 1) != transparent) continue;
+        if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible || smokes(graph, item) || item.opacity <= 0 || (item.opacity < 1) != transparent) continue;
         const Slow* slow = nullptr;
         Program none;
         const Program* found = &none;
@@ -1585,20 +1596,21 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             lines.insert(lines.end(), {p.x, p.y, p.z, color.r, color.g, color.b, alpha});
     };
     // They would go through the colors
-    if (settings.floorGrid && !block && !model && (!sheet || sheet->floor)) for (int i = -(int)(range / step * 1.0001f); i * step <= range * 1.0001f; i++) {
+    const bool smoke = gas && gas->c[2] > 1;               // it has its own box
+    if (settings.floorGrid && !block && !model && !smoke && (!sheet || sheet->floor)) for (int i = -(int)(range / step * 1.0001f); i * step <= range * 1.0001f; i++) {
         const float c = i * step / range;
         if (i == 0) continue;
         line({c, -1, 0}, {c, 1, 0}, t.majorGrid(), 0.8f);
         line({-1, c, 0}, {1, c, 0}, t.majorGrid(), 0.8f);
     }
-    if (settings.box) for (int a = -1; a <= 1; a += 2)
+    if (settings.box && !smoke) for (int a = -1; a <= 1; a += 2)
         for (int b = -1; b <= 1; b += 2) {
             line({-1, a, b}, {1, a, b}, t.majorGrid(), 0.6f);
             line({a, -1, b}, {a, 1, b}, t.majorGrid(), 0.6f);
             line({a, b, -1}, {a, b, 1}, t.majorGrid(), 0.6f);
         }
     const size_t thin = lines.size() / 7;
-    if (settings.axes3D) {
+    if (settings.axes3D && !smoke) {
         if (!block && (!sheet || sheet->floor)) { line({-1, 0, 0}, {1, 0, 0}, t.axis(), 1); line({0, -1, 0}, {0, 1, 0}, t.axis(), 1); }
         if (!block) line({0, 0, -1}, {0, 0, 1}, t.axis(), 1);
     }
@@ -1611,6 +1623,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     GLCall(glDrawArrays(GL_LINES, 0, (int)thin));
     GLCall(glDrawArrays(GL_LINES, (int)thin, (int)(lines.size() / 7 - thin)));
     if (block) drawBlock(view, mvp, settings, t);
+    if (gas && gas->c[2] > 1) drawCloud(view, mvp, t);
     glDisable(GL_DEPTH_TEST);
 }
 

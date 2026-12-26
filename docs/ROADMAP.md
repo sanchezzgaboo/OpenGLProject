@@ -20,6 +20,7 @@ Stages 1 to 6, the largest part of 7, W1, W3, Q1, Q2 and Q3 are done, and W2 for
 | [Materials, heat and transformers](#summary) | 7. Any shape in 3D | The parts with sizes are done, also in time |
 | [Circuit of a transformer](#what-the-circuit-of-a-transformer-does-not-have) | T7. Temperature of the wires and the core in the circuit | The heat and the losses are done, and only have to be joined |
 | [Air and heat](#air-and-heat) | A9. A dart that flies | Its throws were measured, so it can be compared |
+| [Smoke](#smoke-as-a-film) | S2. The graphics card calculates | All the rest of this road needs more speed |
 | [Waves and antennas](#waves-and-antennas) | W2 for pulses, then W4 | The 3D one uses the same method |
 | [Quantum physics](#quantum-physics) | A magnetic field, or two particles | The three stages are done |
 
@@ -170,6 +171,19 @@ How a fluid moves, and the heat that it takes. [How it works, and what it was co
 | A11. Bodies that are not made of bricks | Wings, balls, any file | Bricks that are cut by the surface, the same work as [any shape in 3D](#7-materials-in-3d) | A wing with its lift | Very large |
 
 What a house needs now is a measurement: some thermometers in a real room, on a day with sun.
+
+# Smoke, as a film
+
+A gas that can be compressed, calculated once and played later. [How it works, and what it was compared with](GAS.md).
+
+| Stage | What can be done with it | New mathematics | Compare with | Size |
+|---|---|---|---|---|
+| S1. Films in 2D and 3D (done) | Smoke tunnels, flames, explosions, supersonic air | Complete Navier-Stokes, TENO5 and HLLC | Tubes, whirls, a wedge, a cylinder in a channel | Large |
+| S2. The graphics card calculates | The same films about ten times faster, so fine 3D takes minutes | The same formulas in shaders, in short parts so the screen never waits | The one of the processor | Large |
+| S3. Small bricks only where they are needed | Forces of small solids and thin shocks, with the same memory | Blocks of bricks of several sizes | The same cases | Large |
+| S4. Solids that move | A fan that turns, a door that closes, the wing of a bird | Walls with a speed | A cylinder that oscillates | Medium |
+| S5. Water with a surface | A dam that breaks, waves on a beach | Particles, or a surface that is followed | A dam that breaks, measured | Large |
+| S6. Fire that burns | A flame that makes its own heat | A fuel that moves with the air | Speed of a flame | Medium |
 
 # Waves and antennas
 

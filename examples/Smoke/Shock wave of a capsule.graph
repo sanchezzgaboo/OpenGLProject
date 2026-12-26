@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# A capsule that comes back from space, at 1000 m/s: three times the speed of sound. A shock wave stays in front of it, and the air behind it is hot and pushes a lot. It is round on purpose: with a sharp nose the wave would touch it, and with it the heat.
+Materials study=5 unit=0 arrives=1000 detail=0 show=5 smoke=2 x0=-2 x1=11 y0=-4.5 y1=4.5 pace=12
+color=0 at_of=steel : (x-2)^2 + y^2 < 4 {|y| < 1.2 - 0.35(x - 0.4)}

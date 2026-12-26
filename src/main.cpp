@@ -101,6 +101,7 @@ struct App {
         renderer.block = ui.block();
         renderer.model = ui.model();
         renderer.painting = ui.painting();
+        renderer.gas = ui.gas();
         renderer.paintingTurn = ui.paintingTurn();
         ImGui::Render();
 
@@ -344,6 +345,7 @@ int main(int count, char** given) {
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
         else if (!std::strcmp(argv[i], "--no-panel")) app.ui.settings.showList = app.ui.settings.showOptions = false;
+        else if (!std::strcmp(argv[i], "--film")) app.ui.calculateNow = true;      // of the smoke, before the capture
         else if (!std::strcmp(argv[i], "--no-menu")) app.ui.menuOpen = false;
         else if (!std::strcmp(argv[i], "--help")) app.ui.helpOpen = true;
         else if (!std::strcmp(argv[i], "--style") && i + 1 < argc) styles.push_back({(int)texts.size() - 1, argv[++i]});    // of the expression before it: name=value

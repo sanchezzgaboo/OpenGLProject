@@ -57,13 +57,13 @@ The examples are files too, in the folder [examples](examples), with one folder 
 
 | | | | |
 |---|---|---|---|
-| Antennas | Calculus | Circuits | Complex numbers |
-| Dynamical systems | Electric fields | Electromagnetic waves | Fourier |
-| Functions | Heat | Induced currents | Laplace |
-| Linear algebra | Magnetic materials | Magnetism | Mechanics |
-| Optics | Probability | Quantum mechanics | Signals |
-| Special functions | Surfaces | Transmission lines | Vector calculus |
-| Waves | | | |
+| Air | Antennas | Calculus | Circuits |
+| Complex numbers | Dynamical systems | Electric fields | Electromagnetic waves |
+| Fourier | Functions | Heat | Induced currents |
+| Laplace | Linear algebra | Magnetic materials | Magnetism |
+| Mechanics | Optics | Probability | Quantum mechanics |
+| Signals | Smoke | Special functions | Surfaces |
+| Transmission lines | Vector calculus | Waves | |
 
 A new file or folder there appears in the menu the next time that the program starts. **Examples**, **Open their folder** shows where it is. Saving an example asks for another name, so the original does not change.
 
@@ -721,9 +721,24 @@ How to use it: choose **Air** in the third step, **Field**. **Wind** is the air 
 
 It agrees with the usual references with 0.2 to 2.2 % of difference, and it was compared with another program, SU2. The turbulence is simple, and round bodies have steps. [How it works, the comparisons and the limits](docs/FLOW.md).
 
+### Smoke, flames and shock waves
+
+![Smoke](docs/smoke.png)
+
+*A cylinder in a smoke tunnel, a wing that stalls, an explosion next to a wall and white smoke around a ball in 3D.*
+
+The study **Smoke** solves the complete equations of Navier and Stokes for a gas that can be compressed: slow smoke, hot air that goes up, sound and shock waves are the same equations. It is inspired by the simulations of [Sebastian Lague](https://github.com/SebLague/Smoke-Simulation), but it is not in real time: each moment is calculated once and saved as a film, that can be played and seen as smoke, heat, speed, whirls, pressure or shocks. The examples are in the topic **Smoke**.
+
+- Press **Calculate**. The panel says before how long it takes, from half a minute to some hours. A bar shows the progress, the time that is left and if the calculation is stable.
+- **Pause**, **Stop** and **Continue** work at any moment, also after the program is closed, and the film is the same one bit by bit.
+- If a value becomes impossible, it goes back to the last good picture and tries with shorter steps. It does not start without enough memory or disk.
+- The solids are inequalities or parts. A piece of air can blow, be hot, have smoke or explode.
+
+It agrees with exact solutions with 0.003 to 4 % of difference. The forces need at least 24 bricks across a solid. [How it works, the comparisons and the limits](docs/GAS.md).
+
 Limits of all the studies:
 
-- In 3D there are only the parts with sizes, and not any shape. The waves are only of one frequency. The parts do not move.
+- In 3D there are only the parts with sizes, and not any shape. Only **Smoke** also takes inequalities. The waves are only of one frequency. The parts do not move.
 - With a frequency the iron does not saturate. There is no hysteresis, and in time the losses of the core are not included.
 - Only the study **Air** has radiation of heat. In **Heat** it is a part of the number of **Cooling**.
 - The curves of the materials are typical ones. For a real design, use the ones of the manufacturer.
@@ -1012,6 +1027,8 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/solid_time.cpp` | The same with time |
 | `src/wire.cpp`, `src/design.cpp`, `src/ui_design.cpp` | Gauges and layers of the wires and what they lose, and the circuit of a transformer or an inductor |
 | `src/flow.cpp`, `src/solid_air.cpp` | Air that moves: the method, and the parts in it |
+| `src/gas.cpp`, `src/gas_kernel.cpp`, `src/gas_room.cpp` | Smoke: a gas that can be compressed, and the pieces in it |
+| `src/gas_film.cpp`, `src/ui_gas.cpp`, `src/renderer_gas.cpp` | The films of the smoke, their calculation, their panel and their drawing |
 | `src/yee.cpp`, `src/solid_waves.cpp` | Waves in 3D: the method of Yee, and the parts in it |
 | `src/ui_cuts.cpp` | Straight cuts and their graph |
 | `src/ui_windows.cpp` | Windows: where they are, and the space that they leave to the graph |
@@ -1046,6 +1063,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 
 - I learned the basics of OpenGL with the [OpenGL series](https://www.youtube.com/playlist?list=PLlrATfBNZ98foTJPJ_Ev03o2oq3-GGOS2) by The Cherno. The shader files with `#shader` sections, their parser and the `GLCall` error checking follow that series.
 - The interface is inspired by [Desmos](https://www.desmos.com). The formula editor follows the behavior of its editor, [MathQuill](https://github.com/desmosinc/mathquill), but has no code from it. This project is not related to Desmos.
+- The look of the study **Smoke** is inspired by [Fluid-Sim](https://github.com/SebLague/Fluid-Sim) and [Smoke-Simulation](https://github.com/SebLague/Smoke-Simulation) by Sebastian Lague. It has no code from them, and its method is another one, with the works that are in its [guide](docs/GAS.md).
 - The themes One Dark and One Light use the colors of the [Atom](https://github.com/atom/atom) editor.
 - The optimizations follow these works. The code was written for this project:
   - J. Tupper, [Reliable two-dimensional graphing methods for mathematical formulae with two free variables](https://history.siggraph.org/?p=116900), 2001: interval arithmetic to graph equations.
@@ -1141,6 +1159,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - [x] Air, fans and ventilation in 3D, also in time
 - [x] Losses of a core with a square voltage, and the contact between its two halves
 - [x] Radiation of heat, fans with their curve, and the sun through windows
+- [x] Smoke, flames, shock waves and explosions, saved as films
 - [x] Windings of foil, and the losses of the wires with a square voltage
 - [ ] Doors, a plan as a picture, and a dart that flies ([road](docs/ROADMAP.md#air-and-heat))
 - [ ] What the circuit of a transformer does not have ([road](docs/ROADMAP.md#what-the-circuit-of-a-transformer-does-not-have))

@@ -919,7 +919,8 @@ void Graph::interpret(Expression& e, const Statement& s) {
     if (s.relation[0] == '<') e.inequality = -1;
     if (s.relation[0] == '>') e.inequality = 1;
     e.strict = s.relation == "<" || s.relation == ">";
-    if (is3D && e.inequality) { e.error = "Inequalities are only drawn in 2D"; return; }
+    const bool body = is3D && e.inequality && materials && mat.study == FemProblem::Gas;       // a solid in the wind
+    if (is3D && e.inequality && !body) { e.error = "Inequalities are only drawn in 2D"; return; }
     if (!x && !y && !z) { e.error = "This equation has no x, y or z"; return; }
 
     auto uses = [](const NodePtr& n, const char* name) {
@@ -930,7 +931,8 @@ void Graph::interpret(Expression& e, const Statement& s) {
         if (isVariable(b, name) && !uses(a, name)) { std::swap(a, b); e.inequality = -e.inequality; }
         return isVariable(a, name) && !uses(b, name);
     };
-    if (is3D) {
+    if (body) { e.kind = Kind::Implicit3D; e.function = minus(a, b); }
+    else if (is3D) {
         const auto flat = [&](const NodePtr& n) { return uses(n, "x") || uses(n, "y"); };
         if (isolated("z")) { e.kind = Kind::Surface; e.function = b; }
         // Two heights that are equal. y = x^2 and x^2 + y^2 = 9 are still surfaces
@@ -1083,6 +1085,12 @@ void Graph::applyStyles() {
     if (quantum) analyzeQuantum([&](const std::string& text) { return (double)numberExactly(text); });
     for (Expression& e : expressions) e.piece = nullptr;
     analyzeCuts(numberExactly);
+    // The smoke of a piece has the color of its line, so the colors are known before the pieces
+    for (Expression& e : expressions) {
+        if (e.kind == Kind::Color) continue;
+        if (e.style.custom >= 0) e.tint = fromHex(e.style.custom);
+        if (!e.style.colorName.empty()) for (const Expression& c : expressions) if (c.kind == Kind::Color && c.name == e.style.colorName) e.tint = c.tint;
+    }
     if (materials) { analyzeParts(numberExactly); analyzePieces(numberExactly); }
     for (Expression& e : expressions) {
         if (e.kind == Kind::Color) continue;
@@ -1101,7 +1109,6 @@ void Graph::applyStyles() {
         e.opacity = number(e.style.opacity, 1, 0, 1);
         e.lineWidth = number(e.style.width, -1, 0, 50);
         e.fillOpacity = number(e.style.fillOpacity, -1, 0, 1);
-        if (e.style.custom >= 0) e.tint = fromHex(e.style.custom);
         if (e.style.colorName.empty()) continue;
         for (const Expression& c : expressions) {
             if (c.kind != Kind::Color || c.name != e.style.colorName) continue;

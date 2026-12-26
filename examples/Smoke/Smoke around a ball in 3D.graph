@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# White smoke that goes up from something hot and finds a ball. Turn it with the mouse. The light comes from above, so the smoke has its own shadow. It takes some minutes, and it goes on while you do other things.
+Materials study=5 space=1 unit=1 detail=0 x0=-6 x1=6 y0=-2 y1=14 z0=-6 z1=6 pace=12
+color=6 custom=16250871 at_part=cylinder at_of=air at_axis=y at_radius=1.5 at_length=1 at_hot=300 at_speed=0.2
+color=0 at_of=steel : (x-0.4)^2 + (y-5)^2 + z^2 < 2.5
