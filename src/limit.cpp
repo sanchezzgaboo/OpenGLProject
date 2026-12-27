@@ -1,5 +1,6 @@
 #include "limit.h"
 #include "background.h"
+#include "facts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -80,6 +81,7 @@ private:
             const double u = (double)(h >> 40) / 16777216.0;
             v[name] = name.compare(0, 6, "angle'") == 0 ? 6.283185307179586 * 40 * (u - 0.5) : name.compare(0, 5, "part'") == 0 ? u : name == x_ ? 2.5 + 9 * u : (h & 1024 ? 1 : -1) * (0.3 + 2.4 * u);
         }
+        if (hasFacts()) { std::set<std::string> free; for (const std::string& n : names) if (!known_.count(n)) free.insert(n); obey(v, free); }
         try {
             const Value r = compute(n, v, {});
             if (std::fabs(r.im) > 1e-9 * (1 + std::fabs(r.re))) return NAN;

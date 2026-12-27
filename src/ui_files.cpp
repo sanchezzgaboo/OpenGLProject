@@ -361,6 +361,13 @@ void UI::menus() {
         if (ImGui::MenuItem("Redo", "Ctrl+Y", false, !redo_.empty())) redo();
         ImGui::Separator();
         if (ImGui::MenuItem("Add a line", "Enter")) addLine();
+        if (ImGui::MenuItem("Add a table of data")) {
+            const char* text = ImGui::GetClipboardText();
+            const int at = graph.addTable(text && tableIn(text) ? text : "0,1;1,3;2,4;3,7");
+            if (at > 0 && graph.expressions[at - 1].blank()) graph.expressions.erase(graph.expressions.begin() + at - 1);
+            changed_ = true;
+        }
+        tooltip("Points to draw, and to find the formula that is nearest to them. When the clipboard has the cells of a spreadsheet they are used");
         if (ImGui::MenuItem("Clear all the lines")) replaceAll({""});
         tooltip("Ctrl+Z brings them back");
         ImGui::Separator();
@@ -550,6 +557,16 @@ void UI::helpWindow() {
             {"r = 1 + cos(theta)", "Polar. Also r < 2, r^2 = 9cos(2theta)"}, {"(cos(t), sin(t))", "A curve with a parameter"}, {"(1, 2)", "A point. It can be dragged"},
             {"r = 1 + z/3, z = r cos(theta)", "Cylindrical, in 3D"}, {"rho = 2 + cos(3theta)", "Spherical. phi is the angle from the z axis"},
             {"(cos(t), sin(t), t/5)", "A curve, in 3D"}, {"(u, v, u v)", "A surface, in 3D"}}},
+        {"Exact answers", {
+            {"solve(x^2 = a, x)", "All the answers, with letters. Also solve(x + y = 3, x - y = 1, x, y) and solve(x^2 < 4, x)"}, {"f(t) = dsolve(y' = -y/2, y(0) = 1)", "The formula of a differential equation, that can be drawn"},
+            {"steps(int x cos(x) dx)", "An integral as it is done by hand"}, {"series(e^x, x = 0, 5)", "Its powers around a point"}, {"simplify(sum_(k=0)^n binom(n, k))", "A shorter formula, also of sums with n"},
+            {"assume(a > 0)", "What a letter is, for the other lines"}, {"digits(pi, 100)", "A number with as many digits as you want"}, {"lim_((x, y)->(0, 0)) x y/(x^2 + y^2)", "If a limit depends on the way to arrive, it says two of them"}}},
+        {"Units and tables", {
+            {"a = 5 mm + 2 cm", "Numbers with units. The other lines can use them: V = a^3"}, {"5 inch -> mm", "In another unit. The arrow is - and >"}, {"P = (12 V)(3 A)", "36 W: the units are also multiplied"},
+            {"Edit, Add a table of data", "Points from a spreadsheet. They can also be pasted in an empty line"}, {"fit(T, a x + b)", "The line that is nearest to the points of the table T, with the error of each letter"}, {"fit(T, a e^(-b x) + c)", "Any other formula with letters"}}},
+        {"Solids in 3D", {
+            {"x^2 + y^2 + z^2 < 9", "The inside of a surface, with its volume and its centre"}, {"z < 4 - x^2 - y^2 {z > 0}", "Only a part of it"}, {"Cut open: x, y or z", "Below the line. Takes away the half that is nearer to you"},
+            {"R = {x > 0, y > 0, z > 0, x + y + z < 1}", "A region with several conditions. iiint_R z dV uses it"}, {"stem_(n=0)^9 e^(j n)", "Stems in 3D: a complex value has its real part along y and its imaginary part along z"}}},
         {"Vectors and matrices", {
             {"(-y, x), (x, y, z)", "A vector field, in 2D or 3D"}, {"[1, 2; 3, 4]", "A matrix. The comma adds a column and ; a row"}, {"grad(f), div(F), curl(F)", "Also laplacian(f)"},
             {"oint_C F * dr", "A line integral, with C = (cos(t), sin(t))"}, {"iint_S F * dS", "The flux through a surface S = (u, v, u v)"}, {"iint_(x^2+y^2<4) x^2 dA", "A double integral in a region"},

@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# Digits that a normal calculation does not have. Below each answer there is the normal one, to compare.
+# How to check it: the first line is so near to a whole number that with 16 digits it looks like one. The second one is pi, from another formula.
+2D view=0,0,10,1
+color=0 : digits(e^(pi sqrt(163)), 40)
+color=1 : digits(16 arctan(1/5) - 4 arctan(1/239), 50)
+color=2 : digits(pi, 50)
+color=3 : digits(sum_(n=0)^infty 1/n!, 50)
+color=4 : digits(int_0^1 x^(-x) dx, 40)

@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The same equations in two ways: the drawing is calculated with small steps in time, and below each line there is its exact formula.
+# How to check it: below each line, Now has the two values and they are equal. The last pendulum has no formula with usual functions, so it has only the steps.
+Equations time=20
+color=0 at_start0=1 at_start1=0 : x'' = -4 x - 0.2 x'
+color=1 at_start0=0 : v' = (5 - v)/2
+color=2 at_start0=2 at_start1=0 : a'' = -4 sin(a)

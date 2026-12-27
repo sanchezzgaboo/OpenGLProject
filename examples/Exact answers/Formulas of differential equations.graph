@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# Differential equations of several kinds. Give the answer a name to draw it.
+# How to check it: the slope of f at each place is what its equation says: d is 0 everywhere.
+2D view=3,1,8,1
+color=0 : f(t) = dsolve(y' = y (1 - y), y(0) = 1/10)
+color=1 : g(t) = dsolve(y'' + y'/2 + 4 y = 0, y(0) = 2, y'(0) = 0)
+color=2 : dsolve(y' + y/t = t)
+color=3 : dsolve(x' = y, y' = -x, x(0) = 1, y(0) = 0)
+color=4 dash=2 : d(t) = f'(t) - f(t) (1 - f(t))

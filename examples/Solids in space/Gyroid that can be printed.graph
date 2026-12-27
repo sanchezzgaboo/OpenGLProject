@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A gyroid with thickness inside of a ball, cut open. This is how the inside of a 3D print can be filled.
+# How to check it: move w, that is the thickness. With w = 1.5 it fills the whole ball, whose volume is 4/3 pi 27 = 113.1.
+3D view=-40,29,3.5
+color=0 : w = 0.3 {0.05 <= w <= 1.6}
+color=1 at_open=x at_openat=0 : |sin(2x) cos(2y) + sin(2y) cos(2z) + sin(2z) cos(2x)| < w {x^2 + y^2 + z^2 < 9}

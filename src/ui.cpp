@@ -498,9 +498,11 @@ void UI::functionGroups(bool menus) {
                       {"\\operatorname{sinc}", "sinc("}, {"\\operatorname{rect}", "rect("}, {"\\operatorname{step}", "step("}, {"\\delta\\left(t\\right)", "delta("}, {"\\delta\\left[n\\right]", "delta["}}},
         {"Special functions, with their order first", {{"\\operatorname{legendre}", "legendre("}, {"\\operatorname{hermite}", "hermite("}, {"\\operatorname{laguerre}", "laguerre("}, {"\\operatorname{chebyshev}", "chebyshev("},
                       {"\\operatorname{besselJ}", "besselJ("}, {"\\operatorname{besselY}", "besselY("}, {"\\operatorname{besselI}", "besselI("}, {"\\operatorname{besselK}", "besselK("},
-                      {"\\zeta\\left(s\\right)", "zeta("}, {"\\operatorname{harmonic}", "harmonic("}, {"\\operatorname{polylog}", "polylog("}}},
+                      {"\\zeta\\left(s\\right)", "zeta("}, {"\\operatorname{harmonic}", "harmonic("}, {"\\operatorname{polylog}", "polylog("}, {"\\operatorname{binom}", "binom("}, {"\\operatorname{lambertw}", "lambertw("}}},
+        {"Exact answers", {{"\\operatorname{solve}", "solve("}, {"\\operatorname{dsolve}", "dsolve("}, {"\\operatorname{simplify}", "simplify("}, {"\\operatorname{steps}", "steps("}, {"\\operatorname{series}", "series("},
+                      {"\\operatorname{assume}", "assume("}, {"\\operatorname{digits}", "digits("}, {"\\operatorname{fit}", "fit("}, {"\\to", "->"}}},
         {"Vectors and matrices", {{"\\begin{bmatrix} & \\\\ & \\end{bmatrix}", "["}, {"\\operatorname{dot}", "dot("}, {"\\operatorname{cross}", "cross("}, {"\\operatorname{norm}", "norm("}, {"\\operatorname{unit}", "unit("},
-                      {"\\det", "det("}, {"\\operatorname{inv}", "inv("}, {"\\operatorname{trace}", "trace("}, {"\\operatorname{rank}", "rank("}, {"\\operatorname{rref}", "rref("}, {"\\operatorname{solve}", "solve("},
+                      {"\\det", "det("}, {"\\operatorname{inv}", "inv("}, {"\\operatorname{trace}", "trace("}, {"\\operatorname{rank}", "rank("}, {"\\operatorname{rref}", "rref("}, 
                       {"\\operatorname{expm}", "expm("}}},
         {"Transforms and residues", {{"\\operatorname{laplace}", "laplace("}, {"\\operatorname{invlaplace}", "invlaplace("}, {"\\operatorname{fourier}", "fourier("}, {"\\operatorname{invfourier}", "invfourier("},
                       {"\\operatorname{residue}", "residue("}, {"\\oint_{\\left|z\\right|=1}", "oint_(|z|=1) "}}},
@@ -851,6 +853,12 @@ void UI::points2D() {
         list->AddCircleFilled({(float)p.x, (float)p.y}, thick * 1.9f, color(colorOf(e, theme_), e.opacity));
         extremeLabel(list, e, x, {(float)p.x, (float)p.y});
         if (const double d = glm::distance(p, mouse); inside && !dragging_ && d < closest) { closest = d; over = &e; extreme = glm::dvec2(x.place); }
+    }
+    for (const Expression& e : graph.expressions) if (e.kind == Kind::Answers && e.visible) for (const glm::dvec3& x : e.places) {
+        const glm::dvec2 p = view2D.toPixel(glm::dvec2(x), area_);
+        if (glm::any(glm::greaterThan(glm::abs(p), glm::dvec2(1e5)))) continue;
+        list->AddCircleFilled({(float)p.x, (float)p.y}, (e.lineWidth < 0 ? settings.lineWidth : e.lineWidth) * dpi_ * 1.9f, color(colorOf(e, theme_), e.opacity));
+        if (const double d = glm::distance(p, mouse); inside && !dragging_ && d < closest) { closest = d; over = &e; extreme = glm::dvec2(x); }
     }
     if (over) pointLabel(list, extreme, colorOf(*over, theme_), true);
     for (Expression& e : graph.expressions) {

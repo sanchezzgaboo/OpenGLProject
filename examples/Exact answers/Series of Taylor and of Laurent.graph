@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# The powers of a function around a point. The polynomial follows the function near 0, and the row says how far.
+# How to check it: move N. With each power the curve follows the sine farther. The coefficient of 1/x in the last one is the residue of the line below it.
+2D view=0,0,10,1
+color=0 : y = sin(x)
+color=1 : N = 7 {1 <= N <= 21}
+color=2 : y = sum_(n=0)^((N-1)/2) (-1)^n x^(2n+1)/(2n+1)!
+color=2 : series(sin(x), x = 0, 7)
+color=3 : series(cos(x)/x^3, x = 0, 4)
+color=4 : residue(cos(z)/z^3, z = 0)

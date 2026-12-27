@@ -40,6 +40,7 @@ enum class Kind {
     Field,        // a vector for each point, or one arrow
     Matrix,       // a matrix, or a list of numbers. Expression::solution has its values
     Extremes,     // the maximums and minimums of lagrange(f, g = c)
+    Answers,      // of solve(f = g, x). Expression::found has them, and places the ones that can be drawn
     Evolution,    // u_t = ..., an equation that evolves in time
     Measure,      // calculated from the unknowns of the equations
     Cut,          // a straight line where the field is measured. Its text is a formula to compare with
@@ -85,6 +86,7 @@ struct Expression {
     std::vector<std::string> missing;    // letters without a value
     std::string name;                    // constant or function that it defines
     Value value;                         // Slider and Constant
+    bool quantity = false;               // it has units, and found says its value with them
     std::string solution;                // LaTeX of the solution of its integrals and derivatives
     bool result = false;                 // of an operation with vectors: it is useful although it cannot be drawn
     bool flat = false;                   // Point with two values
@@ -98,6 +100,9 @@ struct Expression {
         std::string name() const { return local ? type == Extreme::Maximum ? "Local maximum" : "Local minimum" : type == Extreme::Maximum ? "Maximum" : type == Extreme::Minimum ? "Minimum" : type == Extreme::Saddle ? "Saddle" : "Point"; }
     };
     std::vector<Found> extremes;         // from the largest value to the smallest one
+    NodePtr exactly;                     // of an equation in time that has a formula: its value at t
+    std::vector<Row> found;              // what solve and similar operations found, one below the other
+    std::vector<glm::dvec3> places;      // of Answers
     bool unsolved = false;               // it has an integral without a known formula
     std::string note;                    // something that the user should know, not an error
     std::vector<std::pair<double, double>> points;  // Stem
@@ -112,7 +117,9 @@ struct Expression {
     // What is written about these two is also in start: "part" or "cut", its sizes and its places
     bool isPart() const { return start.count("part") != 0; }
     bool isCut() const { return start.count("cut") != 0; }
-    bool blank() const { return text.empty() && !isPart() && !isCut(); }
+    // Data that were pasted. Its text is its name, and start has the rows in "data": 1,2;3,4
+    bool isTable() const { return start.count("table") != 0; }
+    bool blank() const { return text.empty() && !isPart() && !isCut() && !isTable(); }
     std::shared_ptr<const BuildPart> part;
     std::vector<Section> sections;       // of a part, with the plane of the drawing
     std::vector<std::shared_ptr<const MaterialPiece>> more;    // the pieces of a part after the first one
@@ -124,13 +131,17 @@ struct Expression {
     std::optional<glm::vec3> tint;       // color that is not in the palette. Of a Color: its value
     std::vector<glm::vec3> shades;       // of a color that changes with x, y or z: some of them, to show it
     std::string paint;                   // the same: code for the shaders, with paint(p)
+    bool solid = false;                  // an inequality in 3D: its inside is also there
+    int openAxis = -1;                   // of the plane that cuts it, 0 for x. "open" and "openat" of start
+    double openAt = 0;
+    std::vector<std::pair<glm::dvec3, glm::dvec3>> stems;    // of a Stem in 3D: from where and until where
     bool strict = false;                 // < or >: its border is not part of it
     int inequality = 0;                  // -1: fill where F < 0, 1: where F > 0
     NodePtr function;                    // f or F, see Kind
     std::pair<NodePtr, NodePtr> sides;   // of a Crossing
     std::shared_ptr<const Shape> shape;  // Point, Curve and Patch
     glm::dvec3 place{0};                 // Point
-    bool drawn() const { return kind == Kind::Stem || kind == Kind::Evolution || kind == Kind::Measure || kind == Kind::Extremes || kind == Kind::Cut || kind == Kind::Part || shape || (function && kind != Kind::Definition); }
+    bool drawn() const { return kind == Kind::Stem || kind == Kind::Evolution || kind == Kind::Measure || kind == Kind::Extremes || (kind == Kind::Answers && !places.empty()) || kind == Kind::Cut || kind == Kind::Part || shape || (function && kind != Kind::Definition); }
     std::string glsl;                    // functions and uniforms for the shaders, with F(x, y, z)
     std::set<std::string> uniforms;      // constants used by the code
     std::vector<std::vector<float>> tables;  // values calculated by the processor, see GLSL_LIBRARY
@@ -168,6 +179,7 @@ public:
     int cutPart = 0;                     // what the graph of the cuts has: the strength, or the part along x, y or z
     bool cutLog = false;
     void addCut(const glm::dvec3& from, const glm::dvec3& to);
+    int addTable(const std::string& data, int position = -1);     // with the first letter that is free
     int addPart(const std::string& part, const std::string& name, const std::map<std::string, std::string>& sizes = {});    // returns its position
     std::string fitCoil(Expression& coil);         // around a leg of a core, or a message
     bool quantum = false;                // a particle in the potential V
@@ -192,6 +204,7 @@ public:
     Functions functions;
 
     void analyze();                      // call it after any change
+    double exactAt(const Expression& e, double t) const;      // of an equation in time that has a formula. If not, NaN
     long version() const { return version_; }   // changes with each analysis
     bool lookAt(double largest);         // largest visible coordinate. True when analyze is needed
     bool finished();                     // some Job of analyze() finished. True when analyze is needed
@@ -223,8 +236,12 @@ private:
     bool usesReach_ = false;
     void analyzeLines();                 // all except the equations
     void analyzeEquations();             // in graph_simulation.cpp
+    void findFormulas(const SimulationRequest& r);      // of the ordinary equations, with the letters of the sliders
     void interpret(Expression& e, const Statement& s);
     void generate(Expression& e);
+    void readTable(Expression& e, std::set<std::string>& points);
+    std::map<std::string, NodePtr> tables_;      // the letters that are tables
+    void readUnits(std::vector<Statement>& statements, std::map<std::string, size_t>& definedBy, std::vector<size_t>& polars, const std::set<std::string>& names, std::vector<bool>& done);     // in graph_units.cpp
     void lowerVectors(std::vector<Statement>& statements, std::map<std::string, size_t>& definedBy, std::set<std::string>& points, std::vector<Tensor>& tensors, std::vector<char>& forms);
     void interpretTensor(Expression& e, const Statement& s, const Tensor& t, char form, const std::set<std::string>& own);
     void interpretExtremes(Expression& e, const std::vector<NodePtr>& cells, const std::string& signs, const std::set<std::string>& own);
@@ -246,6 +263,7 @@ private:
     std::string motorText_, motorError_;
     std::string lineText_, lineError_;
     void takeImpulses(Expression& e);
+    void interpretSolid(Expression& e, const NodePtr& a, const NodePtr& b);
     void calculateStems(Expression& e, const NodePtr& loop);
 
     // What takes time in an expression. It is calculated here when it is quick, and if not in a Job
@@ -263,6 +281,7 @@ private:
         NodePtr node;                    // of solve
         Exact exact;
         std::vector<DeltaArrow> arrows;
+        std::vector<std::pair<glm::dvec3, glm::dvec3>> arrows3;      // of the stems in 3D
         struct Line { std::vector<Tensor> sides; std::string error, note, solution; bool later = false; };
         std::vector<Line> lines;         // of lowerVectors
         Assumptions assumptions;

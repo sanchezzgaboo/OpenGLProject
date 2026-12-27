@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A complex wave of discrete time. Each stem goes from the axis of n to its value: the real part along y, and the imaginary one along z.
+# How to check it: seen along the x axis, the points are on a circle that gets smaller. With r = 1 it does not, and with w = 2 pi/8 the ninth one is over the first one.
+3D view=-63,23,12
+color=0 : r_0 = 0.95 {0.8 <= r_0 <= 1}
+color=1 : w = pi/4 {0 <= w <= 3.14}
+color=2 : stem_(n=-10)^10 8 r_0^(n + 10) e^(j w n)

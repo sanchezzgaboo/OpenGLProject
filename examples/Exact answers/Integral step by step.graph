@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# An integral as it is done by hand. Each row says the rule and what it gives.
+# How to check it: the slope of the answer, the dashed curve, is over the function that was integrated.
+2D view=2,1,5,1
+color=0 : steps(int x^2 e^(-x) dx)
+color=1 : steps(int_0^pi x sin(x) dx)
+color=2 : f(x) = x^2 e^(-x)
+color=3 : F(x) = -(x^2 + 2x + 2) e^(-x)
+color=4 dash=2 : y = d/dx F(x)

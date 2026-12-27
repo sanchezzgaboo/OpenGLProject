@@ -17,6 +17,8 @@ struct Exact {
 // The answer stays the same for other values while these signs do not change
 using Assumptions = std::vector<std::pair<NodePtr, int>>;
 bool holds(const Assumptions& assumptions, const Values& values);
+class Algebra;
+void signsOf(const Algebra& algebra, Assumptions& out);                // the ones that it used
 
 bool hasCalculus(const NodePtr& node, const Functions& functions);     // an integral, a derivative, a limit or a sum without an end
 bool isWholeAnswer(const NodePtr& node);                               // it is only a limit or a sum without an end

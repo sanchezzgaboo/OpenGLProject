@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# The solid that is inside of two cylinders that cross. Archimedes already knew its volume, and it has no pi.
+# How to check it: the volume is 16/3 r^3. The integral of the last line is another way to calculate it.
+3D view=-46,34,3
+color=0 : r_0 = 2 {0.5 <= r_0 <= 2.5}
+color=1 at_open=x at_openat=1 : R = {x^2 + y^2 < r_0^2, x^2 + z^2 < r_0^2}
+color=2 : 16/3 r_0^3
+color=3 : iiint_R 1 dV

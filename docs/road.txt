@@ -27,16 +27,20 @@ done | special | calc | 2026-12-24 | Bessel, Legendre and elliptic functions | c
 done | transforms | calc | 2026-12-24 | Laplace and Fourier transforms | cas,special | Transforms, inverses, residues, and the delta of Dirac | readme.md#transforms-and-residues
 done | vectors | calc | 2026-12-24 | Vectors, matrices and vector calculus | cas,coords | Gradient, curl, flux, theorems, and Lagrange multipliers | readme.md#vectors-and-matrices
 done | limits | calc | 2026-12-27 | Limits, and sums without an end | cas,special | Limits from each side, if a sum converges, and its exact value | docs/LIMITS.md
-todo | solve | calc | M | Solve an equation with a formula | cas | Write solve(x^2 = a, x) and see all its answers, also for systems | Put each answer back in the equation, with random letters
-todo | steps | calc | L | An integral step by step | cas | The rule that was used in each line, to learn how it is done | The derivative of each line is the same one
-todo | assume | calc | S | Say what a letter is | cas | n is an integer, a is positive: formulas become shorter, and some limits exist only then | The same formula with random values that obey
-todo | series | calc | M | Series of Taylor and of Laurent | limits | The terms around a point, where they converge, and the error of cutting them | mpmath, and the residues that already exist
-todo | odes | calc | L | Differential equations with a formula | solve,transforms | The formula of a circuit or a spring, beside the numbers of Equations | Put it back in the equation, and compare with the steps in time
-todo | severlimits | calc | L | Limits of two variables, and sums with letters | limits,vectors | If a limit depends on the way to arrive, and the method of Zeilberger for sums with binomials | Paths in many directions, and tables of known sums
-todo | digits | calc | M | Numbers with 50 digits | cas | Check a formula where 16 digits are not enough | mpmath
-todo | units | calc | M | Numbers with units | list | 5 mm + 2 cm, and an error when metres are added to volts | A list of known conversions
-todo | tables | calc | M | Tables of data, and curves that fit them | list | Paste a measurement, draw it, and find the formula that is nearest | Data that was made with a known formula and noise
-todo | space | calc | M | Inequalities and stems in 3D | coords | Solid regions, cut open | Their volume against the integral
+done | solve | calc | 2026-12-27 | Solve an equation with a formula | cas | Every answer with its letters, also of systems and inequalities | docs/FORMULAS.md#solve-an-equation
+done | steps | calc | 2026-12-27 | An integral step by step | cas | The rule of each line, as it is done by hand | docs/FORMULAS.md#an-integral-step-by-step
+done | assume | calc | 2026-12-27 | Say what a letter is | cas | n is an integer, a is positive: formulas become shorter, and some limits exist only then | docs/FORMULAS.md#what-a-letter-is
+done | series | calc | 2026-12-27 | Series of Taylor and of Laurent | limits | The powers around a point, where they converge, and the error of cutting them | docs/FORMULAS.md#series
+done | odes | calc | 2026-12-27 | Differential equations with a formula | solve,transforms | The formula of a circuit or a spring, beside the numbers of Equations | docs/FORMULAS.md#differential-equations
+done | severlimits | calc | 2026-12-27 | Limits of two variables, and sums with letters | limits,vectors | If a limit depends on the way to arrive, and the method of Zeilberger for sums with binomials | docs/LIMITS.md#limits-of-two-and-more-variables
+done | digits | calc | 2026-12-27 | Numbers with 50 digits | cas | Check a formula where 16 digits are not enough, with up to 1000 of them | docs/FORMULAS.md#numbers-with-many-digits
+done | units | calc | 2026-12-27 | Numbers with units | list | 5 mm + 2 cm, and an error when metres are added to volts | docs/FORMULAS.md#units
+done | tables | calc | 2026-12-27 | Tables of data, and curves that fit them | list | Paste a measurement, draw it, and find the formula that is nearest, with the error of each letter | docs/FORMULAS.md#tables-and-curves-that-fit-them
+done | space | calc | 2026-12-27 | Solids and stems in 3D | coords | Solid regions with their volume, cut open | docs/FORMULAS.md#solids-in-3d
+todo | recur | calc | M | Sums that need more than the one before | severlimits | The sums with cubes of binomials, whose equation joins n, n + 1 and n + 2, and a formula when there is one (Petkovsek) | Tables of known sums, and the sum of Dixon
+todo | errorbars | calc | S | Measurements with their errors | tables,units | Bars of error, points that weigh more than others, errors of x, and the units of a column | The problems of NIST with weights, and data made with a known noise
+todo | allunits | calc | M | Units everywhere | units,vectors | Vectors, curves and the boxes of the simulations with units: a wire of 0.5 mm and a current of 2 A | The same results as without them
+todo | moreodes | calc | L | More equations with a formula | odes,series | Second order with functions of x: Airy, Legendre and Hermite, and a series when there is no formula | Put them back in the equation, and compare with the steps in time
 
 # ---- Equations, movement and motors
 done | ode | move | 2026-12-24 | Any equation that evolves in time | list | Pendulums, heat, waves and circuits, from a formula for the derivative | readme.md#equations-that-evolve-in-time

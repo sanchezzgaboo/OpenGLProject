@@ -1,7 +1,7 @@
 #ifndef VECTORS_H
 #define VECTORS_H
 
-#include "symbolic.h"
+#include "answers.h"
 
 // Vectors, matrices and calculus with several variables. Everything becomes expressions with numbers, one for each
 // component, so the rest of the program (graphics card, tapes, formulas of integrals) does not know about vectors.
@@ -17,6 +17,9 @@ struct Tensor {
     std::string restrictions;                    // of lagrange: the cells are the function and one g for each letter: = or L (g <= 0) or <
     bool solved = false;                         // it is the result of an operation, so it is useful to show it
     std::vector<std::string> basis;              // coordinates of a field that is not written with x, y and z
+    std::vector<Row> found;                      // the answers of solve and of similar operations, for the list
+    std::vector<std::vector<NodePtr>> places;    // to draw them
+    bool function = false;                       // the cell is also a normal expression, to draw it
     bool scalar() const { return cells.size() == 1 && !vector; }
 };
 
@@ -65,6 +68,8 @@ private:
     Tensor operation(const Node& n, const Names& names);
     Tensor differential(const Node& n, const Names& names, std::vector<std::string>& coordinates);
     Tensor extremes(const Node& n, const Names& names);
+    Tensor answers(const Node& n, const Names& names);
+    Tensor tensorOf(const Answer& r);
     Tensor call(const std::string& name, const std::vector<Tensor>& values);
     Tensor each(const Tensor& t, const std::function<NodePtr(const NodePtr&)>& change) const;
     Tensor numeric(const std::string& operation, const Tensor& a, double extra = 0) const;

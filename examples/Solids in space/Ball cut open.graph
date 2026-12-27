@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# An inequality in 3D is a solid. This one is hollow, and it is cut open to see its inside.
+# How to check it: its volume is 4/3 pi (27 - 8) = 79.59. Below the line, Cut open moves the plane.
+3D view=-40,29,4
+color=0 at_open=y at_openat=0 : 4 < x^2 + y^2 + z^2 < 9
+color=1 : 4/3 pi (27 - 8)

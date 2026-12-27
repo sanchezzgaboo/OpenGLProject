@@ -60,6 +60,8 @@ struct MathOptions {
     bool alsoI = false;            // j is always the imaginary unit, and with this also i
     bool degrees = false;
     int complexAs = 0;             // what a curve shows of a complex value: 0 re, 1 im, 2 abs, 3 arg
+    int units = 0;                 // 1: mm is a millimetre, except the letters of other lines. 2: also them. See units.h
+    const std::set<std::string>* letters = nullptr;
     int maxTerms = 500;            // of each sum in the graphics card. The processor does the longer ones
 };
 

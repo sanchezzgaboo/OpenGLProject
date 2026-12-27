@@ -1,5 +1,8 @@
 #include "series.h"
 #include "graph.h"
+#include "facts.h"
+#include "fit.h"
+#include "region3d.h"
 
 #include <numeric>
 #include "vectors.h"
@@ -74,6 +77,11 @@ std::vector<NodePtr*> sidesOf(Statement& s) {
     if (s.point.empty()) { for (NodePtr* side : {&s.lhs, &s.rhs}) if (*side) sides.push_back(side); }
     else for (NodePtr& p : s.point) sides.push_back(&p);
     return sides;
+}
+
+// The letter of a text such as T or \theta_{1}, or nothing
+std::string nameIn(const std::string& text) {
+    try { const Statement s = parseStatement(text, {}); return s.lhs && s.lhs->type == Node::Type::Variable && s.relation.empty() && s.defines.empty() ? s.lhs->name : ""; } catch (const ExpressionError&) { return ""; }
 }
 
 const long QUICK = 1500000;              // steps that the window can wait for, about 0.02 s
@@ -237,7 +245,7 @@ void Graph::analyzeLines() {
     for (Expression& e : expressions) {
         std::string name;
         std::vector<std::string> params;
-        if (!e.isPart() && !e.isCut() && functionHeader(e.text, name, params, options)) names.insert(name);
+        if (!e.isPart() && !e.isCut() && !e.isTable() && functionHeader(e.text, name, params, options)) names.insert(name);
     }
 
     const auto isLetter = [&](std::initializer_list<const char*> ways) { return std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) {
@@ -253,12 +261,16 @@ void Graph::analyzeLines() {
     std::vector<Statement> statements(expressions.size());
     std::map<std::string, size_t> definedBy;
     std::set<std::string> points;                           // their names
+    tables_.clear();
     std::vector<size_t> polars;                             // r = ..., which can be a curve or a number
+    std::vector<size_t> said;                               // assume(...)
     for (size_t i = 0; i < expressions.size(); i++) {
         Expression& e = expressions[i];
-        e.error.clear(); e.missing.clear(); e.name.clear(); e.function = nullptr; e.shape = nullptr;
-        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.impulses.clear(); e.note.clear(); e.tape = e.exact = nullptr; e.period = 0; e.prepared = false; e.limited = false; e.terms = 0; e.slow = nullptr; e.content.clear(); e.job = nullptr; e.solution.clear(); e.tint.reset(); e.shades.clear(); e.paint.clear(); e.strict = false; e.unsolved = false; e.value = {}; e.result = false; e.arrows.clear(); e.rows = 0; e.cells.clear(); e.numbers.clear(); e.integer = false; e.inequality = 0; e.kind = Kind::Error;
+        e.error.clear(); e.missing.clear(); e.name.clear(); e.quantity = false; e.exactly = nullptr; e.solid = false; e.openAxis = -1; e.stems.clear(); e.function = nullptr; e.shape = nullptr;
+        e.glsl.clear(); e.uniforms.clear(); e.tables.clear(); e.points.clear(); e.impulses.clear(); e.note.clear(); e.tape = e.exact = nullptr; e.period = 0; e.prepared = false; e.limited = false; e.terms = 0; e.slow = nullptr; e.content.clear(); e.job = nullptr; e.solution.clear(); e.tint.reset(); e.shades.clear(); e.paint.clear(); e.strict = false; e.unsolved = false; e.value = {}; e.result = false; e.arrows.clear(); e.rows = 0; e.cells.clear(); e.numbers.clear(); e.integer = false; e.inequality = 0; e.found.clear(); e.places.clear(); e.kind = Kind::Error;
+        if (e.isTable()) { readTable(e, points); said.push_back(i); continue; }
         if (e.isPart() || e.isCut() || e.text.find_first_not_of(" \t") == std::string::npos) { e.kind = Kind::Empty; continue; }
+        if (isAssumption(e.text)) { e.kind = Kind::Empty; said.push_back(i); continue; }
         try {
             Statement& s = statements[i];
             s = parseStatement(e.text, names, options);
@@ -297,6 +309,30 @@ void Graph::analyzeLines() {
             e.error = error.what();
         }
     }
+    std::vector<bool> united;                               // lines with units
+    readUnits(statements, definedBy, polars, names, united);
+    // What is known of the letters. The values of the sliders must obey, because the formulas use it
+    auto facts = std::make_shared<Facts>();
+    for (const size_t i : said) {
+        Expression& e = expressions[i];
+        if (e.isTable()) continue;
+        try {
+            Facts more = *facts;
+            for (const SaidFact& f : readFacts(e.text, more, options)) e.found.push_back({f.words.empty() ? "" : f.latex + " " + f.words, f.words.empty() ? f.latex : "", nullptr});
+            for (Row& r : e.found) if (!r.label.empty() && r.label[0] == '\\') r.label.erase(0, 1);
+            Values values;
+            for (bool again = true; again;) {
+                again = false;
+                for (const std::string& n : more.letters) if (const auto d = definedBy.find(n); d != definedBy.end() && !values.count(n) && statements[d->second].params.empty())
+                    try { Budget budget(QUICK / 20); values[n] = compute(statements[d->second].lhs, values, functions); again = true; } catch (const ExpressionError&) {} catch (const TooHeavy&) {}
+            }
+            if (const std::string wrong = disobeyed(more, values); !wrong.empty()) throw ExpressionError(wrong + " does not obey this, so it is not used");
+            *facts = more;
+        } catch (const ExpressionError& error) { e.error = error.what(); e.found.clear(); }
+    }
+    const UseFacts use(facts);
+    struct Finish { std::vector<Expression>& all; const std::vector<size_t>& said; ~Finish() { for (const size_t i : said) all[i].kind = all[i].error.empty() ? Kind::Answers : Kind::Error; } } finish{expressions, said};
+
 
     // laplace(sin(t)) alone is a function of s, and y = laplace(sin(t)) is drawn with x
     for (size_t i = 0; i < expressions.size(); i++) {
@@ -414,7 +450,7 @@ void Graph::analyzeLines() {
         // The names that are coordinates or parameters of this line
         const auto open = [&](const char* name) { return needs[i].count(name) && !definedBy.count(name); };
         const auto take = [&](std::initializer_list<const char*> names, size_t most) { for (const char* n : names) if (own[i].size() < most && open(n)) own[i].insert(n); };
-        if (forms[i] == 'f' || forms[i] == 'm' || forms[i] == 'o') {                  // a field, or a matrix that can use x
+        if (forms[i] == 'f' || forms[i] == 'm' || forms[i] == 'o' || forms[i] == 'r') {                  // a field, or a matrix that can use x
             for (const std::string& c : COORDINATES) if (needs[i].count(c)) own[i].insert(c);
         } else if (!s.point.empty()) {
             const size_t most = is3D ? 2 : 1;
@@ -536,6 +572,18 @@ void Graph::analyzeLines() {
         }
     }
 
+    // A letter that only has an assumption stays as a letter, and its formula is the answer
+    for (size_t i = 0; i < expressions.size(); i++) {
+        Expression& e = expressions[i];
+        if (e.missing.empty() || (e.solution.empty() && e.found.empty()) || !statements[i].defines.empty() || !std::all_of(e.missing.begin(), e.missing.end(), [&](const std::string& n) { return facts->letters.count(n) > 0; })) continue;
+        e.error.clear(); e.missing.clear();
+        statements[i] = {};
+        statements[i].lhs = makeNode(Node::Type::Number, "", {});
+        needs[i].clear();
+        tensors[i] = {};
+        forms[i] = 'r';
+    }
+
     // 4. Constants, in the order in which they depend on each other
     std::set<std::string> visiting;
     std::map<std::string, JobPtr> waiting;                  // constants that a Job is calculating
@@ -605,6 +653,13 @@ void Graph::analyzeLines() {
                 std::set<std::string> names;                // the limits can use other lines
                 try { if (!text.empty()) collectVariables(parseStatement(text, {}, options).lhs, names, &functions); } catch (const ExpressionError&) {}
                 for (const std::string& n : names) if (!COORDINATES.count(n)) resolve(n);
+            }
+            // The decimals of each answer
+            for (Row& r : e.found) if (r.value && e.error.empty()) {
+                std::set<std::string> letters;
+                collectVariables(r.value, letters, &functions);
+                if (!std::all_of(letters.begin(), letters.end(), [&](const std::string& n) { return resolve(n); })) continue;
+                try { Budget budget(QUICK / 20); const Value v = compute(r.value, constants, functions); if (std::isfinite(v.re) && std::isfinite(v.im)) r.latex += "\\approx " + numberText(std::fabs(v.im) < 1e-12 * std::fabs(v.re) ? Value(v.re) : v); } catch (const ExpressionError&) {} catch (const TooHeavy&) {}
             }
             if (e.error.empty() && forms[i]) interpretTensor(e, statements[i], tensors[i], forms[i], own[i]);
             else if (e.error.empty() && (!statements[i].point.empty() || !own[i].empty())) interpretShape(e, statements[i], own[i]);
@@ -933,8 +988,9 @@ void Graph::interpret(Expression& e, const Statement& s) {
     if (s.relation[0] == '>') e.inequality = 1;
     e.strict = s.relation == "<" || s.relation == ">";
     const bool body = is3D && e.inequality && materials && mat.study == FemProblem::Gas;       // a solid in the wind
-    if (is3D && e.inequality && !body) { e.error = "Inequalities are only drawn in 2D"; return; }
+    if (is3D && e.inequality && !body && materials) { e.error = "Inequalities are only drawn in 2D"; return; }
     if (!x && !y && !z) { e.error = "This equation has no x, y or z"; return; }
+    if (is3D && e.inequality && !body) { interpretSolid(e, a, b); return; }
 
     auto uses = [](const NodePtr& n, const char* name) {
         std::set<std::string> vars; collectVariables(n, vars); return vars.count(name) != 0;
@@ -956,6 +1012,39 @@ void Graph::interpret(Expression& e, const Statement& s) {
     } else if (isolated("y")) { e.kind = Kind::CurveY; e.function = b; }
     else if (isolated("x")) { e.kind = Kind::CurveX; e.function = b; }
     else { e.kind = Kind::Implicit; e.function = minus(a, b); }
+}
+
+// x^2 + y^2 + z^2 < 4 {z > 0}: where F, the largest of all the differences, is negative
+void Graph::interpretSolid(Expression& e, const NodePtr& a, const NodePtr& b) {
+    const auto minus = [](const NodePtr& p, const NodePtr& q) { return makeNode(Node::Type::Binary, "", {p, q}, '-'); };
+    const NodePtr p = withoutConditions(a), q = withoutConditions(b);
+    NodePtr F = e.inequality < 0 ? minus(p, q) : minus(q, p);
+    const std::function<void(const NodePtr&)> look = [&](const NodePtr& n) {
+        if (n->type == Node::Type::Choose && n->args[1]->type == Node::Type::Number && n->args[2]->type == Node::Type::Number && std::isnan(n->args[2]->value)) F = callBuiltin("max", {F, regionFunction(n->args[0])});
+        for (const NodePtr& c : n->args) if (c) look(c);
+    };
+    look(a); look(b);
+    e.kind = Kind::Implicit3D;
+    e.function = F;
+    e.inequality = -1;
+    e.solid = true;
+    if (hasCalculus(F, {})) return;
+    try {
+        const auto r = calculate("solid", {F}, [F](Result& r, const Values& c, const Functions& f) {
+            const auto tape = Tape::build(F, c, f, {"x", "y", "z"});
+            if (!tape || tape->complex()) return;
+            const SolidSize s = measureSolid(*tape);
+            if (!s.unsure) r.values = {s.closed ? 1.0 : 0.0, s.empty ? 1.0 : 0.0, s.volume, s.centre.x, s.centre.y, s.centre.z};
+        });
+        if (r->values.empty()) return;
+        const auto short_ = [](double v) { char t[40]; std::snprintf(t, sizeof t, "%.4g", v); std::string s = t; if (const size_t at = s.find('e'); at != std::string::npos) s = s.substr(0, at) + "\\cdot 10^{" + std::to_string(std::atoi(s.c_str() + at + 1)) + "}"; return s; };
+        if (r->values[0].re == 0) e.found.push_back({"It goes on without end, so it has no volume", "", nullptr, "The box of the view is what is drawn. With a restriction such as {0 < z < 2} it would have an end"});
+        else if (r->values[1].re != 0) e.note = "No point obeys this, so there is nothing to draw";
+        else {
+            e.found.push_back({"Volume", short_(r->values[2].re), nullptr, "Calculated with small boxes, so its last digit can be wrong. iiint_R 1 dV gives the exact one of a region R = {...}"});
+            e.found.push_back({"Centre", "\\left(" + short_(r->values[3].re) + ",\\ " + short_(r->values[4].re) + ",\\ " + short_(r->values[5].re) + "\\right)", nullptr, "Where it would be in balance, when it has the same density everywhere"});
+        }
+    } catch (const Loading&) {}
 }
 
 void Graph::generate(Expression& e) {
@@ -1106,6 +1195,11 @@ void Graph::applyStyles() {
         if (!e.style.colorName.empty()) for (const Expression& c : expressions) if (c.kind == Kind::Color && c.name == e.style.colorName) e.tint = c.tint;
     }
     if (materials) { analyzeParts(numberExactly); analyzePieces(numberExactly); }
+    for (Expression& e : expressions) if (e.solid) {
+        const auto axis = e.start.find("open"), at = e.start.find("openat");
+        e.openAxis = axis == e.start.end() || axis->second.size() != 1 || axis->second[0] < 'x' || axis->second[0] > 'z' ? -1 : axis->second[0] - 'x';
+        e.openAt = at == e.start.end() || at->second.empty() ? 0 : numberExactly(at->second);
+    }
     for (Expression& e : expressions) {
         if (e.kind == Kind::Color) continue;
         if (magnetic && e.kind == Kind::Curve)
@@ -1184,18 +1278,30 @@ void Graph::takeImpulses(Expression& e) {
 }
 
 void Graph::calculateStems(Expression& e, const NodePtr& loop) {
-    if (is3D) throw ExpressionError("Stems are only drawn in 2D");
     if (mentionsImpulses(loop, functions)) throw ExpressionError("With whole numbers write delta[n], which is 1 at n = 0");
     std::set<std::string> names;
     collectVariables(loop, names);
     for (const std::string& name : names)
         if (COORDINATES.count(name)) throw ExpressionError("A stem cannot depend on " + name);
-    const auto result = calculate("stem " + std::to_string(options.complexAs) + " " + std::to_string(options.maxTerms), {loop},
-                                  [loop, options = options](Result& r, const Values& c, const Functions& f) {
+    const auto result = calculate((is3D ? "stem in space " : "stem ") + std::to_string(options.complexAs) + " " + std::to_string(options.maxTerms), {loop},
+                                  [loop, options = options, space = is3D](Result& r, const Values& c, const Functions& f) {
         const Value first = compute(loop->args[0], c, f), last = compute(loop->args[1], c, f);
         if (first.im != 0 || last.im != 0) throw ExpressionError("The limits must be real numbers");
         const double a = std::floor(first.re + 0.5), b = std::floor(last.re + 0.5);
         if (b - a >= options.maxTerms) throw ExpressionError("There are too many stems. You can change the maximum in Settings");
+        if (space) {                                   // with two letters they stand on the plane, and complex ones turn around the axis of n
+            const NodePtr inner = loop->args[2]->type == Node::Type::Loop && loop->args[2]->op == 'L' ? loop->args[2] : nullptr;
+            Values v = c;
+            for (double n = a; n <= b; n++) {
+                v[loop->name] = n;
+                if (!inner) { const Value w = compute(loop->args[2], v, f); r.arrows3.push_back({{n, 0, 0}, {n, w.re, w.im}}); if (std::fabs(w.im) > 1e-12 * std::fabs(w.re)) r.note = "Complex values: the real part goes with y, and the imaginary one with z"; continue; }
+                const double low = std::floor(compute(inner->args[0], v, f).re + 0.5), high = std::floor(compute(inner->args[1], v, f).re + 0.5);
+                if ((b - a + 1) * (high - low + 1) > 10000) throw ExpressionError("There are too many stems");
+                for (double m = low; m <= high; m++) { v[inner->name] = m; const Value w = compute(inner->args[2], v, f); r.arrows3.push_back({{n, m, 0}, {n, m, w.complex && w.im != 0 ? std::hypot(w.re, w.im) : w.re}}); if (w.complex && w.im != 0) r.note = "Complex values: showing the magnitude"; }
+            }
+            if (!inner && r.note.empty()) for (auto& [from, to] : r.arrows3) to = {to.x, 0, to.y};
+            return;
+        }
         // The body is calculated as a function of the index
         Functions all = f;
         all["stem"] = {{loop->name}, loop->args[2]};
@@ -1215,6 +1321,7 @@ void Graph::calculateStems(Expression& e, const NodePtr& loop) {
     });
     e.points = result->points;
     e.note = result->note;
+    e.stems = result->arrows3;
     e.kind = Kind::Stem;
 }
 
@@ -1545,7 +1652,45 @@ static bool hasTensors(const NodePtr& n, const std::set<std::string>& points) {
 }
 
 // Writes the vectors of all the lines with numbers. forms: f for a field, m for a matrix, a for an arrow, o for lagrange, d for a
-// line that only other lines can use, and 0 for the others. The cells of the first three go to Statement::point
+// line that only other lines can use, r for the answers of solve, and 0 for the others. The cells of the first three go to Statement::point
+// The points of a table. In 2D each column after the first one is a group of points, and in 3D the columns are x, y and z
+void Graph::readTable(Expression& e, std::set<std::string>& points) {
+    e.kind = Kind::Empty;                                   // until the end of the analysis
+    e.places.clear(); e.found.clear();
+    try {
+        const std::string name = e.text.empty() ? "" : nameIn(e.text);
+        const std::string& data = e.start["data"];
+        if (data.find_first_not_of(" \t\n") == std::string::npos) throw ExpressionError("Copy the numbers in a spreadsheet and paste them here, or write them");
+        const std::string kept = keepTable(data);
+        const auto t = keptTable(kept);
+        if (name.empty() || tables_.count(name)) throw ExpressionError(name.empty() ? "Give it a name, such as T" : name + " is already defined in another line");
+        for (const Expression& other : expressions) if (&other != &e && !other.isTable()) {
+            const size_t p = other.text.find('=');
+            if (p != std::string::npos && nameIn(other.text.substr(0, p)) == name) throw ExpressionError(name + " is already defined in another line");
+        }
+        tables_[name] = makeNode(Node::Type::Operation, "table", {variable(kept)});
+        points.insert(name);
+        e.name = name;
+        const size_t rows = t->rows(), cols = (size_t)t->cols;
+        for (size_t i = 0; i < rows; i++) {
+            const double* r = &t->cells[i * cols];
+            if (cols == 1) e.places.push_back({(double)i + 1, r[0], 0});
+            else if (is3D && cols > 2) e.places.push_back({r[0], r[1], r[2]});
+            else for (size_t c = 1; c < cols; c++) if (e.places.size() < 200000) e.places.push_back({r[0], r[c], 0});
+        }
+    } catch (const ExpressionError& error) { e.error = error.what(); }
+}
+int Graph::addTable(const std::string& data, int position) {
+    std::set<std::string> used;
+    for (const Expression& e : expressions) used.insert(e.isTable() ? e.text : nameIn(e.text.substr(0, e.text.find('='))));
+    std::string name;
+    for (const char* c : {"T", "D", "M", "Q", "U", "T_1", "T_2", "T_3", "T_4", "T_5", "T_6", "T_7", "T_8", "T_9"}) if (name.empty() && !used.count(c)) name = c;
+    const int i = add(name, position);
+    expressions[i].start["table"] = "1";
+    expressions[i].start["data"] = data;
+    return i;
+}
+
 void Graph::lowerVectors(std::vector<Statement>& statements, std::map<std::string, size_t>& definedBy, std::set<std::string>& points, std::vector<Tensor>& tensors, std::vector<char>& forms) {
     const size_t count = expressions.size();
     const auto works = [&](size_t i) { return expressions[i].kind != Kind::Empty && expressions[i].error.empty() && statements[i].lhs; };
@@ -1586,6 +1731,7 @@ void Graph::lowerVectors(std::vector<Statement>& statements, std::map<std::strin
         definitions[s.defines] = d;
     }
     for (size_t i = 0; i < count; i++) if (!statements[i].defines.empty() && !works(i)) definitions[statements[i].defines] = {};
+    for (const auto& [name, node] : tables_) if (!definitions.count(name)) { definitions[name] = {{}, node, {}}; key += "\n" + name + "=" + node->args[0]->name; }
     std::shared_ptr<const Result> result;
     JobPtr pending;
     std::vector<char> fields(count);
@@ -1644,7 +1790,7 @@ void Graph::lowerVectors(std::vector<Statement>& statements, std::map<std::strin
             if (is3D && !names.count("z")) { forms[i] = 'd'; continue; }
             s.lhs = regionFunction(c);
             s.rhs = makeNode(Node::Type::Number, "", {});
-            s.relation = is3D ? "=" : c->args[0]->op == 'L' || c->args[0]->op == 'G' ? "<=" : "<";
+            s.relation = is3D ? (magnetic || materials || quantum || antenna || simulate ? "=" : "<") : c->args[0]->op == 'L' || c->args[0]->op == 'G' ? "<=" : "<";
             s.defines.clear();
             continue;
         }
@@ -1660,9 +1806,32 @@ void Graph::lowerVectors(std::vector<Statement>& statements, std::map<std::strin
         e.note = line.note;
         e.solution = line.solution;
         e.result = line.sides[0].solved;
+        for (const Tensor& side : line.sides) if (e.found.empty()) e.found = side.found;
         if (line.later) { forms[i] = 'd'; if (s.point.empty()) functions.erase(s.defines); continue; }
         if (line.sides.size() > 1) { s.lhs = line.sides[0].cells[0]; s.rhs = line.sides[1].cells[0]; continue; }
         const Tensor& t = tensors[i] = line.sides[0];
+        if (!t.found.empty() && s.defines.empty() && s.relation.empty()) {      // only the rows, and what they need to be drawn
+            const auto ready = [&](const NodePtr& n) { std::set<std::string> names; collectVariables(n, names, &functions); return std::all_of(names.begin(), names.end(), [&](const std::string& v) { return definedBy.count(v) && statements[definedBy.at(v)].params.empty(); }); };
+            if (t.function) {                          // f(x) is also drawn, when its letters have a value
+                std::set<std::string> names;
+                for (const NodePtr& c : t.cells) collectVariables(c, names, &functions);
+                // f(t) is drawn with t at the horizontal axis, and x(t), y(t) as a curve
+                const bool time = names.count("t") && !names.count("x") && !definedBy.count("t");
+                if (time) names.erase("t");
+                for (const std::string& n : COORDINATES) names.erase(n);
+                NodePtr rest = makeNode(Node::Type::Number, "", {});
+                for (const std::string& n : names) rest = makeNode(Node::Type::Binary, "", {rest, makeNode(Node::Type::Variable, n, {})}, '+');
+                if (ready(rest) && t.cells.size() == 1) { s.lhs = time ? renamed(t.cells[0], {{"t", makeNode(Node::Type::Variable, "x", {})}}) : t.cells[0]; continue; }
+                if (ready(rest) && time && t.cells.size() == (is3D ? 3u : 2u)) { s.point = t.cells; s.lhs = t.cells[0]; continue; }
+            }
+            forms[i] = 'r';
+            s.lhs = makeNode(Node::Type::Number, "", {});
+            for (const Row& r : t.found) if (r.value && ready(r.value)) s.point.push_back(r.value);
+            std::vector<std::vector<NodePtr>> places;
+            for (const auto& p : t.places) if (std::all_of(p.begin(), p.end(), ready)) { places.push_back(p); s.point.insert(s.point.end(), p.begin(), p.end()); }
+            tensors[i].places = places;
+            continue;
+        }
         if (t.scalar() && t.restrictions.empty()) {
             s.lhs = t.cells[0];
             if (!s.params.empty()) functions[s.defines] = {s.params, s.lhs};
@@ -1785,6 +1954,17 @@ void Graph::interpretTensor(Expression& e, const Statement& s, const Tensor& t, 
         for (size_t i = 0; i < n; i++) { a[(int)i] = v[i].re; b[(int)i] = v[i + n].re; }
         e.kind = Kind::Field;
         e.arrows = {{a, b}};
+        return;
+    }
+    if (form == 'r') {
+        e.kind = Kind::Answers;
+        Budget budget(QUICK);
+        for (const auto& p : t.places) {
+            glm::dvec3 at(0);
+            bool real = true;
+            for (int i = 0; i < 3; i++) try { const Value v = compute(p[i], constants, functions); real = real && std::fabs(v.im) < 1e-9 * (1 + std::fabs(v.re)) && std::isfinite(v.re); at[i] = v.re; } catch (const ExpressionError&) { real = false; } catch (const TooHeavy&) { real = false; }
+            if (real) e.places.push_back(at);
+        }
         return;
     }
     if (form == 'o') { interpretExtremes(e, cells, t.restrictions, own); return; }

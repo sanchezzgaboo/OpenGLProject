@@ -10,6 +10,7 @@ Write them with the keyboard, or click them in **Functions** or in the menu **In
 - [Functions](#functions)
 - [Special functions](#special-functions)
 - [Vectors and matrices](#vectors-and-matrices)
+- [Exact answers](#exact-answers)
 - [Transforms and residues](#transforms-and-residues)
 - [Several variables](#several-variables)
 - [Movement](#movement)
@@ -116,6 +117,8 @@ Write them with the keyboard, or click them in **Functions** or in the menu **In
 | `harmonic( )` | harmonic(n) = 1 + 1/2 + ... + 1/n, and the curve that joins those values | `harmonic(x)` |
 | `polylog( )` | polylog(s, x) is the sum of x^n/n^s from n = 1 | `polylog(2, x)` |
 | `besselK( )` | Modified function of Bessel, that decreases | `besselK(0, x)` |
+| `binom( )` | How many groups of k things can be made with n: n!/(k! (n - k)!) | `binom(5, 2) = 10` |
+| `lambertw( )` | The w with w e^w = x. It appears when a letter is outside and inside of an exponent. lambertw(-1, x) is its other answer | `lambertw(x)` |
 
 ## Vectors and matrices
 
@@ -131,10 +134,23 @@ Write them with the keyboard, or click them in **Functions** or in the menu **In
 | `trace( )` | Sum of the diagonal, that is also the one of the eigenvalues | `trace(A)` |
 | `rank( )` | How many rows do not depend on the other ones | `rank(A)` |
 | `rref( )` | The matrix after the elimination of Gauss and Jordan | `rref(A)` |
-| `solve( )` | The x of A x = b | `solve(A, b)` |
 | `eig( )` | Eigenvalues of a matrix | `eig(A)` |
 | `transpose( )` | Changes rows for columns. A^T also works | `transpose(A)` |
 | `expm( )` | Exponential of a matrix, as in the solution of x' = A x | `expm(A t)` |
+
+## Exact answers
+
+| Write | What it does | Example |
+|---|---|---|
+| `solve( )` | All the answers of an equation, with letters. Also of systems, solve(x + y = 3, x - y = 1, x, y), of inequalities, and solve(A, b) for A x = b | `solve(x^2 = p, x)` |
+| `dsolve( )` | The function that obeys a differential equation. Write its values at the start, or leave them out to see the constants. Give it a name, f(t) = dsolve(...), to draw it | `dsolve(y'' + 4 y = 0, y(0) = 1, y'(0) = 0)` |
+| `simplify( )` | The shortest way to write a formula. It also finds the formula of sums with n and with binomials | `simplify(sum_(k=0)^n k binom(n, k))` |
+| `steps( )` | An integral as it is done by hand: the rule of each line, and what it gives | `steps(int x e^x dx)` |
+| `series( )` | The powers of x around a point until an order, also with negative ones, where they converge, and the error of cutting them | `series(sin(x), x = 0, 7)` |
+| `assume( )` | Says what a letter is, for all the other lines: positive, whole, between two numbers. Formulas are shorter then | `assume(q > 0)` |
+| `digits( )` | A number with the digits that you want, until 1000. It is calculated twice, and the digits are the ones where both agree | `digits(pi, 50)` |
+| `fit( )` | The letters of a formula that make it pass nearest to some points, each one with its error. T is a table (Edit, Add a table of data) or a matrix | `fit([0, 1; 1, 3; 2, 6; 3, 7], p x + q)` |
+| `->` | A value in other units. Also a = 5 mm + 2 cm, and P = (12 V)(3 A). Metres and volts cannot be added | `5 inch -> mm` |
 
 ## Transforms and residues
 

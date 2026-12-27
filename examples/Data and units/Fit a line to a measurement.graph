@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The voltage of a resistor against its current, with the errors of a multimeter. The slope is the resistance.
+# How to check it: the points were made with 47 ohms, and noise of 0.05 V. The answer is a = 47.6 with an error of 0.5, so 47 is about one error away, which is normal, and b is almost 0.
+2D view=0.055,2.4,6,0.02
+color=0 at_table=1 at_data=0.01,0.38;0.02,0.93;0.03,1.45;0.04,1.87;0.05,2.36;0.06,2.74;0.07,3.28;0.08,3.74;0.09,4.28;0.1,4.71 : T
+color=1 : fit(T, a x + b)

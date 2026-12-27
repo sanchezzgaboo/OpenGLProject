@@ -1,4 +1,5 @@
 #include "symbolic.h"
+#include "facts.h"
 #include "impulses.h"
 #include "algebra.h"
 #include "transforms.h"
@@ -340,6 +341,7 @@ Values place(Ex e, int which, const std::string& x, double range, const Values& 
         else if (it == known.end()) v[n] = 0.35 + 1.9 * u;
         else v[n] = std::fabs(it->second.re) < 1e-9 ? 0.02 * (u - 0.5) : it->second.re * (1 + 0.04 * (u - 0.5));      // near, so the signs are the same
     }
+    if (hasFacts()) { std::set<std::string> free; for (const std::string& n : names) if (n != x && !known.count(n)) free.insert(n); obey(v, free); }
     return v;
 }
 bool finite(const Value& v) { return std::isfinite(v.re) && std::isfinite(v.im); }
@@ -1393,7 +1395,7 @@ void sides(Ex e, Ex& real, Ex& imaginary) {
 bool Integrator::fixed(Ex e) const {
     std::set<std::string> names;
     collectVariables(toNode(e), names);
-    return std::all_of(names.begin(), names.end(), [&](const std::string& n) { return known_.count(n) > 0; });
+    return std::all_of(names.begin(), names.end(), [&](const std::string& n) { return known_.count(n) > 0; }) || provenSign(e);
 }
 Ex Integrator::signed_(Ex e) const {
     if (e->is(0)) return e;
@@ -1996,6 +1998,7 @@ Ex Integrator::between(Ex f, const std::string& x, Ex first, Ex last) {
             base[n] = it != known_.end() ? it->second : Value(v);
             v = std::fmod(v * 1.618 + 0.3, 2) + 0.4;
         }
+        if (hasFacts()) { std::set<std::string> free; for (const std::string& n : all) if (n != x && !known_.count(n)) free.insert(n); obey(base, free); }
         if (std::all_of(names.begin(), names.end(), [&](const std::string& n) { return known_.count(n) > 0; })) names.clear();
     }
     std::vector<Ex> cuts{first};
@@ -2207,7 +2210,7 @@ bool holds(const Assumptions& assumptions, const Values& values) {
     return true;
 }
 
-static void remember(const Algebra& algebra, Assumptions& out) {
+void signsOf(const Algebra& algebra, Assumptions& out) {
     for (const std::string& name : algebra.fixed) {
         const auto it = algebra.values.find(name);
         if (it == algebra.values.end()) continue;
@@ -2396,7 +2399,7 @@ Exact exactForm(const NodePtr& written, const Functions& functions, const Values
             return r;
         });
         const Ex best = shortest(e);
-        remember(algebra, assumptions);
+        signsOf(algebra, assumptions);
         for (const std::string& note : algebra.notes) out.note += (out.note.empty() ? "" : ". ") + note;
         if (sizeOf(best) > 900) return out;
         // A sum that was not found has nothing new to say, and a very long formula does not help
@@ -2444,7 +2447,7 @@ NodePtr withoutCalculus(const NodePtr& node, const Functions& functions, const V
                 });
                 if (isEndless(e) && n != node) throw ExpressionError(isLimit(n) ? "This limit is infinite, so nothing else can be calculated with it" : "This sum is infinite, so nothing else can be calculated with it");
                 const NodePtr formula = toNode(sizeOf(e) > 900 ? e : shortest(e));
-                if (isLimit(n) || isEndless(e) || sameSeries(n, formula, functions, values)) { remember(algebra, assumptions); return formula; }
+                if (isLimit(n) || isEndless(e) || sameSeries(n, formula, functions, values)) { signsOf(algebra, assumptions); return formula; }
             } catch (const AlgebraError&) {}
             auto copy = std::make_shared<Node>(*n);       // with numbers
             copy->type = Node::Type::Loop;
@@ -2461,7 +2464,7 @@ NodePtr withoutCalculus(const NodePtr& node, const Functions& functions, const V
                     Integrator integrator(values);
                     return solved(integrator, body, x, nullptr, nullptr, values);
                 });
-                remember(algebra, assumptions);
+                signsOf(algebra, assumptions);
                 return toNode(e);
             } catch (const AlgebraError&) {
                 throw ExpressionError(integral ? "No antiderivative was found with known functions. With limits, its value can be calculated" : "This derivative is too long to calculate");
@@ -2475,7 +2478,7 @@ NodePtr withoutCalculus(const NodePtr& node, const Functions& functions, const V
                     Integrator integrator(values);
                     try { return solved(integrator, body, x, first, last, values); } catch (const AlgebraError&) { return nullptr; }
                 });
-                remember(algebra, assumptions);
+                signsOf(algebra, assumptions);
                 return toNode(sizeOf(e) > 900 ? e : shortest(e));
             } catch (const AlgebraError&) { throw ExpressionError("This transform is too long to calculate"); }
         }
@@ -2493,7 +2496,7 @@ NodePtr withoutCalculus(const NodePtr& node, const Functions& functions, const V
                     found = true;
                     return s.rest->is(0) ? s.value : plus(s.value, loopOf('S', x, first, last, s.rest));
                 });
-                if (found) { remember(algebra, assumptions); return toNode(e); }
+                if (found) { signsOf(algebra, assumptions); return toNode(e); }
             } catch (const AlgebraError&) { if (written) throw ExpressionError("This integral with a delta is too long to calculate"); }
             catch (const ExpressionError&) { if (written || found) throw; }
         }
@@ -2518,7 +2521,7 @@ NodePtr formulaOf(const NodePtr& integral, const Functions& functions, const Val
         });
         const NodePtr out = toNode(withoutLargeParts(e));
         if (sizeOf(e) > 400 || singularTerm(out, values)) return nullptr;
-        remember(algebra, assumptions);
+        signsOf(algebra, assumptions);
         return out;
     } catch (const AlgebraError&) {}
     catch (const ExpressionError&) {}
@@ -2590,6 +2593,7 @@ static bool sameValues(const NodePtr& integral, const NodePtr& formula, const Fu
     for (int i = 0; i < COUNT; i++) {
         Values v = known;
         for (const std::string& n : free) { const double size = std::exp(random() * 5.5 - 3); v[n] = random() < 0.5 ? -size : size; }      // from 0.05 to 12
+        obey(v, { free.begin(), free.end() });
         try { a[i] = compute(integral, v, functions); } catch (const ExpressionError&) { a[i] = std::nan(""); }
         try { b[i] = compute(formula, v, functions); } catch (const ExpressionError&) { b[i] = std::nan(""); }
         if (finite(a[i])) sizes.push_back(std::hypot(a[i].re, a[i].im));
@@ -2678,7 +2682,7 @@ static NodePtr convolutionFormula(const NodePtr& n, const Functions& functions, 
             return f;
         });
         if (sizeOf(e) > 900) return nullptr;
-        remember(algebra, assumptions);
+        signsOf(algebra, assumptions);
         formula = toNode(e);
     } catch (const AlgebraError&) { return nullptr; }
     catch (const ExpressionError&) { return nullptr; }

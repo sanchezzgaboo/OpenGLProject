@@ -24,6 +24,7 @@ Windows can show the message "Windows protected your PC", because the installer 
 | [Examples](docs/EXAMPLES.md) | What each example shows, and the numbers that you should find in it |
 | [Windows](docs/WINDOWS.md) | Install, uninstall, and what to do if it does not open |
 | [Limits and sums](docs/LIMITS.md) | How they are calculated, the tests of convergence, and the papers that were read |
+| [Exact answers, units, tables and solids](docs/FORMULAS.md) | Equations and differential equations with their formula, integrals step by step, series, 50 digits, units, curves that fit a table, and solids that are cut open |
 | [Things that move](docs/MECHANICS.md) | Movements from their energies: Lagrangians, Hamiltonians, restrictions, and how they are calculated |
 | [Stepper motor](docs/MOTOR.md) | A NEMA 17 with its drive: how it moves, which current it needs, what was compared with its maker, and what is only estimated |
 | [Solids](docs/SOLIDS.md) | Pieces that bend, vibrate and move with forces, heat, magnets, voltages and wind |
@@ -49,6 +50,11 @@ The program has the same help inside: leave the mouse over any name or button to
 | `y = sum_(n=1)^N sin(n x)/n` | A sum. `prod_(n=1)^N` is a product |
 | `lim_(x->0) sin(x)/x`, `lim_(x->0^+) 1/x` | Limits, from both sides, from the right or from the left (`0^-`) |
 | `sum_(n=1)^infty 1/n^2` | A sum without an end: if it converges, why, and its exact value |
+| `solve(x^2 = a, x)`, `dsolve(y'' + y = 0, y(0) = 1, y'(0) = 0)` | All the answers of an equation, and the function that obeys a differential one |
+| `steps(int x e^x dx)`, `series(sin(x), x = 0, 7)`, `simplify(...)` | An integral as it is done by hand, the powers around a point, and a shorter formula |
+| `assume(a > 0)`, `digits(pi, 50)` | What a letter is, and a number with many digits |
+| `a = 5 mm + 2 cm`, `5 inch -> mm` | Numbers with units |
+| `fit(T, a x + b)` | The formula that is nearest to the points of a table |
 | `y = int_0^x sin(t^2) dt` | An integral |
 | `int x cos(x) dx`, `int_0^t x dx` | Integrals with their formula. The first one has no limits |
 | `d/dx sin(x^2)`, `d^2/dx^2 x^5`, `f'(x)` | Derivatives, with their formula |
@@ -217,6 +223,8 @@ To repeat it: `cmake --build build --config Release --target benchmarks`, and th
 | `lim_(x->1^-) f(x)`, `lim_(x->1^+) f(x)` | From the left and from the right |
 | `lim_(x->0) 1/x` | From the left it goes to -infinity and from the right to infinity, so it has no limit |
 | `lim_(h->0) (sin(x+h) - sin(x))/h` | `cos(x)`, as a curve |
+| `lim_((x, y)->(0, 0)) x y/(x^2 + y^2)` | It does not exist: along y = 0 it is 0, and along y = x it is 1/2 |
+| `simplify(sum_(k=0)^n k binom(n, k))` | `n 2^(n - 1)`, with the method of Zeilberger |
 | `sum_(n=1)^infty (-1)^(n+1)/n` | `ln(2)`. It converges by the test of Leibniz |
 | `sum_(n=1)^infty 1/n` | infinity: it does not converge, and it says why |
 | `sum_(n=0)^infty x^n/n!` | `e^x` |
@@ -224,6 +232,16 @@ To repeat it: `cmake --build build --config Release --target benchmarks`, and th
 | `sum_(n=1)^N n^2` | `N (N + 1)(2N + 1)/6` |
 
 [How they are calculated](docs/LIMITS.md): the algorithms of Gruntz and Gosper, the tests of convergence, and what they cannot do. The examples are in Examples, Limits and sums.
+
+## Exact answers, units, tables and solids
+
+`solve(a x^2 + b x + c = 0, x)` writes all the answers with their letters, also for systems and inequalities. `dsolve(L C y'' + R C y' + y = 5, y(0) = 0, y'(0) = 0)` is the formula of a circuit, and the sliders move it. `steps(int x^2 e^(-x) dx)` shows the rule of each line, `series(f, x = 0, 5)` the powers and where they converge, and `digits(f, 50)` as many digits as you want. Every answer is put back in its equation, or its derivative is taken, before it is shown.
+
+Numbers can have units: `P = (12 V)(3 A)` is 36 W, and metres and volts cannot be added. Edit, Add a table of data, or paste the cells of a spreadsheet in an empty line, and then `fit(T, a e^(-b x) + c)` finds the letters with their errors.
+
+In 3D an inequality is a solid, `4 < x^2 + y^2 + z^2 < 9`, with its volume and its centre. Cut open, below its line, shows the inside.
+
+How each one works, what it was compared with, and what it cannot do: [Exact answers, units, tables and solids](docs/FORMULAS.md). The examples are in Exact answers, Data and units, and Solids in space.
 
 ## Transforms and residues
 
@@ -1186,6 +1204,12 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
   - J. R. Dormand and P. J. Prince, A family of embedded Runge-Kutta formulae, Journal of Computational and Applied Mathematics 6, 1980.
   - B. P. Sommeijer, L. F. Shampine and J. G. Verwer, RKC: an explicit solver for parabolic PDEs, Journal of Computational and Applied Mathematics 88, 1998.
   - H.-O. Kreiss and J. Oliger, Methods for the approximate solution of time dependent problems, 1973: the fourth difference.
+- The exact answers, the tables and the solids in 3D follow these works, with its own code:
+  - D. Zeilberger, The method of creative telescoping, Journal of Symbolic Computation 11, 1991.
+  - H. Takahasi and M. Mori, Double exponential formulas for numerical integration, Publications of RIMS 9, 1974.
+  - G. H. Golub and V. Pereyra, The differentiation of pseudo-inverses and nonlinear least squares problems whose variables separate, SIAM Journal on Numerical Analysis 10, 1973, and D. Marquardt, An algorithm for least-squares estimation of nonlinear parameters, Journal of SIAM 11, 1963.
+  - R. E. Moore, Interval Analysis, 1966: the boxes of a solid that are completely inside or outside.
+  - The fits are compared with the [Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/) of NIST.
 - The conversions of `okhsv` and `oklab` come from B. Ottosson, [Okhsv and Okhsl](https://bottosson.github.io/posts/colorpicker/), with the MIT license.
 - Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, [GLM](https://github.com/g-truc/glm) and [Eigen](https://eigen.tuxfamily.org), with the MPL 2.0 license.
 
@@ -1193,7 +1217,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 
 - A curve that repeats several times inside one pixel, such as `y = tan(x)` zoomed far out, is drawn with broken lines.
 - The graphics card uses numbers with about 7 digits. Curves `y = f(x)` and `x = f(y)` avoid this problem, but equations such as `x^2 + y^2 = 9` lose precision very far from the origin, so with them the zoom has a limit.
-- Inequalities and stems are only drawn in 2D.
+- The volume of a solid in 3D has about 4 good digits. For an exact one write its integral.
 - `\sqrt[3]{-8}` is -2, the real root. Desmos gives the complex one in its complex mode, which here is `(-8)^(1/3)`.
 - An integral without a formula whose function also depends on x, such as `int_0^x cos(x t^2) dt`, uses between 10 and 200 fixed points in the graphics card, the fewest that give a good result. If 200 are not enough, the processor does it, which is slower.
 - Elliptic integrals only accept real numbers.
@@ -1207,7 +1231,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - The limits of a region are found only when it has an end in all directions and its borders can be solved. If not, write the integral with its limits.
 - `lagrange` and `extrema` search from 420 starting points, so in a function with many waves they can miss some, and they show up to 24.
 - The formula of an inverse is written up to 3x3. Larger matrices need numbers in all their cells.
-- The formula of an integral is not always the shortest one, and it is not shown step by step.
+- The formula of an integral is not always the shortest one. `steps(int ... dx)` shows how it is done by hand, when the rules of a first course are enough.
 - A formula with letters is the general one, and it can fail for some values. For example, the one of `int_0^pi cos(n t) dt` divides by n, so it is not valid for n = 0. The graphs do not have this problem.
 - Dashed lines take longer to draw than solid ones, above all in equations that fill the screen.
 - The graphics card calculates sums of up to 500 terms, which can be changed in Settings. The processor does the longer ones, which are slower, and an equation in 3D cannot use them.
@@ -1232,7 +1256,7 @@ From here there are many ways. In [the page of the road](docs/road.html) you can
 
 <!-- The road. docs/make.py writes it from docs/road.txt -->
 
-**38** steps are done, **53** can start now, and **22** wait for another one.
+**48** steps are done, **48** can start now, and **21** wait for another one.
 
 ### How it grew
 
@@ -1253,6 +1277,16 @@ flowchart LR
     transforms_["Laplace and Fourier<br/>transforms"]:::done
     vectors_["Vectors, matrices<br/>and vector calculus"]:::done
     limits_["Limits, and sums<br/>without an end"]:::done
+    solve_["Solve an equation<br/>with a formula"]:::done
+    steps_["An integral step by<br/>step"]:::done
+    assume_["Say what a letter is"]:::done
+    series_["Series of Taylor and<br/>of Laurent"]:::done
+    odes_["Differential<br/>equations with a<br/>formula"]:::done
+    severlimits_["Limits of two<br/>variables, and sums<br/>with letters"]:::done
+    digits_["Numbers with 50<br/>digits"]:::done
+    units_["Numbers with units"]:::done
+    tables_["Tables of data, and<br/>curves that fit them"]:::done
+    space_["Solids and stems in<br/>3D"]:::done
     ode_["Any equation that<br/>evolves in time"]:::done
     buck_["Converters, by<br/>formula and by<br/>equations"]:::done
     lagrange_["Movements from their<br/>energies"]:::done
@@ -1293,6 +1327,18 @@ flowchart LR
     coords_ --> vectors_
     cas_ --> limits_
     special_ --> limits_
+    cas_ --> solve_
+    cas_ --> steps_
+    cas_ --> assume_
+    limits_ --> series_
+    solve_ --> odes_
+    transforms_ --> odes_
+    limits_ --> severlimits_
+    vectors_ --> severlimits_
+    cas_ --> digits_
+    list_ --> units_
+    list_ --> tables_
+    coords_ --> space_
     list_ --> ode_
     ode_ --> buck_
     transforms_ --> buck_
@@ -1345,7 +1391,7 @@ flowchart LR
 Open a branch to walk through it. A box is done, a round one can start now, and one with a dashed border waits for the ones before it. The gray boxes are from other branches.
 
 <details>
-<summary><b>Formulas</b>: everything that is written in the list. 9 done, 9 can start, 1 wait</summary>
+<summary><b>Formulas</b>: everything that is written in the list. 19 done, 4 can start, 0 wait</summary>
 
 ```mermaid
 flowchart LR
@@ -1362,16 +1408,20 @@ flowchart LR
     transforms_["Laplace and Fourier<br/>transforms"]:::done
     vectors_["Vectors, matrices<br/>and vector calculus"]:::done
     limits_["Limits, and sums<br/>without an end"]:::done
-    solve_(["Solve an equation<br/>with a formula"]):::open
-    steps_(["An integral step by<br/>step"]):::open
-    assume_(["Say what a letter is"]):::open
-    series_(["Series of Taylor and<br/>of Laurent"]):::open
-    odes_{{"Differential<br/>equations with a<br/>formula"}}:::waits
-    severlimits_(["Limits of two<br/>variables, and sums<br/>with letters"]):::open
-    digits_(["Numbers with 50<br/>digits"]):::open
-    units_(["Numbers with units"]):::open
-    tables_(["Tables of data, and<br/>curves that fit them"]):::open
-    space_(["Inequalities and<br/>stems in 3D"]):::open
+    solve_["Solve an equation<br/>with a formula"]:::done
+    steps_["An integral step by<br/>step"]:::done
+    assume_["Say what a letter is"]:::done
+    series_["Series of Taylor and<br/>of Laurent"]:::done
+    odes_["Differential<br/>equations with a<br/>formula"]:::done
+    severlimits_["Limits of two<br/>variables, and sums<br/>with letters"]:::done
+    digits_["Numbers with 50<br/>digits"]:::done
+    units_["Numbers with units"]:::done
+    tables_["Tables of data, and<br/>curves that fit them"]:::done
+    space_["Solids and stems in<br/>3D"]:::done
+    recur_(["Sums that need more<br/>than the one before"]):::open
+    errorbars_(["Measurements with<br/>their errors"]):::open
+    allunits_(["Units everywhere"]):::open
+    moreodes_(["More equations with<br/>a formula"]):::open
     shader_ --> list_
     list_ --> complex_
     list_ --> coords_
@@ -1383,34 +1433,35 @@ flowchart LR
     coords_ --> vectors_
     cas_ --> limits_
     special_ --> limits_
-    cas_ -.-> solve_
-    cas_ -.-> steps_
-    cas_ -.-> assume_
-    limits_ -.-> series_
-    solve_ -.-> odes_
-    transforms_ -.-> odes_
-    limits_ -.-> severlimits_
-    vectors_ -.-> severlimits_
-    cas_ -.-> digits_
-    list_ -.-> units_
-    list_ -.-> tables_
-    coords_ -.-> space_
+    cas_ --> solve_
+    cas_ --> steps_
+    cas_ --> assume_
+    limits_ --> series_
+    solve_ --> odes_
+    transforms_ --> odes_
+    limits_ --> severlimits_
+    vectors_ --> severlimits_
+    cas_ --> digits_
+    list_ --> units_
+    list_ --> tables_
+    coords_ --> space_
+    severlimits_ -.-> recur_
+    tables_ -.-> errorbars_
+    units_ -.-> errorbars_
+    units_ -.-> allunits_
+    vectors_ -.-> allunits_
+    odes_ -.-> moreodes_
+    series_ -.-> moreodes_
 ```
 
-Done: A formula in the graphics card, [A list of lines, as in Desmos](#what-you-can-write), [Sums, integrals and complex numbers](#complex-numbers), [Polar, cylindrical and spherical](#polar-cylindrical-and-spherical-coordinates-and-parameters), [Exact derivatives and integrals](#integrals-and-derivatives), [Bessel, Legendre and elliptic functions](docs/FUNCTIONS.md), [Laplace and Fourier transforms](#transforms-and-residues), [Vectors, matrices and vector calculus](#vectors-and-matrices), [Limits, and sums without an end](docs/LIMITS.md).
+Done: A formula in the graphics card, [A list of lines, as in Desmos](#what-you-can-write), [Sums, integrals and complex numbers](#complex-numbers), [Polar, cylindrical and spherical](#polar-cylindrical-and-spherical-coordinates-and-parameters), [Exact derivatives and integrals](#integrals-and-derivatives), [Bessel, Legendre and elliptic functions](docs/FUNCTIONS.md), [Laplace and Fourier transforms](#transforms-and-residues), [Vectors, matrices and vector calculus](#vectors-and-matrices), [Limits, and sums without an end](docs/LIMITS.md), [Solve an equation with a formula](docs/FORMULAS.md#solve-an-equation), [An integral step by step](docs/FORMULAS.md#an-integral-step-by-step), [Say what a letter is](docs/FORMULAS.md#what-a-letter-is), [Series of Taylor and of Laurent](docs/FORMULAS.md#series), [Differential equations with a formula](docs/FORMULAS.md#differential-equations), [Limits of two variables, and sums with letters](docs/LIMITS.md#limits-of-two-and-more-variables), [Numbers with 50 digits](docs/FORMULAS.md#numbers-with-many-digits), [Numbers with units](docs/FORMULAS.md#units), [Tables of data, and curves that fit them](docs/FORMULAS.md#tables-and-curves-that-fit-them), [Solids and stems in 3D](docs/FORMULAS.md#solids-in-3d).
 
 | Missing | What it gives | How to know that it is right | Needs | Size |
 |---|---|---|---|---|
-| **Solve an equation with a formula** | Write solve(x^2 = a, x) and see all its answers, also for systems | Put each answer back in the equation, with random letters | Nothing, it can start | M |
-| **An integral step by step** | The rule that was used in each line, to learn how it is done | The derivative of each line is the same one | Nothing, it can start | L |
-| **Say what a letter is** | n is an integer, a is positive: formulas become shorter, and some limits exist only then | The same formula with random values that obey | Nothing, it can start | S |
-| **Series of Taylor and of Laurent** | The terms around a point, where they converge, and the error of cutting them | mpmath, and the residues that already exist | Nothing, it can start | M |
-| **Differential equations with a formula** | The formula of a circuit or a spring, beside the numbers of Equations | Put it back in the equation, and compare with the steps in time | Solve an equation with a formula | L |
-| **Limits of two variables, and sums with letters** | If a limit depends on the way to arrive, and the method of Zeilberger for sums with binomials | Paths in many directions, and tables of known sums | Nothing, it can start | L |
-| **Numbers with 50 digits** | Check a formula where 16 digits are not enough | mpmath | Nothing, it can start | M |
-| **Numbers with units** | 5 mm + 2 cm, and an error when metres are added to volts | A list of known conversions | Nothing, it can start | M |
-| **Tables of data, and curves that fit them** | Paste a measurement, draw it, and find the formula that is nearest | Data that was made with a known formula and noise | Nothing, it can start | M |
-| **Inequalities and stems in 3D** | Solid regions, cut open | Their volume against the integral | Nothing, it can start | M |
+| **Sums that need more than the one before** | The sums with cubes of binomials, whose equation joins n, n + 1 and n + 2, and a formula when there is one (Petkovsek) | Tables of known sums, and the sum of Dixon | Nothing, it can start | M |
+| **Measurements with their errors** | Bars of error, points that weigh more than others, errors of x, and the units of a column | The problems of NIST with weights, and data made with a known noise | Nothing, it can start | S |
+| **Units everywhere** | Vectors, curves and the boxes of the simulations with units: a wire of 0.5 mm and a current of 2 A | The same results as without them | Nothing, it can start | M |
+| **More equations with a formula** | Second order with functions of x: Airy, Legendre and Hermite, and a series when there is no formula | Put them back in the equation, and compare with the steps in time | Nothing, it can start | L |
 
 </details>
 

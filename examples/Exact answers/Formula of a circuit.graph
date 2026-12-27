@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# The formula of an RLC circuit that is connected to 5 V: it is found once, and the sliders move it.
+# How to check it: the voltage v ends at the 5 V of the source, and the current i at 0. With R = 0 nothing takes the energy, and v goes from 0 to 10 V for ever.
+2D view=9,3,13,1.6
+color=0 : R = 0.5 {0 <= R <= 3}
+color=1 : L = 1 {0.2 <= L <= 3}
+color=2 : C = 0.5 {0.1 <= C <= 2}
+color=3 : v(t) = dsolve(L C y'' + R C y' + y = 5, y(0) = 0, y'(0) = 0)
+color=4 : i(t) = C v'(t)
+color=1 dash=2 : y = 5

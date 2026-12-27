@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A limit of two variables exists only if all the ways to arrive give the same number.
+# How to check it: in the first surface, walk along x = y and along the axis x: one arrives at 1/2 and the other one at 0. The second surface is closed at the origin.
+3D view=-52,34,3
+color=0 : lim_((x, y)->(0, 0)) x y/(x^2 + y^2)
+color=0 opacity=0.7 : z = x y/(x^2 + y^2)
+color=1 : lim_((x, y)->(0, 0)) x^2 y/(x^2 + y^2)
+color=1 hidden=1 : z = x^2 y/(x^2 + y^2)

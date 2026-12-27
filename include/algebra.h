@@ -60,6 +60,8 @@ struct Term {
 };
 using Ex = const Term*;
 
+struct FactTools;                      // see facts.h
+
 // One thread works with one Algebra, which owns its expressions
 class Algebra {
 public:
@@ -73,6 +75,7 @@ public:
     std::set<std::string> fixed;                      // the answer is only for the values that these names have
     std::map<Ex, int> assumed;                         // signs that were used, so the answer is only for them
     std::vector<std::string> notes;                    // why a sum converges, for the user
+    std::shared_ptr<FactTools> facts;                  // or null
     bool closed = false;                               // look for the formula of the sums whose ends are letters or far away
 
 private:
@@ -115,8 +118,16 @@ Ex expand(Ex e);
 Ex together(Ex e);                                     // a sum of fractions as only one
 Ex differentiate(Ex e, const std::string& name);
 Ex differentiateJumps(Ex e, const std::string& name);     // the same, but the one of a jump is a delta and not 0
+Algebra* currentAlgebra();
+// From assume(...). They are proven, so they are not part of the assumptions of an answer
+bool hasFacts();
+bool neverNegative(Ex e);
+int provenSign(Ex e);                                  // 1 or -1, and 0 when it is not known
+bool isWhole(Ex e);
+int parityOf(Ex e);                                    // 0 even, 1 odd, and -1 when it is not known
 const Values& valuesNow();                             // of the sliders
 void onlyNow(const std::string& name);              // the answer is only for its value
+Rational coefficient(Ex e, Ex* rest = nullptr);        // its number, and what it multiplies
 size_t sizeOf(Ex e);                                   // number of pieces, to choose the shortest of two
 int signOf(Ex e);                                      // -1, 1, or 0 when it is not known or not real. It is an assumption
 std::string termText(Ex e);                            // LaTeX

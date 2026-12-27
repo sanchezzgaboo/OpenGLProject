@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Motors", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke", "Solids"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Motors", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke", "Solids", "Exact answers", "Data and units", "Solids in space", "Limits and sums"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
     // The examples of the tooltips of the functions can be written as they are. With some topics alone they are not repeated
     if (files == 0 || files > 100) for (const FunctionHelp& h : functionHelps()) {

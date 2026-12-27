@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# All the answers of an equation, with its letters. The points are the places where the parabola crosses the x axis.
+# How to check it: move a, b and c. The two points stay on the parabola, and with b^2 < 4 a c the answers have j and the points are gone.
+2D view=0,0,6,1
+color=0 : a = 1 {0.2 <= a <= 3}
+color=1 : b = 1 {-5 <= b <= 5}
+color=2 : c = -3 {-6 <= c <= 6}
+color=0 : y = a x^2 + b x + c
+color=1 : solve(a x^2 + b x + c = 0, x)
+color=3 : solve(p + q = 10, p q = 21, p, q)
+color=4 : solve(u^2 < 5u - 6, u)

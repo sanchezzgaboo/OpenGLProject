@@ -478,7 +478,12 @@ void UI::simulationRow(const Expression& e) {
             tooltip("The energy of the movement, with the values of the formula. When nothing pushes and there is no friction it should not change,\nso what changes is the error of the calculation");
         }
         ImGui::PopTextWrapPos();
-    } else ImGui::TextDisabled("Now %s", shortText(s->at(simTime_, i, 0), 5).c_str());
+    } else if (const double steps = s->at(simTime_, i, 0), exact = e.kind == Kind::Evolution ? graph.exactAt(e, simTime_) : NAN; std::isfinite(exact)) {
+        char off[60];
+        std::snprintf(off, sizeof off, "%.1g", std::fabs(exact - steps));
+        ImGui::TextDisabled("Now %s,  formula %s", shortText(steps, 5).c_str(), shortText(exact, 5).c_str());
+        tooltip((std::string("The first one is calculated with small steps in time, and the second one is the formula above at the same time.\nThey differ in ") + off).c_str());
+    } else ImGui::TextDisabled("Now %s", shortText(steps, 5).c_str());
     if (e.restricts) tooltip("The force that keeps the restriction: multiplied by the slope of the restriction it gives the force on each coordinate.\nWhen the restriction is written as a length, such as sqrt(x^2 + y^2) = 1, it is the tension of the rod, in newtons");
     ImGui::Dummy({1, 2 * scale_});
 }

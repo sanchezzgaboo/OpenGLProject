@@ -1,4 +1,5 @@
 // The lines of the list as equations that evolve in time. See simulation.h
+#include "background.h"
 #include "graph.h"
 #include "series.h"
 #include "symbolic.h"
@@ -7,6 +8,7 @@
 #include <cmath>
 #include <regex>
 
+static const long QUICK = 1500000;       // about 0.02 s
 static const std::set<std::string> COORDINATES = {"x", "y", "z"};
 
 // u_t, a'' and \nabla^2 u with the names that the calculator can read. For a' it only changes the names in "unknowns"
@@ -453,5 +455,67 @@ void Graph::analyzeEquations() {
     if (!good || r->equations.empty()) return;
     for (Expression& e : expressions) if (e.kind == Kind::Loading) return;
     r->makeKey();
+    if (!r->dimensions && !r->mechanics && options.formulas) findFormulas(*r);
     request = r;
+}
+
+void Graph::findFormulas(const SimulationRequest& r) {
+    const size_t count = r.equations.size();
+    if (count > 24) return;
+    std::map<std::string, NodePtr> marks;                            // x_t is x' for dsolve
+    std::map<std::string, size_t> owner;
+    for (size_t i = 0; i < count; i++) for (int k = 0; k < r.equations[i].order; k++) {
+        const std::string& u = r.equations[i].name;
+        const std::string name = k ? derivativeName(u, std::string((size_t)k, 't')) : u;
+        owner[name] = i;
+        if (k) marks[name] = makeNode(Node::Type::Variable, u + std::string((size_t)k, '\''), {});
+    }
+    // The ones that need each other are solved together
+    std::vector<size_t> group(count);
+    for (size_t i = 0; i < count; i++) group[i] = i;
+    for (size_t i = 0; i < count; i++) {
+        std::set<std::string> used;
+        collectVariables(r.equations[i].right, used, &functions);
+        for (const std::string& n : used) if (const auto o = owner.find(n); o != owner.end()) { const size_t from = group[o->second], to = group[i]; for (size_t& g : group) if (g == from) g = to; }
+    }
+    static std::set<std::string> without;                            // the ones that have none are not tried in each frame
+    for (size_t g = 0; g < count; g++) {
+        std::vector<NodePtr> zeros;
+        std::vector<std::string> names;
+        std::vector<OdeStart> starts;
+        std::vector<int> ids;
+        int order = 0;
+        std::string key;
+        for (size_t i = 0; i < count; i++) if (group[i] == g) {
+            const SimulationRequest::Equation& q = r.equations[i];
+            zeros.push_back(makeNode(Node::Type::Binary, "", {makeNode(Node::Type::Variable, q.name + std::string((size_t)q.order, '\''), {}), renamed(q.right, marks)}, '-'));
+            key += q.name + contentOf(q.right, constants, functions) + "|";
+            for (int k = 0; k < q.order; k++) {
+                const NodePtr start = (size_t)k < q.start.size() && q.start[(size_t)k] ? q.start[(size_t)k] : makeNode(Node::Type::Number, "", {});
+                starts.push_back({names.size(), k, makeNode(Node::Type::Number, "", {}), start});
+                key += contentOf(start, constants, functions) + "|";
+            }
+            names.push_back(q.name);
+            ids.push_back(q.id);
+            order += q.order;
+        }
+        if (names.empty() || names.size() > 4 || order > 6 || without.count(key)) continue;
+        try {
+            Budget budget(QUICK);
+            const AnswerPtr a = odeAnswer(zeros, names, starts, "t", functions, constants);
+            if (a->cells.size() != names.size() || a->rows.size() < names.size()) throw ExpressionError("");
+            for (size_t i = 0; i < names.size(); i++) for (Expression& e : expressions) if (e.id == ids[i] && a->rows[i].latex.size() < 1200) {
+                e.exactly = a->cells[i];
+                e.found.push_back({"Formula", a->rows[i].latex, nullptr, "The exact answer of this equation, and the drawing is calculated with small steps in time. Each one checks the other.\n" + a->rows[i].help});
+            }
+        } catch (const TooHeavy&) { if (without.size() > 500) without.clear(); without.insert(key); }
+        catch (const ExpressionError&) { if (without.size() > 500) without.clear(); without.insert(key); }
+    }
+}
+
+double Graph::exactAt(const Expression& e, double t) const {
+    if (!e.exactly) return NAN;
+    Values v = constants;
+    v["t"] = t;
+    try { const Value r = compute(e.exactly, v, functions); return std::fabs(r.im) <= 1e-9 * std::fabs(r.re) + 1e-12 ? r.re : NAN; } catch (const std::exception&) { return NAN; }
 }

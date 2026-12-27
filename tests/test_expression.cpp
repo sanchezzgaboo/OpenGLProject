@@ -797,7 +797,7 @@ static void testShapes() {
     kind({"(1, 2, 3)"}, Kind::Point, true);             kind({"(1, 2)"}, Kind::Point, true);      kind({"(cos(t), sin(t), t)"}, Kind::Curve, true);
     kind({"(u, v, u v)"}, Kind::Patch, true);           kind({"rho = 2"}, Kind::Patch, true);     kind({"r = 1 + z/3"}, Kind::Patch, true);
     kind({"z = r cos(theta)"}, Kind::Patch, true);      kind({"f(r, theta) = r"}, Kind::Patch, true);   kind({"B(rho, z) = rho z"}, Kind::Surface, true);
-    kind({"r^2 + z^2 = 4"}, Kind::Implicit3D, true);    kind({"rho = r + 1"}, Kind::Implicit3D, true);  kind({"rho < 2"}, Kind::Error, true);
+    kind({"r^2 + z^2 = 4"}, Kind::Implicit3D, true);    kind({"rho = r + 1"}, Kind::Implicit3D, true);  kind({"rho < 2"}, Kind::Implicit3D, true);
     kind({"(t u, v, 1)"}, Kind::Error, true);
     expect(line({"rho = 2"}, true).shape->system == System::Spherical && line({"r = 2"}, true).shape->system == System::Cylindrical, "sphere and cylinder");
     expect(line({"r = sin(theta) cos(phi)"}, true).shape->system == System::Physics, "theta from the z axis");
@@ -984,7 +984,7 @@ int main() {
     kind({"x*y"}, Kind::Error);           kind({"x*y"}, Kind::Surface, true);
     // Two heights that are equal are a line, and the others are surfaces
     kind({"2x = (x^2-y^2)/a", "a = 8.5"}, Kind::Crossing, true);   kind({"2x = (x^2-y^2)/8"}, Kind::Implicit);
-    kind({"x^2+y^2=9"}, Kind::Implicit3D, true);          kind({"x = y^2"}, Kind::Implicit3D, true);    kind({"2x < x^2-y^2"}, Kind::Error, true);
+    kind({"x^2+y^2=9"}, Kind::Implicit3D, true);          kind({"x = y^2"}, Kind::Implicit3D, true);    kind({"2x < x^2-y^2"}, Kind::Implicit3D, true);
     kind({"f(x,y) = g(x,y)", "f(x,y) = 2x", "g(x,y) = x^2-y^2"}, Kind::Crossing, true);
     kind({"f(x,y) = 2x", "g(x,y) = x^2-y^2", "f(x,y) = g(x,y)"}, Kind::Crossing, true, 2);
     kind({"f(x,y) = 2x", "f(x,y) = 3x"}, Kind::Error, true, 1);     kind({"f(x,y) = g(x,y) + 1", "g(x,y) = x y"}, Kind::Surface, true);

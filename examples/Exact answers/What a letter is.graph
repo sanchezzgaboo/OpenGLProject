@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# assume says what a letter is, and the formulas of the other lines are shorter then.
+# How to check it: hide or delete the line with assume. The square root is then |a| |b|, and the integral asks for the value of a, because with a < 0 it has no end.
+2D view=0,0,10,1
+color=0 : assume(a > 0)
+color=1 : assume(n integer)
+color=2 : simplify(sqrt(a^2 b^2))
+color=3 : simplify(cos(n pi))
+color=4 : int_0^infty e^(-a x) dx

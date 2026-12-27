@@ -420,6 +420,12 @@ private:
     bool onPlane(const FieldOptions& o, glm::dvec3& place) const;
     void cutPanel(float width);
     void cutRow(Expression& e, float width);
+    void openRow(Expression& e, float width);                // in ui_table.cpp
+    void tableRow(Expression& e, int index, float width);
+    static bool tableIn(const std::string& text);            // numbers of a spreadsheet
+    double graph3DRange() const { return view3D.range; }
+    struct TableText { std::string text, data; bool active = false; };
+    std::map<int, TableText> tables_;                        // what is written in each one
     void drawCuts();
     void timeBar(double total, float width);      // play, back to the start and the time
     std::shared_ptr<const MaterialPicture> materialNow_;     // the last one, at the moment that is seen

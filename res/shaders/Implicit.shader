@@ -22,6 +22,8 @@ uniform float u_opacity;
 uniform vec3 u_eye;
 uniform sampler3D u_cells;             // see Regions
 uniform float u_pixelAngle;           // angle covered by a pixel, in radians
+uniform float u_solid;                // 1: where F < 0 is full, so the faces of the box and of the cut are also seen
+uniform vec4 u_cut;                   // only where dot(xyz, p) < w, in units of the box. 0 when there is no cut
 
 //FUNCTIONS
 //PAINT
@@ -38,8 +40,29 @@ void main() {
     vec3 near3 = min(a, b), far3 = max(a, b);
     float start = max(max(near3.x, near3.y), max(near3.z, 0.0));
     float end = min(far3.x, min(far3.y, far3.z));
+    vec3 face = near3.x >= start ? vec3(1.0, 0.0, 0.0) : near3.y >= start ? vec3(0.0, 1.0, 0.0) : near3.z >= start ? vec3(0.0, 0.0, 1.0) : vec3(0.0);
+    if (dot(u_cut.xyz, u_cut.xyz) > 0.0) {
+        float speed_ = dot(u_cut.xyz, direction), left = u_cut.w - dot(u_cut.xyz, origin);
+        if (abs(speed_) < 1e-9) { if (left < 0.0) discard; }
+        else if (speed_ > 0.0) end = min(end, left / speed_);
+        else if (left / speed_ > start) { start = left / speed_; face = abs(u_cut.xyz); }
+    }
     if (start >= end) discard;
     origin *= u_range; direction *= u_range;
+
+    if (u_solid > 0.5 && dot(face, face) > 0.0) {
+        vec3 p = origin + start * direction;
+        float inside = value(p);
+        if (!m_bad(inside) && inside < 0.0) {
+            vec4 clip = u_MVP * vec4(p / u_range, 1.0);
+            gl_FragDepth = clip.z / clip.w * 0.5 + 0.5;
+            vec2 q = face.z > 0.5 ? p.xy : face.x > 0.5 ? p.yz : p.xz;
+            float facing = abs(dot(face, direction)) / u_range;
+            vec3 color = shadeLines(p, face, q / u_step, vec2(start * u_range * u_pixelAngle / max(facing, 0.15)) / u_step);
+            FragColor = vec4(mix(color, vec3(1.0), 0.18), u_opacity);       // lighter, so it is not mistaken for the surface
+            return;
+        }
+    }
 
     // The cube is divided in cells. The processor marked the ones that cannot have a solution, in
     // blocks of 1, 2, 4... cells, so the ray jumps over them and only calculates F near the surface

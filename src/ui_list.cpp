@@ -180,7 +180,7 @@ void UI::icon(ImDrawList* list, const Expression& e, float x, float y) {
         else list->AddRectFilled({c.x - k, c.y - 0.7f * k}, {c.x + k, c.y + 0.7f * k}, ink);
         return;
     }
-    if (e.kind == Kind::Point || e.kind == Kind::Extremes) { list->AddCircleFilled(c, 0.34f * r, ink); return; }
+    if (e.kind == Kind::Point || e.kind == Kind::Extremes || e.kind == Kind::Answers) { list->AddCircleFilled(c, 0.34f * r, ink); return; }
     if (e.kind == Kind::Field) {
         const ImVec2 a = {c.x - 0.5f * r, c.y + 0.5f * r}, b = {c.x + 0.5f * r, c.y - 0.5f * r};
         list->AddLine(a, b, ink, thick);
@@ -412,7 +412,8 @@ void UI::solutionRow(const Expression& e, const std::string& latex, const char* 
     if ((int)all.size() <= which) all.resize(which + 1);
     Solution& f = all[which];
     if (f.text != latex) { f.text = latex; f.solution.set(sign + latex); }
-    const MathView view = mathView();
+    MathView view = mathView();
+    view.limits = false;                       // there is nothing to fill in an answer
     float size = formulaSize() * 0.92f;
     view.layout(f.solution, size);
     if (which == 0 && f.solution.root().width > 4 * width) return;     // only its start would be seen, such as the bar of an absolute value
@@ -457,7 +458,7 @@ bool UI::row(int index, float width) {
     MathView view = mathView();
     view.limits = focused_ == e.id;
     // The name of a part is only a text
-    const bool part = e.isPart();
+    const bool part = e.isPart() || e.isTable();
     static Field none;
     Field& f = part ? none : field(e);
     if (part && focusId_ == e.id) { activeId_ = e.id; focusId_ = 0; }
@@ -518,7 +519,7 @@ bool UI::row(int index, float width) {
         const auto name = usual.find(e.start["part"]);
         ImGui::SetCursorScreenPos({start.x + side, middle - ImGui::GetFrameHeight() / 2 - scale_});
         const float room = width - side - close;
-        textBox(e.id, "name", e.text, name == usual.end() ? "Part" : name->second, room - 8 * scale_, "Its name. It is only for you");
+        textBox(e.id, "name", e.text, e.isTable() ? "T" : name == usual.end() ? "Part" : name->second, room - 8 * scale_, e.isTable() ? "The letter of this table, such as T, for fit(T, a x + b)" : "Its name. It is only for you");
         if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::GetIO().MousePos.y >= start.y && ImGui::GetIO().MousePos.y < start.y + line) activeId_ = e.id;
         ImGui::SetCursorScreenPos({start.x + side, start.y});
         ImGui::Dummy({1, line});
@@ -542,6 +543,17 @@ bool UI::row(int index, float width) {
     Key action = Key::None;
     if (active && reads && !ImGui::GetIO().WantTextInput) {
         const std::string example = f.math.empty() ? suggestion(e, index) : "";
+        // The cells of a spreadsheet become a table
+        if (f.math.empty() && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V, false)) if (const char* text = ImGui::GetClipboardText(); text && tableIn(text)) {
+            const std::string data = text;
+            const int at = graph.addTable("", index);
+            graph.expressions[at].start["data"] = data;
+            graph.expressions.erase(graph.expressions.begin() + at + 1);
+            focused_ = 0; activeId_ = graph.expressions[at].id;
+            changed_ = true;
+            ImGui::PopID();
+            return true;
+        }
         if (!example.empty() && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) { f.math.insert(example); f.math.end(); caretTime_ = ImGui::GetTime(); }
         else action = keyboard(f.math);
         const std::string text = f.math.latex();
@@ -643,6 +655,28 @@ bool UI::row(int index, float width) {
         ImGui::SetCursorPosX(side);
         ImGui::Dummy({1, 3 * scale_});
     }
+    for (size_t i = 0; i < e.found.size(); i++) {
+        const Row& r = e.found[i];
+        ImGui::SetCursorPosX(side + 9 * scale_);
+        const float wide = ImGui::CalcTextSize(r.label.c_str()).x, room = width - side - 24 * scale_;
+        const bool above = r.latex.empty() || wide > 0.4f * room;
+        if (!r.label.empty() && above) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room);
+            ImGui::TextDisabled("%s", r.label.c_str());
+            ImGui::PopTextWrapPos();
+            if (!r.help.empty()) tooltip(r.help.c_str());
+        }
+        if (!r.latex.empty()) {
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const float left = r.label.empty() || above ? side + 9 * scale_ : side + 9 * scale_ + wide + 10 * scale_;
+            ImGui::SetCursorPosX(left);
+            solutionRow(e, r.latex, "", 200 + (int)i, width - left - 20 * scale_);
+            if (!r.help.empty()) tooltip(r.help.c_str());
+            if (!r.label.empty() && !above) list->AddText({p.x, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y - ImGui::GetTextLineHeight()) / 2}, color(t.dimText), r.label.c_str());
+        }
+        ImGui::SetCursorPosX(side);
+        ImGui::Dummy({1, 3 * scale_});
+    }
     if (!e.laws.empty()) {
         const auto small = [&](const char* text, const char* help) { ImGui::SetCursorPosX(side + 9 * scale_); ImGui::TextDisabled("%s", text); tooltip(help); };
         small("Its equations", "They come from the line above, with the equations of Euler and Lagrange, or the ones of Hamilton. Nothing else has to be written.\nThe letter \xCE\xBB is the force that a restriction needs");
@@ -657,7 +691,7 @@ bool UI::row(int index, float width) {
     }
     if (e.kind == Kind::Slider) {
         sliderRow(e, side, width - side - 12 * scale_);
-    } else if (e.kind == Kind::Constant) {
+    } else if (e.kind == Kind::Constant && !e.quantity) {
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 9 * scale_);
         ImGui::TextDisabled(solved && (e.value.complex || std::atof(number(e.value).c_str()) != e.value.re) ? "\xE2\x89\x88 %s" : "= %s", number(e.value).c_str());
         if (e.value.complex && settings.polar) {
@@ -715,7 +749,9 @@ bool UI::row(int index, float width) {
         antennaResults(e, width - side - 24 * scale_);
     }
     if (e.isCut() && (graph.magnetic || graph.materials)) { ImGui::SetCursorPosX(side); cutRow(e, width - side - 12 * scale_); }
-    if (graph.materials && part) { ImGui::SetCursorPosX(side); partRow(e, width - side - 12 * scale_); }
+    if (e.solid) { ImGui::SetCursorPosX(side); openRow(e, width - side - 12 * scale_); }
+    if (e.isTable()) { ImGui::SetCursorPosX(side); tableRow(e, index, width - side - 12 * scale_); }
+    if (graph.materials && e.isPart()) { ImGui::SetCursorPosX(side); partRow(e, width - side - 12 * scale_); }
     if (graph.materials && graph.mat.space && (e.part || (e.kind == Kind::Point && e.shape && !e.shape->flat()))) {
         if (e.piece) { ImGui::SetCursorPosX(side); materialRow(e, width - side - 12 * scale_); }
         ImGui::SetCursorPosX(side + 9 * scale_);

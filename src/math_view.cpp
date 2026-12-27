@@ -26,7 +26,7 @@ std::string glyph(const MathItem& i) {
         {"\\cdot", "\xC2\xB7"}, {"\\le", "\xE2\x89\xA4"}, {"\\ge", "\xE2\x89\xA5"}, {"-", "\xE2\x88\x92"}, {"\\ ", " "},
         {"sum", "\xE2\x88\x91"}, {"prod", "\xE2\x88\x8F"}, {"int", "\xE2\x88\xAB"},
         {"iint", "\xE2\x88\xAC"}, {"iiint", "\xE2\x88\xAD"}, {"oint", "\xE2\x88\xAE"}, {"oiint", "\xE2\x88\xAF"},
-        {"\\nabla", "\xE2\x88\x87"}, {"\\partial", "\xE2\x88\x82"}, {"\\times", "\xC3\x97"}, {"\\approx", "\xE2\x89\x88"}, {"\\to", "\xE2\x86\x92"},
+        {"\\nabla", "\xE2\x88\x87"}, {"\\partial", "\xE2\x88\x82"}, {"\\times", "\xC3\x97"}, {"\\pm", " \xC2\xB1 "}, {"\\approx", "\xE2\x89\x88"}, {"\\to", "\xE2\x86\x92"},
     };
     for (const auto& [name, text] : table) if (i.text == name) return text;
     return i.text;
@@ -38,14 +38,14 @@ void text(ImDrawList* list, ImFont* font, float size, float x, float baseline, I
     list->AddText(font, size, {x, std::round(baseline - font->GetFontBaked(size)->Ascent)}, color, s.c_str());
 }
 
-bool isRelation(const MathItem& i) { return i.type == Type::Symbol && (i.text == "=" || i.text == "<" || i.text == ">" || i.text == "\\le" || i.text == "\\ge"); }
+bool isRelation(const MathItem& i) { return i.type == Type::Symbol && (i.text == "=" || i.text == "<" || i.text == ">" || i.text == "\\le" || i.text == "\\ge" || i.text == "\\approx"); }
 
 // Space at both sides of a sign. A minus at the start, or after another sign, has none
 float signSpace(const MathBlock& b, int i) {
     const MathItem& item = *b.items[i];
-    if (!isOperator(item) || item.text == "," || item.text == ":") return 0;
     if (isRelation(item)) return 0.24f;
-    if ((item.text == "+" || item.text == "-") && (i == 0 || isOperator(*b.items[i - 1]) || b.items[i - 1]->type == Type::Big)) return 0;
+    if (!isOperator(item) || item.text == "," || item.text == ":") return 0;
+    if ((item.text == "+" || item.text == "-") && (i == 0 || isOperator(*b.items[i - 1]) || isRelation(*b.items[i - 1]) || b.items[i - 1]->type == Type::Big)) return 0;
     return item.text == "\\cdot" ? 0.1f : item.text == "\\times" ? 0.12f : 0.17f;
 }
 

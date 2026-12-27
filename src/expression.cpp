@@ -1,7 +1,9 @@
 #include "expression.h"
+#include "units.h"
 #include "matrices.h"
 #include "limit.h"
 #include "sums.h"
+#include "facts.h"
 #include "tape.h"
 
 #include <algorithm>
@@ -15,6 +17,8 @@
 #include <mutex>
 #include <queue>
 #include <sstream>
+
+double (*builtinOfTwo(const std::string& name))(double, double);        // below
 
 namespace {
 
@@ -263,6 +267,18 @@ Complex complexErf(const Complex& z) {
 }
 Complex complexErfcx(const Complex& z) { return z.real() < 0 ? 2.0 * std::exp(z * z) - faddeeva(timesJ(-z)) : faddeeva(timesJ(z)); }
 
+// n (n - 1)...(n - k + 1)/k!, also for numbers that are not whole
+double binomialOf(double n, double k) {
+    const bool whole = n == std::floor(n);
+    if (k != std::floor(k)) return std::tgamma(n + 1) / (std::tgamma(k + 1) * std::tgamma(n - k + 1));
+    if (k < 0 || (whole && n >= 0 && k > n)) return 0;
+    if (whole && n >= 0) k = std::min(k, n - k);
+    if (k > 3000) return whole && n >= 0 ? std::exp(std::lgamma(n + 1) - std::lgamma(k + 1) - std::lgamma(n - k + 1)) : NOT_A_NUMBER;
+    double r = 1;
+    for (double i = 1; i <= k; i++) { r = r * (n - k + i) / i; if (whole && std::fabs(r) < 9e15) r = std::round(r); }
+    return r;
+}
+
 #define REAL [](double a) -> double
 #define COMPLEX [](const Complex& a) -> Complex
 const Builtin BUILTINS[] = {
@@ -294,6 +310,7 @@ const Builtin BUILTINS[] = {
     {"ceil", "ceil", 1, 1, REAL { return std::ceil(a); }},
     {"round", "m_round", 1, 1, REAL { return std::floor(a + 0.5); }},
     {"sign", "sign", 1, 1, REAL { return sign(a); }},
+    {"binom", "m_binom", 2, 2, nullptr},               // of n things take k
     {"fact", "m_fact", 1, 1, REAL { return a < 0 && a == std::floor(a) ? NOT_A_NUMBER : std::tgamma(a + 1); }},   // n!
     // Elliptic integrals. k is the modulus: ellipK(k) = int_0^(pi/2) 1/sqrt(1 - k^2 sin(t)^2) dt
     {"ellipK", "m_ellipK", 1, 1, completeK}, {"ellipE", "m_ellipE", 1, 2, REAL { return completeE(a); }},
@@ -309,6 +326,8 @@ const Builtin BUILTINS[] = {
     {"besselJ", "", 2, 2, nullptr}, {"besselY", "", 2, 2, nullptr}, {"besselI", "", 2, 2, nullptr}, {"besselK", "", 2, 2, nullptr},
     // Of sums, see sums.h
     {"zeta", "", 1, 2, REAL { return zetaOf(a, 1); }}, {"harmonic", "", 1, 1, harmonicOf}, {"polylog", "", 2, 2, nullptr},
+    // w e^w = x, from the largest answer. lambertw(-1, x) is the other one
+    {"lambertw", "m_lambertw", 1, 2, REAL { return lambertOf(0, a); }},
     // Signals. sinc(x) = sin(pi x)/(pi x), as in signal processing
     {"sinc", "m_sinc", 1, 1, REAL { return a == 0 ? 1 : std::sin(PI * a) / (PI * a); }},
     {"rect", "m_rect", 1, 1, REAL { return std::fabs(a) < 0.5 ? 1 : std::fabs(a) == 0.5 ? 0.5 : a * 0; }},
@@ -365,7 +384,7 @@ NodePtr makeNode(Node::Type type, const std::string& name, std::vector<NodePtr> 
     return n;
 }
 const std::vector<std::string> VECTOR_WORDS = {"dot", "cross", "norm", "unit", "det", "inv", "transpose", "trace", "rank", "rref", "eig", "eigenvalues", "eigenvectors",
-    "singular", "pinv", "identity", "solve", "expm", "sqrtm", "logm", "grad", "div", "curl", "laplacian", "jacobian", "hessian", "vector", "lagrange", "extrema", "laplace", "invlaplace", "fourier", "invfourier", "residue"};
+    "singular", "pinv", "identity", "solve", "expm", "sqrtm", "logm", "grad", "div", "curl", "laplacian", "jacobian", "hessian", "vector", "lagrange", "extrema", "fit", "laplace", "invlaplace", "fourier", "invfourier", "residue", "assume", "simplify", "series", "steps", "dsolve", "digits"};
 namespace {
 NodePtr makeCall(const Builtin* b, std::vector<NodePtr> args) {
     auto n = std::make_shared<Node>();
@@ -435,7 +454,7 @@ std::string symbolsToLatex(std::string s) {
     static const std::pair<const char*, const char*> table[] = {
         {"\xC2\xB2", "^2"}, {"\xC2\xB3", "^3"}, {"\xC2\xB7", "*"}, {"\xE2\x8B\x85", "*"}, {"\xC3\x97", "\\times "}, {"\xC3\xB7", "/"},
         {"\xE2\x88\x92", "-"}, {"\xE2\x89\xA4", "<="}, {"\xE2\x89\xA5", ">="}, {"\xE2\x88\x9A", "\\sqrt "}, {"\xE2\x88\x91", "\\sum "},
-        {"\xCE\xA3", "\\sum "}, {"\xE2\x88\x8F", "\\prod "}, {"\xE2\x88\xAB", "\\int "}, {"\xE2\x88\x9E", "\\infty "}, {"\xC2\xB5", "\\mu "}, {"\xCF\x95", "\\phi "},
+        {"\xCE\xA3", "\\sum "}, {"\xE2\x88\x8F", "\\prod "}, {"\xE2\x88\xAB", "\\int "}, {"\xE2\x88\x9E", "\\infty "}, {"\xC2\xB5", "\\mu "}, {"\xE2\x84\xA6", "\\Omega "}, {"\xC2\xB0" "C", " degC "}, {"\xC2\xB0" "F", " degF "}, {"\xC2\xB0", " deg "}, {"\xCF\x95", "\\phi "},
         {"\xE2\x88\x87", "\\nabla "}, {"\xE2\x88\x82", "\\partial "}, {"\xE2\x88\xAC", "\\iint "}, {"\xE2\x88\xAD", "\\iiint "}, {"\xE2\x88\xAE", "\\oint "}, {"\xE2\x88\xAF", "\\oiint "}, {"\xE2\x86\x92", "\\to "},
     };
     for (size_t i = 0; i < GREEK_LETTERS.size(); i++) replaceAll(s, letters[i], "\\" + GREEK_LETTERS[i] + " ");
@@ -461,18 +480,20 @@ std::string knownWord(const std::string& s, size_t i) {
         best = word;
     };
     // The short ones can also be a product of letters. Nobody multiplies the letters of "fourier"
-    static const std::set<std::string> strict = {"re", "im", "arg", "fact", "Si", "Ci", "Ei", "zeta", "harmonic", "polylog"}, powers = {"erf", "erfi", "erfcx"},
+    static const std::set<std::string> strict = {"re", "im", "arg", "fact", "Si", "Ci", "Ei", "zeta", "harmonic", "polylog", "lambertw"}, powers = {"erf", "erfi", "erfcx"},
         whole = {"grad", "div", "curl", "det", "laplacian", "transpose", "eigenvalues", "eigenvectors", "singular", "identity", "jacobian", "hessian", "vector",
-                 "lagrange", "extrema", "laplace", "invlaplace", "fourier", "invfourier", "residue"};
+                 "lagrange", "extrema", "laplace", "invlaplace", "fourier", "invfourier", "residue", "simplify", "series", "steps", "dsolve", "digits"};
     for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : powers.count(b.name) ? "({^" : nullptr);
     for (const char* loop : LOOPS) test(loop, isIntegral(loop) ? nullptr : "(_");     // an integral can have no limits
     for (const std::string& word : VECTOR_WORDS) test(word, whole.count(word) ? nullptr : "({[");
+    for (const char* word : {"integer", "natural", "positive", "negative", "even", "odd"}) test(word, "),");       // of assume(n, integer)
     test("nabla", nullptr);
     test("frac", "{(");
     test("infty", nullptr); test("infinity", nullptr);
     for (const std::string& letter : GREEK_LETTERS) test(letter, nullptr);
     // a sinc(x) is not asin(c x)
     if ((best == "asin" || best == "acos" || best == "atan") && knownWord(s, i + 1).size() >= best.size()) best.clear();
+    if (best == "sum" && i >= 2 && s.compare(i - 2, 5, "assum") == 0) best.clear();        // assume, half written
     return best;
 }
 
@@ -480,7 +501,7 @@ namespace {
 
 bool isGreek(const std::string& name) { return std::find(GREEK_LETTERS.begin(), GREEK_LETTERS.end(), name) != GREEK_LETTERS.end(); }
 
-std::vector<Token> tokenize(const std::string& input) {
+std::vector<Token> tokenize(const std::string& input, const MathOptions* options = nullptr) {
     const std::string s = normalize(input);
     std::vector<Token> out;
     size_t i = 0;
@@ -495,6 +516,21 @@ std::vector<Token> tokenize(const std::string& input) {
             t.type = Token::Type::Number;
             t.text = s.substr(start, i - start);
             t.value = std::strtod(t.text.c_str(), nullptr);
+        } else if (size_t next = i; options && options->units && isLetter(c) && [&] {
+            const std::vector<std::string> units = unitsAt(s, i, next);
+            if (const size_t after = s.find_first_not_of(' ', next); out.empty() && after != std::string::npos && s[after] == '=') return false;      // V = 12 V
+            // The m of 1/2 m v^2 is the one of its line. mm is always a unit, and N m written as Nm only when they are not two letters
+            if (const std::string word = knownWord(s, i); word.size() > 1 && word != "mu" && !(units.size() == 1 && units[0] == word)) return false;       // sin is not s in
+            if (units.empty() || (options->units == 1 && std::all_of(units.begin(), units.end(), [&](const std::string& u) { return options->letters && options->letters->count(u) != 0; }))) return false;
+            if (units.size() > 1 && options->units == 1 && std::any_of(units.begin(), units.end(), [&](const std::string& u) { return options->letters && options->letters->count(u) != 0; })) return false;
+            if (options->units == 2 && !out.empty() && out.back().text == "*" && options->letters && options->letters->count(units[0])) return false;
+            if (units.size() == 1 && units[0].size() > 1 && options->letters && options->letters->count(units[0])) return false;
+            // kg m of m kg/(m^2): together inside of a denominator, as (N m)
+            for (const std::string& u : units) { Token one; one.type = Token::Type::Name; one.text = "\"" + u; out.push_back(one); }
+            return true;
+        }()) {
+            i = next;
+            continue;
         } else if (isLetter(c)) {
             t.type = Token::Type::Name;
             t.text = knownWord(s, i);
@@ -599,6 +635,8 @@ private:
     const std::set<std::string>& functions_;
     const MathOptions& options_;
     int absDepth_ = 0, depth_ = 0, transforms_ = 0;
+    struct Odes { std::set<std::string> functions; std::string time; };
+    Odes* odes_ = nullptr;                     // inside of dsolve( )
     bool infinite_ = false;                    // infinity can be written here
 
     // laplace(f(t)), laplace(f), or with the variables: laplace(f(t), t, s). The last one can be any expression.
@@ -700,7 +738,14 @@ private:
 
     NodePtr primary() {
         const Token t = peek();
-        if (t.type == Token::Type::Number) { position++; return number(t.value); }
+        if (t.type == Token::Type::Number) {
+            position++;
+            const NodePtr n = number(t.value);
+            if (t.text.size() < 17) return n;
+            auto all = std::make_shared<Node>(*n);     // digits(...) also uses the ones that do not fit in 16
+            all->name = t.text;
+            return all;
+        }
         if (accept("(")) {
             const int saved = absDepth_;
             absDepth_ = 0;
@@ -742,6 +787,18 @@ private:
         if (t.type == Token::Type::Name) {
             position++;
             const bool isBound = std::find(bound.begin(), bound.end(), t.text) != bound.end();
+            if (odes_ && !isBound) {                   // y'', y'(0), d/dt y and dy/dt
+                size_t after = position - 1;
+                std::string f, time;
+                const int order = ratio(after, f, time);
+                if (order) position = after; else if (odes_->functions.count(t.text)) f = t.text;
+                if (!f.empty()) {
+                    std::string name = f + std::string(order, '\'');
+                    while (accept("'")) name += '\'';
+                    if (is("(")) return make(Node::Type::UserCall, name, arguments());
+                    return make(Node::Type::Variable, name, {});
+                }
+            }
             if (isLoop(t.text)) return loop(t.text);
             if (!isBound) if (const NodePtr n = derivative()) return n;
             if (t.text == "frac") {
@@ -754,7 +811,15 @@ private:
                 return nthRoot(order, group());
             }
             if (t.text == "nabla") return nabla();
-            if ((t.text == "lagrange" || t.text == "extrema") && is("(")) return extremes();
+            if (t.text == "binom" && is("(")) {        // binom(n, k), and \binom{n}{k} of LaTeX
+                std::vector<NodePtr> args = arguments();
+                if (args.size() == 1 && is("(")) args.push_back(arguments()[0]);
+                if (args.size() != 2) throw ExpressionError("binom needs 2 values: binom(n, k) is how many groups of k there are in n things");
+                return makeCall(findBuiltin("binom"), args);
+            }
+            if (t.text == "dsolve" && is("(")) return differentialEquations();
+            if (t.text == "assume" && is("(")) throw ExpressionError("assume must be alone in its line, such as assume(n, integer)");
+            if ((t.text == "lagrange" || t.text == "extrema" || t.text == "solve" || t.text == "series" || t.text == "steps" || t.text == "fit") && is("(")) return extremes(t.text == "extrema" ? "lagrange" : t.text.c_str());
             if (t.text == "laplace" || t.text == "invlaplace" || t.text == "fourier" || t.text == "invfourier" || t.text == "residue") return transform(t.text);
             if (isVectorWord(t.text)) {
                 std::vector<NodePtr> args = is("(") ? arguments() : std::vector<NodePtr>{power()};
@@ -796,13 +861,65 @@ private:
         throw ExpressionError("Unexpected \"" + t.text + "\"");
     }
 
+    // dy/dt, d/dt y and their fractions, from the word at i, which goes to the end of it. The order, or 0 when it is another thing
+    int ratio(size_t& i, std::string& f, std::string& time) const {
+        size_t p = i;
+        const auto symbol = [&](const char* s) { if (tokens_[p].type != Token::Type::Symbol || tokens_[p].text != s) return false; p++; return true; };
+        const auto name = [&](std::string* to) { if (tokens_[p].type != Token::Type::Name || wordOfFunction(tokens_[p].text)) return false; if (to) *to = tokens_[p].text; p++; return true; };
+        const auto d = [&] { if (tokens_[p].type != Token::Type::Name || tokens_[p].text != "d") return false; p++; return true; };
+        const auto power = [&](int& n) { if (!symbol("^")) return true; const bool b = symbol("("); if (tokens_[p].type != Token::Type::Number) return false; n = (int)tokens_[p++].value; return !b || symbol(")"); };
+        int above = 1, below = 1;
+        f.clear();
+        const bool fraction = tokens_[p].type == Token::Type::Name && tokens_[p].text == "frac";
+        if (fraction) { p++; if (!symbol("(")) return 0; }
+        if (!d() || !power(above)) return 0;
+        name(&f);
+        if (!(fraction ? symbol(")") && symbol("(") : symbol("/")) || !d() || !name(&time) || !power(below) || below != above || above < 1 || above > 8) return 0;
+        if (fraction && !symbol(")")) return 0;
+        if (f.empty()) { const bool b = symbol("("); if (!name(&f) || (b && !symbol(")"))) return 0; }
+        i = p;
+        return above;
+    }
+
+    // dsolve(y'' + y = sin(t), y(0) = 1, y'(0) = 0). The functions are the letters with a prime, or the ones of dy/dt. They become
+    // letters such as y'', and their values are y''(0)
+    NodePtr differentialEquations() {
+        Odes odes;
+        int depth = 0;
+        for (size_t i = position; tokens_[i].type != Token::Type::End; i++) {
+            const Token& t = tokens_[i];
+            if (t.type == Token::Type::Symbol) { if (t.text == "(") depth++; else if (t.text == ")" && --depth == 0) break; continue; }
+            if (t.type != Token::Type::Name) continue;
+            size_t after = i;
+            std::string f, time;
+            if (ratio(after, f, time)) { odes.functions.insert(f); odes.time = time; } else if (tokens_[i + 1].type == Token::Type::Symbol && tokens_[i + 1].text == "'" && !wordOfFunction(t.text)) odes.functions.insert(t.text);
+        }
+        if (odes.functions.empty()) throw ExpressionError("dsolve needs an equation with a derivative, such as dsolve(y'' + y = 0, y(0) = 1, y'(0) = 0)");
+        struct Inside { Odes*& now; Odes* before; ~Inside() { now = before; } } inside{odes_, odes_};
+        odes_ = &odes;
+        NodePtr all = extremes("dsolve");
+        std::vector<NodePtr> args = all->args;
+        if (odes.time.empty() && own.size() == 1 && !odes.functions.count(own[0])) odes.time = own[0];       // f(x) = dsolve(...)
+        std::string names;
+        for (const std::string& f : odes.functions) names += (names.empty() ? "" : ",") + f;
+        auto n = std::make_shared<Node>();
+        n->type = Node::Type::Operation; n->name = "dsolve"; n->args = args;
+        // At the end, the names of the functions and of the time
+        n->args.push_back(make(Node::Type::Variable, names, {}));
+        n->args.push_back(make(Node::Type::Variable, odes.time.empty() ? "?" : odes.time, {}));
+        return n;
+    }
+
     // lagrange(f, g = c, h < d)
-    NodePtr extremes() {
+    // lagrange(f, g = c) and solve(f = g, x)
+    NodePtr extremes(const char* name) {
         accept("(");
         const int saved = absDepth_;
         absDepth_ = 0;
-        std::vector<NodePtr> args{sum()};
-        while (accept(",")) {
+        std::vector<NodePtr> args;
+        do {
+            struct Allow { bool& now; const bool before; ~Allow() { now = before; } } allow{infinite_, infinite_};
+            infinite_ = infinite_ || !std::strcmp(name, "series");         // series(f, x = infinity)
             NodePtr left = sum(), all;
             while (const char op = comparison()) {
                 const NodePtr right = sum(), one = make(Node::Type::Compare, "", {left, right}, op);
@@ -810,10 +927,10 @@ private:
                 left = right;
             }
             args.push_back(all ? all : left);
-        }
+        } while (accept(","));
         absDepth_ = saved;
         if (!accept(")")) throw ExpressionError("A closing ) is missing");
-        return make(Node::Type::Operation, "lagrange", args);
+        return make(Node::Type::Operation, name, args);
     }
 
     // grad(f)(1, 2)
@@ -1024,6 +1141,25 @@ private:
         const std::string help = "Write below where the letter goes, such as x -> 0, x -> 0^+ or x -> infty, and then the function";
         const bool below = accept("_");
         if (!accept("(")) throw ExpressionError(help);
+        if (is("(") && tokens_[position + 1].type == Token::Type::Name && tokens_[position + 2].text == ",") {       // lim_((x,y)->(0,0)) f
+            const std::string together = "Write several letters as lim_((x, y) -> (0, 0)) and then the function";
+            std::vector<NodePtr> parts, places;
+            position++;
+            do parts.push_back(make(Node::Type::Variable, index(), {})); while (accept(","));
+            if (!accept(")") || (!accept("\x04") && !accept("=")) || !is("(")) throw ExpressionError(together);
+            places = arguments();
+            if (places.size() != parts.size() || parts.size() > 3) throw ExpressionError(together);
+            if (!accept(below ? ")" : ",")) throw ExpressionError(together);
+            const size_t before = bound.size();
+            for (const NodePtr& p : parts) bound.push_back(p->name);
+            const NodePtr body = below ? product() : sum();
+            bound.resize(before);
+            if (!below && !accept(")")) throw ExpressionError("A closing ) is missing");
+            const double count = (double)parts.size();
+            parts.insert(parts.end(), places.begin(), places.end());
+            parts.push_back(body);
+            return makeNode(Node::Type::Operation, "limit", parts, 0, count);
+        }
         const std::string variable = index();
         if (!accept("\x04") && !accept("=")) throw ExpressionError(help);
         // The side is a sign at the end: 0^+, 0^{+} or 0+
@@ -1294,7 +1430,7 @@ static bool readPoint(Parser& parser, Statement& s) {
 }
 
 Statement parseStatement(const std::string& text, const std::set<std::string>& functions, const MathOptions& options) {
-    const std::vector<Token> tokens = tokenize(text);
+    const std::vector<Token> tokens = tokenize(text, &options);
     Statement s;
     Parser parser(tokens, functions, options);
     const std::string imaginary = tokens[0].text;
@@ -1492,6 +1628,7 @@ double twoValues(const char* name, double a, double b) {
     if (f == "laguerre") return laguerre(a, b);
     if (f == "chebyshev") return chebyshev(a, b);
     if (f.compare(0, 6, "bessel") == 0) return bessel(f[6], a, b);
+    if (f != "atan") if (const auto two = builtinOfTwo(f)) return two(a, b);
     return std::atan2(a, b);
 }
 
@@ -2608,7 +2745,7 @@ void computeMany(const NodePtr& node, const std::vector<std::string>& names, con
     }
 }
 
-std::string contentOf(const NodePtr& node, const Values& constants, const Functions& functions) { return content(node, constants, functions, {}); }
+std::string contentOf(const NodePtr& node, const Values& constants, const Functions& functions) { return content(node, constants, functions, {}) + (factsNow() ? factsNow()->text : ""); }
 
 double evaluate(const NodePtr& node, const Values& values, const Functions& functions) {
     try {
@@ -3245,6 +3382,14 @@ float m_fact(float a) {                     // Stirling, after moving to larger 
     float r = exp((x - 0.5) * log(x) - x + 0.918938533 + 1.0 / (12.0 * x) - 1.0 / (360.0 * x * x * x)) / p;
     return a == floor(a) && r < 1e6 ? m_round(r) : r;
 }
+float m_binom(float n, float k) {
+    if (k != floor(k)) return m_fact(n) / (m_fact(k) * m_fact(n - k));
+    if (k < 0.0) return 0.0;
+    float r = 1.0;
+    if (n == floor(n) && n >= 0.0) { if (k > n) return 0.0; k = min(k, n - k); }
+    for (float i = 1.0; i <= min(k, 400.0); i++) r *= (n - k + i) / i;
+    return r;
+}
 
 // Complex numbers are vec2(real part, imaginary part)
 float m_re(float a) { return a; }
@@ -3376,6 +3521,14 @@ float m_ellipF(float phi, float k) {
     float r = s * m_carlsonF(vec3(c * c, (1.0 - k * s) * (1.0 + k * s), 1.0));
     return turns == 0.0 ? r : r + 2.0 * turns * m_complete(k).x;
 }
+float m_lambertw(float k, float x) {
+    float s = 2.718281828 * x + 1.0;
+    if (s < 0.0 || (k < 0.0 && x >= 0.0)) return m_nan();
+    float w = k < 0.0 ? (x > -0.25 ? log(-x) - log(-log(-x)) : -1.0 - sqrt(2.0 * s)) : x < 0.0 ? -1.0 + sqrt(2.0 * s) : x < 3.0 ? log(1.0 + x) * 0.8 : log(x) - log(log(x));
+    for (int i = 0; i < 5; i++) { float e = exp(w), f = w * e - x, d = e * (w + 1.0); if (abs(d) < 1e-6) break; w -= f / (d - (w + 2.0) * f / (2.0 * w + 2.0)); }
+    return w;
+}
+float m_lambertw(float x) { return m_lambertw(0.0, x); }
 float m_ellipE(float phi, float k) {
     float turns = floor(phi / 3.141592654 + 0.5), s = sin(phi), c = cos(phi);
     if (mod(turns, 2.0) != 0.0) s = -s;
@@ -3530,7 +3683,7 @@ double (*builtinOfTwo(const std::string& f))(double, double) {
         {"legendre", legendre}, {"hermite", hermite}, {"laguerre", laguerre}, {"chebyshev", chebyshev},
         {"besselJ", TWO { return bessel('J', a, b); }}, {"besselY", TWO { return bessel('Y', a, b); }},
         {"besselI", TWO { return bessel('I', a, b); }}, {"besselK", TWO { return bessel('K', a, b); }},
-        {"zeta", zetaOf}, {"polylog", polylogOf}};
+        {"zeta", zetaOf}, {"polylog", polylogOf}, {"lambertw", lambertOf}, {"binom", binomialOf}};
 #undef TWO
     const auto it = table.find(f);
     return it == table.end() ? nullptr : it->second;

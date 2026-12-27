@@ -13,6 +13,8 @@
 // inside another parallelFor
 void parallelFor(int count, const std::function<void(int)>& work);
 
+struct Facts;
+
 struct TooHeavy {};                          // the budget is over
 struct Cancelled {};                         // nobody needs this Job now
 
@@ -43,6 +45,7 @@ struct Background {
     static void spend(long steps);
     static void progress(double part);       // of the Job that is running
     static void changed();                   // a part of the result is ready
+    static std::shared_ptr<const Facts>& facts();              // what is known of the letters, see facts.h
     static void end(Job& job);               // only for background.cpp
 };
 

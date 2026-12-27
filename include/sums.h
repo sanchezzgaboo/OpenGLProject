@@ -36,6 +36,7 @@ NumberSum sumNumber(const std::function<Value(double)>& f, double first, bool pr
 double zetaOf(double s, double a);
 double harmonicOf(double x);
 double polylogOf(double s, double x);
+double lambertOf(double k, double x);                  // the answer w of w e^w = x. k: 0, or -1 for the one under -1
 // Their exact values, or null
 Ex exactZeta(Ex s, Ex a);
 Ex exactHarmonic(Ex x);

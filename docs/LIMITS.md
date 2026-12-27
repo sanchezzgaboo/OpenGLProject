@@ -36,6 +36,16 @@ Functions such as the factorial, `erf`, `Si` and the ones of Bessel are changed 
 
 Without an exact answer, the program goes near the place with steps that are half of the one before, stops where the digits are lost, and extrapolates (Richardson, and the epsilon algorithm of Wynn). Then the line says that there is no formula.
 
+## Limits of two and more variables
+
+`lim_((x, y)->(0, 0)) x y/(x^2 + y^2)`. Here there are not two sides but infinitely many ways to arrive, and all of them must give the same number.
+
+1. The program walks along lines and parabolas. When two of them give different numbers there is no limit, and the answer says which ones: along y = 0 it is 0, and along y = x it is 1/2.
+2. When all agree, that is not a proof. So it looks for one: with polynomials, the degree of the top has to win over the one of the bottom, that cannot be 0 near the point.
+3. Always, it calculates the largest and the smallest value on smaller and smaller circles. When the subtraction of numbers that are almost equal loses the digits, those values are calculated again with more digits (see [digits](FORMULAS.md#numbers-with-many-digits)).
+
+If only the numbers of the last step are known, the row says that it is not a proof.
+
 ## Sums and products
 
 | Write | What it is |
@@ -47,6 +57,10 @@ Without an exact answer, the program goes near the place with steps that are hal
 | `sum_(n=1)^N n^2` | N (N + 1)(2N + 1)/6 |
 | `prod_(n=1)^infty (1 - 1/(4n^2))` | 2/pi |
 | `sum_(n=-infty)^infty 1/(n^2 + 4)` | From both sides |
+
+### Sums where n is a letter
+
+`simplify(sum_(k=0)^n k binom(n, k))` is n 2^(n - 1). For the sums with factorials and binomials the program uses the method of Zeilberger: it finds an equation between the sum for n and the one for n + 1, and the formula that obeys it. The formula is compared with the sum for nine values of n before it is shown.
 
 ### Does it converge?
 
@@ -82,9 +96,9 @@ These methods can stop at a wrong number. In the tests, Levin gave an error of 0
 
 ## What it cannot do
 
-- Limits with several variables, such as (x, y) -> (0, 0).
+- A limit of two variables that no rule can prove. Then there are only the numbers of smaller and smaller circles, and the row says it.
 - Sums of sums, except when the one inside has a formula.
-- The algorithm of Zeilberger, which would find more sums with binomials.
+- Sums with binomials whose equation joins more than n and n + 1. Most sums with cubes of binomials are like that. The one of Dixon, with signs that change, has a formula that is too long to find here.
 - A formula can exist and not be found. Then the value is only a number.
 - Whether a sum converges is not decided when its terms have functions that the program cannot expand for a large n.
 
@@ -94,6 +108,7 @@ These methods can stop at a wrong number. In the tests, Levin gave an error of 0
 - [Limits in Maxima](https://maxima.sourceforge.io/docs/manual/Limits.html), and [coefficients of functions with exponentials and logarithms](https://arxiv.org/pdf/1904.06796).
 - R. W. Gosper, *Decision procedure for indefinite hypergeometric summation*, PNAS 75, 1978. [Summary](https://en.wikipedia.org/wiki/Gosper%27s_algorithm).
 - W. Koepf, [Algorithms for m-fold hypergeometric summation](https://ar5iv.labs.arxiv.org/html/math/9412228), and [hypergeometric series in Maple](https://ir.cwi.nl/pub/2256/2256D.pdf).
+- D. Zeilberger, *The method of creative telescoping*, Journal of Symbolic Computation 11, 1991.
 - H. Wilf and D. Zeilberger, [Rational functions certify combinatorial identities](https://www2.math.upenn.edu/~wilf/website/NPWZ.pdf).
 - H. Homeier, [Scalar Levin-type sequence transformations](https://arxiv.org/pdf/math/0005209), and a paper about the [d transformation](https://arxiv.org/pdf/1703.06495).
 - [Sums and limits in mpmath](https://mpmath.readthedocs.io/en/1.4.1/calculus/sums_limits.html), and [series acceleration in GSL](https://www.gnu.org/s/gsl/doc/html/sum.html).

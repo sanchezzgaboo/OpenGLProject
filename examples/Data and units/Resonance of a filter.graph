@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The amplitude of a circuit against the frequency, with a peak. Three letters are found: its height, its place and its width.
+# How to check it: the points were made with A = 4, w = 3 and g = 0.8, and noise of 0.01. The answers are 4.03, 3.007 and 0.807, less than two errors away.
+2D view=3.2,0.8,2.2,3
+color=0 at_table=1 at_data=0.5,0.437;1,0.492;1.5,0.578;2,0.755;2.25,0.945;2.5,1.188;2.75,1.489;3,1.672;3.25,1.330;3.5,0.947;4,0.528;4.5,0.318;5,0.252;6,0.147;7,0.115 : T
+color=1 : fit(T, A/sqrt((x^2 - w^2)^2 + (g x)^2))

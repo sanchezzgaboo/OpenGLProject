@@ -1,5 +1,6 @@
 #include "vectors.h"
 #include "background.h"
+#include "fit.h"
 #include "matrices.h"
 
 #include <algorithm>
@@ -738,6 +739,24 @@ Tensor Vectors::operation(const Node& n, const Names& names) {
         return each(t, [&](const NodePtr& c) { return renamedIn(c, coordinates, values); });
     }
     if (n.name == "lagrange") return extremes(n, names);
+    if (n.name == "table") {                           // of a line with data
+        const auto t = keptTable(n.args[0]->name);
+        if (!t) throw ExpressionError("This table is not ready");
+        if (t->rows() > 2000) throw ExpressionError("This table is too long for that. fit accepts it");
+        Tensor r;
+        r.rows = (int)t->rows(); r.cols = t->cols;
+        for (const double v : t->cells) r.cells.push_back(num(v));
+        r.list = true;
+        return r;
+    }
+    if (n.name == "assume") throw ExpressionError("assume must be alone in its line, such as assume(n, integer)");
+    if (n.name == "simplify" || n.name == "series" || n.name == "steps" || n.name == "dsolve" || n.name == "limit" || n.name == "digits" || n.name == "fit") return answers(n, names);
+    if (n.name == "solve") {                           // of a matrix, or of an equation
+        const auto isName = [](const NodePtr& a) { return a->type == Type::Variable; };
+        bool equation = n.args.size() != 2 || std::any_of(n.args.begin(), n.args.end(), isComparison);
+        if (!equation && isName(n.args[1]) && !isTensor(n.args[1]->name)) equation = !definitions_.count(n.args[1]->name) || go(n.args[0], names).scalar();
+        if (equation) return answers(n, names);
+    }
     if (calculus.count(n.name)) { std::vector<std::string> coordinates; return differential(n, names, coordinates); }
     // dot(F, G) with functions inside of grad and the integrals
     std::vector<Tensor> values;
@@ -746,6 +765,168 @@ Tensor Vectors::operation(const Node& n, const Names& names) {
     if (values[0].scalar() && n.name != "identity" && n.name != "norm" && n.name != "inv") throw ExpressionError(n.name + (values.size() > 1 ? " needs vectors or matrices" : " needs a vector or a matrix"));
     if (values[0].scalar() && n.name == "norm") return scalar(fun("abs", values[0].cells[0]));
     return call(n.name, values);
+}
+
+// solve, and the others of answers.h
+Tensor Vectors::answers(const Node& n, const Names& names) {
+    if (n.name == "simplify") {
+        if (n.args.size() != 1) throw ExpressionError("simplify needs one expression, such as simplify(sin(x)^2 + cos(x)^2)");
+        return tensorOf(*simplifyAnswer(number(n.args[0], names, "simplify needs an expression whose value is a number"), functions_, known()));
+    }
+    if (n.name == "steps") {
+        if (n.args.size() != 1) throw ExpressionError("steps needs one integral, such as steps(int x e^x dx)");
+        const NodePtr& a = n.args[0];
+        if (a->type == Type::Derivative) throw ExpressionError("steps explains integrals, such as steps(int x e^x dx)");
+        const auto plain = [&](const NodePtr& c) { return number(c, names, "steps needs an integral of numbers"); };
+        NodePtr whole;
+        if (a->type == Type::Antiderivative) whole = makeNode(a->type, a->name, {plain(a->args[0])});
+        else if (a->type == Type::Loop && a->op == 'S') whole = makeNode(a->type, a->name, {plain(a->args[0]), plain(a->args[1]), plain(a->args[2])}, 'S');
+        else whole = plain(a);
+        return tensorOf(*stepsAnswer(whole, functions_, known()));
+    }
+    if (n.name == "fit") {                             // fit(T, a x + b), and fit(T, f, 3) for the third column
+        if (n.args.size() < 2 || n.args.size() > 3) throw ExpressionError("fit needs a table and a formula with letters, such as fit(T, a x + b)");
+        std::shared_ptr<const Table> table;
+        std::string key;
+        if (n.args[0]->type == Type::Variable) if (const auto d = definitions_.find(n.args[0]->name); d != definitions_.end() && d->second.node && d->second.node->type == Type::Operation && d->second.node->name == "table") {
+            key = d->second.node->args[0]->name;
+            table = keptTable(key);
+        }
+        if (!table) {
+            const Tensor t = go(n.args[0], names);
+            if (t.scalar() || t.function) throw ExpressionError("The first part of fit is a table, or a matrix with two columns, such as fit([0, 1; 1, 3; 2, 5], a x + b)");
+            auto own = std::make_shared<Table>();
+            own->cols = t.cols;
+            for (const NodePtr& c : t.cells) { own->cells.push_back(at(c)); char text[40]; std::snprintf(text, sizeof text, "%.17g,", own->cells.back()); key += text; }
+            if (own->cols > 3 && own->rows() <= 3) { Table turned; turned.cols = (int)own->rows(); for (int c = 0; c < own->cols; c++) for (size_t r = 0; r < own->rows(); r++) turned.cells.push_back(own->cells[r * (size_t)own->cols + (size_t)c]); *own = turned; }
+            table = own;
+        }
+        NodePtr f = n.args[1];
+        if (f->type == Type::Compare && f->op == '=') { if (f->args[0]->type != Type::Variable) throw ExpressionError("Write the formula alone, or as y = a x + b"); f = f->args[1]; }
+        const int column = n.args.size() == 3 ? (int)at(go(n.args[2], names).cells[0]) : 0;
+        return tensorOf(*fitAnswer(key, table->cells, table->cols, number(f, names, "fit needs a formula whose value is a number"), column, functions_, known()));
+    }
+    if (n.name == "digits") {
+        if (n.args.empty() || n.args.size() > 2) throw ExpressionError("digits needs a number, and how many digits it must have, such as digits(sqrt(2), 50)");
+        double count = 50;
+        if (n.args.size() == 2) { try { count = compute(n.args[1], known(), functions_).re; } catch (const ExpressionError&) {} }
+        if (!(count >= 1 && count <= 1000) || count != std::floor(count)) throw ExpressionError("The digits must be a whole number until 1000");
+        // a = sqrt(2) of another line also has all of its digits
+        int depth = 0;
+        const std::function<NodePtr(const NodePtr&)> written = [&](const NodePtr& a) -> NodePtr {
+            if (a->type != Type::Variable) return nullptr;
+            const auto d = definitions_.find(a->name);
+            if (d == definitions_.end() || !d->second.node || !d->second.params.empty() || depth > 30) return nullptr;
+            depth++;
+            const NodePtr r = rewrite(d->second.node, written);
+            depth--;
+            return r;
+        };
+        return tensorOf(*digitsAnswer(number(rewrite(n.args[0], written), names, "digits needs an expression whose value is a number"), (int)count, functions_, known()));
+    }
+    if (n.name == "limit") {                           // lim_((x,y)->(0,0)) f
+        const size_t N = (size_t)n.value;
+        std::vector<std::string> letters;
+        Nodes places;
+        for (size_t i = 0; i < N; i++) { letters.push_back(n.args[i]->name); places.push_back(number(n.args[N + i], names, "The place of a limit has numbers, such as (0, 0)")); }
+        return tensorOf(*limitAnswer(number(n.args.back(), names, "This limit needs a function whose value is a number"), letters, places, functions_, known()));
+    }
+    if (n.name == "dsolve") {
+        std::vector<std::string> functions;
+        { std::string f; for (const char c : n.args[n.args.size() - 2]->name + ",") if (c == ',') { functions.push_back(f); f.clear(); } else f += c; }
+        std::string t = n.args.back()->name;
+        const auto unknown = [&](std::string name, int& order) { order = 0; while (!name.empty() && name.back() == '\'') { name.pop_back(); order++; } const auto it = std::find(functions.begin(), functions.end(), name); return it == functions.end() ? -1 : (int)(it - functions.begin()); };
+        // y(0) = 1 is a condition, and y(t) in an equation is only y
+        std::vector<OdeStart> starts;
+        Nodes zeros;
+        std::set<std::string> names_;
+        const auto plain = [&](const NodePtr& a) { return number(a, names, "dsolve needs equations with numbers"); };
+        // y (1 - y) is a product, and not the function y at the place 1 - y
+        const std::function<NodePtr(const NodePtr&)> products = [&](const NodePtr& a) -> NodePtr {
+            int o;
+            if (a->type != Type::UserCall || a->args.size() != 1 || a->args[0]->type == Type::Variable || a->args[0]->type == Type::Number || unknown(a->name, o) < 0) return nullptr;
+            std::set<std::string> inside;
+            collectVariables(a->args[0], inside);
+            const bool other = std::any_of(inside.begin(), inside.end(), [&](const std::string& v) { int p; return unknown(v, p) >= 0; });
+            return other || o == 0 ? mul(makeNode(Type::Variable, a->name, {}), rewrite(a->args[0], products)) : nullptr;
+        };
+        const std::function<void(const NodePtr&)> times = [&](const NodePtr& a) {
+            int order;
+            if (a->type == Type::UserCall && unknown(a->name, order) >= 0) {
+                if (a->args.size() != 1 || a->args[0]->type != Type::Variable || (t != "?" && a->args[0]->name != t)) throw ExpressionError("In the equation all of the functions must be at the same place, such as y or y(t)");
+                t = a->args[0]->name;
+                return;
+            }
+            for (const NodePtr& b : a->args) times(b);
+        };
+        std::vector<std::pair<NodePtr, NodePtr>> values;       // of the conditions
+        for (size_t i = 0; i + 2 < n.args.size(); i++) {
+            const NodePtr& a = n.args[i];
+            int order;
+            if (a->type == Type::Variable && unknown(a->name, order) < 0 && i > 0) { t = a->name; continue; }       // dsolve(y' = y, x)
+            if (a->type != Type::Compare || a->op != '=') { if (a->type == Type::Compare) throw ExpressionError("dsolve needs equations with ="); const NodePtr p = rewrite(a, products); times(p); zeros.push_back(p); continue; }
+            const NodePtr& left = a->args[0];
+            if (left->type == Type::UserCall && left->args.size() == 1 && unknown(left->name, order) >= 0) {
+                std::set<std::string> inside;
+                collectVariables(a->args[1], inside);
+                const bool other = std::any_of(inside.begin(), inside.end(), [&](const std::string& v) { int o; return unknown(v, o) >= 0; });
+                const bool alone = left->args[0]->type == Type::Variable && (left->args[0]->name == t || (t == "?" && order > 0 && zeros.empty()));
+                if (!other && !alone) { starts.push_back({(size_t)unknown(left->name, order), order, plain(left->args[0]), plain(a->args[1])}); continue; }
+            }
+            const NodePtr p = rewrite(a, products);
+            times(p);
+            zeros.push_back(sub(p->args[0], p->args[1]));
+        }
+        const std::function<NodePtr(const NodePtr&)> withoutTime = [&](const NodePtr& a) -> NodePtr { int o; return a->type == Type::UserCall && unknown(a->name, o) >= 0 ? makeNode(Type::Variable, a->name, {}) : nullptr; };
+        for (NodePtr& z : zeros) { z = plain(rewrite(z, withoutTime)); collectVariables(z, names_, &functions_); }
+        if (t == "?") {                                // the usual letters
+            // s and z are more often a number, as in y'' + 2 z w y' + w^2 y = 0
+            const auto free = std::count_if(names_.begin(), names_.end(), [&](const std::string& v) { int o; return unknown(v, o) < 0 && !known().count(v); });
+            for (const char* c : {"t", "x", "s", "z"}) if (t == "?" && names_.count(c) && (free == 1 || *c == 't' || *c == 'x') && std::find(functions.begin(), functions.end(), c) == functions.end()) t = c;
+            if (t == "?") t = "t";
+        }
+        if (std::find(functions.begin(), functions.end(), t) != functions.end()) throw ExpressionError(t + " cannot be the function and the time");
+        return tensorOf(*odeAnswer(zeros, functions, starts, t, functions_, known()));
+    }
+    if (n.name == "series") {                          // series(f, x = a, n), and also series(f, x, a, n) and series(f, n)
+        const NodePtr f = number(n.args[0], names, "series needs a function whose value is a number, such as series(sin(x), x = 0, 5)");
+        std::string x;
+        NodePtr at;
+        Nodes numbers;
+        for (size_t i = 1; i < n.args.size(); i++) {
+            const NodePtr& a = n.args[i];
+            if (a->type == Type::Compare && a->op == '=' && a->args[0]->type == Type::Variable) { x = a->args[0]->name; at = number(a->args[1], names, "The point of a series must be a number"); }
+            else if (a->type == Type::Variable && x.empty() && i == 1 && !definitions_.count(a->name)) x = a->name;
+            else numbers.push_back(number(a, names, "Write a series as series(sin(x), x = 0, 5)"));
+        }
+        if (!at && numbers.size() > 1) { at = numbers[0]; numbers.erase(numbers.begin()); }
+        if (numbers.size() > 1) throw ExpressionError("Write a series as series(sin(x), x = 0, 5)");
+        double count = 5;
+        if (!numbers.empty()) { try { count = compute(numbers[0], known(), functions_).re; } catch (const ExpressionError&) { throw ExpressionError("The last power of a series must be a whole number"); } }
+        if (!(count >= -50 && count <= 40) || count != std::floor(count)) throw ExpressionError("The last power of a series must be a whole number until 40");
+        if (x.empty()) x = "x";
+        return tensorOf(*seriesAnswer(f, x, at ? at : makeNode(Type::Number, "", {}), (int)count, functions_, known()));
+    }
+    std::vector<std::string> unknowns;
+    Nodes given;
+    const std::function<NodePtr(const NodePtr&)> plain = [&](const NodePtr& a) { return isComparison(a) ? makeNode(a->type, "", {plain(a->args[0]), plain(a->args[1])}, a->op) : number(a, names, "solve needs equations with numbers. For a matrix write solve(A, b)"); };
+    for (const NodePtr& a : n.args) if (a->type == Type::Variable && !given.empty()) unknowns.push_back(a->name); else if (!unknowns.empty()) throw ExpressionError("Write first the equations and then the letters, such as solve(x + y = 3, x - y = 1, x, y)"); else given.push_back(plain(a));
+    return tensorOf(*solveAnswer(given, unknowns, functions_, known()));
+}
+Tensor Vectors::tensorOf(const Answer& r) {
+    Tensor t;
+    t.found = r.rows;
+    t.places = r.places;
+    t.function = r.function;
+    note = r.note;
+    t.cells = r.cells;
+    t.rows = std::max(r.height, 1);
+    if (t.cells.empty()) t.cells = {num(std::nan(""))};
+    t.cols = (int)t.cells.size() / t.rows;
+    t.vector = r.vector;
+    if (t.vector) { t.rows = t.cols; t.cols = 1; }
+    t.list = !t.vector && t.cells.size() > 1;
+    return t;
 }
 
 Tensor Vectors::extremes(const Node& n, const Names& names) {

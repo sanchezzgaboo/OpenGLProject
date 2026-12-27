@@ -323,7 +323,7 @@ private:
                 if (!name.empty()) word(out, name);
             }
             else if (name == "begin") { while (i < s.size() && s[i++] != '}') {} matrix(out, true); }
-            else if (name == "cdot" || name == "times") append(out, make(Type::Symbol, "\\" + name));
+            else if (name == "cdot" || name == "times" || name == "pm") append(out, make(Type::Symbol, "\\" + name));
             else if (name == "le" || name == "leq") append(out, make(Type::Symbol, "\\le"));
             else if (name == "ge" || name == "geq") append(out, make(Type::Symbol, "\\ge"));
             else if (name == "to" || name == "rightarrow") append(out, make(Type::Symbol, "\\to"));
@@ -645,7 +645,14 @@ bool MathField::matrixKey(char c) {
 void MathField::letter(char c) {
     symbol(std::string(1, c));
     if (isPart(*cursor_.block, Type::Script, 0)) return;       // a_max is a name
-    if (!command()) findWords(true);
+    // assume(n, integer): int is not an integral there
+    const MathItem* around = cursor_.block->parent;
+    const bool words = around && around->type == Type::Bracket && around->block && [&] {
+        const auto& all = around->block->items;
+        for (size_t i = 1; i < all.size(); i++) if (all[i].get() == around) return all[i - 1]->type == Type::Word && all[i - 1]->text == "assume";
+        return false;
+    }();
+    if (words || !command()) findWords(true);
 }
 
 // Words that change at once: pi, sqrt, sum...
@@ -657,7 +664,7 @@ bool MathField::command() {
     for (const auto* list : {&GREEK_LETTERS, &others})
         for (const std::string& word : *list)
             if (word.size() > name.size() && letters.size() >= word.size() && letters.compare(letters.size() - word.size(), word.size(), word) == 0) name = word;
-    if (name.empty()) return false;
+    if (name.empty() || (name == "sum" && letters.size() > 4 && letters.compare(letters.size() - 5, 5, "assum") == 0)) return false;       // assume
     cursor_.at -= (int)name.size();
     cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at, cursor_.block->items.begin() + cursor_.at + name.size());
     if (name == "sqrt" || name == "cbrt" || name == "nthroot") {

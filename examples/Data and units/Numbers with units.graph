@@ -1,0 +1,13 @@
+OpenGLGrapher 3
+# Formulas with units, as in a notebook. The units are multiplied and divided too, and a sum of metres and volts is an error.
+# How to check it: 5 mm + 2 cm are 25 mm. The energy is 1/2 m v^2 = 0.5 1200 27.78^2 = 463 kJ, and the resistor takes V^2/R = 1.44 W.
+2D view=0,0,10,1
+color=0 : a = 5 mm + 2 cm
+color=1 : 5 inch -> mm
+color=2 : m = 1200 kg
+color=2 : v = 100 km/h
+color=2 : E = 1/2 m v^2
+color=3 : V = 12 V
+color=3 : R = 100 \Omega
+color=3 : P = V^2/R
+color=4 : 20 degC -> degF

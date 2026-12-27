@@ -2,9 +2,9 @@
 
 <!-- Written by docs/make.py. Do not change it here: change the lines with # of the file of the example and run it again -->
 
-There are 281. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
+There are 300. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
 
-[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Limits and sums](#limits-and-sums) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Motors](#motors) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Solids](#solids) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
+[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Data and units](#data-and-units) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Exact answers](#exact-answers) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Limits and sums](#limits-and-sums) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Motors](#motors) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Solids](#solids) | [Solids in space](#solids-in-space) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
 
 ## Antennas
 
@@ -48,10 +48,19 @@ There are 281. Open them in the menu **Examples**. The same text is in the progr
 - **Complex plane**. An ellipse and a disk written with |z|.
 - **Magnitude of a function**. |sin(z)| is not limited by 1 in the complex plane.
 - **Residues and a contour**. The integral around the circle changes when a pole gets inside of it.
+- **Stems of a complex wave in 3D**. A complex wave of discrete time. Each stem goes from the axis of n to its value: the real part along y, and the imaginary one along z. How to check it: seen along the x axis, the points are on a circle that gets smaller. With r = 1 it does not, and with w = 2 pi/8 the ninth one is over the first one.
+
+## Data and units
+
+- **Fit a line to a measurement**. The voltage of a resistor against its current, with the errors of a multimeter. The slope is the resistance. How to check it: the points were made with 47 ohms, and noise of 0.05 V. The answer is a = 47.6 with an error of 0.5, so 47 is about one error away, which is normal, and b is almost 0.
+- **Numbers with units**. Formulas with units, as in a notebook. The units are multiplied and divided too, and a sum of metres and volts is an error. How to check it: 5 mm + 2 cm are 25 mm. The energy is 1/2 m v^2 = 0.5 1200 27.78^2 = 463 kJ, and the resistor takes V^2/R = 1.44 W.
+- **Resonance of a filter**. The amplitude of a circuit against the frequency, with a peak. Three letters are found: its height, its place and its width. How to check it: the points were made with A = 4, w = 3 and g = 0.8, and noise of 0.01. The answers are 4.03, 3.007 and 0.807, less than two errors away.
+- **Something that cools**. A cup of coffee: the temperature each 2 minutes. The formula is the law of Newton, and T_0 is the temperature of the room. How to check it: the points were made with 22 + 68 e^(-t/15) and noise of 0.3 degrees. The answers are T_0 = 21.9, A = 68.0 and k = 0.066 (1/15 is 0.0667), each one nearer than its error.
 
 ## Dynamical systems
 
 - **Epidemic**. S can be infected, I are infected and R are recovered. b is how fast it spreads.
+- **Formula and steps in time**. The same equations in two ways: the drawing is calculated with small steps in time, and below each line there is its exact formula. How to check it: below each line, Now has the two values and they are equal. The last pendulum has no formula with usual functions, so it has only the steps.
 - **Foxes and rabbits**. The foxes grow after the rabbits.
 - **Lorenz attractor**. It never repeats. With p below 24 it stops at a point.
 - **Van der Pol oscillator**. From any start it ends in the same cycle.
@@ -93,6 +102,17 @@ More about it: [the method and its tests](FEM.md).
 - **Wave against a block of glass**. A flat wave arrives from the left. Inside of the glass it is slower, so its waves are shorter, and some of it returns.
 - **Waveguide**. Two plates of metal, 2 cm apart, with E along z. Under 7.5 GHz the wave cannot travel between them: move f.
   - *How to check it*: Between two plates at 2 cm, a wave needs more than c/(2 * 2 cm) = 7.49 GHz. At 10 GHz the distance between two equal places is 45 mm, and not the 30 mm of a wave outside.
+
+## Exact answers
+
+- **Formula of a circuit**. The formula of an RLC circuit that is connected to 5 V: it is found once, and the sliders move it. How to check it: the voltage v ends at the 5 V of the source, and the current i at 0. With R = 0 nothing takes the energy, and v goes from 0 to 10 V for ever.
+- **Formulas of differential equations**. Differential equations of several kinds. Give the answer a name to draw it. How to check it: the slope of f at each place is what its equation says: d is 0 everywhere.
+- **Integral step by step**. An integral as it is done by hand. Each row says the rule and what it gives. How to check it: the slope of the answer, the dashed curve, is over the function that was integrated.
+- **Numbers with 50 digits**. Digits that a normal calculation does not have. Below each answer there is the normal one, to compare. How to check it: the first line is so near to a whole number that with 16 digits it looks like one. The second one is pi, from another formula.
+- **Series of Taylor and of Laurent**. The powers of a function around a point. The polynomial follows the function near 0, and the row says how far. How to check it: move N. With each power the curve follows the sine farther. The coefficient of 1/x in the last one is the residue of the line below it.
+- **Solve an equation with letters**. All the answers of an equation, with its letters. The points are the places where the parabola crosses the x axis. How to check it: move a, b and c. The two points stay on the parabola, and with b^2 < 4 a c the answers have j and the points are gone.
+- **Sums with binomials**. Sums where n is a letter have a formula too. Each stem is the sum, and the curve is the formula. How to check it: the curve goes through the points. The sum of a whole row of the triangle of Pascal is 2^n.
+- **What a letter is**. assume says what a letter is, and the formulas of the other lines are shorter then. How to check it: hide or delete the line with assume. The square root is then |a| |b|, and the integral asks for the value of a, because with a < 0 it has no end.
 
 ## Fourier
 
@@ -170,6 +190,7 @@ More about it: [the method and its tests](FEM.md).
 - **Fourier series with all its terms**. The series of a sawtooth and of a square wave, with N terms and with all of them. The exact ones are straight lines. How to check it: with N terms there is a peak of 9 % beside each jump, the phenomenon of Gibbs, which gets thinner but not smaller. In the sum of all the terms it is not there.
 - **Limits from the left and from the right**. A function that jumps at x = 1, and a line for each kind of limit. The side is a sign after the place. How to check it: at x = 1 the curve comes from the left at 2 and from the right at 3, and these are the two answers. The limit from both sides does not exist, so its line says both numbers. At x = 0 both sides agree.
 - **Limits of indeterminate forms**. 0/0, infinity - infinity, 1^infinity and infinity/infinity. Each line has its exact value. How to check it: 1, 1/2, 1/2, e^3, 0 and -1. The last one is a known trap for computers: with x = 40 a calculator already gives 0, because e^(-x) is lost. The program does not use large numbers, it writes the function as a series.
+- **Limits of two variables**. A limit of two variables exists only if all the ways to arrive give the same number. How to check it: in the first surface, walk along x = y and along the axis x: one arrives at 1/2 and the other one at 0. The second surface is closed at the origin.
 - **Power series and where they converge**. Series of powers of x. The program finds the function and where it converges: outside of there nothing is drawn. How to check it: x^n gives 1/(1 - x) only between -1 and 1. The one with factorials converges everywhere and is e^x. Move N: the polynomial follows its curve further each time, but never out of the interval.
 - **Sums without an end**. Sums that converge, with their exact value, the test that shows it, and one that does not converge. How to check it: pi^2/6 = 1.6449, ln(2) = 0.6931, pi/4 = 0.7854, e = 2.7183 and 1. The terms of 1/n also go to 0, but its sum is infinite.
 - **The derivative is a limit**. The slope between two points that get closer. Its limit is the derivative, and here it is a new function. How to check it: g is 3x^2 - 3 and it is exactly over the derivative. Move h to 0.01, and the dashed curve gets to the same place.
@@ -423,6 +444,13 @@ More about it: [how solids bend and move](SOLIDS.md).
   - *How to check it*: At 120 degrees the end should go down 2.64 mm. Timoshenko found in 1925 that the curvature is 24 (a2 - a1) dT/(h (14 + n + 1/n)), with n the ratio of the stiffnesses, and the end moves the curvature times L^2/2. The white point says how much it moved.
 - **Why a transformer hums**. An electromagnet with a current of 60 Hz over a strip of iron that is held at one end, as a loose sheet of a transformer. The magnet pulls when the current is positive and also when it is negative, so the strip moves 120 times each second, not 60.
   - *How to check it*: In the graph there are two movements in each turn of the current, 16.7 ms. The strip alone vibrates at about 120 Hz, so it moves more in each turn. Write 50 in Frequency: it moves less, because the strip does not follow so well.
+
+## Solids in space
+
+- **Ball cut open**. An inequality in 3D is a solid. This one is hollow, and it is cut open to see its inside. How to check it: its volume is 4/3 pi (27 - 8) = 79.59. Below the line, Cut open moves the plane.
+- **Gyroid that can be printed**. A gyroid with thickness inside of a ball, cut open. This is how the inside of a 3D print can be filled. How to check it: move w, that is the thickness. With w = 1.5 it fills the whole ball, whose volume is 4/3 pi 27 = 113.1.
+- **Water in a bowl**. A bowl z = x^2 + y^2 with water until the height h. The solid is the water. How to check it: its volume is pi h^2/2, half of the cylinder around it, and its centre is at 2/3 of the height.
+- **Where two cylinders are**. The solid that is inside of two cylinders that cross. Archimedes already knew its volume, and it has no pi. How to check it: the volume is 16/3 r^3. The integral of the last line is another way to calculate it.
 
 ## Special functions
 

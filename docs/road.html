@@ -106,7 +106,7 @@ aside a { color: var(--open2); }
 "needs": [],
 "gives": "A window with a curve that was written inside of the shader, after the OpenGL series of The Cherno",
 "page": "",
-"opens": 112
+"opens": 116
 },
 "list": {
 "branch": "calc",
@@ -118,7 +118,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Write functions, equations and inequalities in 2D and 3D, with sliders",
 "page": "readme.md#what-you-can-write",
-"opens": 111
+"opens": 115
 },
 "complex": {
 "branch": "calc",
@@ -130,7 +130,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Fourier series, integrals that follow the mouse, and j",
 "page": "readme.md#complex-numbers",
-"opens": 84
+"opens": 87
 },
 "coords": {
 "branch": "calc",
@@ -142,7 +142,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Curves and surfaces with parameters",
 "page": "readme.md#polar-cylindrical-and-spherical-coordinates-and-parameters",
-"opens": 37
+"opens": 39
 },
 "cas": {
 "branch": "calc",
@@ -154,7 +154,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "The formula of an integral, and not only its number",
 "page": "readme.md#integrals-and-derivatives",
-"opens": 71
+"opens": 74
 },
 "special": {
 "branch": "calc",
@@ -166,7 +166,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "The functions that other studies need to be compared with something exact",
 "page": "docs/FUNCTIONS.md",
-"opens": 60
+"opens": 62
 },
 "transforms": {
 "branch": "calc",
@@ -179,7 +179,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Transforms, inverses, residues, and the delta of Dirac",
 "page": "readme.md#transforms-and-residues",
-"opens": 7
+"opens": 8
 },
 "vectors": {
 "branch": "calc",
@@ -192,7 +192,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Gradient, curl, flux, theorems, and Lagrange multipliers",
 "page": "readme.md#vectors-and-matrices",
-"opens": 35
+"opens": 37
 },
 "limits": {
 "branch": "calc",
@@ -205,128 +205,179 @@ aside a { color: var(--open2); }
 ],
 "gives": "Limits from each side, if a sum converges, and its exact value",
 "page": "docs/LIMITS.md",
-"opens": 3
+"opens": 5
 },
 "solve": {
 "branch": "calc",
-"state": "open",
-"size": "M",
+"state": "done",
+"day": "2026-12-27",
 "name": "Solve an equation with a formula",
 "needs": [
 "cas"
 ],
-"gives": "Write solve(x^2 = a, x) and see all its answers, also for systems",
-"check": "Put each answer back in the equation, with random letters",
-"opens": 1
+"gives": "Every answer with its letters, also of systems and inequalities",
+"page": "docs/FORMULAS.md#solve-an-equation",
+"opens": 2
 },
 "steps": {
 "branch": "calc",
-"state": "open",
-"size": "L",
+"state": "done",
+"day": "2026-12-27",
 "name": "An integral step by step",
 "needs": [
 "cas"
 ],
-"gives": "The rule that was used in each line, to learn how it is done",
-"check": "The derivative of each line is the same one",
+"gives": "The rule of each line, as it is done by hand",
+"page": "docs/FORMULAS.md#an-integral-step-by-step",
 "opens": 0
 },
 "assume": {
 "branch": "calc",
-"state": "open",
-"size": "S",
+"state": "done",
+"day": "2026-12-27",
 "name": "Say what a letter is",
 "needs": [
 "cas"
 ],
 "gives": "n is an integer, a is positive: formulas become shorter, and some limits exist only then",
-"check": "The same formula with random values that obey",
+"page": "docs/FORMULAS.md#what-a-letter-is",
 "opens": 0
 },
 "series": {
 "branch": "calc",
-"state": "open",
-"size": "M",
+"state": "done",
+"day": "2026-12-27",
 "name": "Series of Taylor and of Laurent",
 "needs": [
 "limits"
 ],
-"gives": "The terms around a point, where they converge, and the error of cutting them",
-"check": "mpmath, and the residues that already exist",
-"opens": 0
+"gives": "The powers around a point, where they converge, and the error of cutting them",
+"page": "docs/FORMULAS.md#series",
+"opens": 1
 },
 "odes": {
 "branch": "calc",
-"state": "waits",
-"size": "L",
+"state": "done",
+"day": "2026-12-27",
 "name": "Differential equations with a formula",
 "needs": [
 "solve",
 "transforms"
 ],
 "gives": "The formula of a circuit or a spring, beside the numbers of Equations",
-"check": "Put it back in the equation, and compare with the steps in time",
-"opens": 0
+"page": "docs/FORMULAS.md#differential-equations",
+"opens": 1
 },
 "severlimits": {
 "branch": "calc",
-"state": "open",
-"size": "L",
+"state": "done",
+"day": "2026-12-27",
 "name": "Limits of two variables, and sums with letters",
 "needs": [
 "limits",
 "vectors"
 ],
 "gives": "If a limit depends on the way to arrive, and the method of Zeilberger for sums with binomials",
-"check": "Paths in many directions, and tables of known sums",
-"opens": 0
+"page": "docs/LIMITS.md#limits-of-two-and-more-variables",
+"opens": 1
 },
 "digits": {
 "branch": "calc",
-"state": "open",
-"size": "M",
+"state": "done",
+"day": "2026-12-27",
 "name": "Numbers with 50 digits",
 "needs": [
 "cas"
 ],
-"gives": "Check a formula where 16 digits are not enough",
-"check": "mpmath",
+"gives": "Check a formula where 16 digits are not enough, with up to 1000 of them",
+"page": "docs/FORMULAS.md#numbers-with-many-digits",
 "opens": 0
 },
 "units": {
 "branch": "calc",
-"state": "open",
-"size": "M",
+"state": "done",
+"day": "2026-12-27",
 "name": "Numbers with units",
 "needs": [
 "list"
 ],
 "gives": "5 mm + 2 cm, and an error when metres are added to volts",
-"check": "A list of known conversions",
-"opens": 0
+"page": "docs/FORMULAS.md#units",
+"opens": 2
 },
 "tables": {
 "branch": "calc",
-"state": "open",
-"size": "M",
+"state": "done",
+"day": "2026-12-27",
 "name": "Tables of data, and curves that fit them",
 "needs": [
 "list"
 ],
-"gives": "Paste a measurement, draw it, and find the formula that is nearest",
-"check": "Data that was made with a known formula and noise",
-"opens": 0
+"gives": "Paste a measurement, draw it, and find the formula that is nearest, with the error of each letter",
+"page": "docs/FORMULAS.md#tables-and-curves-that-fit-them",
+"opens": 1
 },
 "space": {
 "branch": "calc",
-"state": "open",
-"size": "M",
-"name": "Inequalities and stems in 3D",
+"state": "done",
+"day": "2026-12-27",
+"name": "Solids and stems in 3D",
 "needs": [
 "coords"
 ],
-"gives": "Solid regions, cut open",
-"check": "Their volume against the integral",
+"gives": "Solid regions with their volume, cut open",
+"page": "docs/FORMULAS.md#solids-in-3d",
+"opens": 0
+},
+"recur": {
+"branch": "calc",
+"state": "open",
+"size": "M",
+"name": "Sums that need more than the one before",
+"needs": [
+"severlimits"
+],
+"gives": "The sums with cubes of binomials, whose equation joins n, n + 1 and n + 2, and a formula when there is one (Petkovsek)",
+"check": "Tables of known sums, and the sum of Dixon",
+"opens": 0
+},
+"errorbars": {
+"branch": "calc",
+"state": "open",
+"size": "S",
+"name": "Measurements with their errors",
+"needs": [
+"tables",
+"units"
+],
+"gives": "Bars of error, points that weigh more than others, errors of x, and the units of a column",
+"check": "The problems of NIST with weights, and data made with a known noise",
+"opens": 0
+},
+"allunits": {
+"branch": "calc",
+"state": "open",
+"size": "M",
+"name": "Units everywhere",
+"needs": [
+"units",
+"vectors"
+],
+"gives": "Vectors, curves and the boxes of the simulations with units: a wire of 0.5 mm and a current of 2 A",
+"check": "The same results as without them",
+"opens": 0
+},
+"moreodes": {
+"branch": "calc",
+"state": "open",
+"size": "L",
+"name": "More equations with a formula",
+"needs": [
+"odes",
+"series"
+],
+"gives": "Second order with functions of x: Airy, Legendre and Hermite, and a series when there is no formula",
+"check": "Put them back in the equation, and compare with the steps in time",
 "opens": 0
 },
 "ode": {

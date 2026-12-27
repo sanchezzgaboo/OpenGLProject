@@ -46,6 +46,28 @@ You do not have to remember any of this:
 
 [What you can write](../readme.md#what-you-can-write) has the rest: regions, equations, integrals, vectors, surfaces.
 
+### An exact answer
+
+1. Write `solve(a x^2 + b x + c = 0, x)`, and give a value to a, b and c with their buttons. Below the line there are the two answers with letters, and beside them their numbers.
+2. Write `y = a x^2 + b x + c`. The points of the answers are where this curve crosses the x axis.
+3. Write `steps(int x^2 e^(-x) dx)`. Each row has the rule that was used, as in a notebook. With the mouse over a rule you see it with letters.
+4. Write `f(t) = dsolve(y'' + y'/2 + 4y = 0, y(0) = 2, y'(0) = 0)`. The formula is under the line, and the curve is drawn.
+
+[The page of the exact answers](FORMULAS.md) has the rest, with what each one cannot do.
+
+### A measurement
+
+1. Copy two columns of numbers in a spreadsheet, x and y.
+2. Click an empty line of the list and press Ctrl+V. There is a table, and its points are drawn. Without a spreadsheet, use **Edit**, **Add a table of data**, and write one row for each point.
+3. Press **Find a curve** below the table and choose **A line**. The new line has the formula and each letter with its error.
+4. Compare the row Distance to the points with the error of your instrument. If it is much larger, the formula is not the right one. If it is much smaller, the formula has too many letters.
+
+### A solid
+
+1. Press **3D** and write `4 < x^2 + y^2 + z^2 < 9`. It is a hollow ball.
+2. Below the line press **y**, beside Cut open. Now its inside is seen, and the lighter faces are the cut.
+3. Its volume is there too: 79.59. The formula is 4/3 pi (27 - 8).
+
 ## The first simulation of each kind
 
 Press **Simulate**, and choose the kind in the first two rows. Each one has a number at the end, to know that it went well.

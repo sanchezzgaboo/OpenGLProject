@@ -24,6 +24,15 @@ struct Limit {
 };
 // place can be infinity() or its negative, and then the side is not used
 Limit limitOf(Ex f, const std::string& x, Ex place, Side side);
+// With several letters at the same time. Two paths with different values show that there is none
+struct ManyLimit {
+    Ex value = nullptr;                                // null when it has none, or it was not found
+    bool none = false;
+    std::string why, proof;                            // proof: how it is known, also when it is not a proof
+    bool proven = false;
+    std::vector<std::pair<std::string, Ex>> paths;     // y = m x, and its limit. Null: that path has none
+};
+ManyLimit limitOfMany(Ex f, const std::vector<std::string>& names, const std::vector<Ex>& places);
 // Sign of the values near infinity: 1, -1, 0 when it is always 0, and 2 when it is not known or it changes all the time
 int signFar(Ex f, const std::string& x);
 std::string plainText(Ex e);                           // for the messages: 0.5, infinity

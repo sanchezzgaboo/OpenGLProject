@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# Sums where n is a letter have a formula too. Each stem is the sum, and the curve is the formula.
+# How to check it: the curve goes through the points. The sum of a whole row of the triangle of Pascal is 2^n.
+2D view=2.5,38,100,0.07
+color=0 : simplify(sum_(k=0)^n binom(n, k))
+color=1 : simplify(sum_(k=0)^n k binom(n, k))
+color=2 : simplify(sum_(k=0)^n binom(n, k)^2)
+color=1 : S(n) = sum_(k=0)^n k binom(n, k)
+color=1 : stem_(n=0)^5 S(n)
+color=1 dash=2 : y = x 2^(x - 1) {0 < x < 5}

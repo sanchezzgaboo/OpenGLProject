@@ -1,4 +1,5 @@
 #include "algebra.h"
+#include "facts.h"
 #include "transforms.h"
 #include "impulses.h"
 #include "background.h"
@@ -53,7 +54,9 @@ Rational operator-(Rational a, Rational b) { return a + -b; }
 
 // ------------------------------------------------------------------ Storage
 
-Algebra::Algebra() : previous_(current) { current = this; }
+std::shared_ptr<FactTools> prepareFacts();             // in facts.cpp
+Algebra::Algebra() : previous_(current) { current = this; facts = prepareFacts(); }
+Algebra* currentAlgebra() { return current; }
 Algebra::~Algebra() { current = previous_; }
 
 Ex Algebra::intern(Term t) {
@@ -98,7 +101,23 @@ Ex loopOf(char op, const std::string& name, Ex first, Ex last, Ex body) {
     return make(Form::Loop, {first, last, body}, name, op);
 }
 Ex compare(char op, Ex a, Ex b) { return make(Form::Compare, {a, b}, "", op); }
-Ex choose(Ex condition, Ex yes, Ex no) { return yes == no ? yes : make(Form::Choose, {condition, yes, no}); }
+// 1 when the facts say that it is true, 0 when they say that it is false, and -1 when it depends
+static int provenTruth(Ex c) {
+    if (c->form != Form::Compare || !hasFacts()) return -1;
+    if (c->op == '&') { const int a = provenTruth(c->args[0]), b = provenTruth(c->args[1]); return a == 0 || b == 0 ? 0 : a == 1 && b == 1 ? 1 : -1; }
+    if (!std::strchr("<>LG", c->op)) return -1;
+    const Ex d = c->op == '<' || c->op == 'L' ? minus(c->args[1], c->args[0]) : minus(c->args[0], c->args[1]);      // it must be positive
+    const bool strict = c->op == '<' || c->op == '>';
+    const int s = provenSign(d);
+    if (s) return s > 0;
+    if (!strict && neverNegative(d)) return 1;
+    return strict && neverNegative(negative(d)) ? 0 : -1;
+}
+Ex choose(Ex condition, Ex yes, Ex no) {
+    if (yes == no) return yes;
+    if (current->facts) if (const int t = provenTruth(condition); t >= 0) return t ? yes : no;
+    return make(Form::Choose, {condition, yes, no});
+}
 
 // ------------------------------------------------------------------ Order
 
@@ -122,7 +141,7 @@ static bool before(Ex a, Ex b) { return order(a, b) < 0; }
 static bool restricted(Ex e) { return e->form == Form::Choose && (e->args[2]->form == Form::Undefined || restricted(e->args[2])); }
 
 // Number in front of a product, and the rest
-static Rational coefficient(Ex e, Ex* rest = nullptr) {
+Rational coefficient(Ex e, Ex* rest) {
     if (e->isNumber()) { if (rest) *rest = num(1); return e->number; }
     if (e->form == Form::Product && e->args[0]->isNumber()) {
         if (rest) *rest = e->args.size() == 2 ? e->args[1] : make(Form::Product, {e->args.begin() + 1, e->args.end()});
@@ -275,6 +294,7 @@ Ex mul(std::vector<Ex> factors) {
 }
 
 static bool positive(Ex e) {
+    if (current->facts && !e->isNumber() && provenSign(e) > 0) return true;
     switch (e->form) {
     case Form::Number: return e->number.n > 0;
     case Form::Constant: return true;
@@ -357,6 +377,22 @@ Ex power(Ex b, Ex p) {
     if (restricted(b)) return choose(b->args[0], power(b->args[1], p), power(b->args[2], p));
     if (b->isNumber() && p->isNumber()) return numberPower(b->number, p->number);
     const bool integer = p->isNumber() && p->number.integer();
+    const bool entire = integer || (current->facts && !p->isNumber() && isWhole(p));     // also a letter that is a whole number
+    if (entire && !integer && b->is(-1)) {             // (-1)^(2n + 1) = -1, and of (-1)^(n + 2) only (-1)^n stays
+        std::vector<Ex> rest;
+        int turns = 0;
+        const Ex q = expand(p);
+        for (Ex t : q->form == Form::Sum ? q->args : std::vector<Ex>{q}) {
+            const int s = parityOf(t);
+            Ex inside;
+            const Rational c = coefficient(t, &inside);
+            if (s >= 0) turns += s; else rest.push_back(c.integer() && c.n % 2 && isWhole(inside) ? inside : t);
+        }
+        if (rest.size() > 1) if (const int s = parityOf(add(rest)); s >= 0) { turns += s; rest.clear(); }      // n^2 + n is even
+        if (rest.empty()) return num(turns % 2 ? -1 : 1);
+        const Ex r = make(Form::Power, {b, add(rest)});
+        return turns % 2 ? negative(r) : r;
+    }
     if (b->form == Form::Unit && integer) {
         const int k = (int)((p->number.n % 4 + 4) % 4);
         return k == 0 ? num(1) : k == 1 ? b : k == 2 ? num(-1) : make(Form::Product, {num(-1), b});
@@ -370,6 +406,13 @@ Ex power(Ex b, Ex p) {
             if (inside->isCall("ln")) out.push_back(power(inside->args[0], num(c))); else rest.push_back(t);
         }
         if (!out.empty()) { out.push_back(power(b, add(rest))); return mul(out); }
+        // e^(j pi n) = (-1)^n
+        if (current->facts && p->unit) {
+            std::vector<Ex> turns, others;
+            const Ex q = expand(p);
+            for (Ex t : q->form == Form::Sum ? q->args : std::vector<Ex>{q}) { const Ex k = over(t, mul({constantPi(), unitJ()})); (!k->isNumber() && isWhole(k) ? turns : others).push_back(!k->isNumber() && isWhole(k) ? k : t); }
+            if (!turns.empty()) return times(power(num(-1), add(turns)), exponential(add(others)));
+        }
         // e^(j k pi / 2)
         Ex angle;
         const Rational k = coefficient(p, &angle);
@@ -377,14 +420,14 @@ Ex power(Ex b, Ex p) {
     }
     if (b->form == Form::Power) {
         const Ex inner = b->args[1];
-        if (integer || (positive(b->args[0]) && !inner->unit)) return power(b->args[0], mul({inner, p}));
+        if (entire || (positive(b->args[0]) && !inner->unit)) return power(b->args[0], mul({inner, p}));
         // sqrt(x^2) = |x|
         if (inner->isNumber() && inner->number.integer() && inner->number.n % 2 == 0 && p->isNumber() && !b->unit)
             return power(call("abs", {b->args[0]}), mul({inner, p}));
     }
     if (b->form == Form::Product) {
         std::vector<Ex> out, rest;
-        for (Ex f : b->args) (integer || positive(f) || (f->form == Form::Power && !f->unit && f->args[1]->isNumber() && f->args[1]->number.n % 2 == 0 && f->args[1]->number.integer()) ? out : rest).push_back(f);
+        for (Ex f : b->args) (entire || positive(f) || (f->form == Form::Power && !f->unit && f->args[1]->isNumber() && f->args[1]->number.n % 2 == 0 && f->args[1]->number.integer()) ? out : rest).push_back(f);
         if (!integer && !rest.empty() && rest[0]->isNumber() && rest[0]->number.n < 0 && rest[0]->number != Rational(-1)) { out.push_back(num(-rest[0]->number)); rest[0] = num(-1); }
         if (!out.empty()) {
             for (Ex& f : out) f = power(f, p);
@@ -456,12 +499,15 @@ Ex call(std::string f, std::vector<Ex> args) {
     if (f == "cot") return over(call("cos", {a}), call("sin", {a}));
     if (f == "log") return over(ln(a), args.size() == 2 ? ln(args[1]) : ln(num(10)));
     if (args.size() == 2 && f == "mod") {
+        if (args[1]->is(1) && isWhole(a)) return num(0);
+        if (args[1]->is(2) && parityOf(a) >= 0) return num(parityOf(a));
         if (a->isNumber() && args[1]->isNumber() && args[1]->number.n) return minus(a, times(args[1], call("floor", {num(a->number / args[1]->number)})));
         return make(Form::Call, args, f);
     }
     if (args.size() == 2 && (f == "min" || f == "max")) {
         if (args[0] == args[1]) return a;
         if (a->isNumber() && args[1]->isNumber()) return (a->number < args[1]->number) == (f == "min") ? a : args[1];
+        if (const int s = provenSign(minus(a, args[1]))) return (s < 0) == (f == "min") ? a : args[1];
         return make(Form::Call, args, f);
     }
     if (args.size() == 2 && a->isNumber() && a->number.integer()) {
@@ -485,7 +531,43 @@ Ex call(std::string f, std::vector<Ex> args) {
     }
     if (args.size() == 2 && a->is(0) && (f == "ellipF" || f == "ellipE")) return a;
     if (f == "zeta") { const Ex r = exactZeta(a, args.size() == 2 ? args[1] : nullptr); if (r) return r; if (args.size() == 2 && args[1]->is(1)) args.pop_back(); return make(Form::Call, args, f); }
+    if (f == "lambertw") {                             // W(z) e^W(z) = z
+        const Ex z = args.back();
+        if (args.size() == 2 && a->is(0)) return call(f, {z});
+        if (args.size() == 1 && z->is(0)) return z;
+        if (z == constantE()) return num(1);
+        if (z == negative(exponential(num(-1)))) return num(-1);
+        for (Ex t : z->form == Form::Product ? z->args : std::vector<Ex>{}) {      // x e^x and x ln(x)
+            const Ex rest = over(z, t);
+            const Ex w = t->form == Form::Power && t->args[0] == constantE() ? t->args[1] : t->isCall("ln") ? t : nullptr;
+            const bool same = w && (t->isCall("ln") ? rest == t->args[0] : rest == w);
+            if (same && args.size() == 1 && signOf(plus(w, num(1))) > 0) return w;
+            if (same && args.size() == 2 && signOf(plus(w, num(1))) < 0) return w;
+        }
+        return make(Form::Call, args, f);
+    }
     if (f == "harmonic") { const Ex r = exactHarmonic(a); return r ? r : make(Form::Call, args, f); }
+    if (f == "binom") {
+        const Ex k = args[1], rest = expand(minus(a, k));
+        if (k->is(0) || rest->is(0)) return num(1);
+        if (k->is(1) || rest->is(1)) return a;
+        if (k->isNumber() && k->number.integer() && k->number.n < 0) return num(0);
+        if (k->isNumber() && k->number.integer() && k->number.n <= 12 && !a->isNumber()) {       // a polynomial
+            if (k->number.n > 4) return make(Form::Call, args, f);
+            std::vector<Ex> t;
+            Rational c = 1;
+            for (int64_t i = 0; i < k->number.n; i++) { t.push_back(minus(a, num(i))); c = c / Rational(i + 1); }
+            return times(num(c), mul(t));
+        }
+        if (a->isNumber() && k->isNumber() && k->number.integer() && k->number.n <= 60) {
+            if (a->number.integer() && a->number.n >= 0 && a->number.n < k->number.n) return num(0);
+            Rational r = 1;
+            const int64_t n = a->number.integer() && a->number.n >= 0 ? std::min(k->number.n, a->number.n - k->number.n) : k->number.n;
+            for (int64_t i = 0; i < n; i++) r = r * (a->number - Rational(i)) / Rational(i + 1);
+            return num(r);
+        }
+        return make(Form::Call, args, f);
+    }
     if (f == "polylog") { const Ex r = exactPolylog(a, args[1]); return r ? r : make(Form::Call, args, f); }
     if (args.size() == 2) return make(Form::Call, args, f);
     if (f == "dirac" || f == "kronecker") {
@@ -496,6 +578,18 @@ Ex call(std::string f, std::vector<Ex> args) {
         return make(Form::Call, args, f);
     }
     if (f == "sinc") return a->is(0) ? num(1) : over(call("sin", {times(constantPi(), a)}), times(constantPi(), a));
+    if (current->facts && !a->unit && !a->isNumber() && a->form != Form::Constant) {
+        if (f == "sin" || f == "cos" || f == "tan") {  // sin(x + pi n) = (-1)^n sin(x)
+            std::vector<Ex> turns, others;
+            const Ex q = expand(a);
+            for (Ex t : q->form == Form::Sum ? q->args : std::vector<Ex>{q}) { const Ex k = over(t, constantPi()); const bool turn = !k->isNumber() && isWhole(k); (turn ? turns : others).push_back(turn ? k : t); }
+            if (!turns.empty()) { const Ex r = call(f, {add(others)}); return f == "tan" ? r : times(power(num(-1), add(turns)), r); }
+        }
+        if ((f == "floor" || f == "ceil" || f == "round") && isWhole(a)) return a;
+        if (f == "abs" && a->form == Form::Power && a->args[0]->is(-1) && isWhole(a->args[1])) return num(1);
+        if (f == "abs" && neverNegative(a)) return a;
+        if (f == "abs" || f == "sign") if (const int s = provenSign(a)) return f == "sign" ? num(s) : s > 0 ? a : negative(a);
+    }
     if (a->is(0) && f == "ellipK") return over(constantPi(), num(2));
     if (a->is(0) && f == "ellipE") return over(constantPi(), num(2));
     if (!a->unit) {
@@ -780,7 +874,12 @@ static Ex derivativeOf(Ex e, const std::string& x) {
         return inner(power(minus(one, times(power(v, num(2)), power(call("sin", {u}), num(2)))), num(f == "ellipE" ? HALF : -HALF)));
     if (f == "fact") return inner(times(e, minus(call("harmonic", {u}), namedConstant("gamma"))));
     if (f == "harmonic") return inner(call("zeta", {num(2), plus(u, one)}));
+    if (f == "binom") {
+        const Ex rest = call("harmonic", {minus(u, v)});
+        return times(e, plus(times(minus(call("harmonic", {u}), rest), d(u)), times(minus(rest, call("harmonic", {v})), d(v))));
+    }
     if (f == "zeta" && v && !has(u, x)) return mul({num(-1), u, call("zeta", {plus(u, one), v}), d(v)});
+    if (f == "lambertw") { const Ex z = v ? v : u; return times(over(exponential(negative(e)), plus(e, one)), d(z)); }
     if (f == "polylog" && !has(u, x)) return times(over(call("polylog", {minus(u, one), v}), v), d(v));
     if (v && !has(u, x)) {                             // of functions with an order
         const Ex n = u, s = d(v), less = minus(n, num(1)), more = plus(n, num(1));
@@ -820,6 +919,7 @@ void onlyNow(const std::string& name) { current->fixed.insert(name); }
 int signOf(Ex e) {
     if (e->isNumber()) return (e->number.n > 0) - (e->number.n < 0);
     if (positive(e)) return 1;
+    if (provenSign(e) < 0) return -1;
     if (const auto it = current->assumed.find(e); it != current->assumed.end()) return it->second;
     const int s = calculateSign(e);
     return current->assumed[e] = s;
@@ -835,6 +935,7 @@ static int calculateSign(Ex e) {
         values[name] = it != current->values.end() ? it->second : Value(v);
         v = std::fmod(v * 1.618 + 0.3, 2) + 0.4;
     }
+    if (current->facts) { for (const auto& [name, value] : current->values) names.erase(name); obey(values, names); }
     try {
         const Value r = compute(n, values, {});
         if (std::fabs(r.im) > 1e-9 || !(std::fabs(r.re) > 1e-12)) return 0;
@@ -1246,6 +1347,7 @@ std::string write(Ex e) {
         if (e->name == "fact") return (e->args[0]->form == Form::Symbol ? inside : brackets(inside)) + "!";
         if (e->name == "dirac") return "\\delta" + brackets(inside);
         if (e->name == "zeta") return "\\zeta" + brackets(inside);
+        if (e->name == "lambertw" && e->args.size() == 2 && e->args[0]->isNumber()) return "\\operatorname{lambertw}" + brackets(inside);
         if (e->name == "kronecker") return "\\delta\\begin{bmatrix}" + inside + "\\end{bmatrix}";
         static const std::set<std::string> latex = {"sin", "cos", "tan", "sinh", "cosh", "tanh", "ln", "min", "max", "arg"};
         if (e->name == "asin" || e->name == "acos" || e->name == "atan") return "\\arc" + e->name.substr(1) + brackets(inside);

@@ -96,7 +96,41 @@ static void buck(const char* name, const std::vector<std::string>& values, doubl
     }
 }
 
+// The formula of the equations against the steps in time, at 200 times and at the end. with: which lines must have one
+static void formulas(const char* name, const std::vector<std::string>& lines, const std::vector<bool>& with, const std::string& options = "time=5") {
+    Case c(lines, options);
+    if (!c.ok(name)) return;
+    for (size_t i = 0; i < with.size(); i++) {
+        const Expression& e = c.g.expressions[i];
+        if (e.kind != Kind::Evolution) continue;
+        check(std::string(name) + (with[i] ? ": there is a formula of " : ": there is no formula of ") + e.name, (e.exactly != nullptr) == with[i] && e.found.empty() != with[i]);
+        if (!e.exactly) continue;
+        int series = -1;
+        for (size_t k = 0; k < c.s->series.size() && series < 0; k++) if (c.s->series[k].unknown && c.s->series[k].id == e.id && !c.s->series[k].part) series = (int)k;
+        double worst = 0, size = 0;
+        for (int k = 0; k <= 200; k++) {
+            const int frame = (int)std::lround(k / 200.0 * (c.s->count - 1));
+            const double exact = c.g.exactAt(e, c.s->time(frame)), steps = c.s->frame(frame, series)[0];
+            worst = std::max(worst, std::isfinite(exact) ? std::fabs(exact - steps) : INFINITY); size = std::max(size, std::fabs(exact));
+        }
+        check(std::string(name) + ": " + e.name + " = " + e.found[0].latex, worst / size, 0, 3e-6);
+        const double end = c.g.exactAt(e, c.s->request.seconds);
+        check(std::string(name) + ": " + e.name + " at the end", c.s->last()[(size_t)series] / size, end / size, 1e-6);
+    }
+}
+
 int main() {
+    // ---------------------------------------------------------- Formulas of the ordinary ones
+    formulas("spring", {"at_start0=1 at_start1=0 : x'' = -x - 0.2 x'"}, {true});
+    formulas("a fall with drag", {"at_start0=3 : v' = -9.8 - 0.4 v"}, {true});
+    formulas("a capacitor", {"R = 1000", "C = 0.001", "at_start0=0 : v' = (5 - v)/(R C)"}, {false, false, true});
+    formulas("RLC with a source", {"R = 0.5", "L = 1", "C = 0.2", "w = 2", "at_start0=0 at_start1=0 : q'' = (sin(w t) - R q' - q/C)/L"}, {false, false, false, false, true});
+    formulas("at its own frequency", {"at_start0=0 at_start1=0 : x'' = -4 x + cos(2 t)"}, {true});
+    formulas("two masses", {"at_start0=1 at_start1=0 : x_1'' = -2 x_1 + x_2", "at_start0=0 at_start1=0 : x_2'' = x_1 - 2 x_2"}, {true, true});
+    formulas("growth with a limit", {"at_start0=0.1 : y' = y (1 - y)"}, {true});
+    formulas("a chain of decays", {"at_start0=1 : a' = -a", "at_start0=0 : b' = a - 0.5 b", "at_start0=0 : c' = 0.5 b"}, {true, true, true});
+    formulas("a pendulum has none", {"at_start0=1 at_start1=0 : a'' = -9.8 sin(a)", "at_start0=2 : u' = -u"}, {false, true});
+    formulas("foxes and rabbits have none", {"at_start0=1 : x' = x - x y", "at_start0=2 : y' = x y - y"}, {false, false});
     // ---------------------------------------------------------- Buck converters
     buck("resistor", {"V=24", "D=0.5", "f=20", "L=0.1", "C=0.1", "R=4", "r=0"}, 1e-3);
     buck("low_duty", {"V=12", "D=0.275", "f=10", "L=0.22", "C=0.047", "R=1.5", "r=0"}, 1e-3);

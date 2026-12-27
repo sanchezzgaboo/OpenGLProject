@@ -20,7 +20,7 @@
 namespace {
 
 // What the calculations of a thread belong to. The threads that help it have the same
-struct Context { std::atomic<long>* budget = nullptr; Job* job = nullptr; };
+struct Context { std::atomic<long>* budget = nullptr; Job* job = nullptr; std::shared_ptr<const Facts> facts; };
 thread_local Context context;
 
 // Only the time that nobody else needs. With a higher priority they delay the driver of the graphics card,
@@ -193,8 +193,14 @@ static JobPtr startIn(int which, std::function<void()> work) {
     return job;
 }
 void Background::end(Job& job) { job.done_ = true; changed(); }
-JobPtr Background::start(std::function<void()> work, bool quick) { return startIn(quick ? Quick : Slow, std::move(work)); }
-JobPtr Background::startAlone(std::function<void()> work) { return startIn(Alone, std::move(work)); }
+std::shared_ptr<const Facts>& Background::facts() { return context.facts; }
+// The work knows the same of the letters as who starts it
+static std::function<void()> withFacts(std::function<void()> work) {
+    if (!context.facts) return work;
+    return [facts = context.facts, work = std::move(work)] { context.facts = facts; work(); };
+}
+JobPtr Background::start(std::function<void()> work, bool quick) { return startIn(quick ? Quick : Slow, withFacts(std::move(work))); }
+JobPtr Background::startAlone(std::function<void()> work) { return startIn(Alone, withFacts(std::move(work))); }
 
 void Background::finish() {
     if (!used) return;

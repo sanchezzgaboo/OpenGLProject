@@ -1148,10 +1148,12 @@ void Renderer::drawPaths3D(const Graph& graph, const Expression& e, const std::v
     const auto place = [&](const glm::dvec3& p) { glm::vec4 c = mvp * glm::vec4(glm::vec3(p / (double)range), 1); c.z -= before * c.w; return c; };
     const auto shifted = [&](glm::vec4 c, glm::vec2 pixels) { return glm::vec4(glm::vec2(c) + pixels / half * c.w, c.z, c.w); };
     if (e.kind == Kind::Point) {
-        const glm::vec4 c = place(paths[0][0]);
-        const float r = std::max(width * 1.8f, 1.0f);
-        const auto corner = [&](float x, float y) { vertices.push_back({shifted(c, {x * r, y * r}), glm::vec3(paths[0][0]), {x, y, 1}}); };
-        corner(-1, -1); corner(1, -1); corner(1, 1); corner(-1, -1); corner(1, 1); corner(-1, 1);
+        for (const Path& path : paths) {
+            const glm::vec4 c = place(path[0]);
+            const float r = std::max(width * 1.8f, 1.0f);
+            const auto corner = [&](float x, float y) { vertices.push_back({shifted(c, {x * r, y * r}), glm::vec3(path[0]), {x, y, 1}}); };
+            corner(-1, -1); corner(1, -1); corner(1, 1); corner(-1, -1); corner(1, 1); corner(-1, 1);
+        }
     } else for (const Path& path : paths) {
         std::vector<glm::vec4> c;
         std::vector<glm::vec2> s;                       // on the screen, in pixels
@@ -1274,7 +1276,7 @@ void Renderer::drawCrossings(const Graph& graph, const glm::mat4& mvp, double ra
     if (settings.crossings) for (const Expression& item : graph.expressions) {
         const Expression* e = last(item);
         if (!e || !item.visible || smokes(graph, item) || (item.piece && brickWalls()) || item.opacity <= 0 || !(e->kind == Kind::Surface || e->kind == Kind::Implicit3D || e->kind == Kind::Patch)) continue;
-        if (e->slow && e->kind == Kind::Implicit3D && e->slow->terms() > 200) continue;
+        if ((e->slow && e->kind == Kind::Implicit3D && e->slow->terms() > 200) || e->solid) continue;
         surfaces.push_back(e);
         if (surfaces.size() == 8) break;
     }
@@ -1499,16 +1501,40 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             if (found) drawArrows(graph, item, found->now->arrows, matrix, v, width * 0.6f, colorOf(item, t));
             continue;
         }
-        if (ready && ready->kind == Kind::Extremes) {
+        if (ready && (ready->kind == Kind::Extremes || ready->kind == Kind::Answers)) {
             const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
             if (!item.visible || item.opacity <= 0 || width <= 0 || (item.opacity < 1) != transparent) continue;
             shown_[item.id] = *ready;
             Expression point = item;
             point.kind = Kind::Point;
-            for (const Expression::Found& x : ready->extremes) {
-                const glm::dvec3 far = glm::abs(x.place);
-                if (std::max(far.x, std::max(far.y, far.z)) <= view.range) layers([&] { drawPaths3D(graph, point, {{x.place}}, mvp, range, v, width, colorOf(item, t)); });
+            std::vector<glm::dvec3> places = ready->places;
+            for (const Expression::Found& x : ready->extremes) places.push_back(x.place);
+            std::vector<Path> near;
+            for (const glm::dvec3& p : places) {
+                const glm::dvec3 far = glm::abs(p);
+                if (std::max(far.x, std::max(far.y, far.z)) <= view.range) near.push_back({p});
             }
+            if (!near.empty()) layers([&] { drawPaths3D(graph, point, near, mvp, range, v, width, colorOf(item, t)); });
+            continue;
+        }
+        if (ready && ready->kind == Kind::Stem) {
+            const float width = (item.lineWidth < 0 ? settings.lineWidth : item.lineWidth) * scale;
+            if (!item.visible || item.opacity <= 0 || width <= 0 || (item.opacity < 1) != transparent) continue;
+            shown_[item.id] = *ready;
+            Expression point = item;
+            point.kind = Kind::Point;
+            std::vector<Path> sticks, tips;
+            const glm::dvec3 box(view.range);
+            for (const auto& [from, to] : ready->stems) {
+                if (!std::isfinite(to.x + to.y + to.z)) continue;
+                if (glm::all(glm::lessThanEqual(glm::abs(to), box))) tips.push_back({to});
+                if (item.style.lines) sticks.push_back({from, to});
+            }
+            sticks = clipPaths(sticks, -box, box);
+            layers([&] {
+                if (!sticks.empty()) drawPaths3D(graph, item, sticks, mvp, range, v, 0.8f * width, colorOf(item, t));
+                if (!tips.empty()) drawPaths3D(graph, point, tips, mvp, range, v, 0.9f * width, colorOf(item, t));
+            });
             continue;
         }
         if (ready && ready->kind != Kind::Error && ready->shape && !ready->shape->flat() && item.visible && item.opacity > 0 && (item.opacity < 1) == transparent) {
@@ -1597,6 +1623,14 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             setValues(painter, graph, e);
             glBindTexture(GL_TEXTURE_3D, stored->texture);
             set(painter, "u_cells", 0);
+            set(painter, "u_solid", e.solid ? 1.0f : 0.0f);
+            glm::vec4 open(0);
+            if (item.openAxis >= 0 && std::isfinite(item.openAt)) {      // the half that is nearer to the eye goes away
+                const float place = (float)(item.openAt / view.range), side = view.eye()[item.openAxis] > place ? 1.0f : -1.0f;
+                open[item.openAxis] = side;
+                open.w = side * place;
+            }
+            glUniform4f(at(painter, "u_cut"), open.x, open.y, open.z, open.w);
             set(painter, "u_inverse", glm::inverse(mvp));
             set(painter, "u_pixelAngle", 2.0f * std::tan(glm::radians(settings.fieldOfView * 0.5f)) / (float)std::max(std::min(v.width, v.height), 1));
             glBindVertexArray(quadVao_);
