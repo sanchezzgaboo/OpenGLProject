@@ -503,17 +503,19 @@ std::vector<int> MathField::place(MathCursor c) const {
     return out;
 }
 
+// The nearest place that exists: it can be the one of another formula, or empty when the formula had not been drawn
 MathCursor MathField::find(const std::vector<int>& p) const {
     MathBlock* b = root_.get();
+    if (p.empty()) return {b, size(*b)};
     for (size_t i = 0; i + 2 < p.size(); i += 2) {
-        if (p[i] >= size(*b)) return {b, size(*b)};
+        if (p[i] < 0 || p[i + 1] < 0 || p[i] >= size(*b)) return {b, size(*b)};
         MathItem& item = *b->items[p[i]];
         const int k = p[i + 1];
         MathBlock* next = item.type == Type::Matrix ? (k < (int)item.cells.size() ? item.cells[k].get() : nullptr) : k < 2 ? item.parts[k].get() : nullptr;
         if (!next) return {b, size(*b)};
         b = next;
     }
-    return {b, std::min(p.back(), size(*b))};
+    return {b, std::clamp(p.back(), 0, size(*b))};
 }
 
 void MathField::remember() {

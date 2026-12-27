@@ -134,6 +134,16 @@ int main(int argc, char** argv) {
     for (const auto& [plain, latex] : std::vector<std::pair<const char*, const char*>>{{"d/dx x^2", "\\frac{d}{dx}x^{2}"}, {"d/dt sin(t)", "\\frac{d}{dt}\\sin\\left(t\\right)"}, {"d^2/dx^2 sin(x)", "\\frac{d^{2}}{dx^{2}}\\sin\\left(x\\right)"},
              {"int x dx", "\\int_{ }^{ }xdx"}, {"f'(x)", "f'\\left(x\\right)"}, {"f''(2)", "f''\\left(2\\right)"}, {"d/2", "\\frac{d}{2}"}}) check(plain, MathField(plain).latex(), latex);
     { MathField g; g.type("d/dx"); g.right(); g.type("x^3"); check("typing d/dx", g.latex(), "\\frac{d}{dx}x^{3}"); }
+    // The place of the cursor in another formula, or none, such as after opening a file
+    {
+        const std::vector<const char*> formulas = {"", "x", "\\frac{1}{x^{2}+1}", "\\sqrt[3]{x}", "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}", "\\sum_{n=1}^{5}\\left(n+\\frac{n}{2}\\right)", "\\int_{0}^{t}xdx"};
+        std::vector<std::vector<int>> places = {{}, {0}, {-1}, {99}, {0, 0, 0}, {0, 1, 5}, {0, 7, 0}, {3, 0, 0, 1, 2}, {0, 0}, {-2, 0, 0}, {0, -1, 0}, {1, 1, 1, 1, 1, 1, 1}};
+        for (const char* f : formulas) { MathField g(f); g.end(); places.push_back(g.place()); for (int i = 0; i < 12; i++) { g.left(); places.push_back(g.place()); } }
+        bool good = true;
+        for (const char* f : formulas) for (const auto& p : places) { MathField g(f); g.setPlace(p); g.type("1"); g.backspace(); good = good && g.latex() == MathField(f).latex() && !g.place().empty(); }
+        check("the cursor in a place of another formula", good ? "good" : "different", "good");
+        MathField g("x+1"); g.setPlace({}); g.type("2"); check("without a place it is at the end", g.latex(), "x+12");
+    }
     // The name of any function is drawn as a function: when it is typed, after other letters, before a bracket that exists,
     // when its last letter is written again, and from a file that has only its letters
     for (const std::string& name : functionNames()) {
