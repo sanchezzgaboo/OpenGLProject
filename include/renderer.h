@@ -116,9 +116,12 @@ private:
         std::string wanted;                        // what the Job calculates
         std::shared_ptr<Channel> channel;
         Values shown;                              // without the data
+        std::shared_ptr<const Values> kept;        // the same with them, of a curve. When the view moves most of them are still useful
+        std::string heavy;                         // content that took longer than expected in the window
         unsigned int texture = 0;
         bool used = false;
     };
+    static void upload(Slow& s, std::shared_ptr<Values> v);
     // Points of a curve or triangles of a surface with parameters. A Job calculates them when they take long
     struct Drawing { std::vector<Path> paths; PatchMesh mesh; std::vector<Arrow> arrows; };
     struct Traced {

@@ -1725,7 +1725,7 @@ void Graph::interpretExtremes(Expression& e, const std::vector<NodePtr>& cells, 
     e.extremes.clear();
     bool families = false, singular = false;
     for (const Extreme& x : result->extremes.points) {
-        Expression::Found found{x.type, x.singular, "", "", glm::dvec3(0)};
+        Expression::Found found{x.type, x.singular, "", "", glm::dvec3(0), x.value, x.local};
         bool exact = true;
         std::string place;
         for (size_t i = 0; i < names.size(); i++) {

@@ -135,6 +135,7 @@ The formula of each integral and derivative appears under its line. Click it to 
 - Many integrals, such as the one of `x^x`, do not have a formula with known functions, and there are others that the program cannot find. Then it says so, and an integral with limits is calculated with numbers.
 - Before a formula is shown, its derivative is compared with the function at several points, and a value with limits is compared with the numerical integral. This finds mistakes, but it is not a proof.
 - The formulas can also have `erf`, `erfi`, `erfcx`, `Si`, `Ci`, `Ei`, Bessel functions and elliptic integrals. They can be turned off in Settings, Numbers.
+- The inverse hyperbolic functions are `arcsinh`, `arccosh` and `arctanh`, or `asinh`, `acosh` and `atanh`.
 - `erfcx(x)` is `e^(x^2) (1 - erf(x))`. As two factors, a computer gives 0 from x = 6, because one is very large and the other one is rounded to 0.
 - The limits can be infinite: write `infty`. If the integral does not have a value, the program does not give one.
 - The transforms of Fourier and Laplace have [their own functions](#transforms-and-residues), and they can also be written as integrals. The variable is the letter that is left: with a slider `T`, `F(omega) = int_-infty^infty rect(t/T) e^(-j omega t) dt` gives `2sin(T omega/2)/omega`, and the inverse transform is an integral over `omega`.
@@ -249,7 +250,9 @@ The numbers can be complex, such as `[1, j; -j, 2]`, and they can have sliders a
 
 - In 3D, the curve where two surfaces cross is drawn. This can be turned off in Settings, 3D graph.
 - To see only that curve, make them equal: `2x = (x^2 - y^2)/a` is the line where `z = 2x` and `z = (x^2 - y^2)/a` cross, and `f(x, y) = g(x, y)` also works. The button **Line** under it changes to the surface with all the points where both sides are equal. Equations such as `y = x^2` and `x^2 + y^2 = 9` are always surfaces.
-- Restrictions can also be inequalities: `lagrange(x^2 + 2y^2, x^2 + y^2 <= 1)`.
+- Restrictions can also be inequalities: `lagrange(x^2 + 2y^2, x^2 + y^2 <= 1)`. Then the program searches at the border, at the corners and also inside, where the gradient of the function is zero and `lambda = 0`. With `=`, only the points of the curve count. Without restrictions, use `extrema(f)`.
+- The points where the gradients are parallel are only candidates. The program calculates the function at all of them, and also at hundreds of other places that satisfy the restrictions. **Maximum** and **Minimum** are the largest and the smallest value of all, and the ones that are only better than the places near them are a **Local maximum** or a **Local minimum**. For example, `x^3 - 3x` only has local ones. The value is written beside each point of the graph.
+- The extremes are of the function, which is not always the height. On the curve where `x^2 + y^2 = 4` and `x + z = 1` cross, `lagrange(z, ...)` gives its highest and its lowest point, but `x + y + z` is the same as `1 + y` there, so its extremes are at the sides.
 - The direction of a flux depends on the order of the parameters of the surface. In a closed surface with `oiint` it is always to the outside.
 
 ### Formula, numbers or a theorem
@@ -963,6 +966,8 @@ The program avoids work before trying to do it faster:
 - **Elliptic integrals** use the arithmetic-geometric mean and the methods of Carlson, which need a few steps instead of an integral.
 - **Long sums run in the background** (`background.cpp`). Sums with more terms than the graphics card can do in one frame are calculated by the processor, with all its cores, in blocks of 256 terms, and a sketch is shown before the final curve. These threads only use the time that nothing else needs. A calculation that nobody needs now, for example because the graph moved, is cancelled.
 - **Sums that are geometric series have a formula** (`series.cpp`), see below.
+- **Sums of waves are polynomials** (`tape.cpp`). In any Fourier series the angle grows with n, so the terms are `c(n) z^n`, with `z = e^(j w x)`. The coefficients are calculated once, also when they are integrals or complex numbers, and then each term is one product and one addition of complex numbers, for 12 points at the same time (the method of Horner). Where a restriction such as `{-3 < x < 3}` leaves the function without a value, nothing is calculated.
+- **A short calculation is done in the same frame**, so the curve moves with the axes. When the view moves, the points that were already calculated stay, and only the new ones at the border are needed.
 - **Every other calculation has a limit of work.** If a constant or a coefficient passes it, about 0.02 s, it also continues in the background.
 - **Expensive surfaces keep their heights** in a texture, so turning them does not calculate them again.
 
@@ -981,7 +986,7 @@ These are milliseconds for each image of 1500x900, measured on a laptop with a R
 
 "Before" is the version without these changes, while moving. A simple surface takes a little more while it moves, because its image is also stored.
 
-On the same laptop, `y = sum_(n=1)^500000 sin(n x)/n` takes about 3 s in a window of 1600x880, and its points of interest some seconds more. With 5000000 terms the window always answered in less than 10 ms while the curve was loading.
+On the same laptop, `y = sum_(n=1)^500000 sin(n x)/n` takes about 1 s in a window of 1600x880, and its points of interest some seconds more. With 5000000 terms the window always answered in less than 10 ms while the curve was loading.
 
 ### Pulses with a high frequency
 

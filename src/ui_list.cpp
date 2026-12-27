@@ -413,6 +413,7 @@ void UI::solutionRow(const Expression& e, const std::string& latex, const char* 
     const MathView view = mathView();
     float size = formulaSize() * 0.92f;
     view.layout(f.solution, size);
+    if (which == 0 && f.solution.root().width > 4 * width) return;     // only its start would be seen, such as the bar of an absolute value
     // A long one is smaller, until it is difficult to read
     if (const float w = f.solution.root().width; w > width) { size *= std::max(width / w, 0.72f); view.layout(f.solution, size); }
     const MathBlock& b = f.solution.root();
@@ -626,7 +627,8 @@ bool UI::row(int index, float width) {
         const Expression::Found& x = e.extremes[i];
         ImGui::SetCursorPosX(side + 9 * scale_);
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        const float text = 100 * scale_, r = 4.5f * scale_;
+        const bool local = std::any_of(e.extremes.begin(), e.extremes.end(), [](const auto& f) { return f.local; });
+        const float text = (local ? 134 : 100) * scale_, r = 4.5f * scale_;
         ImGui::SetCursorPosX(side + text);
         solutionRow(e, x.text, "", 2 + 2 * (int)i, width - side - text - 20 * scale_);
         const ImVec2 c = {p.x + r, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) / 2};
@@ -634,8 +636,7 @@ bool UI::row(int index, float width) {
         if (x.type == Extreme::Maximum) list->AddTriangleFilled({c.x, c.y - r}, {c.x + r, c.y + r}, {c.x - r, c.y + r}, ink);
         else if (x.type == Extreme::Minimum) list->AddTriangleFilled({c.x, c.y + r}, {c.x - r, c.y - r}, {c.x + r, c.y - r}, ink);
         else list->AddCircleFilled(c, 0.7f * r, ink);
-        static const char* const names[] = {"Maximum", "Minimum", "Saddle", "Point"};
-        list->AddText({p.x + 14 * scale_, c.y - ImGui::GetTextLineHeight() / 2}, color(t.dimText), names[x.type]);
+        list->AddText({p.x + 14 * scale_, c.y - ImGui::GetTextLineHeight() / 2}, color(t.dimText), x.name().c_str());
         if (!x.multipliers.empty()) { ImGui::SetCursorPosX(side + text); solutionRow(e, x.multipliers, "", 3 + 2 * (int)i, width - side - text - 20 * scale_); }
         ImGui::SetCursorPosX(side);
         ImGui::Dummy({1, 3 * scale_});

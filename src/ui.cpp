@@ -736,12 +736,10 @@ void UI::labels2D() {
     if (!settings.trace || overPoint_) return;
     if (io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x) return;
     const glm::dvec2 m = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_);
-    Values values = graph.constants;
-    values["x"] = m.x;
     for (const Expression& e : graph.expressions) {
         if (e.kind != Kind::CurveY || !e.visible) continue;
-        Budget budget(300000);                         // in each frame
-        const double v = evaluate(e.function, values, graph.functions);
+        double v;
+        curveValues(e, &m.x, 1, &v);                    // in each frame
         const double d = std::fabs(v - m.y) / view2D.unitsPerPixel.y;
         if (std::isfinite(v) && d < bestDistance) { best = &e; bestDistance = d; bestX = m.x; bestY = v; }
     }
@@ -807,6 +805,16 @@ bool UI::traceShape(const Expression& e, glm::dvec2 mouse, double& distance, glm
     return found;
 }
 
+// What it is, and the value of the function, beside the point. Many of them would hide the graph
+void UI::extremeLabel(ImDrawList* list, const Expression& e, const Expression::Found& x, ImVec2 p) const {
+    if (e.extremes.size() > 8 || x.type == Extreme::Unknown) return;
+    double largest = 1;                              // with it, a zero with the rounding of the others is written as 0
+    for (const Expression::Found& f : e.extremes) largest = std::max(largest, std::fabs(f.value));
+    char value[40];
+    std::snprintf(value, sizeof value, " %.4g", std::fabs(x.value) < 1e-9 * largest && !x.text.empty() && x.text[0] == '0' ? 0.0 : x.value);
+    label(list, {p.x + 9 * scale_, p.y + 3 * scale_}, x.name() + value, theme_);
+}
+
 // The points of the list. The ones with numbers or sliders can be moved
 void UI::points2D() {
     ImDrawList* list = ImGui::GetBackgroundDrawList();
@@ -824,6 +832,7 @@ void UI::points2D() {
         const float thick = (e.lineWidth < 0 ? settings.lineWidth : e.lineWidth) * dpi_;
         const glm::dvec2 p = glm::clamp(view2D.toPixel(glm::dvec2(x.place), area_), -1e5, 1e5);
         list->AddCircleFilled({(float)p.x, (float)p.y}, thick * 1.9f, color(colorOf(e, theme_), e.opacity));
+        extremeLabel(list, e, x, {(float)p.x, (float)p.y});
         if (const double d = glm::distance(p, mouse); inside && !dragging_ && d < closest) { closest = d; over = &e; extreme = glm::dvec2(x.place); }
     }
     if (over) pointLabel(list, extreme, colorOf(*over, theme_), true);
@@ -844,6 +853,28 @@ void UI::points2D() {
     overPoint_ = true;
     if (Graph::movable(graph, *near, 0) || Graph::movable(graph, *near, 1)) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     pointLabel(list, glm::dvec2(near->place), colorOf(*near, theme_), true);
+}
+
+void UI::curveValues(const Expression& e, const double* at, int count, double* values) const {
+    std::fill_n(values, count, NAN);
+    const std::string name = e.kind == Kind::CurveX ? "y" : "x";
+    try {
+        Budget budget(300000 * (1 + count / 4));
+        std::shared_ptr<const LongFunction> f = e.slow;
+        if (!f && e.terms > 20) {                      // the coefficients of a series stay calculated
+            auto& [version, known] = measured_[e.id];
+            if (!known || version != graph.version()) {
+                if (measured_.size() > 100) { measured_.clear(); return; }
+                known = LongFunction::build(e.function, graph.constants, graph.functions, {name}, -1);
+                version = graph.version();
+            }
+            f = known;
+        }
+        if (f) { f->run(&at, count, values); return; }
+        Values all = graph.constants;
+        for (int i = 0; i < count; i++) { all[name] = at[i]; values[i] = evaluate(e.function, all, graph.functions); }
+    } catch (const TooHeavy&) {}
+    catch (const ExpressionError&) {}
 }
 
 int UI::curveAt(glm::dvec2 mouse) const {
@@ -869,11 +900,13 @@ int UI::curveAt(glm::dvec2 mouse) const {
         }
         const int along = e.kind == Kind::CurveY ? 0 : 1, across = 1 - along;
         glm::dvec2 before(NAN);
+        double places[2 * N + 1], heights[2 * N + 1];
+        for (int i = 0; i <= 2 * N; i++) places[i] = glm::mix(low[along], high[along], (double)i / (2 * N));
+        curveValues(e, places, 2 * N + 1, heights);
         for (int i = 0; i <= 2 * N; i++) {
             glm::dvec2 p;
-            p[along] = glm::mix(low[along], high[along], (double)i / (2 * N));
-            values[along ? "y" : "x"] = p[along];
-            p[across] = evaluate(e.function, values, graph.functions);
+            p[along] = places[i];
+            p[across] = heights[i];
             const glm::dvec2 q = view2D.toPixel(p, area_) - mouse, step = q - before;
             // Distance to the segment between two places, so the steep curves also work
             double d = glm::length(q);
@@ -975,6 +1008,8 @@ void UI::labels3D() {
         const ImVec2 q = project(p), size = ImGui::CalcTextSize(s.c_str());
         label(list, {q.x - size.x / 2, q.y - size.y / 2}, s, t);
     };
+    for (const Expression& e : graph.expressions) if (e.kind == Kind::Extremes && e.visible) for (const Expression::Found& f : e.extremes)
+        if (const glm::dvec3 p = f.place / (double)view3D.range; std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(p.z)}) <= 1) extremeLabel(list, e, f, project(glm::vec3(p)));
     if (!settings.numbers3D || gas()) return;
     // Numbers on the edges of the box that the surfaces do not cover
     glm::vec3 eye = view3D.eye();

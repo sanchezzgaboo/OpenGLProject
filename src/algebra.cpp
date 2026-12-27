@@ -439,7 +439,7 @@ static bool startsNegative(Ex e) {
 }
 
 Ex call(std::string f, std::vector<Ex> args) {
-    static const std::map<std::string, std::string> names = {{"arcsin", "asin"}, {"arccos", "acos"}, {"arctan", "atan"}, {"real", "re"}, {"imag", "im"}};
+    static const std::map<std::string, std::string> names = {{"arcsin", "asin"}, {"arccos", "acos"}, {"arctan", "atan"}, {"arcsinh", "asinh"}, {"arccosh", "acosh"}, {"arctanh", "atanh"}, {"real", "re"}, {"imag", "im"}};
     if (const auto it = names.find(f); it != names.end()) f = it->second;
     for (Ex a : args) if (a->form == Form::Undefined) return a;
     const Ex a = args[0];
@@ -500,7 +500,7 @@ Ex call(std::string f, std::vector<Ex> args) {
         if (const Rational c = coefficient(a, &rest); c != ONE) return mul({num(c), call(f, {rest})});
         return make(Form::Call, args, f);
     }
-    const bool odd = f == "sin" || f == "tan" || f == "sinh" || f == "tanh" || f == "asin" || f == "atan" || f == "erf" || f == "sign" || f == "cbrt" || f == "Si" || f == "erfi";
+    const bool odd = f == "sin" || f == "tan" || f == "sinh" || f == "tanh" || f == "asin" || f == "atan" || f == "asinh" || f == "atanh" || f == "erf" || f == "sign" || f == "cbrt" || f == "Si" || f == "erfi";
     const bool even = f == "cos" || f == "cosh" || f == "abs";
     if ((odd || even) && startsNegative(a)) { const Ex r = call(f, {negative(a)}); return odd ? negative(r) : r; }
     if (a->is(0)) {
@@ -734,6 +734,9 @@ static Ex derivativeOf(Ex e, const std::string& x) {
     if (f == "tanh") return inner(power(call("cosh", {u}), num(-2)));
     if (f == "asin") return inner(power(minus(one, square), num({-1, 2})));
     if (f == "acos") return inner(negative(power(minus(one, square), num({-1, 2}))));
+    if (f == "asinh") return inner(power(plus(square, one), num({-1, 2})));
+    if (f == "acosh") return inner(over(power(minus(u, one), num({-1, 2})), power(plus(u, one), num({1, 2}))));
+    if (f == "atanh") return inner(power(minus(one, square), num(-1)));
     if (f == "atan" && !v) return inner(power(plus(one, square), num(-1)));
     if (f == "atan") return over(minus(times(v, d(u)), times(u, d(v))), plus(square, power(v, num(2))));
     if (f == "ln") {

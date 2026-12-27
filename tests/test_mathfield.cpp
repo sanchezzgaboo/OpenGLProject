@@ -134,6 +134,48 @@ int main(int argc, char** argv) {
     for (const auto& [plain, latex] : std::vector<std::pair<const char*, const char*>>{{"d/dx x^2", "\\frac{d}{dx}x^{2}"}, {"d/dt sin(t)", "\\frac{d}{dt}\\sin\\left(t\\right)"}, {"d^2/dx^2 sin(x)", "\\frac{d^{2}}{dx^{2}}\\sin\\left(x\\right)"},
              {"int x dx", "\\int_{ }^{ }xdx"}, {"f'(x)", "f'\\left(x\\right)"}, {"f''(2)", "f''\\left(2\\right)"}, {"d/2", "\\frac{d}{2}"}}) check(plain, MathField(plain).latex(), latex);
     { MathField g; g.type("d/dx"); g.right(); g.type("x^3"); check("typing d/dx", g.latex(), "\\frac{d}{dx}x^{3}"); }
+    // The name of any function is drawn as a function: when it is typed, after other letters, before a bracket that exists,
+    // when its last letter is written again, and from a file that has only its letters
+    for (const std::string& name : functionNames()) {
+        if (name == "sqrt" || name == "cbrt" || name == "sqrtm") continue;                   // they change into a root
+        const std::set<std::string> latex = {"sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "exp", "ln", "log", "min", "max", "arg"};
+        const bool isShort = name.size() > 3 && name[0] == 'a' && latex.count(name.substr(1));      // a sin(x), as in Desmos
+        const std::string word = isShort ? "a\\" + name.substr(1) : latex.count(name) ? "\\" + name : "\\operatorname{" + name + "}", all = word + "\\left(x\\right)";
+        const auto same = [&](const std::string& what, const std::string& got, const std::string& expected) { check(name + " " + what, got, expected); check(name + " " + what + ", read again", MathField(got).latex(), got); };
+        MathField g;
+        g.type(name + "(x)");                   same("typed", g.latex(), all);
+        g.set("(x)"); g.home(); g.type(name);   same("before a bracket", g.latex(), all);
+        g.set(""); g.type("w" + name + "(x)");  same("after a letter", g.latex(), "w" + all);
+        g.set(""); g.type("infourier" + name + "(x)"); check(name + " is a word there", g.latex().size() >= all.size() ? g.latex().substr(g.latex().size() - all.size()) : "", all);
+        g.set(""); g.type(name + "(x)"); g.home(); for (int i = isShort ? 2 : 1; i > 0; i--) g.right(); g.backspace(); g.type(name.substr(name.size() - 1)); same("written again", g.latex(), all);
+        if (!isShort) check(name + " in letters", MathField(name + "\\left(x\\right)").latex(), all);
+        g.set(""); g.type("2" + name + "(" + name + "(x))"); same("inside of itself", g.latex(), "2" + word + "\\left(" + all + "\\right)");
+    }
+    for (const auto& [text, latex] : std::vector<std::pair<const char*, const char*>>{{"step", "\\operatorname{step}"}, {"fourier", "\\operatorname{fourier}"}, {"erf", "erf"}, {"pin", "\\pi n"}, {"pinv", "\\pi nv"}, {"2pinx", "2\\pi nx"}, {"fourierf", "\\operatorname{fourier}f"},
+             {"infourier", "in\\operatorname{fourier}"}, {"asinc(x)", "a\\operatorname{sinc}\\left(x\\right)"}, {"sinc^2}(x)", "\\operatorname{sinc}^{2}\\left(x\\right)"}, {"erf^2}(x)", "\\operatorname{erf}^{2}\\left(x\\right)"},
+             {"arcsinh(x)", "\\operatorname{arcsinh}\\left(x\\right)"}, {"inv[1,2]", "\\operatorname{inv}\\begin{bmatrix}1&2\\end{bmatrix}"}, {"v_step", "v_{step}"}, {"imx", "imx"}, {"laplacian f", "\\operatorname{laplacian}f"}}) {
+        MathField g;
+        for (const char c : std::string(text)) if (c == '}') g.right(); else g.type(std::string(1, c));
+        check(std::string("typing ") + text, g.latex(), latex);
+        check(std::string("reading ") + latex, MathField(latex).latex(), latex);
+    }
+    { MathField g; g.type("sinh"); g.backspace(); check("sinh without its h", g.latex(), "\\sin"); g.set("sixn"); g.left(); g.backspace(); check("sin without a letter in the middle", g.latex(), "\\sin"); }
+    { MathField g; g.type("inv(A)"); g.home(); g.right(); g.right(); g.backspace(); check("a name without its bracket", g.latex(), "invA"); }
+    for (int seed = 0; seed < 4000; seed++) {          // the parser and the editor find the same names
+        const std::vector<std::string> names = functionNames();
+        unsigned r = seed * 2654435761u + 7;
+        const auto next = [&](unsigned n) { r = r * 1664525u + 1013904223u; return (r >> 12) % n; };
+        MathField g;
+        for (int i = 0; i < 6; i++) {
+            const unsigned k = next(8);
+            if (k < 3) { const std::string& name = names[next((unsigned)names.size())]; if (name != "sqrt" && name != "cbrt") g.type(name); }
+            else if (k == 3) g.type(std::string(1, (char)('a' + next(26))));
+            else if (k == 4) g.type("("); else if (k == 5) g.left(); else if (k == 6) g.backspace(); else g.remove();
+        }
+        const std::string text = g.latex();
+        checks++;
+        if (MathField(text).latex() != text) { failures++; std::cout << "FAILED: random names\n   " << text << "\n   " << MathField(text).latex() << '\n'; break; }
+    }
     // Vectors and matrices
     const auto typed = [](const char* text, const char* latex) { MathField g; g.type(text); check(std::string("typing ") + text, g.latex(), latex); };
     typed("[1,2;3,4]+1", "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}+1");

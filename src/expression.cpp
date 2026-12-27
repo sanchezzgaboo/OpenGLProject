@@ -49,6 +49,10 @@ Complex arctangent(const Complex& a) {
     const Complex r = logarithm(1.0 - timesJ(a)) - logarithm(1.0 + timesJ(a));
     return {-r.imag() / 2, r.real() / 2};
 }
+// The hyperbolic ones: asin(jz) = j asinh(z)
+Complex hyperbolicArcsine(const Complex& a) { const Complex r = arcsine(timesJ(a)); return {r.imag(), -r.real()}; }
+Complex hyperbolicArccosine(const Complex& a) { return logarithm(a + root(a - 1.0) * root(a + 1.0)); }
+Complex hyperbolicArctangent(const Complex& a) { const Complex r = arctangent(timesJ(a)); return {r.imag(), -r.real()}; }
 
 // Symmetric elliptic integrals, with the duplication method of B. C. Carlson, "Numerical
 // computation of real or complex elliptic integrals", 1995. Each step divides by 4 the
@@ -275,6 +279,9 @@ const Builtin BUILTINS[] = {
     {"sinh", "sinh", 1, 1, REAL { return std::sinh(a); }, "c_sinh", COMPLEX { return std::sinh(a); }},
     {"cosh", "cosh", 1, 1, REAL { return std::cosh(a); }, "c_cosh", COMPLEX { return std::cosh(a); }},
     {"tanh", "m_tanh", 1, 1, REAL { return std::tanh(a); }, "c_tanh", COMPLEX { return std::tanh(a); }},
+    {"asinh", "m_asinh", 1, 1, REAL { return std::asinh(a); }, "c_asinh", hyperbolicArcsine}, {"arcsinh", "m_asinh", 1, 1, REAL { return std::asinh(a); }, "c_asinh", hyperbolicArcsine},
+    {"acosh", "m_acosh", 1, 1, REAL { return std::acosh(a); }, "c_acosh", hyperbolicArccosine}, {"arccosh", "m_acosh", 1, 1, REAL { return std::acosh(a); }, "c_acosh", hyperbolicArccosine},
+    {"atanh", "m_atanh", 1, 1, REAL { return std::atanh(a); }, "c_atanh", hyperbolicArctangent}, {"arctanh", "m_atanh", 1, 1, REAL { return std::atanh(a); }, "c_atanh", hyperbolicArctangent},
     {"exp", "exp", 1, 1, REAL { return std::exp(a); }, "c_exp", COMPLEX { return std::exp(a); }},
     {"ln", "m_ln", 1, 1, REAL { return std::log(a); }, "c_ln", COMPLEX { return logarithm(a); }},
     {"log", "m_log", 1, 2, REAL { return std::log10(a); }, "c_log", COMPLEX { return logarithm(a) / std::log(10.0); }},
@@ -428,24 +435,36 @@ std::string symbolsToLatex(std::string s) {
     return s;
 }
 
+std::vector<std::string> functionNames() {
+    std::vector<std::string> names(VECTOR_WORDS);
+    for (const Builtin& b : BUILTINS) names.push_back(b.name);
+    return names;
+}
+
 std::string knownWord(const std::string& s, size_t i) {
     std::string best;
     auto test = [&](const std::string& word, const char* next) {
         if (word.size() <= best.size() || s.compare(i, word.size(), word) != 0) return;
         if (next) {   // im(x) is a function, but im x is i times m times x
-            const size_t after = s.find_first_not_of(' ', i + word.size());
-            if (after == std::string::npos ? !isLoop(word) : !std::strchr(next, s[after])) return;
+            size_t after = s.find_first_not_of(' ', i + word.size());
+            if (after != std::string::npos && s.compare(after, 5, "\\left") == 0) after += 5;     // not normalized yet
+            if (after == std::string::npos ? !isLoop(word) : after == s.size() || !std::strchr(next, s[after])) return;
         }
         best = word;
     };
-    static const std::set<std::string> strict = {"re", "im", "real", "imag", "arg", "conj", "fact", "erf", "erfi", "erfcx", "Si", "Ci", "Ei", "step", "rect", "sinc"};
-    for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : nullptr);
+    // The short ones can also be a product of letters. Nobody multiplies the letters of "fourier"
+    static const std::set<std::string> strict = {"re", "im", "arg", "fact", "Si", "Ci", "Ei"}, powers = {"erf", "erfi", "erfcx"},
+        whole = {"grad", "div", "curl", "det", "laplacian", "transpose", "eigenvalues", "eigenvectors", "singular", "identity", "jacobian", "hessian", "vector",
+                 "lagrange", "extrema", "laplace", "invlaplace", "fourier", "invfourier", "residue"};
+    for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : powers.count(b.name) ? "({^" : nullptr);
     for (const char* loop : LOOPS) test(loop, isIntegral(loop) ? nullptr : "(_");     // an integral can have no limits
-    for (const std::string& word : VECTOR_WORDS) test(word, FREE_WORDS.count(word) ? nullptr : "({");
+    for (const std::string& word : VECTOR_WORDS) test(word, whole.count(word) ? nullptr : "({[");
     test("nabla", nullptr);
     test("frac", "{(");
     test("infty", nullptr); test("infinity", nullptr);
     for (const std::string& letter : GREEK_LETTERS) test(letter, nullptr);
+    // a sinc(x) is not asin(c x)
+    if ((best == "asin" || best == "acos" || best == "atan") && knownWord(s, i + 1).size() >= best.size()) best.clear();
     return best;
 }
 
@@ -1058,6 +1077,7 @@ private:
                 if (position != end) throw ExpressionError("Unexpected \"" + peek().text + "\"");
                 position = end + 2;
             } else {
+                absDepth_ = saved;                       // the body has no end, so in |sum_(n=1)^3 n| the last bar closes the first one
                 body = inside([&] { return product(); });
             }
         }
@@ -2708,7 +2728,7 @@ private:
         }
         if (!first.complex()) {
             const bool root = n.name == "sqrt" || n.name == "ln" || n.name == "log";
-            const bool arc = n.name == "asin" || n.name == "arcsin" || n.name == "acos" || n.name == "arccos";
+            const bool arc = n.name == "asin" || n.name == "arcsin" || n.name == "acos" || n.name == "arccos" || !std::strcmp(b.glsl, "m_acosh") || !std::strcmp(b.glsl, "m_atanh");
             if (arc || (root && !notNegative(n.args[0], locals))) return {b.glslComplex + ("(vec2(" + first.text + ", 0.0))"), Partial, first.terms};
         }
         if (!b.glslComplex && b.complex && first.type == Full) throw NeedsProcessor(n.name + " of a complex number cannot be used in an equation in 3D nor in a color");
@@ -3113,6 +3133,9 @@ float m_atan(float a, float b) { return atan(a, b); }
 // Some cards divide with a small error, and then 6/3 is less than 2
 float m_mod(float a, float b) { float r = mod(a, b); return abs(r - b) <= 3e-7 * max(abs(a), abs(b)) ? 0.0 : r; }
 float m_tanh(float a) { return tanh(clamp(a, -20.0, 20.0)); }
+float m_asinh(float a) { float b = abs(a); return sign(a) * (b < 0.1 ? b * (1.0 - b * b * (1.0 / 6.0 - b * b * 0.075)) : log(b + sqrt(b * b + 1.0))); }
+float m_acosh(float a) { return a < 1.0 ? m_nan() : log(a + sqrt(a * a - 1.0)); }
+float m_atanh(float a) { return abs(a) >= 1.0 ? m_nan() : abs(a) < 0.1 ? a * (1.0 + a * a * (1.0 / 3.0 + a * a * 0.2)) : 0.5 * log((1.0 + a) / (1.0 - a)); }
 float m_sec(float a) { return 1.0 / cos(a); }
 float m_csc(float a) { return 1.0 / sin(a); }
 float m_cot(float a) { return cos(a) / sin(a); }
@@ -3174,6 +3197,10 @@ vec2 c_asin(vec2 a) {
     return side * vec2(r.y, -r.x);
 }
 vec2 c_acos(vec2 a) { return a.y == 0.0 && abs(a.x) <= 1.0 ? vec2(acos(a.x), 0.0) : vec2(1.570796327, 0.0) - c_asin(a); }
+vec2 c_atan(vec2 a);
+vec2 c_asinh(vec2 a) { vec2 r = c_asin(vec2(-a.y, a.x)); return vec2(r.y, -r.x); }
+vec2 c_acosh(vec2 a) { return c_ln(a + c_mul(c_sqrt(a - vec2(1.0, 0.0)), c_sqrt(a + vec2(1.0, 0.0)))); }
+vec2 c_atanh(vec2 a) { vec2 r = c_atan(vec2(-a.y, a.x)); return vec2(r.y, -r.x); }
 vec2 c_atan(vec2 a) {
     vec2 r = c_ln(vec2(1.0 + a.y, -a.x)) - c_ln(vec2(1.0 - a.y, a.x));
     return 0.5 * vec2(-r.y, r.x);

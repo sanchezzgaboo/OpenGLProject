@@ -245,6 +245,10 @@ private:
     void points2D();
     bool traceShape(const Expression& e, glm::dvec2 mouse, double& distance, glm::dvec2& place) const;   // nearest point of a curve with a parameter
     int curveAt(glm::dvec2 mouse) const;  // id of the nearest one, or 0
+    void extremeLabel(ImDrawList* list, const Expression& e, const Expression::Found& x, ImVec2 p) const;
+    // Values of a curve that is a function, also when it has thousands of terms. NaN where it has none, or when it takes too long
+    void curveValues(const Expression& e, const double* at, int count, double* values) const;
+    mutable std::map<int, std::pair<long, std::shared_ptr<const LongFunction>>> measured_;       // of curveValues, by the version of the graph
     JobPtr jobOf(const Expression& e) const;
     void pointLabel(ImDrawList* list, glm::dvec2 point, glm::vec3 color, bool exact);
     void labels3D();

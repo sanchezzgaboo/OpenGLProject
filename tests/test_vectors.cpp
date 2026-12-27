@@ -89,15 +89,24 @@ static void arrows(const std::vector<std::string>& texts, const std::vector<std:
     passed(good, texts, got);
 }
 
-struct Known { double value; int type; glm::dvec3 place; };
-static void extremes(const std::vector<std::string>& texts, const std::vector<Known>& known, bool is3D = false) {
+struct Known { double value; int type; glm::dvec3 place; int local = -1; };       // local: 1 when there are better values in other places. -1: not checked
+// which: the line, or the last one with -1, and with -2 there can also be other extremes
+static void extremes(const std::vector<std::string>& texts, const std::vector<Known>& known, bool is3D = false, int which = -1) {
     const Graph g = graphOf(texts, is3D);
-    const Expression& e = g.expressions.back();
-    bool good = e.kind == Kind::Extremes && e.extremes.size() == known.size();
+    const Expression& e = which < 0 ? g.expressions.back() : g.expressions[which];
+    bool good = e.kind == Kind::Extremes && (which == -2 ? e.extremes.size() >= known.size() : e.extremes.size() == known.size());
     std::string got = e.error;
-    for (const auto& x : e.extremes) got += " [" + std::to_string(x.type) + " " + x.text + "]";
-    for (const Known& k : known) good = good && std::any_of(e.extremes.begin(), e.extremes.end(), [&](const auto& x) { return x.type == k.type && glm::distance(x.place, k.place) < 1e-7; });
+    for (const auto& x : e.extremes) got += " [" + x.name() + " " + x.text + "]";
+    for (const Known& k : known) good = good && std::any_of(e.extremes.begin(), e.extremes.end(), [&](const auto& x) { return x.type == k.type && (k.local < 0 || x.local == (k.local == 1)) && std::fabs(x.value - k.value) < 1e-9 * (1 + std::fabs(k.value)) && glm::distance(x.place, k.place) < 1e-7; });
     passed(good, texts, got);
+}
+
+// The multipliers of the point at a place
+static void multipliers(const std::vector<std::string>& texts, glm::dvec3 place, const std::string& expected) {
+    const Graph g = graphOf(texts, false);
+    std::string got = "no point";
+    for (const auto& x : g.expressions.back().extremes) if (glm::distance(x.place, place) < 1e-7) got = x.multipliers;
+    passed(got == expected, texts, got);
 }
 
 // length: of all the curves, 0 when it is not known, or -1 when there is no curve
@@ -268,6 +277,23 @@ int main(int count, char** arguments) {
     extremes({"extrema(x^3-3x)"}, {{2, 0, {-1, 2, 0}}, {-2, 1, {1, -2, 0}}}); extremes({"f(x,y)=x^4+y^4-4x y+1", "extrema(f)"}, {{1, 2, {0, 0, 0}}, {-1, 1, {1, 1, 0}}, {-1, 1, {-1, -1, 0}}});
     extremes({"lagrange(x^2+2y^2, x^2+y^2<=1)"}, {{2, 0, {0, 1, 0}}, {2, 0, {0, -1, 0}}, {1, 2, {1, 0, 0}}, {1, 2, {-1, 0, 0}}, {0, 1, {0, 0, 0}}}); extremes({"extrema(x^2+y^2, x^2+y^2<1)"}, {{0, 1, {0, 0, 0}}});
     extremes({"lagrange(x, y^2=x^3)"}, {{0, 1, {0, 0, 0}}}); extremes({"extrema(x^4+y^4)"}, {{0, 1, {0, 0, 0}}}); extremes({"extrema(x^3-3x y^2)"}, {{0, 2, {0, 0, 0}}}); extremes({"lagrange(e^(x y), x^3+y^3=16)"}, {{std::exp(4.0), 0, {2, 2, 0}}});
+    // The largest and the smallest value of all the solutions, and the ones that are only better than the places near them
+    extremes({"lagrange(z, x^2+y^2=4, x+z=1)"}, {{3, 0, {-2, 0, 3}, 0}, {-1, 1, {2, 0, -1}, 0}}, true);
+    extremes({"lagrange(a x+b y+z, x^2+y^2=4, x+z=1)", "a=1", "b=1"}, {{3, 0, {0, 2, 1}, 0}, {-1, 1, {0, -2, 1}, 0}}, true, 0);
+    extremes({"lagrange((x-1)^2+y^2, x^2/9+y^2/4=1)"}, {{16, 0, {-3, 0, 0}, 0}, {4, 0, {3, 0, 0}, 1}, {3.2, 1, {1.8, 1.6, 0}, 0}, {3.2, 1, {1.8, -1.6, 0}, 0}});
+    extremes({"extrema(x^3-3x)"}, {{2, 0, {-1, 2, 0}, 1}, {-2, 1, {1, -2, 0}, 1}});                                  // it has no largest value
+    extremes({"lagrange(x+y, x y=1)"}, {{2, 1, {1, 1, 0}, 1}, {-2, 0, {-1, -1, 0}, 1}});                              // the maximum is smaller than the minimum
+    extremes({"extrema(x^4-2x^2+x/4)"}, {{-1.2537912372204691, 1, {-1.0298959850506604, -1.2537912372204691, 0}, 0}}, false, -2);
+    extremes({"extrema(e^(-x^2))"}, {{1, 0, {0, 1, 0}, 0}}); extremes({"extrema(sin(x), x>=0, x<=20)"}, {{1, 0, {PI / 2, 1, 0}, 0}, {-1, 1, {3 * PI / 2, -1, 0}, 0}}, false, -2);
+    extremes({"lagrange(x^2+2y^2, x^2+y^2<=1)"}, {{2, 0, {0, 1, 0}, 0}, {0, 1, {0, 0, 0}, 0}}, false, -2);
+    // Inside of a region, at its border and at its corners
+    extremes({"lagrange((x-1)^2+y^2, x^2+y^2=4)"}, {{9, 0, {-2, 0, 0}, 0}, {1, 1, {2, 0, 0}, 0}}); extremes({"lagrange((x-1)^2+y^2, x^2+y^2<=4)"}, {{9, 0, {-2, 0, 0}, 0}, {1, 2, {2, 0, 0}, 0}, {0, 1, {1, 0, 0}, 0}});
+    extremes({"lagrange((x-1)^2+(y-1)^2, x>=0, y>=0, x+y<=4)"}, {{10, 0, {4, 0, 0}, 0}, {10, 0, {0, 4, 0}, 0}, {2, 0, {0, 0, 0}, 1}, {0, 1, {1, 1, 0}, 0}}, false, -2);
+    extremes({"lagrange(x^2+2y^2-x, x^2+y^2<=1)"}, {{2.25, 0, {-0.5, std::sqrt(0.75), 0}, 0}, {2.25, 0, {-0.5, -std::sqrt(0.75), 0}, 0}, {-0.25, 1, {0.5, 0, 0}, 0}}, false, -2);
+    extremes({"lagrange(x+y+z, x^2+y^2+z^2<=3, x>=-5)"}, {{3, 0, {1, 1, 1}, 0}, {-3, 1, {-1, -1, -1}, 0}}, true);
+    multipliers({"lagrange((x-1)^2+y^2, x^2+y^2<=4)"}, {1, 0, 0}, "\\lambda=0"); multipliers({"lagrange((x-1)^2+y^2, x^2+y^2<=4)"}, {-2, 0, 0}, "\\lambda=\\frac{3}{2}");
+    multipliers({"lagrange((x-1)^2+(y-1)^2, x>=0, y>=0, x+y<=4)"}, {1, 1, 0}, "\\lambda_{1}=0,\\lambda_{2}=0,\\lambda_{3}=0");
+    multipliers({"lagrange((x-1)^2+(y-1)^2, x>=0, y>=0, x+y<=4)"}, {4, 0, 0}, "\\lambda_{1}=0,\\lambda_{2}=8,\\lambda_{3}=6");
     extremes({"lagrange(x, x^2=-1)"}, {}); extremes({"a=3", "lagrange(x+y, x^2/a^2+y^2=1)"}, {{std::sqrt(10.0), 0, {9 / std::sqrt(10.0), 1 / std::sqrt(10.0), 0}}, {-std::sqrt(10.0), 1, {-9 / std::sqrt(10.0), -1 / std::sqrt(10.0), 0}}});
     error({"lagrange((1,2), x=1)"}); error({"L=lagrange(x y, x^2+y^2=8)"}); error({"lagrange(x y, C)", "C=(cos(t),sin(t))"}, false, 0); error({"lagrange(z, x^2+z^2=1)"});
     // Intersections: all the points are on both surfaces, and the length is the known one

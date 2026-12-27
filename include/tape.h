@@ -80,12 +80,22 @@ public:
                                                      const std::vector<std::string>& inputs, int complexAs);
     bool complex() const { return complex_; }    // and one part of the values is shown
     double terms() const { return terms_; }      // of all the sums, for each point
+    double steps() const;                        // of each point, as the ones of Background::spend. About
     // inputs[i] has count values. Where there is no real value it gives NaN.
     // part: how much of the progress of the Job this is
     void run(const double* const* inputs, size_t count, double* results, double from = 0, double part = 1) const;
 
 private:
+    // The terms c(n) e^(n A + B), where A and B depend on the coordinates and c only on the index: sines and cosines whose angle
+    // grows with n, as in any Fourier series. With z = e^A the sum is a polynomial, and each term is only a product and an addition
+    struct Wave {
+        std::shared_ptr<const Tape> slope, shift;    // A and B, or null when they are 0
+        std::shared_ptr<const std::vector<double>> re, im;    // c(n)
+        bool real = false;                       // only its real part, for the cosines
+    };
     struct Sum {
+        std::vector<Wave> waves;                 // when all the terms are of that kind. Then there is no body
+        bool complex = false;                    // of the waves
         std::shared_ptr<const Tape> body;        // of the inputs, the index and the tables
         std::vector<NodePtr> tables;             // parts that only depend on the index and that a Tape cannot calculate
         std::string index;
@@ -97,6 +107,7 @@ private:
     Functions functions_;
     std::vector<std::string> names_;
     std::shared_ptr<const Tape> tape_;           // of the inputs and the results of the sums. Null when Evaluator does it all
+    std::shared_ptr<const Tape> defined_;        // 0 where a restriction leaves it without a value, or null when there are none
     std::vector<Sum> sums_;
     int complexAs_ = -1;
     bool complex_ = false;
@@ -104,6 +115,8 @@ private:
     bool formulas_ = false;                      // see Tape::usesFormulas
     void slow(const double* const* inputs, size_t count, double* results, double from, double share) const;   // with Evaluator
     friend class TapeBuilder;
+    friend class WaveFinder;
+    bool addWaves(const Sum& sum, const double* const* inputs, size_t count, double* re, double* im, const std::function<void(double)>& progress) const;
     bool add(const Sum& sum, const double* const* inputs, size_t count, double* re, double* im, const std::function<void(double)>& progress) const;
 };
 

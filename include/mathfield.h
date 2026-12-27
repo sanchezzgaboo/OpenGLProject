@@ -89,7 +89,7 @@ private:
     void fraction();
     void script(int part);
     void leaveScripts(bool superscript);
-    void findWords();
+    void findWords(bool after, char next = 0);
     bool command();
     MathItem* put(std::unique_ptr<MathItem> item);
     void symbol(const std::string& text);

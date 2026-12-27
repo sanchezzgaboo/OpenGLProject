@@ -15,7 +15,8 @@ struct Extreme {
     enum Type { Maximum, Minimum, Saddle, Unknown } type = Unknown;
     std::vector<double> place;                   // one for each name
     double value = 0;
-    std::vector<std::pair<int, double>> multipliers;     // number of the restriction and its lambda. Without the inequalities that are not at their border
+    std::vector<std::pair<int, double>> multipliers;     // number of the restriction and its lambda. It is 0 for the inequalities that are not at their border
+    bool local = false;                          // the function has larger values (or smaller, for a minimum) in other places of the restrictions
     bool singular = false;                       // the gradients of the restrictions do not allow a multiplier here, such as in a cusp
     int equal = 0;                               // other points of a curve with the same value
 };
@@ -26,7 +27,9 @@ struct Extremes {
 };
 
 // It solves grad f = sum of lambda grad g with Newton (Levenberg-Marquardt) from many places at the same time.
-// The derivatives are exact. An inequality is tried at its border and without it
+// The derivatives are exact. An inequality is tried at its border and without it.
+// Then f is compared at all the solutions, and at hundreds of other places that satisfy the restrictions: if one of them is
+// better than the best solution it searches again from there, and if it stays better the extreme is only local
 Extremes findExtremes(const NodePtr& f, const std::vector<Restriction>& restrictions, const std::vector<std::string>& names,
                       const Values& constants, const Functions& functions);
 

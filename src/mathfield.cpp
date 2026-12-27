@@ -15,9 +15,9 @@ bool isDigit(char c) { return c >= '0' && c <= '9'; }
 // Names that LaTeX has. The others need \operatorname
 const std::vector<std::string> LATEX_WORDS = {"sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
                                               "exp", "ln", "log", "min", "max", "arg"};
-const std::vector<std::string> OTHER_WORDS = {"abs", "floor", "ceil", "round", "sign", "mod", "real", "imag", "conj", "erf", "erfi", "erfcx", "Si", "Ci", "Ei", "rgb", "hsv", "okhsv", "oklab", "oklch", "ellipK", "ellipE", "ellipF", "ellipPi"};
 const std::vector<std::string> BIG = {"sum", "prod", "int", "stem", "iint", "iiint", "oint", "oiint"};
-const std::vector<std::string> FREE = {"grad", "div", "curl", "det", "laplacian"};      // they do not need a bracket
+// asin(x) is arcsin(x) in a text, but in the editor it is a sin(x), as in Desmos
+const std::vector<std::string> SHORT = {"asin", "acos", "atan", "asinh", "acosh", "atanh"};
 
 bool contains(const std::vector<std::string>& list, const std::string& s) { return std::find(list.begin(), list.end(), s) != list.end(); }
 
@@ -290,7 +290,8 @@ private:
         }
     }
     void word(MathBlock& out, std::string name) {
-        for (const char* f : {"sin", "cos", "tan"}) if (name == std::string("a") + f) name = std::string("arc") + f;
+        if (contains(SHORT, name)) name = "arc" + name.substr(1);
+        if (name == "infinity") name = "infty";
         if (contains(BIG, name)) { big(out, name); return; }
         if (name == "sqrt" || name == "cbrt") {
             MathItem* root = append(out, make(Type::Root));
@@ -402,6 +403,7 @@ void MathField::removeSelection() {
         remember();
         b->items.erase(b->items.begin() + first, b->items.begin() + last);
         cursor_ = {b, first};
+        findWords(true);
     }
     anchor_ = {};
 }
@@ -578,6 +580,7 @@ void MathField::key(char c) {
     removeSelection();
     if (c == '[') {
         leaveScripts(false);
+        findWords(false, c);
         MathItem* m = put(make(Type::Matrix));
         cursor_ = {&cell(*m, 0), 0};
         return;
@@ -629,7 +632,7 @@ bool MathField::matrixKey(char c) {
 void MathField::letter(char c) {
     symbol(std::string(1, c));
     if (isPart(*cursor_.block, Type::Script, 0)) return;       // a_max is a name
-    if (!command()) findWords();
+    if (!command()) findWords(true);
 }
 
 // Words that change at once: pi, sqrt, sum...
@@ -658,27 +661,40 @@ bool MathField::command() {
     return true;
 }
 
-// Looks for sin, abs... in the letters around the cursor
-void MathField::findWords() {
+// Looks for sin, abs... in the letters around the cursor, with the same rules as the parser. So what is drawn as a function is one.
+// next: what is being written after them, or 0. Then the letters at the right are not part of the name
+void MathField::findWords(bool after, char next) {
     MathBlock& b = *cursor_.block;
-    auto part = [&](int i) { return isLetterItem(*b.items[i]) || b.items[i]->type == Type::Word; };
+    if (isPart(b, Type::Script, 0)) return;                    // a_max is a name
+    // The first letters of pinv were changed into the number pi
+    auto isLetter = [&](int i, char c) { return i < size(b) && b.items[i]->type == Type::Symbol && b.items[i]->text == std::string(1, c); };
+    auto pi = [&](int i) { return b.items[i]->text == "\\pi" && isLetter(i + 1, 'n') && isLetter(i + 2, 'v'); };
+    auto part = [&](int i) { return isLetterItem(*b.items[i]) || b.items[i]->type == Type::Word || pi(i); };
     int first = cursor_.at, last = cursor_.at;
     while (first > 0 && part(first - 1)) first--;
-    while (last < size(b) && part(last)) last++;
+    while (after && last < size(b) && part(last)) last++;
+    if (first == last) return;
+    if (!next && last < size(b)) {
+        const MathItem& i = *b.items[last];
+        next = i.type == Type::Bracket && i.text != "|" ? i.text[0] : i.type == Type::Matrix ? '[' : i.type == Type::Script && i.parts[1] && !i.parts[0] ? '^' : 0;
+    }
     std::string letters;
     size_t caret = 0;
     for (int i = first; i < last; i++) {
-        letters += b.items[i]->text;
+        letters += b.items[i]->text.substr(pi(i) ? 1 : 0);
         if (i < cursor_.at) caret = letters.size();
     }
+    const size_t count = letters.size();
+    if (next) letters += next;
     std::vector<ItemPtr> items;
     int at = first;
-    for (size_t i = 0; i < letters.size();) {
-        std::string word;
-        for (const auto* list : {&LATEX_WORDS, &OTHER_WORDS, &FREE})
-            for (const std::string& w : *list) if (w.size() > word.size() && letters.compare(i, w.size(), w) == 0) word = w;
+    for (size_t i = 0; i < count;) {
+        std::string word = knownWord(letters, i);
+        const bool greek = isGreek(word);
+        // The commands, such as sqrt, change when their last letter is typed
+        if (contains(SHORT, word) || contains(BIG, word) || contains({"sqrt", "cbrt", "frac", "nabla", "infty", "infinity"}, word)) word.clear();
         if (i < caret) at++;
-        items.push_back(word.empty() ? make(Type::Symbol, std::string(1, letters[i])) : make(Type::Word, word));
+        items.push_back(word.empty() ? make(Type::Symbol, std::string(1, letters[i])) : greek ? make(Type::Symbol, "\\" + word) : make(Type::Word, word));
         i += std::max<size_t>(word.size(), 1);
     }
     b.items.erase(b.items.begin() + first, b.items.begin() + last);
@@ -726,31 +742,7 @@ void MathField::openBracket(char c) {
         return;
     }
     leaveScripts(c == '{');                                    // x^2{0<x<5} limits all of it
-    // Some words are functions only before a bracket
-    if (c == '(' && !isPart(*cursor_.block, Type::Script, 0)) {
-        auto& items = cursor_.block->items;
-        std::string letters, word;
-        for (int i = cursor_.at - 1; i >= 0 && (isLetterItem(*items[i]) || items[i]->type == Type::Word); i--) letters.insert(0, items[i]->text);
-        for (const std::string& w : VECTOR_WORDS) if (w.size() > word.size() && letters.size() >= w.size() && letters.compare(letters.size() - w.size(), w.size(), w) == 0) word = w;
-        // A piece of it can already be a word: trans-pose, eig-en...
-        size_t found = 0;
-        int first = cursor_.at;
-        while (first > 0 && found < word.size()) found += items[--first]->text.size();
-        if (!word.empty() && found == word.size()) {
-            items.erase(items.begin() + first, items.begin() + cursor_.at);
-            cursor_.at = first;
-            put(make(Type::Word, word));
-        }
-    }
-    if (c == '(' && cursor_.at > 1 && (cursor_.at == 2 || !isLetterItem(*cursor_.block->items[cursor_.at - 3]))) {
-        auto& items = cursor_.block->items;
-        const std::string word = items[cursor_.at - 2]->text + items[cursor_.at - 1]->text;
-        if (word == "re" || word == "im") {
-            items.erase(items.begin() + cursor_.at - 2, items.begin() + cursor_.at);
-            cursor_.at -= 2;
-            put(make(Type::Word, word));
-        }
-    }
+    if (c == '(') findWords(false, c);                         // some words are functions only before a bracket
     MathItem* bracket = put(make(Type::Bracket, std::string(1, c)));
     bracket->open = true;
     MathBlock& inside = part(*bracket, 0);
@@ -810,6 +802,7 @@ void MathField::script(int upper) {
         }
     }
     leaveScripts(false);
+    if (upper) findWords(false, '^');                          // erf^2(x)
     MathItem* target = before();
     if (!target || target->type != Type::Script) {
         const MathCursor c = cursor_;
@@ -867,6 +860,7 @@ void MathField::unwrap() {
         at += count;
     }
     cursor_ = {&outside, caret};
+    findWords(true);
 }
 
 void MathField::backspace() {
@@ -880,11 +874,12 @@ void MathField::backspace() {
         return;
     }
     auto erase = [&] { cursor_.at--; cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at); };
-    if (i->type == Type::Symbol) { erase(); return; }
+    if (i->type == Type::Symbol) { erase(); findWords(true); return; }
     if (i->type == Type::Word) {
         const std::string text = i->text;
         erase();
         for (size_t k = 0; k + 1 < text.size(); k++) symbol(std::string(1, text[k]));
+        findWords(true);
         return;
     }
     if (i->type == Type::Script && !i->parts[1]) {              // x_12 -> x_1 -> x
@@ -905,6 +900,7 @@ void MathField::remove() {
     if (cursor_.at < size(*cursor_.block) && cursor_.block->items[cursor_.at]->type == Type::Symbol) {
         remember();
         cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at);
+        findWords(true);
     } else if (cursor_.at < size(*cursor_.block) && cursor_.block->items[cursor_.at]->type == Type::Word) {
         cursor_.at++;
         backspace();

@@ -1,6 +1,8 @@
 OpenGLGrapher 3
-# With two restrictions, in 3D.
+# The highest and the lowest point of the curve where a cylinder and a plane meet: the function is z, with two restrictions. With a = 1 and b = 1 the function is x + y + z. On this plane it is 1 + y, so the extremes go to the sides although the height there is the same.
 3D
 color=0 opacity=0.4 : x^2 + y^2 = 4
 color=1 opacity=0.4 : x + z = 1
-color=2 : lagrange(x + y + z, x^2 + y^2 = 4, x + z = 1)
+color=2 : lagrange(a x + b y + z, x^2 + y^2 = 4, x + z = 1)
+color=3 min=-2 max=2 step=0.1 : a = 0
+color=4 min=-2 max=2 step=0.1 : b = 0

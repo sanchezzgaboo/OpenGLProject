@@ -243,8 +243,10 @@ static void benchmark(App& app) {
 }
 
 // Moves the mouse and the keyboard by itself, to test the interface: "move 20 90, down, move 20 300, up, wait 0.5, text y=x"
-static void play(App& app, const std::string& input) {
+static void play(App& window, const std::string& input) {
     ImGuiIO& io = ImGui::GetIO();
+    // Each frame is measured, because a long one is seen as a jump
+    struct { App& app; UI& ui; std::vector<double> times; void draw() { const double start = glfwGetTime(); app.draw(); glFinish(); times.push_back((glfwGetTime() - start) * 1000); } void drawAll() { app.drawAll(); } } app{window, window.ui, {}};
     std::istringstream steps(input);
     for (std::string step; std::getline(steps, step, ',');) {
         std::istringstream in(step);
@@ -281,6 +283,10 @@ static void play(App& app, const std::string& input) {
         for (int i = 0; i < 3; i++) app.draw();
     }
     app.drawAll();
+    std::vector<double> times = app.times;
+    std::sort(times.begin(), times.end());
+    if (!times.empty()) std::cout << "Frames: " << times.size() << ", half of them in " << times[times.size() / 2] << " ms, 99% in " << times[times.size() * 99 / 100] << " ms, the longest " << times.back()
+                                  << " ms, " << std::count_if(times.begin(), times.end(), [](double t) { return t > 25; }) << " longer than 25 ms" << std::endl;
     // The messages of Dear ImGui about a wrong use of it, which only happen with some sizes
     if (ImGui::GetCurrentContext()->ErrorCountCurrentFrame) std::cout << "Error of the interface" << std::endl;
     for (const Expression& e : app.ui.graph.expressions) std::cout << "  " << (e.visible ? "" : "(hidden) ") << e.text << "  [" << e.sliderMin << ", " << e.sliderMax << "] dash " << e.style.dash << " custom " << e.style.custom << " " << e.style.colorName << std::endl;

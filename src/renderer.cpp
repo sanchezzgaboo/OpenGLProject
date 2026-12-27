@@ -339,6 +339,20 @@ std::map<int, JobPtr> Renderer::jobs() const {
     return running;
 }
 
+void Renderer::upload(Slow& s, std::shared_ptr<Values> v) {
+    const bool curve = v->kind == Kind::CurveY || v->kind == Kind::CurveX;
+    if (!s.texture) glGenTextures(1, &s.texture);
+    glBindTexture(GL_TEXTURE_2D, s.texture);
+    for (const unsigned int side : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, side, GL_CLAMP_TO_EDGE);
+    for (const unsigned int filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, filter, curve ? GL_NEAREST : GL_LINEAR);
+    GLCall(glTexImage2D(GL_TEXTURE_2D, 0, curve ? GL_RG32F : GL_R32F, v->width, v->height, 0, curve ? GL_RG : GL_RED, GL_FLOAT, v->data.data()));
+    std::vector<float> data = std::move(v->data);
+    v->data.clear();
+    s.shown = *v;
+    s.kept = nullptr;
+    if (curve) { v->data = std::move(data); s.kept = std::move(v); }
+}
+
 bool Renderer::receive() {
     bool some = false;
     for (auto& [id, s] : slow_) {
@@ -348,14 +362,7 @@ bool Renderer::receive() {
         if (s.job && s.job->done()) { some = true; s.job = nullptr; }      // another one can start
         if (!next) continue;
         some = true;
-        const bool curve = next->kind == Kind::CurveY || next->kind == Kind::CurveX;
-        if (!s.texture) glGenTextures(1, &s.texture);
-        glBindTexture(GL_TEXTURE_2D, s.texture);
-        for (const unsigned int side : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, side, GL_CLAMP_TO_EDGE);
-        for (const unsigned int filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, filter, curve ? GL_NEAREST : GL_LINEAR);
-        GLCall(glTexImage2D(GL_TEXTURE_2D, 0, curve ? GL_RG32F : GL_R32F, next->width, next->height, 0, curve ? GL_RG : GL_RED, GL_FLOAT, next->data.data()));
-        next->data.clear();
-        s.shown = *next;
+        upload(s, std::move(next));
     }
     for (auto& [id, s] : traced_) {
         if (!s.channel) continue;
@@ -446,23 +453,64 @@ Renderer::Traced* Renderer::traceArrows(const Expression& e, const Sight& sight,
 
 const Renderer::Slow* Renderer::slowCurve(const Expression& e, const View2D& view, const Viewport& v) {
     const int along = e.kind == Kind::CurveY ? 0 : 1, across = 1 - along, length = along ? v.height : v.width;
-    const double pixel = view.unitsPerPixel[along], center = view.center[along], origin = view.center[across], tall = view.unitsPerPixel[across];
-    return slow(e, e.content + placeText({center, pixel, origin, tall, (double)length}), [=, f = e.slow, kind = e.kind](const std::function<void(Values)>& send) {
-        // First a sketch with one sample for every 8 pixels, and then two for each pixel
-        const double perPixel = std::min(2.0, 16000.0 / (length + 32.0));
-        const int counts[] = {length / 8 + 4, (int)((length + 32) * perPixel)};
-        double from = 0;
-        for (const int count : counts) {
-            const bool last = count == counts[1];
-            Values r;
-            r.kind = kind; r.origin = origin; r.width = count; r.height = 1;
-            r.center[along] = center;
-            r.step[along] = last ? pixel / perPixel : 8 * pixel;
-            const double part = last ? 1 - from : 0.06;
-            r.data = sampleCurve(*f, center, r.step[along], count, origin, tall, from, part);
+    const double pixel = view.unitsPerPixel[along], tall = view.unitsPerPixel[across];
+    // Two samples for each pixel, in multiples of the step. So after moving the view they are the same places, and only the new ones are calculated
+    const double perPixel = std::min(2.0, 16000.0 / (length + 32.0)), step = pixel / perPixel;
+    const int count = (int)((length + 32) * perPixel) / 2 * 2;
+    const double middle = std::round(view.center[along] / step), center = middle * step;
+    Slow& s = slow_[e.id];
+    const std::shared_ptr<const Values> old = s.kept && s.kept->kind == e.kind && s.kept->content == e.content && s.kept->step[along] == step && s.kept->width == count ? s.kept : nullptr;
+    // The values are stored without the place of the view, which would remove digits
+    const double origin = old && std::fabs(view.center[across] - old->origin) < 4000 * tall ? old->origin : view.center[across];
+    int first = count, last = count;                               // the ones of the old values that are inside
+    double moved = 0;
+    if (old && old->origin == origin) {
+        moved = middle - std::round(old->center[along] / step);
+        first = (int)std::clamp(-moved, 0.0, (double)count); last = (int)std::clamp(count - moved, 0.0, (double)count);
+        if (first >= last) first = last = count;
+    }
+    const std::string wanted = e.content + placeText({center, pixel, origin, tall, (double)length});
+    if (s.wanted == wanted) { s.used = true; return s.texture && s.shown.kind == e.kind ? &s : nullptr; }
+    const auto whole = [=, f = e.slow, kind = e.kind, content = e.content](double from) {
+        Values r;
+        r.content = content; r.kind = kind; r.origin = origin; r.width = count; r.height = 1;
+        r.center[along] = center; r.step[along] = step;
+        r.data.resize(2 * (size_t)count);
+        if (first < last) std::copy_n(old->data.begin() + 2 * (size_t)(first + moved), 2 * (size_t)(last - first), r.data.begin() + 2 * (size_t)first);
+        const double all = count - (last - first);
+        for (const auto& [a, b] : {std::pair{0, first}, std::pair{last, count}}) {
+            if (a >= b) continue;
+            const double part = (1 - from) * (b - a) / all;
+            const std::vector<float> values = sampleCurve(*f, (middle - 0.5 * count + a + 0.5 * (b - a)) * step, step, b - a, origin, tall, from, part);
+            std::copy(values.begin(), values.end(), r.data.begin() + 2 * (size_t)a);
             from += part;
+        }
+        return r;
+    };
+    // A short calculation is done now. The curve would arrive one frame later than the axes, and with a sketch before it
+    if (s.heavy != e.content && (count - (last - first)) * e.slow->steps() < 500000) try {
+        Budget budget(3000000);
+        auto values = std::make_shared<Values>(whole(0));
+        if (s.job) s.job->cancel();
+        s.job = nullptr; s.channel = nullptr;
+        s.wanted = wanted;
+        s.used = true;
+        upload(s, std::move(values));
+        return &s;
+    } catch (const TooHeavy&) { s.heavy = e.content; }
+    // The curve of the last view is better than a sketch when it covers most of this one
+    const double zoom = s.shown.step[along] / step, covered = std::min(center + 0.5 * count * step, s.shown.center[along] + 0.5 * s.shown.width * s.shown.step[along]) -
+                                                             std::max(center - 0.5 * count * step, s.shown.center[along] - 0.5 * s.shown.width * s.shown.step[along]);
+    const bool sketch = !s.texture || s.shown.content != e.content || s.shown.kind != e.kind || zoom > 6 || zoom < 0.2 || covered < 0.7 * count * step;
+    return slow(e, wanted, [=, f = e.slow, kind = e.kind, content = e.content](const std::function<void(Values)>& send) {
+        if (sketch) {                                              // with one sample for every 8 pixels
+            Values r;
+            r.kind = kind; r.origin = origin; r.width = length / 8 + 4; r.height = 1;
+            r.center[along] = center; r.step[along] = 8 * pixel;
+            r.data = sampleCurve(*f, center, 8 * pixel, r.width, origin, tall, 0, 0.06);
             send(std::move(r));
         }
+        send(whole(sketch ? 0.06 : 0));
     });
 }
 

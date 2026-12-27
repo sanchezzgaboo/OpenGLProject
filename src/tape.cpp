@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <complex>
 #include <cstring>
 #include <map>
+#include <set>
 #include <tuple>
 
 #if defined(_MSC_VER)
@@ -14,8 +16,10 @@
 #endif
 
 bool kernelBasic(int op, const double* a, const double* b, double* r, int n);
+void powersBasic(const double* cr, const double* ci, int terms, const double* zr, const double* zi, double* re, double* im, int n);
 #ifdef HAVE_AVX2_KERNELS
 bool kernelAvx2(int op, const double* a, const double* b, double* r, int n);
+void powersAvx2(const double* cr, const double* ci, int terms, const double* zr, const double* zi, double* re, double* im, int n);
 #endif
 
 double (*builtinFunction(const std::string& name))(double);   // in expression.cpp
@@ -43,6 +47,7 @@ namespace {
 
 const int MOST_OPERATIONS = 20000;
 const double LONG_SUM = 300;                     // terms that are not written out in a LongFunction
+const double WAVES = 24;                         // the same when they are waves, see LongFunction::Wave
 
 using Kernel = bool (*)(int, const double*, const double*, double*, int);
 
@@ -51,6 +56,12 @@ const Kernel kernel = [] {
     if (processorHasAvx2()) return kernelAvx2;
 #endif
     return kernelBasic;
+}();
+const auto powers = [] {
+#ifdef HAVE_AVX2_KERNELS
+    if (processorHasAvx2()) return powersAvx2;
+#endif
+    return powersBasic;
 }();
 
 struct Unsupported {};
@@ -111,6 +122,8 @@ public:
         return value.complex && value.im != 0 ? Pair{number(value.re), number(value.im)} : Pair{number(value.re)};
     }
 
+    bool waves(LongFunction::Sum& sum, const NodePtr& body, const Values& known) const;     // false when they are not waves
+
     Pair longSum(const NodePtr& n, const Names& names, double first, double count) {
         LongFunction::Sum sum;
         sum.index = n->name; sum.first = first; sum.count = count; sum.product = n->op == '*';
@@ -123,6 +136,12 @@ public:
             if (!constant(place.re) || (place.im >= 0 && !constant(place.im))) throw Unsupported{};
             known[name] = place.im < 0 ? Value(code[place.re].value) : Value(code[place.re].value, code[place.im].value);
         }
+        if (!sum.product && waves(sum, n->args[2], known)) {
+            sums->push_back(sum);
+            const int at = (int)coordinates.size() + 2 * ((int)sums->size() - 1), re = input(at);
+            return {re, sum.complex ? input(at + 1) : -1};
+        }
+        if (count < LONG_SUM) throw Unsupported{};
         b.coordinates = coordinates;
         b.tables = &sum.tables;
         for (size_t i = 0; i < coordinates.size(); i++) inner[coordinates[i]] = {b.input((int)i)};
@@ -291,6 +310,7 @@ public:
             if (first.im >= 0 || last.im >= 0 || !constant(first.re) || !constant(last.re)) throw Unsupported{};
             const double from = std::floor(code[first.re].value + 0.5), to = std::floor(code[last.re].value + 0.5);
             if (sums && to - from >= LONG_SUM) return longSum(n, names, from, to - from + 1);
+            if (sums && n->op == '+' && to - from >= WAVES && usesCoordinates(n->args[2])) try { return longSum(n, names, from, to - from + 1); } catch (const Unsupported&) {}
             if (!(to - from < 5000)) throw Unsupported{};
             Pair total{number(n->op == '*')};
             Names inner = names;
@@ -351,6 +371,9 @@ public:
         if (f == "csc") return {div(number(1), one(Op::Sin, a.re))};
         if (f == "cot") return {div(one(Op::Cos, a.re), one(Op::Sin, a.re))};
         if (f == "log") return {div(one(Op::Ln, a.re), number(std::log(10.0)))};
+        // These two are written with a root and a logarithm, which find where the result is complex
+        if (f == "acosh" || f == "arccosh") return {one(Op::Ln, add(a.re, mul(one(Op::Sqrt, sub(a.re, number(1))), one(Op::Sqrt, add(a.re, number(1))))))};
+        if (f == "atanh" || f == "arctanh") return {mul(number(0.5), one(Op::Ln, div(add(number(1), a.re), sub(number(1), a.re))))};
         double (*const function)(double) = builtinFunction(f);
         if (!function) throw Unsupported{};
         return {operation(Op::Call, a.re, -1, function)};
@@ -424,6 +447,186 @@ public:
         tape.im_ = result.im < 0 ? -1 : place[result.im];
     }
 };
+
+// Writes a term as a sum of factor(n) cos(n A + B + phase(n)) and factor(n) e^(n A + B + phase(n))
+class WaveFinder {
+public:
+    struct Term { NodePtr factor, slope, shift, phase; char kind; };       // c: cosine, e: exponential, 1: only the factor. A null is 0
+    struct NotWaves {};
+
+    WaveFinder(const std::string& index, const std::vector<std::string>& coordinates) : index_(index), coordinates_(coordinates.begin(), coordinates.end()) {}
+
+    std::vector<Term> split(const NodePtr& n) {
+        if (++steps_ > 3000) throw NotWaves{};
+        if (!moves(n)) return {{n, nullptr, nullptr, nullptr, '1'}};
+        std::vector<Term> out;
+        const auto scaled = [](std::vector<Term> t, const auto& change) { for (Term& x : t) x.factor = change(x.factor); return t; };
+        switch (n->type) {
+        case Node::Type::Theorem: return split(n->args[0]);
+        case Node::Type::Negate: return scaled(split(n->args[0]), [&](const NodePtr& f) { return negative(f); });
+        case Node::Type::Binary: {
+            const NodePtr &a = n->args[0], &b = n->args[1];
+            if (n->op == '+' || n->op == '-') {
+                out = split(a);
+                std::vector<Term> more = split(b);
+                if (n->op == '-') more = scaled(more, [&](const NodePtr& f) { return negative(f); });
+                out.insert(out.end(), more.begin(), more.end());
+                if (out.size() > 16) throw NotWaves{};
+                return out;
+            }
+            if (n->op == '*' && !moves(a)) return scaled(split(b), [&](const NodePtr& f) { return binary('*', a, f); });
+            if (n->op == '*' && !moves(b)) return scaled(split(a), [&](const NodePtr& f) { return binary('*', f, b); });
+            if (n->op == '/' && !moves(b)) return scaled(split(a), [&](const NodePtr& f) { return binary('/', f, b); });
+            if (n->op == '^' && a->type == Node::Type::Number && a->value == 2.71828182845904523536) return {wave(b, 'e')};
+            throw NotWaves{};
+        }
+        case Node::Type::Call:
+            if (n->args.size() != 1) throw NotWaves{};
+            if (n->name == "exp") return {wave(n->args[0], 'e')};
+            if (n->name == "cos") return {wave(n->args[0], 'c')};
+            if (n->name == "sin") { Term t = wave(n->args[0], 'c'); t.phase = join('-', t.phase, number(1.5707963267948966)); return {t}; }
+            throw NotWaves{};
+        case Node::Type::Choose: {                               // {n = 0: a, b cos(n x)}
+            if (moves(n->args[0])) throw NotWaves{};
+            for (const int side : {1, 2}) for (Term& t : split(n->args[side])) {
+                t.factor = makeNode(Node::Type::Choose, "", {n->args[0], side == 1 ? t.factor : number(0), side == 1 ? number(0) : t.factor}, n->op);
+                out.push_back(t);
+            }
+            return out;
+        }
+        default: throw NotWaves{};
+        }
+    }
+
+private:
+    const std::string index_;
+    const std::set<std::string> coordinates_;
+    int steps_ = 0;
+
+    static NodePtr number(double v) { return makeNode(Node::Type::Number, "", {}, 0, v); }
+    static NodePtr binary(char op, const NodePtr& a, const NodePtr& b) { return makeNode(Node::Type::Binary, "", {a, b}, op); }
+    static NodePtr negative(const NodePtr& a) { return a ? makeNode(Node::Type::Negate, "", {a}) : a; }
+    static NodePtr join(char op, const NodePtr& a, const NodePtr& b) { return !b ? a : a ? binary(op, a, b) : op == '-' ? negative(b) : b; }
+    static NodePtr scaled(char op, const NodePtr& a, const NodePtr& by) { return a ? binary(op, a, by) : a; }
+    static std::set<std::string> names(const NodePtr& n) { std::set<std::string> v; collectVariables(n, v); return v; }
+    bool moves(const NodePtr& n) const { const std::set<std::string> v = names(n); return std::any_of(coordinates_.begin(), coordinates_.end(), [&](const std::string& c) { return v.count(c) != 0; }); }
+    bool counts(const NodePtr& n) const { return names(n).count(index_) != 0; }
+
+    Term wave(const NodePtr& angle, char kind) {
+        Term t = linear(angle);
+        t.factor = number(1); t.kind = kind;
+        return t;
+    }
+    // n = slope * index + shift + phase, where the phase does not depend on the coordinates and the others do not depend on the index
+    Term linear(const NodePtr& n) {
+        if (++steps_ > 3000) throw NotWaves{};
+        if (!moves(n)) return {nullptr, nullptr, nullptr, n, 0};
+        if (!counts(n)) return {nullptr, nullptr, n, nullptr, 0};
+        const auto each = [](const Term& a, const auto& change) { return Term{nullptr, change(a.slope), change(a.shift), change(a.phase), 0}; };
+        if (n->type == Node::Type::Negate) return each(linear(n->args[0]), [&](const NodePtr& x) { return negative(x); });
+        if (n->type != Node::Type::Binary) throw NotWaves{};
+        const NodePtr &a = n->args[0], &b = n->args[1];
+        if (n->op == '+' || n->op == '-') { const Term p = linear(a), q = linear(b); return {nullptr, join(n->op, p.slope, q.slope), join(n->op, p.shift, q.shift), join(n->op, p.phase, q.phase), 0}; }
+        if (n->op == '/' && !moves(b) && !counts(b)) return each(linear(a), [&](const NodePtr& x) { return scaled('/', x, b); });
+        if (n->op != '*') throw NotWaves{};
+        for (const auto& [u, v] : {std::pair{a, b}, std::pair{b, a}}) {
+            if (moves(u)) continue;
+            if (!counts(u)) return each(linear(v), [&, u = u](const NodePtr& x) { return scaled('*', x, u); });
+            if (counts(v)) continue;
+            const auto [slope, start] = line(u);                 // (2n - 1) x
+            return {nullptr, scaled('*', slope, v), scaled('*', start, v), nullptr, 0};
+        }
+        throw NotWaves{};
+    }
+    // n = first * index + second
+    std::pair<NodePtr, NodePtr> line(const NodePtr& n) {
+        if (++steps_ > 3000) throw NotWaves{};
+        if (!counts(n)) return {nullptr, n};
+        if (n->type == Node::Type::Variable) return {number(1), nullptr};
+        if (n->type == Node::Type::Negate) { const auto [p, q] = line(n->args[0]); return {negative(p), negative(q)}; }
+        if (n->type != Node::Type::Binary) throw NotWaves{};
+        const NodePtr &a = n->args[0], &b = n->args[1];
+        if (n->op == '+' || n->op == '-') { const auto p = line(a), q = line(b); return {join(n->op, p.first, q.first), join(n->op, p.second, q.second)}; }
+        if (n->op == '/' && !counts(b)) { const auto [p, q] = line(a); return {scaled('/', p, b), scaled('/', q, b)}; }
+        if (n->op == '*' && !counts(a)) { const auto [p, q] = line(b); return {scaled('*', p, a), scaled('*', q, a)}; }
+        if (n->op == '*' && !counts(b)) { const auto [p, q] = line(a); return {scaled('*', p, b), scaled('*', q, b)}; }
+        throw NotWaves{};
+    }
+};
+
+bool TapeBuilder::waves(LongFunction::Sum& sum, const NodePtr& body, const Values& known) const {
+    using Complex = std::complex<double>;
+    if (sum.count > 2e6 || coordinates.empty()) return false;
+    try {
+        const int count = (int)sum.count, BLOCK = Tape::BLOCK;
+        // The values of a formula for all the terms. The Evaluator does the ones that a Tape cannot
+        const auto values = [&](const NodePtr& f) {
+            std::vector<Complex> out(count);
+            const std::shared_ptr<const Tape> tape = Tape::build(f, known, functions, {sum.index});
+            const auto block = [&](int g) {
+                const int start = g * BLOCK, n = std::min(BLOCK, count - start);
+                double index[Tape::BLOCK], re[Tape::BLOCK], im[Tape::BLOCK] = {};
+                for (int k = 0; k < n; k++) index[k] = sum.first + start + k;
+                const double* input = index;
+                const bool all = tape && tape->run(&input, n, re, im);
+                Background::spend(tape ? (long)(tape->size() * n / 16) : 1);
+                for (int k = 0; k < n; k++) out[start + k] = all ? Complex(re[k], im[k]) : Complex(NAN, NAN);
+                std::vector<double> bad;
+                for (int k = 0; k < n; k++) if (!std::isfinite(out[start + k].real()) || !std::isfinite(out[start + k].imag())) bad.push_back(index[k]);
+                if (bad.empty()) return;
+                std::vector<Value> exact(bad.size());
+                computeMany(f, sum.index, bad.data(), (int)bad.size(), known, functions, exact.data());
+                for (size_t k = 0; k < bad.size(); k++) out[(size_t)(bad[k] - sum.first)] = Complex(exact[k].re, exact[k].complex ? exact[k].im : 0.0);
+            };
+            const int blocks = (count + BLOCK - 1) / BLOCK;
+            if (blocks < 4) for (int g = 0; g < blocks; g++) block(g); else parallelFor(blocks, block);
+            return out;
+        };
+        const auto place = [&](const NodePtr& f, bool real) -> std::shared_ptr<const Tape> {
+            if (!f) return nullptr;
+            const auto tape = Tape::build(f, known, functions, coordinates);
+            if (!tape || (real && tape->complex())) throw WaveFinder::NotWaves{};
+            return tape;
+        };
+        std::vector<LongFunction::Wave> waves;
+        std::vector<char> own;                   // of each wave: its values are complex
+        const auto store = [&](const std::shared_ptr<const Tape>& slope, const std::shared_ptr<const Tape>& shift, const std::vector<Complex>& c, bool real) {
+            auto re = std::make_shared<std::vector<double>>(count), im = std::make_shared<std::vector<double>>(count);
+            for (int k = 0; k < count; k++) { (*re)[k] = c[k].real(); (*im)[k] = c[k].imag(); }
+            waves.push_back({slope, shift, re, im, real});
+        };
+        for (const WaveFinder::Term& t : WaveFinder(sum.index, coordinates).split(body)) {
+            std::vector<Complex> c = values(t.factor);
+            const bool real = std::all_of(c.begin(), c.end(), [](const Complex& x) { return !(x.imag() != 0); });
+            if (t.kind == '1') { store(nullptr, nullptr, c, real); sum.complex = sum.complex || !real; continue; }
+            std::vector<Complex> phase = t.phase ? values(t.phase) : std::vector<Complex>(count);
+            if (t.kind == 'e') {
+                for (int k = 0; k < count; k++) c[k] *= std::exp(phase[k]);
+                store(place(t.slope, false), place(t.shift, false), c, false);
+                const LongFunction::Wave& w = waves.back();
+                // Everything is real: e^(-n x)
+                if (real && std::all_of(phase.begin(), phase.end(), [](const Complex& x) { return !(x.imag() != 0); }) && (!w.slope || !w.slope->complex()) && (!w.shift || !w.shift->complex())) waves.back().real = true;
+                else sum.complex = true;
+                continue;
+            }
+            // A cosine, with the angle multiplied by j
+            for (const Complex& x : phase) if (x.imag() != 0) return false;
+            const NodePtr j = makeNode(Node::Type::Imaginary, "", {});
+            const auto turned = [&](const NodePtr& f, bool back) { place(f, true); NodePtr r = f ? makeNode(Node::Type::Binary, "", {j, f}, '*') : f; return place(back && r ? makeNode(Node::Type::Negate, "", {r}) : r, false); };
+            std::vector<Complex> d(count);
+            for (int k = 0; k < count; k++) { d[k] = c[k] * std::polar(1.0, -phase[k].real()); c[k] *= std::polar(1.0, phase[k].real()); }
+            if (real) { store(turned(t.slope, false), turned(t.shift, false), c, true); continue; }
+            for (int k = 0; k < count; k++) { c[k] /= 2; d[k] /= 2; }
+            store(turned(t.slope, false), turned(t.shift, false), c, false);
+            store(turned(t.slope, true), turned(t.shift, true), d, false);
+            sum.complex = true;
+        }
+        sum.waves = std::move(waves);
+        return true;
+    } catch (const WaveFinder::NotWaves&) { return false; }
+    catch (const Unsupported&) { return false; }
+    catch (const ExpressionError&) { return false; }
+}
 
 std::shared_ptr<const Tape> Tape::build(const NodePtr& node, const Values& constants, const Functions& functions,
                                         const std::vector<std::string>& inputs) {
@@ -743,6 +946,20 @@ NodePtr writeOut(const NodePtr& n, const std::map<std::string, NodePtr>& names, 
     return copy;
 }
 
+// 1 where n has a value and 0 where a restriction leaves it without one. Null when it always has a value
+NodePtr definedPart(const NodePtr& n) {
+    const auto number = [](double v) { return makeNode(Node::Type::Number, "", {}, 0, v); };
+    if (n->type == Node::Type::Number) return std::isnan(n->value) ? number(0) : nullptr;
+    if (n->type == Node::Type::Loop || n->type == Node::Type::Variable) return nullptr;
+    if (n->type == Node::Type::Choose) {
+        const NodePtr a = definedPart(n->args[1]), b = definedPart(n->args[2]);
+        return a || b ? makeNode(Node::Type::Choose, "", {n->args[0], a ? a : number(1), b ? b : number(1)}, n->op) : nullptr;
+    }
+    NodePtr all;
+    for (const NodePtr& x : n->args) if (const NodePtr d = definedPart(x)) all = all ? makeNode(Node::Type::Binary, "", {all, d}, '*') : d;
+    return all;
+}
+
 double part(double re, double im, int which) {
     return which == 0 ? re : which == 1 ? im : which == 2 ? std::hypot(re, im) : std::atan2(im + 0.0, re);
 }
@@ -768,6 +985,7 @@ std::shared_ptr<const LongFunction> LongFunction::build(const NodePtr& node, con
         f->formulas_ = tape->usesFormulas();
         f->complex_ = tape->complex();
         for (const Sum& s : f->sums_) f->terms_ += s.count;
+        if (f->formulas_) if (const NodePtr defined = definedPart(plain)) f->defined_ = Tape::build(defined, f->constants_, f->functions_, inputs);
     } catch (const Unsupported&) {
         f->tape_ = nullptr;
         f->sums_.clear();
@@ -775,8 +993,58 @@ std::shared_ptr<const LongFunction> LongFunction::build(const NodePtr& node, con
     return f;
 }
 
+double LongFunction::steps() const {
+    if (!tape_) return 1000 * std::max(terms_, 1.0);
+    double total = tape_->cost() / 40;
+    for (const Sum& s : sums_) total += s.waves.empty() ? s.count * s.body->cost() / 40 : 2 + s.count * (double)s.waves.size() / 40;
+    return total;
+}
+
+bool LongFunction::addWaves(const Sum& sum, const double* const* inputs, size_t count, double* re, double* im, const std::function<void(double)>& progress) const {
+    static constexpr int GROUP = 240, PIECE = 1024;                       // points and terms of each task. GROUP is a multiple of 12, see kernels.cpp
+    const int total = (int)sum.count, pieces = (total + PIECE - 1) / PIECE, groups = (int)((count + GROUP - 1) / GROUP);
+    std::fill_n(re, count, 0.0); std::fill_n(im, count, 0.0);
+    std::atomic<bool> good{true};
+    std::atomic<int> finished{0};
+    const auto group = [&](int g) {
+        const size_t start = (size_t)g * GROUP;
+        const int n = (int)std::min((size_t)GROUP, count - start);
+        std::vector<const double*> places(inputs, inputs + names_.size());
+        for (const double*& p : places) p += start;
+        double ar[GROUP], ai[GROUP], br[GROUP], bi[GROUP], zr[GROUP], zi[GROUP], r[GROUP], i[GROUP];
+        for (const Wave& w : sum.waves) {
+            const auto values = [&](const std::shared_ptr<const Tape>& t, double* a, double* b) {
+                std::fill_n(a, n, 0.0); std::fill_n(b, n, 0.0);
+                if (t && !t->run(places.data(), n, a, b)) good = false;
+            };
+            values(w.slope, ar, ai); values(w.shift, br, bi);
+            for (int k = 0; k < n; k++) {
+                if (ar[k] * (ar[k] > 0 ? sum.first + total : sum.first) + br[k] > 690) good = false;      // too large, although their product with c(n) can be small
+                const double size = std::exp(ar[k]);
+                zr[k] = size * std::cos(ai[k]); zi[k] = size * std::sin(ai[k]);
+            }
+            if (!good) return;
+            for (int piece = 0; piece < pieces; piece++) {
+                const int from = piece * PIECE, terms = std::min(PIECE, total - from);
+                Background::spend((long)terms * n / 40 + 1);
+                powers(w.re->data() + from, w.im->data() + from, terms, zr, zi, r, i, n);
+                const double index = sum.first + from;          // each piece starts with an exact angle, so the errors do not grow
+                for (int k = 0; k < n; k++) {
+                    const double size = std::exp(ar[k] * index + br[k]), angle = ai[k] * index + bi[k], c = size * std::cos(angle), s = size * std::sin(angle);
+                    re[start + k] += r[k] * c - i[k] * s;
+                    if (!w.real) im[start + k] += r[k] * s + i[k] * c;
+                }
+            }
+        }
+        progress((double)++finished / groups);
+    };
+    if ((double)count * total * sum.waves.size() < 300000) for (int g = 0; g < groups && good; g++) group(g); else parallelFor(groups, group);
+    return good;
+}
+
 // Adds the terms of a sum at many points. False when some term left its domain
 bool LongFunction::add(const Sum& sum, const double* const* inputs, size_t count, double* re, double* im, const std::function<void(double)>& progress) const {
+    if (!sum.waves.empty()) return addWaves(sum, inputs, count, re, im, progress);
     static constexpr int BLOCK = Tape::BLOCK, GROUP = 256;
     const bool complex = sum.body->complex();
     const double blocks = std::ceil(sum.count / BLOCK);
@@ -882,16 +1150,46 @@ void LongFunction::run(const double* const* inputs, size_t count, double* result
     }
     if (!fast) { slow(inputs, count, results, from, share); return; }
     if (!formulas_) return;
-    // The places where a formula is 0/0
+    // The places where a formula is 0/0, which are not the ones that a restriction leaves without a value
     std::vector<size_t> bad;
     for (size_t i = 0; i < count; i++) if (!std::isfinite(results[i])) bad.push_back(i);
+    std::vector<std::vector<double>> places(fixed);
+    std::vector<const double*> pointers(fixed);
+    const auto gather = [&](const std::vector<size_t>& which) { for (size_t k = 0; k < fixed; k++) { places[k].resize(which.size()); for (size_t i = 0; i < which.size(); i++) places[k][i] = inputs[k][which[i]]; pointers[k] = places[k].data(); } };
+    if (!bad.empty() && defined_) {
+        gather(bad);
+        std::vector<size_t> kept;
+        for (size_t start = 0; start < bad.size(); start += BLOCK) {
+            const int n = (int)std::min(BLOCK, bad.size() - start);
+            std::vector<const double*> p(pointers);
+            for (const double*& x : p) x += start;
+            double value[Tape::BLOCK];
+            const bool all = defined_->run(p.data(), n, value, nullptr);
+            for (int i = 0; i < n; i++) if (!all || value[i] != 0) kept.push_back(bad[start + i]);
+        }
+        bad = std::move(kept);
+    }
     if (bad.empty()) return;
-    std::vector<std::vector<double>> places(fixed, std::vector<double>(bad.size()));
-    std::vector<const double*> pointers;
-    for (size_t k = 0; k < fixed; k++) { for (size_t i = 0; i < bad.size(); i++) places[k][i] = inputs[k][bad[i]]; pointers.push_back(places[k].data()); }
-    std::vector<double> values(bad.size());
-    slow(pointers.data(), bad.size(), values.data(), from + share, 0);
-    for (size_t i = 0; i < bad.size(); i++) results[bad[i]] = values[i];
+    // A 0/0 is a point. In a long row of them the function has no value, such as sqrt(x) for x < 0, and some of them tell it
+    std::vector<size_t> tried;
+    std::vector<std::pair<size_t, size_t>> rows;               // first and last position in bad
+    for (size_t i = 0; i < bad.size(); i++) if (i && bad[i] == bad[i - 1] + 1) rows.back().second = i; else rows.push_back({i, i});
+    const auto fill = [&](const std::vector<size_t>& which, double weight) {
+        gather(which);
+        std::vector<double> values(which.size());
+        slow(pointers.data(), which.size(), values.data(), from + share, weight);
+        for (size_t i = 0; i < which.size(); i++) results[which[i]] = values[i];
+    };
+    for (const auto& [a, b] : rows) for (size_t i = a; i <= b; i++) if (b - a < 24 || (i - a) % ((b - a) / 8) == 0 || i == b) tried.push_back(bad[i]);
+    fill(tried, 0);
+    std::vector<size_t> rest;
+    for (const auto& [a, b] : rows) {
+        if (b - a < 24) continue;
+        bool some = false;
+        for (size_t i = a; i <= b && !some; i++) some = std::isfinite(results[bad[i]]);
+        if (some) for (size_t i = a; i <= b; i++) if (!std::isfinite(results[bad[i]])) rest.push_back(bad[i]);
+    }
+    if (!rest.empty()) fill(rest, 0);
 }
 
 // One point after another with Evaluator, for what has other operations or complex numbers in the middle

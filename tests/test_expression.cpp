@@ -405,6 +405,75 @@ static std::vector<double> longValues(const std::vector<std::string>& texts, con
     if (e.slow) e.slow->run(&input, x.size(), v.data());
     return v;
 }
+static void testInverseHyperbolic() {
+    equal("asinh(2)", std::asinh(2.0)); equal("acosh(3)", std::acosh(3.0)); equal("atanh(0.5)", std::atanh(0.5));
+    equal("arcsinh(-2)", std::asinh(-2.0)); equal("arccosh(1)", 0); equal("arctanh(-0.3)", std::atanh(-0.3));
+    near("acosh(0.5)", Value(0, std::acos(0.5))); near("asinh(sinh(1.2))", 1.2); near("tanh(atanh(0.7))", 0.7);
+    kind({"y = acosh(x)"}, Kind::CurveY); kind({"y = asinh(x)"}, Kind::CurveY); kind({"y = atanh(x)"}, Kind::CurveY);
+    for (const auto& [f, slope] : {std::pair{"asinh", 1 / std::sqrt(5.0)}, std::pair{"acosh", 1 / std::sqrt(3.0)}}) {
+        const Expression e = line({std::string("g'(2)"), std::string("g(x) = ") + f + "(x)"});
+        expect(std::fabs(e.value.re - slope) < 1e-9, std::string("derivative of ") + f + " " + std::to_string(e.value.re) + e.error);
+    }
+}
+
+// The fast method for sums of waves, against the terms one by one
+static void sameWaves(std::vector<std::string> texts, double tolerance = 1e-9) {
+    Graph g;
+    for (const std::string& t : texts) g.add(t);
+    g.analyze(); g.wait();
+    const Expression& e = g.expressions[0];
+    std::vector<double> x, v;
+    for (int i = 0; i < 61; i++) x.push_back(-7.3 + 0.2437 * i);
+    v.resize(x.size());
+    const double* input = x.data();
+    if (!e.function) { expect(false, texts[0] + ": " + e.error); return; }
+    const auto f = LongFunction::build(e.function, g.constants, g.functions, {"x"}, -1);
+    f->run(&input, x.size(), v.data());
+    double worst = 0;
+    bool same = true;
+    for (size_t i = 0; i < x.size(); i++) {
+        Values all = g.constants;
+        all["x"] = x[i];
+        double w = NAN;
+        try { w = evaluate(e.function, all, g.functions); } catch (const ExpressionError&) {}
+        if (std::isfinite(w) != std::isfinite(v[i])) { same = false; std::cout << "  x = " << x[i] << ": " << v[i] << " and " << w << std::endl; break; }
+        if (std::isfinite(w)) worst = std::max(worst, std::fabs(v[i] - w) / (1 + std::fabs(w)));
+    }
+    expect(same && worst < tolerance, texts[0] + ": different by " + std::to_string(worst * 1e9) + "e-9");
+}
+
+static void testWaves() {
+    sameWaves({"y = sum_(n=1)^700 cos(n x)/n^2"});                      sameWaves({"y = sum_(n=1)^300 sin((2n-1) x)/(2n-1)"});
+    sameWaves({"y = 3 + sum_(n=1)^40 (cos(n x + 1/n) - 2 sin(n w x))/n", "w = 0.7"});
+    sameWaves({"y = |sum_(n=-200)^200 e^(j n x)/(n^2 + j)|"});          sameWaves({"y = real(sum_(n=1)^90 e^(j n x - n/9))"});
+    sameWaves({"y = sum_(n=1)^150 e^(-n/10) cos(n x) sin(2n x)"});      sameWaves({"y = sum_(n=0)^80 e^(-n x^2) cos(n x)"});
+    sameWaves({"y = sum_(n=1)^60 x cos(n x)^2/n"});                     sameWaves({"y = sum_(n=1)^100 cos(n^2 x)/n^2"});
+    sameWaves({"y = sum_(n=1)^120 {mod(n,2)=1: 1/n, 0} sin(n x)"});     sameWaves({"y = sum_(n=1)^200 1/n sin(n x) {x>1}"});
+    sameWaves({"y = sum_(n=1)^50 sin(n floor(x))"});                    sameWaves({"y = sqrt(x) + sum_(n=1)^64 cos(n x)/n"});
+    sameWaves({"y = sum_(n=1)^30 sum_(k=1)^30 sin(n x) cos(k x)/(n k)"}); sameWaves({"y = sum_(n=1)^250 |a(n)| cos(n x + arg(a(n)))", "a(n) = (1 - e^(j n))/(j n)"});
+    sameWaves({"y = sum_(n=1)^95 e^(n x)/n!"});                         sameWaves({"y = sum_(n=1)^95 e^(n (x + 3j x))/n!"});      // the powers are too large for the fast method
+    sameWaves({"y = sum_(n=1)^3000 cos(n 1000x)/n"}, 1e-7);             sameWaves({"y = sum_(n=1)^50 cos(2pi n x/T)/n", "T = 3"});
+    // The absolute error of a series, only in one part: the other points have no value, and trying them again took seconds
+    const std::vector<std::string> texts = {"y = |f(x) - g(x)|{-3<x<3}", "g(x) = 5/6 + sum_(n=1)^1000 2|a(n)| cos(n w x + arg(a(n)))", "a(n) = 1/12 int_-3^3 f(t) e^(-j n w t) dt", "w = pi/6",
+                                            "f(x) = r(x+3) + r(x+1) - 4r(x) + r(x-1) + r(x-3)", "r(t) = int_0^t step(x) dx"};
+    std::vector<double> x;
+    for (int i = 0; i < 4000; i++) x.push_back(-10 + 0.005 * i);
+    longValues(texts, {0});
+    const Expression e = line(texts);
+    expect(e.kind == Kind::CurveY && e.slow, "error of a series " + e.error);
+    if (!e.slow) return;
+    std::vector<double> v(x.size());
+    const double* input = x.data();
+    e.slow->run(&input, x.size(), v.data());                            // the coefficients
+    const auto start = std::chrono::steady_clock::now();
+    e.slow->run(&input, x.size(), v.data());
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    bool good = true;
+    for (size_t i = 0; i < x.size(); i++) if (std::fabs(std::fabs(x[i]) - 3) > 1e-9) good = good && (std::fabs(x[i]) < 3 ? v[i] >= 0 && v[i] < 0.01 : std::isnan(v[i]));
+    expect(good, "the series is near the function, and has no value outside");
+    expect(seconds < 0.2, "4000 points of the error in " + std::to_string(seconds) + " s");
+}
+
 static void testLong() {
     const double pi = std::acos(-1.0);
     auto close = [](double a, double b, double tolerance, const std::string& what) { expect(std::fabs(a - b) <= tolerance, what + " " + std::to_string(a) + " and " + std::to_string(b)); };
@@ -428,6 +497,7 @@ static void testLong() {
     expect(std::isfinite(v[0]) && std::isnan(v[1]), "some term does not exist");
     v = longValues({"y = sum_(n=1)^900 c(n) sin(n x)", "c(n) = 1/pi int_-pi^pi t/2 sin(n t) dt"}, {1});
     close(v[0], 0.5, 2e-3, "coefficients that are integrals");
+    near("|sum_(n=1)^3 -n|", 6); near("|sum_(n=1)^2 |n-5|/2|+1", 4.5); near("2|sum_(n=1)^2 e^(j n pi) n|", 2); near("|prod_(n=1)^3 -n|N", 24);
     near("sum_(n=1)^200000 1/n^2", pi * pi / 6 - 1 / 200000.0, 1e-9);
     near("sum_(n=1)^4000 e^(j n pi)/n", Value(-std::log(2.0), 0), 1e-3);
 
@@ -876,7 +946,7 @@ int main() {
     testPeriods();
     testElliptic();
     testAntiderivative();
-    testLong();
+    testLong(); testWaves(); testInverseHyperbolic();
     testPoints();
     // Precedence and products without a sign
     equal("2+3*4", 14);        equal("2^3^2", 512);       equal("-x^2", -9, 3);

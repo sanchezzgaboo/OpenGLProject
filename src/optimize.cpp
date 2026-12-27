@@ -55,13 +55,40 @@ public:
         if (cases.size() > 8) starts_.resize(std::max<size_t>(starts_.size() / 3, 1));
         for (size_t i = 0; i < cases.size(); i++) { solve(cases[i]); Background::progress((double)(i + 1) / cases.size()); }
 
+        // The values of f in the region. A better one than all the solutions means that some are missing, or that there is no largest value
+        double high = -INFINITY, low = INFINITY;
+        const std::vector<Place> region = places();
+        const auto better = [](double a, double b) { return a > b + 1e-6 * (1 + std::fabs(b)); };
+        for (int turn = 0; turn < 3; turn++) {
+            double most = -INFINITY, least = INFINITY;
+            for (const Extreme& e : found_) { most = std::max(most, e.value); least = std::min(least, e.value); }
+            starts_.clear();
+            const int count = (int)region.size();              // sorted by their value
+            for (int k = 0; k < 12 && k < count; k++) {
+                if (const Place& p = region[count - 1 - k]; found_.empty() || better(p.value, most)) starts_.push_back(p.at);
+                if (const Place& p = region[k]; found_.empty() || better(least, p.value)) starts_.push_back(p.at);
+            }
+            if (starts_.empty()) break;
+            const size_t before = found_.size();
+            for (const std::vector<int>& c : cases) solve(c);
+            if (found_.size() == before) break;
+        }
+        for (const Extreme& e : found_) { high = std::max(high, e.value); low = std::min(low, e.value); }
+        if (!region.empty()) { high = std::max(high, region.back().value); low = std::min(low, region.front().value); }
+
         Extremes out;
         families();
-        std::sort(found_.begin(), found_.end(), [&](const Extreme& a, const Extreme& b) { return distance(a) < distance(b); });
+        // The nearest ones to the origin, but the largest and the smallest value are never left out
+        const auto first = [&](const Extreme& e) { return e.value >= high || e.value <= low ? 0 : 1; };
+        std::sort(found_.begin(), found_.end(), [&](const Extreme& a, const Extreme& b) { return std::pair(first(a), distance(a)) < std::pair(first(b), distance(b)); });
         const size_t most = 24;
         out.more = found_.size() > most;
         if (out.more) found_.resize(most);
-        for (Extreme& e : found_) if (e.type == Extreme::Unknown) sample(e);
+        for (Extreme& e : found_) {
+            if (e.type == Extreme::Unknown) sample(e);
+            inactive(e);
+            e.local = (e.type == Extreme::Maximum && better(high, e.value)) || (e.type == Extreme::Minimum && better(e.value, low));
+        }
         std::sort(found_.begin(), found_.end(), [](const Extreme& a, const Extreme& b) {
             if (std::fabs(a.value - b.value) > 1e-9 * (1 + std::fabs(a.value))) return a.value > b.value;
             for (size_t i = 0; i < a.place.size(); i++) if (std::fabs(a.place[i] - b.place[i]) > 1e-9) return a.place[i] > b.place[i];
@@ -77,6 +104,58 @@ private:
     std::vector<Local> local_;                   // f and then the restrictions
     std::vector<Vector> starts_;
     std::vector<Extreme> found_;
+
+    // An inequality that is not at its border does not change the result, so its lambda is 0
+    void inactive(Extreme& e) const {
+        Vector at{};
+        double far = 1;
+        for (int k = 0; k < n_; k++) { at[k] = e.place[k]; far = std::max(far, std::fabs(at[k])); }
+        for (int i = 0; i < (int)restrictions_.size(); i++) {
+            if (!restrictions_[i].inequality || std::any_of(e.multipliers.begin(), e.multipliers.end(), [&](const auto& m) { return m.first == i; })) continue;
+            if (jets(local_[i + 1], {at}, false)[0].value < -1e-7 * far) e.multipliers.push_back({i, 0.0});
+        }
+        std::sort(e.multipliers.begin(), e.multipliers.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    }
+
+    struct Place { Vector at; double value; };
+    // Places that satisfy the restrictions, near and far from the origin, sorted by the value of f
+    std::vector<Place> places() const {
+        std::vector<int> equal;
+        for (int i = 0; i < (int)restrictions_.size(); i++) if (!restrictions_[i].inequality) equal.push_back(i);
+        std::vector<Vector> at;
+        for (const double size : {1.0, 40.0}) for (Vector p : starts_) { for (int k = 0; k < n_; k++) p[k] *= size; for (int k = n_; k < MOST; k++) p[k] = 0; at.push_back(p); }
+        project(at, equal);
+        std::vector<char> good(at.size(), 1);
+        for (int i = 0; i < (int)restrictions_.size(); i++) {
+            const std::vector<Jet> g = jets(local_[i + 1], at, false);
+            for (size_t p = 0; p < at.size(); p++) {
+                double far = 1;
+                for (int k = 0; k < n_; k++) far = std::max(far, std::fabs(at[p][k]));
+                if (!(restrictions_[i].inequality ? g[p].value <= 0 : std::fabs(g[p].value) < 1e-10 * far)) good[p] = 0;
+            }
+        }
+        std::vector<Place> out;
+        const std::vector<Jet> f = jets(local_[0], at, false);
+        for (size_t p = 0; p < at.size(); p++) if (good[p] && std::isfinite(f[p].value)) out.push_back({at[p], f[p].value * local_[0].scale});
+        std::sort(out.begin(), out.end(), [](const Place& a, const Place& b) { return a.value < b.value; });
+        return out;
+    }
+
+    // Moves the points to the nearest place where the equations are true, more or less
+    void project(std::vector<Vector>& at, const std::vector<int>& equal) const {
+        for (int step = 0; step < 25 && !equal.empty(); step++) {
+            std::vector<std::vector<Jet>> all;
+            for (const int a : equal) all.push_back(jets(local_[a + 1], at, false));
+            for (size_t p = 0; p < at.size(); p++) {
+                Matrix g{};
+                Vector b{}, l{};
+                const int m = (int)equal.size();
+                for (int i = 0; i < m; i++) { b[i] = -all[i][p].value; for (int q = 0; q < m; q++) for (int k = 0; k < n_; k++) g[i][q] += all[i][p].slope[k] * all[q][p].slope[k]; }
+                if (!(linear(g, b, m, l) > 1e-14)) continue;
+                for (int i = 0; i < m; i++) for (int k = 0; k < n_; k++) at[p][k] += l[i] * all[i][p].slope[k];
+            }
+        }
+    }
 
     static double distance(const Extreme& e) { double s = 0; for (const double x : e.place) s += x * x; return s; }
 
@@ -374,18 +453,7 @@ private:
                 for (int k = 0; k < n_; k++) p[k] = e.place[k] + size * far * d[k];
                 at.push_back(p);
             }
-            for (int step = 0; step < 25 && !equal.empty(); step++) {
-                std::vector<std::vector<Jet>> all;
-                for (const int a : equal) all.push_back(jets(local_[a + 1], at, false));
-                for (size_t p = 0; p < at.size(); p++) {
-                    Matrix g{};
-                    Vector b{}, l{};
-                    const int m = (int)equal.size();
-                    for (int i = 0; i < m; i++) { b[i] = -all[i][p].value; for (int q = 0; q < m; q++) for (int k = 0; k < n_; k++) g[i][q] += all[i][p].slope[k] * all[q][p].slope[k]; }
-                    if (!(linear(g, b, m, l) > 1e-14)) continue;
-                    for (int i = 0; i < m; i++) for (int k = 0; k < n_; k++) at[p][k] += l[i] * all[i][p].slope[k];
-                }
-            }
+            project(at, equal);
             std::vector<char> good(at.size(), 1);
             for (int i = 0; i < (int)restrictions_.size(); i++) {
                 const std::vector<Jet> g = jets(local_[i + 1], at, false);

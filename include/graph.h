@@ -91,7 +91,11 @@ struct Expression {
     std::vector<Value> cells;
     std::string numbers;                 // LaTeX of its values, or of the ones of a vector
     std::vector<std::pair<glm::dvec3, glm::dvec3>> arrows;   // of a Field that is only one arrow
-    struct Found { Extreme::Type type; bool singular; std::string text, multipliers; glm::dvec3 place; };   // texts: LaTeX of its value and place
+    struct Found {
+        Extreme::Type type; bool singular; std::string text, multipliers; glm::dvec3 place;   // texts: LaTeX of its value and place
+        double value = 0; bool local = false;
+        std::string name() const { return local ? type == Extreme::Maximum ? "Local maximum" : "Local minimum" : type == Extreme::Maximum ? "Maximum" : type == Extreme::Minimum ? "Minimum" : type == Extreme::Saddle ? "Saddle" : "Point"; }
+    };
     std::vector<Found> extremes;         // from the largest value to the smallest one
     bool unsolved = false;               // it has an integral without a known formula
     std::string note;                    // something that the user should know, not an error

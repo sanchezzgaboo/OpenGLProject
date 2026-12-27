@@ -84,6 +84,7 @@ Statement parseStatement(const std::string& text, const std::set<std::string>& f
 
 // Operations with vectors and matrices, such as dot and curl
 extern const std::vector<std::string> VECTOR_WORDS;
+std::vector<std::string> functionNames();        // all of them
 NodePtr makeNode(Node::Type type, const std::string& name, std::vector<NodePtr> args, char op = 0, double value = 0);
 NodePtr callBuiltin(const std::string& name, const NodePtr& argument);
 NodePtr callBuiltin(const std::string& name, const std::vector<NodePtr>& arguments);
