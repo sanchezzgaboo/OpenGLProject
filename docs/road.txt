@@ -1,0 +1,149 @@
+# The steps of the program, the ones that are done and the missing ones, and what each one needs.
+# docs/make.py reads this file and writes the graphs of readme.md and the page docs/road.html. Add a line here and run it again.
+#
+# branch | id | name | what it is
+# done   | id | branch | day        | name | needs | what it gives | page
+# todo   | id | branch | size       | name | needs | what it gives | how to know that it is right
+#   needs: the ids of other steps, with commas. size: S some hours, M some days, L some weeks, XL more
+#   A step can start when all that it needs is done. The script finds it, so it is not written here.
+
+branch | calc | Formulas | Everything that is written in the list
+branch | move | Equations, movement and motors | What changes with the time
+branch | field | Fields and materials | Magnets, coils, iron, charges, heat and transformers
+branch | solid | Solids | What bends, breaks and vibrates
+branch | air | Air, smoke and heat | Wind, fans, flames and houses
+branch | wave | Waves and antennas | Light, radio and cables
+branch | quantum | Quantum physics | One particle, and some day more
+branch | ui | Interface and customization | How the program looks and answers, and how to make it yours
+branch | test | Tests | How to know that all of it is right
+
+# ---- Formulas
+done | shader | calc | 2026-03-23 | A formula in the graphics card |  | A window with a curve that was written inside of the shader, after the OpenGL series of The Cherno |
+done | list | calc | 2026-12-23 | A list of lines, as in Desmos | shader | Write functions, equations and inequalities in 2D and 3D, with sliders | readme.md#what-you-can-write
+done | complex | calc | 2026-12-23 | Sums, integrals and complex numbers | list | Fourier series, integrals that follow the mouse, and j | readme.md#complex-numbers
+done | coords | calc | 2026-12-24 | Polar, cylindrical and spherical | list | Curves and surfaces with parameters | readme.md#polar-cylindrical-and-spherical-coordinates-and-parameters
+done | cas | calc | 2026-12-24 | Exact derivatives and integrals | complex | The formula of an integral, and not only its number | readme.md#integrals-and-derivatives
+done | special | calc | 2026-12-24 | Bessel, Legendre and elliptic functions | complex | The functions that other studies need to be compared with something exact | docs/FUNCTIONS.md
+done | transforms | calc | 2026-12-24 | Laplace and Fourier transforms | cas,special | Transforms, inverses, residues, and the delta of Dirac | readme.md#transforms-and-residues
+done | vectors | calc | 2026-12-24 | Vectors, matrices and vector calculus | cas,coords | Gradient, curl, flux, theorems, and Lagrange multipliers | readme.md#vectors-and-matrices
+done | limits | calc | 2026-12-27 | Limits, and sums without an end | cas,special | Limits from each side, if a sum converges, and its exact value | docs/LIMITS.md
+todo | solve | calc | M | Solve an equation with a formula | cas | Write solve(x^2 = a, x) and see all its answers, also for systems | Put each answer back in the equation, with random letters
+todo | steps | calc | L | An integral step by step | cas | The rule that was used in each line, to learn how it is done | The derivative of each line is the same one
+todo | assume | calc | S | Say what a letter is | cas | n is an integer, a is positive: formulas become shorter, and some limits exist only then | The same formula with random values that obey
+todo | series | calc | M | Series of Taylor and of Laurent | limits | The terms around a point, where they converge, and the error of cutting them | mpmath, and the residues that already exist
+todo | odes | calc | L | Differential equations with a formula | solve,transforms | The formula of a circuit or a spring, beside the numbers of Equations | Put it back in the equation, and compare with the steps in time
+todo | severlimits | calc | L | Limits of two variables, and sums with letters | limits,vectors | If a limit depends on the way to arrive, and the method of Zeilberger for sums with binomials | Paths in many directions, and tables of known sums
+todo | digits | calc | M | Numbers with 50 digits | cas | Check a formula where 16 digits are not enough | mpmath
+todo | units | calc | M | Numbers with units | list | 5 mm + 2 cm, and an error when metres are added to volts | A list of known conversions
+todo | tables | calc | M | Tables of data, and curves that fit them | list | Paste a measurement, draw it, and find the formula that is nearest | Data that was made with a known formula and noise
+todo | space | calc | M | Inequalities and stems in 3D | coords | Solid regions, cut open | Their volume against the integral
+
+# ---- Equations, movement and motors
+done | ode | move | 2026-12-24 | Any equation that evolves in time | list | Pendulums, heat, waves and circuits, from a formula for the derivative | readme.md#equations-that-evolve-in-time
+done | buck | move | 2026-12-25 | Converters, by formula and by equations | ode,transforms | A buck converter that agrees with SPICE | readme.md#buck-converter-formula-equations-and-spice
+done | lagrange | move | 2026-12-27 | Movements from their energies | ode,cas | Write a Lagrangian or a Hamiltonian, with restrictions, forces and friction | docs/MECHANICS.md
+done | nema | move | 2026-12-27 | A NEMA 17 motor and its drive | time,lagrange | Its error, its torque at each speed, and the current that it needs to be precise | docs/MOTOR.md
+todo | measured | move | S | Numbers of a real NEMA 17 | nema | Resistance, inductance, the voltage when it is turned by hand, and the angle of each microstep. Then the correction of the current is for your motor | An oscilloscope, and a laser on a mirror
+todo | closed | move | M | A drive that measures the position | nema | An encoder and a regulator: less heat, no lost steps, and how fast it can be | The same motor without the encoder, and drives that are published
+todo | control | move | M | Design of a regulator | transforms,closed | Diagram of Bode, margins, PID with limits, and what the delay of a processor does | Exact answers of systems of second order
+todo | schematic | move | L | Circuits that are drawn | ode | Transistors, diodes and gate drivers with their losses, instead of writing the equations | SPICE, as with the buck converter
+todo | bridge | move | M | The real bridge of the drive | schematic,nema | Dead time, the heat of each transistor, and the noise in its supply | A drive with an oscilloscope
+todo | rigid | move | L | Things that hit, roll and slide | lagrange | Gears, balls, belts and robots with contacts | Billiard balls, a ball on a slope, and momentum
+todo | axis | move | L | One axis of a printer | closed,rigid | The motor with its belt or its screw, the friction, and the shape that is printed | The ringing that is seen in a real print
+todo | bldc | move | L | Brushless and induction motors | relay,nema | Torque, back voltage and the control of its field, from the drawing of its cut | A motor that is published with its measurements, such as the ones of TEAM
+
+# ---- Fields and materials
+done | wires | field | 2026-12-24 | Magnetic field of wires | vectors | Coils of any shape in air, with their resistance and inductance | readme.md#magnetic-field-of-wires
+done | mesh | field | 2026-12-24 | Triangles for any shape | list | The mesh that all the studies in the plane use | docs/FEM.md
+done | fem | field | 2026-12-24 | Magnets, charges and heat in the plane | mesh,special | Iron, copper, insulators and magnets, drawn as inequalities | docs/FEM.md
+done | time | field | 2026-12-24 | Iron that saturates, circuits and time | fem,ode | Transformers with a source and a load, and induced currents | docs/FEM.md
+done | space3 | field | 2026-12-25 | Cores, coils and magnets in 3D | fem,wires | Parts with their sizes, in bricks | readme.md#in-3d
+done | eddy | field | 2026-12-25 | Induced currents and heat in 3D | space3,time | Also in time | readme.md#induced-currents-and-heat-in-3d
+done | trafo | field | 2026-12-26 | The circuit of a transformer | eddy,buck | From its core, its turns and its gauge: losses, leakage and capacitance | docs/FEM.md#the-circuit-of-a-transformer
+todo | anyshape | field | XL | Any shape in 3D, also from a CAD file | space3 | Tetrahedra that follow curved surfaces, and files STL and STEP | The same tests of the bricks, and TEAM problem 13
+todo | relay | field | L | Parts that move in a field | time,bends | A relay that closes, a plunger, a loudspeaker: the field, the circuit and the movement in each moment | The current of a real relay, that has a dip when it closes
+todo | hysteresis | field | L | Iron with memory | time | The magnetism that remains, and the current of a transformer when it is connected again | The loop of a published material: its area is the loss
+todo | windings | field | M | More than two windings | trafo | Flyback and forward converters with several outputs | Short circuits between pairs, and the complete field
+todo | dcbias | field | S | Losses with a constant current | trafo | The real loss of the inductor of a buck converter | Curves of the maker of the core
+todo | hot | field | M | A transformer that heats itself | trafo,room | Hot copper loses more and hot ferrite loses less: where it stops, with a fan or without it | A transformer with a thermocouple
+todo | library | field | M | Curves of real materials | time | B-H, losses and conductivity from a file, and not only from a formula | The curves of the maker, drawn over them
+
+# ---- Solids
+done | bends | solid | 2026-12-27 | Solids that bend and vibrate | mesh,lagrange | Stress, frequencies, large movements, rubber and columns | docs/SOLIDS.md
+done | pushed | solid | 2026-12-27 | Pushed by magnets, voltages, heat and wind | bends,time | One drawing for the field, the force and the movement | docs/SOLIDS.md#what-can-push
+todo | contact | solid | L | Pieces that touch, slide and rub | bends | Bolts, springs, brakes, and two pieces that are not glued | Two cylinders that are pressed, by the formula of Hertz
+todo | plastic | solid | L | Metals that stay bent | bends | What happens over the strength, and how many times a piece resists | A bar that is bent until its section yields, with its formula
+todo | wood | solid | S | Wood and fibres | bends | Stiffness that is different in each direction | A plate that is pulled at an angle
+todo | twist | solid | L | Solids in 3D | anyshape,bends | Pieces that twist, and plates that bend out of the drawing | Torsion of a bar, and a square plate with its formula
+todo | noise | solid | M | The noise of a motor | pushed,twist | Which steps make it sound, and how to avoid them | A microphone and the frequencies of the housing
+todo | flutter | solid | XL | Flags and wings | pushed,walls | Air and solid in each moment, with whirls | The flag behind a cylinder of Turek and Hron, that is published for this
+
+# ---- Air, smoke and heat
+done | wind | air | 2026-12-26 | Air and fans in 3D | space3 | Heat sinks, rooms, and bodies in the wind | docs/FLOW.md
+done | room | air | 2026-12-26 | Radiation, sun and the age of the air | wind,eddy | A house on a warm day, and a chip with its cooler | docs/FLOW.md
+done | film | air | 2026-12-26 | Films of smoke, flames and shocks | wind | The complete equations of a gas, calculated once and played later | docs/GAS.md
+done | warm | air | 2026-12-26 | Smoke that heats solids | film,room | Air, smoke and heat in the same study | docs/GAS.md
+todo | card | air | L | Films in the graphics card | film | Fine films in 3D in minutes | The same film of the processor
+todo | small | air | L | Small bricks only where they are needed | film | Forces of small solids with the same memory | The same cases with all the bricks small
+todo | walls | air | M | Solids that move in the air | film | A fan that turns, and a door that closes | A cylinder that oscillates
+todo | house | air | S | A house that is measured | room | How much of the result is real | Some thermometers on a day with sun
+todo | plan | air | M | Doors, and a plan as a picture | room | Draw a house over its plan | A room with a known opening
+todo | dart | air | M | A dart that flies | wind,rigid | All its way, and how fast it stops shaking | Throws that were measured and published
+todo | turbulence | air | L | Better whirls | wind | The drag of balls and cylinders in fast air | Their curves of drag
+todo | round | air | XL | Air around curved surfaces | anyshape,wind | Wings, balls, and any file | A wing with its lift
+todo | fire | air | M | Fire that burns its fuel | warm | A flame that makes its own heat | The speed of a flame
+todo | water | air | L | Water with a surface | card | A dam that breaks, and waves | A dam that was measured
+
+# ---- Waves and antennas
+done | antenna | wave | 2026-12-24 | Antennas made of wires | wires,special | Impedance, gain and pattern | readme.md#antennas-made-of-wires
+done | light | wave | 2026-12-24 | Waves in the plane | fem | Lenses, waveguides and slits, at one frequency | readme.md#waves
+done | cable | wave | 2026-12-25 | Cables and tracks | ode | Reflections, matching, and the chart of Smith | readme.md#transmission-lines
+done | yee | wave | 2026-12-25 | Waves in 3D | light,space3 | Patch antennas and insulators | readme.md#waves-in-3d
+todo | pulses | wave | M | Pulses with all their frequencies | yee | One run for all the band of an antenna, and a radar | The same antenna at each frequency
+todo | pattern | wave | S | The pattern in 3D of any antenna | yee | As the one of the wires, for a patch or a horn | A dipole, that both studies can do
+todo | ground | wave | M | Real ground, and lines between antennas | antenna | An antenna over soil or the sea | NEC-2, that is public
+todo | rectifier | wave | S | Cables with a diode at the end | cable,schematic | Digital lines and their echoes | SPICE
+
+# ---- Quantum physics
+done | levels | quantum | 2026-12-24 | Levels, packets and orbitals | ode,special | Wells, tunnel effect, bands and hydrogen | readme.md#quantum-particles
+done | plane | quantum | 2026-12-25 | Packets in a plane | levels | Two slits, a ring, and barriers | readme.md#quantum-particles
+todo | qfield | quantum | M | A particle in a magnetic field | plane | Levels of Landau, and the effect of Aharonov and Bohm | Their exact levels
+todo | two | quantum | M | Two particles | plane | Repulsion, entanglement, and the atom of helium in a line | Two oscillators that are joined, which are exact
+todo | spin | quantum | S | Spin, and magnetic resonance | ode,qfield | How a pulse of radio turns it: the beginning of an MRI machine | The equations of Bloch, that are exact
+todo | gradient | quantum | L | The power of an MRI machine | spin,schematic,eddy | Its coils, the converters that feed them, and the picture that they make | Published coils, and an image that is known
+
+# ---- Interface and customization
+done | themes | ui | 2026-12-23 | Settings and themes | list | Colors, sizes, numbers and mouse | readme.md#settings
+done | files | ui | 2026-12-24 | Files, and examples by topic | list | Save, open, undo, and learn from a graph | readme.md#files-and-examples
+done | windows | ui | 2026-12-25 | Windows that move and join | themes | Each part of the program in its place | readme.md#windows
+done | help | ui | 2026-12-26 | Help in each name and button | files | What each option does, and how to check each example | docs/GUIDE.md
+todo | mythemes | ui | S | Your own themes | themes | Save all the colors with a name, and share them as a file | A theme that is saved, sent and opened is the same one
+todo | scales | ui | S | Your own scales of colors | themes | Choose the one of each study, also for people who do not see some colors | A test that simulates how they are seen
+todo | keys | ui | M | Your own shortcuts, and a search of commands | windows | Press a key, write "wind", and arrive there | All the commands can be found
+todo | toolbar | ui | S | Your own toolbar | keys | The buttons that you use, and not the others | It stays after closing the program
+todo | layouts | ui | S | A layout for each task | windows | One for class, one for a motor, one for the screen of a projector | It opens the same in another screen
+todo | mine | ui | M | Your own materials and motors | library,files | Write a datasheet once and use it in all the graphs | The file of one computer opens in another
+todo | functions | ui | S | Your own functions in all the graphs | files | A library that is always there | An old graph does not change when the library does
+todo | parts | ui | M | Your own parts | mine,space3 | A motor or a heat sink as one piece with its sizes, made from others | The same field as with its pieces
+todo | dashboard | ui | M | Your own panel | layouts | Choose which sliders and results are seen, with your names, for a class or a report | It has the same numbers
+todo | export | ui | M | Pictures, films and data | files | PNG, SVG, video and CSV of what is seen | The CSV has the values of the graph
+todo | compare | ui | M | Two graphs, side by side | windows | The same colors and the same moment: before and after, or 2D and 3D | The difference of a graph with itself is zero
+todo | tours | ui | M | Lessons inside the program | help | Three minutes for each study, where you do each step | Someone who never used it can finish them
+todo | spanish | ui | M | The program in Spanish | help | All the texts in one file for each language | No text is missing, and all of them fit
+todo | scripts | ui | L | Scripts and extensions | functions,export | Python that changes a graph, runs it a thousand times, and adds studies | The same results as by hand
+todo | sweep | ui | M | Find the best value | export | Change some sliders until something is the least or the largest | A minimum that is known
+
+# ---- Tests
+done | suites | test | 2026-12-24 | Tests with exact answers | cas | Each study is compared with formulas, and with other programs | docs/FEM.md#tests
+done | allexamples | test | 2026-12-26 | All the examples are opened | suites,files | None has an error, and each one is the same after saving it | docs/EXAMPLES.md
+todo | ci | test | S | Tests in each change | suites | GitHub builds it in Windows and Linux and runs the short tests | A mistake on purpose is found
+todo | linux | test | S | Linux, and later macOS | ci | The build exists, but nobody tried it there | The same tests
+todo | pictures | test | S | Pictures that must not change | allexamples | Each example is drawn and compared with the one of before | A line that is one pixel wider is found
+todo | random | test | M | Someone who clicks everywhere | allexamples | Random use of all the buttons for hours, to find crashes | The crashes that were already fixed appear again in the old version
+todo | manycases | test | M | Thousands of random formulas | suites,limits | Integrals, limits, sums and transforms against numbers with 50 digits | mpmath
+todo | order | test | S | The error falls as it should | suites | Each study with three meshes: the error has to fall as the theory says | The order of each method
+todo | femm | test | M | Other programs for each study | suites | FEMM for motors, NEC-2 for antennas, CalculiX for solids, OpenFOAM for air | The same case in both, with the reason of each difference
+todo | team | test | M | More TEAM problems | eddy | 13 with iron, 21 with losses, 36 with heat, and later 20 with force | Their published measurements
+todo | speed | test | S | A limit of time for each example | allexamples | To know when a change makes something slower | A change that is slower on purpose is found
+todo | oldfiles | test | S | Files of older versions | allexamples | A graph that was saved a year ago still opens | One file of each version
+todo | real | test | L | Measurements in the laboratory | measured,house,femm | A transformer, a motor, a room and a steel ruler, with their error | The measurement itself

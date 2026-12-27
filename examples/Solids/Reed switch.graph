@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# Two thin reeds of iron in a coil. The current makes them two magnets that pull each other, so they bend until they touch: that is how a reed relay works. I is the current of the coil.
+# How to check: The movement should grow with the square of the current while they are far: with the double of I it is four times larger. When they are close it grows faster, because the force does too, and near I = 0.07, that is 70 ampere-turns, nothing stops them. The real ones close with 10 to 60.
+Materials study=6 view=0,0,3,1 unit=2 depth=2 weight=0 pushes=1 large=1
+color=0 at_of=iron : -12 < x < 1 {0.05 < y < 0.15}
+color=1 at_of=iron : -1 < x < 12 {-0.15 < y < -0.05}
+color=3 at_of=glass at_holdx=0 at_holdy=0 : 12 < |x| < 14 {|y| < 1}
+color=2 current=I at_turns=1000 at_holdx=0 at_holdy=0 : |x| < 8 {2 < y < 3.5}
+color=2 current=-I at_turns=1000 at_holdx=0 at_holdy=0 : |x| < 8 {-3.5 < y < -2}
+color=4 : I = 0.06 {0 <= I <= 0.2}

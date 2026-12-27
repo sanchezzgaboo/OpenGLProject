@@ -284,7 +284,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     if (wave && !(mat.hertz > 0)) mat.hertz = 1e9;
     // Without currents, something has to arrive
     const bool sources = std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) { return e.visible && ((e.inequality && !e.part && !mat.space) || (e.part && mat.space)) && (written(e.current) || (e.part && e.part->kind == BuildPart::Coil)); });
-    mat.strength = option(mat.arrives, sources || mat.airy() ? 0 : 1, -1e9, 1e9);
+    mat.strength = option(mat.arrives, mat.bends() ? 10 : sources || mat.airy() ? 0 : 1, -1e9, 1e9);
     mat.angle = option(mat.direction, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
     {
         const double high = option(mat.high, 45, 0, 90) * 3.14159265358979323846 / 180, from = option(mat.from, 0, -1e6, 1e6) * 3.14159265358979323846 / 180;
@@ -295,15 +295,20 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     mat.celsius = option(mat.air, 20, -273, 5000);
     mat.exchange = option(mat.cooling, 10, 1e-6, 1e7);
     mat.top = option(mat.scale, 0, 0, 1e12);
+    mat.falls = option(mat.weight, 9.81, -1e6, 1e6); mat.damped = option(mat.damping, 2, 0, 100) / 100; mat.more = option(mat.times, 0, 0, 1e12); mat.floor = option(mat.floorAt, NAN, -1e9, 1e9);
+    if (mat.vibrates && mat.bends()) mat.evolves = false;
+    if (mat.pushes == MaterialOptions::Wind && mat.round && mat.bends()) mat.pushes = MaterialOptions::Nothing;       // only in the plane
+    if (mat.bends() && mat.space) mat.study = FemProblem::Magnetic;       // only in the plane
     for (int k = 0; k < 6; k++) mat.around[k] = option(mat.edges[k], NAN, -1e9, 1e9);
     mat.rows = option(mat.lineCount, 0, 1, 200); mat.thicker = option(mat.sticky, 1, 1e-6, 1e9);
     mat.gasSpan = option(mat.span, 0, 0, 1e9); mat.pictures = option(mat.steps, 0, 0, 5000); mat.lasts = option(mat.pace, 10, 0.1, 3600);
     mat.faster = option(mat.hurry, 0, 0, 1e9);
-    const bool magnetic = mat.study == FemProblem::Magnetic;
+    const bool magnetic = mat.uses(FemProblem::Magnetic);
     mat.lapse = option(mat.span, magnetic ? mat.hertz > 0 ? 5 / mat.hertz : 0.1 : 3600, 1e-12, 1e12);
+    if (mat.bends()) mat.lapse = option(mat.span, 0, 1e-12, 1e12);          // 0: some turns of its first way to vibrate
     mat.on = option(mat.pulse, 100, 1, 100) / 100;
     mat.parts = option(mat.steps, 0, 0, 20000);
-    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "begins", "capacity", "speed", "density", "pressure", "emissivity", "absorbs", "smoke", "burst"};
+    static const std::vector<std::string> names = {"turns", "angle", "remanence", "mu", "saturation", "conductivity", "epsilon", "conduction", "volts", "free", "charge", "watts", "hot", "phase", "winding", "feed", "ohms", "farads", "holdx", "holdy", "pullx", "pully", "press", "young", "poisson", "expands", "strength", "begins", "capacity", "speed", "density", "pressure", "emissivity", "absorbs", "smoke", "burst"};
     for (Expression& e : expressions) {
         e.piece = nullptr; e.more.clear();
         if (!e.part && (!e.inequality || !e.function)) continue;
@@ -332,7 +337,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
             if (!piece->amounts.count("winding") && !piece->amounts.count("current")) piece->amounts["current"] = 1;
         }
         // A formula with t
-        if (magnetic && mat.moves()) for (const char* name : {"current", "feed", "ohms"}) {
+        if ((magnetic || mat.bends()) && mat.moves()) for (const char* name : {"current", "feed", "ohms", "pullx", "pully", "press"}) {
             const auto it = piece->amounts.find(name);
             if (it == piece->amounts.end()) continue;
             try {
@@ -343,7 +348,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
                 const auto tape = Tape::build(f, constants, functions, {"t"});
                 if (!tape) continue;
                 double most = 0;
-                for (int i = 0; i <= 200; i++) { const double t = mat.lapse * i / 200, *in[] = {&t}; double re = 0, im = 0; if (tape->run(in, 1, &re, tape->complex() ? &im : nullptr) && std::isfinite(re)) most = std::max(most, std::fabs(re)); }
+                for (int i = 0; i <= 200; i++) { const double t = (mat.lapse > 0 ? mat.lapse : 1) * i / 200, *in[] = {&t}; double re = 0, im = 0; if (tape->run(in, 1, &re, tape->complex() ? &im : nullptr) && std::isfinite(re)) most = std::max(most, std::fabs(re)); }
                 piece->formulas[name] = tape;
                 it->second = most;
                 piece->content += std::string(name) + "(t)=" + contentOf(f, constants, functions) + ";";

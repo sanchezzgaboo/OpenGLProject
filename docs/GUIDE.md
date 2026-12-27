@@ -114,6 +114,16 @@ For the final temperatures of something, such as a processor with its fan, choos
 
 Everything about it, and what it says about the design of a drive, is in [the page of the motor](MOTOR.md).
 
+### Solids that bend
+
+1. **Examples**, **Solids**, **Shelf with a weight**. Move `F`.
+2. The movement is drawn many times larger: **Seen** says how many. The numbers under each piece are the real ones.
+3. Look at the color of the largest stress, and compare it with the strength that is written next to it.
+4. **Look at**, **Vibrations** has the frequencies that make it shake.
+5. Open **Tuning fork**, **Ruler that bends a lot** and **Reed switch** to see vibrations, large movements, and a magnetic field that moves iron.
+
+How to draw your own piece, and what was compared, is in [the page of the solids](SOLIDS.md).
+
 ## The same thing in 2D and in 3D
 
 ![The same three things in 2D and in 3D](compare.png)

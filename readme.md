@@ -26,8 +26,9 @@ Windows can show the message "Windows protected your PC", because the installer 
 | [Limits and sums](docs/LIMITS.md) | How they are calculated, the tests of convergence, and the papers that were read |
 | [Things that move](docs/MECHANICS.md) | Movements from their energies: Lagrangians, Hamiltonians, restrictions, and how they are calculated |
 | [Stepper motor](docs/MOTOR.md) | A NEMA 17 with its drive: how it moves, which current it needs, what was compared with its maker, and what is only estimated |
+| [Solids](docs/SOLIDS.md) | Pieces that bend, vibrate and move with forces, heat, magnets, voltages and wind |
 | [Films of smoke](docs/GAS.md), [final state of the air](docs/FLOW.md), [finite elements](docs/FEM.md) | How the simulations work, what they were compared with, and their limits |
-| [Road](docs/ROADMAP.md) | What is done and what is missing |
+| [The long way, and what comes next](#the-long-way-and-what-comes-next) | How the program grew, and a graph of what is missing with what each step needs. The [detailed plans](docs/ROADMAP.md) are in their own page |
 
 The program has the same help inside: leave the mouse over any name or button to see what it does, press F1 to search in all the pages, and press **i** at the right side to see what an example shows and how to check it.
 
@@ -377,6 +378,14 @@ The steps come from the same principle as the equations, so the energy does not 
 **Simulate**, **Motor** has the motor of a 3D printer with the numbers of its datasheet. It answers how the rotor moves with the current that you give it: the error of each microstep, the shaking, the torque, the heat, and when it loses steps. The drive can be perfect, a chopper with slow, mixed or fast decay, or only a voltage. The currents can be your own functions, `A(u)` and `B(u)`.
 
 The field between the teeth comes from finite elements, and the turns and the magnet are found from the inductance and the holding torque. The torque at each speed was not fitted, and from 2000 to 8000 steps/s it is within 11 % of the one that Trinamic measured. [How it works, how it was compared, and what it says about a drive](docs/MOTOR.md).
+
+### Solids that bend, vibrate and move
+
+![Solids that bend](docs/bending.png)
+
+**Simulate**, **Materials**, **Solids** says how much a piece bends, where it would break, how it vibrates, and how it moves with the time. What pushes it can be forces, its weight, heat, a magnet, a voltage or the wind, and all of them use the same drawing: the field of a coil bends the reeds of a switch, and the wind is calculated again around a leaf that bends.
+
+It is compared with formulas and published results in 90 checks: most of them differ less than 0.5 %. The forces of a fast wind are only within 20 % of the experiments. [How it is calculated, and what it does not do](docs/SOLIDS.md).
 
 ### Buck converter: formula, equations and SPICE
 
@@ -1204,57 +1213,700 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 - The graphics card calculates sums of up to 500 terms, which can be changed in Settings. The processor does the longer ones, which are slower, and an equation in 3D cannot use them.
 - Points of interest are searched once for each pixel, so two that are closer than that can be missed. A curve that changes many times inside a pixel, such as `y = sin(1000x)`, only shows where it crosses the y axis.
 
-## Pending
+## The long way, and what comes next
 
-- [x] Type the function in the interface instead of editing the shader
-- [x] Plot several functions, and surfaces in 3D
-- [x] Measure the distance to the curve using its slope, to draw continuous lines
-- [x] Add numbers to the axes
-- [x] Handle window resizing
-- [x] Register Dear ImGui as a proper submodule
-- [x] Add a CMake build that also works on Windows
-- [x] Sums, integrals and complex numbers
-- [x] Formulas of integrals and derivatives
-- [x] Colors and styles for each line
-- [x] Settings and themes
-- [x] Formulas drawn while typing
-- [x] Limits, pieces and a different scale for each axis
-- [x] Mark roots, maximums and intersections
-- [x] Long calculations that do not stop the program
-- [ ] Test the build on Linux
-- [x] Parametric curves and surfaces, and polar, cylindrical and spherical coordinates
-- [x] Fourier transforms, Bessel functions and Legendre polynomials
-- [x] Vectors, matrices, vector fields, and integrals over curves, surfaces and volumes
-- [x] Intersections of surfaces and Lagrange multipliers
-- [x] Delta of Dirac, and the discrete one
-- [x] Undo and redo
-- [x] Magnetic field of wires
-- [x] Ordinary and partial differential equations in time, in 1D, 2D and 3D
-- [x] Resistance and inductance of wires, and antennas
-- [x] Electromagnetic waves in 2D, of one frequency
-- [x] Electromagnetic waves in 3D, of one frequency
-- [x] States of energy, packets and the atom of hydrogen
-- [x] Quantum packets in 2D
-- [x] Magnetic materials, induced currents, capacitors and heat, with finite elements
-- [x] Transformers: coils joined with a circuit, of one frequency
-- [x] Iron that saturates and heat, in time
-- [x] Transmission lines
-- [x] Converters with a high frequency, compared with SPICE, and a window with the performance
-- [x] Cores, coils and magnets in 3D
-- [x] Induced currents and heat in 3D, of one frequency
-- [x] Magnetic fields, induced currents and heat in 3D with time
-- [x] Circuit of a transformer and an inductor from their core, turns and gauge
-- [x] Air, fans and ventilation in 3D, also in time
-- [x] Losses of a core with a square voltage, and the contact between its two halves
-- [x] Radiation of heat, fans with their curve, and the sun through windows
-- [x] Smoke, flames, shock waves and explosions, saved as films, with the temperature of the solids
-- [x] Windings of foil, and the losses of the wires with a square voltage
-- [ ] Doors, a plan as a picture, and a dart that flies ([road](docs/ROADMAP.md#air-and-heat))
-- [ ] What the circuit of a transformer does not have ([road](docs/ROADMAP.md#what-the-circuit-of-a-transformer-does-not-have))
-- [ ] Any shape in 3D ([road](docs/ROADMAP.md#7-materials-in-3d))
-- [ ] Tables of data
-- [x] Save and open different files, and examples by topic
-- [x] Cubes with colors inside, and the mesh of the simulations
-- [ ] Export an image
+It started as a window with one curve, that had to be written inside of the shader. The first version is in this [video](docs/demo.mp4).
 
-The first version of the program is in this [video](docs/demo.mp4).
+| When | What arrived | Why it mattered later |
+|---|---|---|
+| March 2026 | A grid and one curve, while following the OpenGL series of The Cherno | The graphics card draws each pixel of a formula |
+| 23 December | A list of lines as in Desmos, formulas that are drawn while typing, sums, integrals and j | Everything after this is written in that list |
+| 24 December, morning | Exact integrals and derivatives, transforms, vectors, Lagrange multipliers | Each simulation can be compared with a formula of the same program |
+| 24 December, afternoon | Wires, antennas, equations in time, and files with examples | The first things that are not only mathematics |
+| 24 December, night | Triangles and finite elements: magnets, heat, waves, transformers, and quantum particles | One mesh for all the studies that came after |
+| 25 December | Converters compared with SPICE, cables, and cores, coils, waves and heat in 3D | A transformer from its core and its gauge |
+| 26 December | Air, fans, houses, smoke, flames and shocks, and help in each button | Heat and air in the same study |
+| 27 December | Limits and sums without an end, movements from their energies, a NEMA 17 with its drive, and solids that bend | Field, circuit, force and movement in one drawing |
+
+From here there are many ways. In [the page of the road](docs/road.html) you can click a step to see what it needs and what it opens, suppose that one is done, and play all the way from the first curve. GitHub only shows its code, so download the repository and open the file in your browser. The details of the older plans are in [their document](docs/ROADMAP.md).
+
+<!-- The road. docs/make.py writes it from docs/road.txt -->
+
+**38** steps are done, **53** can start now, and **22** wait for another one.
+
+### How it grew
+
+Each arrow goes from something to what needed it.
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    shader_["A formula in the<br/>graphics card"]:::done
+    list_["A list of lines, as<br/>in Desmos"]:::done
+    complex_["Sums, integrals and<br/>complex numbers"]:::done
+    coords_["Polar, cylindrical<br/>and spherical"]:::done
+    cas_["Exact derivatives<br/>and integrals"]:::done
+    special_["Bessel, Legendre and<br/>elliptic functions"]:::done
+    transforms_["Laplace and Fourier<br/>transforms"]:::done
+    vectors_["Vectors, matrices<br/>and vector calculus"]:::done
+    limits_["Limits, and sums<br/>without an end"]:::done
+    ode_["Any equation that<br/>evolves in time"]:::done
+    buck_["Converters, by<br/>formula and by<br/>equations"]:::done
+    lagrange_["Movements from their<br/>energies"]:::done
+    nema_["A NEMA 17 motor and<br/>its drive"]:::done
+    wires_["Magnetic field of<br/>wires"]:::done
+    mesh_["Triangles for any<br/>shape"]:::done
+    fem_["Magnets, charges and<br/>heat in the plane"]:::done
+    time_["Iron that saturates,<br/>circuits and time"]:::done
+    space3_["Cores, coils and<br/>magnets in 3D"]:::done
+    eddy_["Induced currents and<br/>heat in 3D"]:::done
+    trafo_["The circuit of a<br/>transformer"]:::done
+    bends_["Solids that bend and<br/>vibrate"]:::done
+    pushed_["Pushed by magnets,<br/>voltages, heat and<br/>wind"]:::done
+    wind_["Air and fans in 3D"]:::done
+    room_["Radiation, sun and<br/>the age of the air"]:::done
+    film_["Films of smoke,<br/>flames and shocks"]:::done
+    warm_["Smoke that heats<br/>solids"]:::done
+    antenna_["Antennas made of<br/>wires"]:::done
+    light_["Waves in the plane"]:::done
+    cable_["Cables and tracks"]:::done
+    yee_["Waves in 3D"]:::done
+    levels_["Levels, packets and<br/>orbitals"]:::done
+    plane_["Packets in a plane"]:::done
+    themes_["Settings and themes"]:::done
+    files_["Files, and examples<br/>by topic"]:::done
+    windows_["Windows that move<br/>and join"]:::done
+    help_["Help in each name<br/>and button"]:::done
+    suites_["Tests with exact<br/>answers"]:::done
+    allexamples_["All the examples are<br/>opened"]:::done
+    shader_ --> list_
+    list_ --> complex_
+    list_ --> coords_
+    complex_ --> cas_
+    complex_ --> special_
+    cas_ --> transforms_
+    special_ --> transforms_
+    cas_ --> vectors_
+    coords_ --> vectors_
+    cas_ --> limits_
+    special_ --> limits_
+    list_ --> ode_
+    ode_ --> buck_
+    transforms_ --> buck_
+    ode_ --> lagrange_
+    cas_ --> lagrange_
+    time_ --> nema_
+    lagrange_ --> nema_
+    vectors_ --> wires_
+    list_ --> mesh_
+    mesh_ --> fem_
+    special_ --> fem_
+    fem_ --> time_
+    ode_ --> time_
+    fem_ --> space3_
+    wires_ --> space3_
+    space3_ --> eddy_
+    time_ --> eddy_
+    eddy_ --> trafo_
+    buck_ --> trafo_
+    mesh_ --> bends_
+    lagrange_ --> bends_
+    bends_ --> pushed_
+    time_ --> pushed_
+    space3_ --> wind_
+    wind_ --> room_
+    eddy_ --> room_
+    wind_ --> film_
+    film_ --> warm_
+    room_ --> warm_
+    wires_ --> antenna_
+    special_ --> antenna_
+    fem_ --> light_
+    ode_ --> cable_
+    light_ --> yee_
+    space3_ --> yee_
+    ode_ --> levels_
+    special_ --> levels_
+    levels_ --> plane_
+    list_ --> themes_
+    list_ --> files_
+    themes_ --> windows_
+    files_ --> help_
+    cas_ --> suites_
+    suites_ --> allexamples_
+    files_ --> allexamples_
+```
+
+### What comes next
+
+Open a branch to walk through it. A box is done, a round one can start now, and one with a dashed border waits for the ones before it. The gray boxes are from other branches.
+
+<details>
+<summary><b>Formulas</b>: everything that is written in the list. 9 done, 9 can start, 1 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    shader_["A formula in the<br/>graphics card"]:::done
+    list_["A list of lines, as<br/>in Desmos"]:::done
+    complex_["Sums, integrals and<br/>complex numbers"]:::done
+    coords_["Polar, cylindrical<br/>and spherical"]:::done
+    cas_["Exact derivatives<br/>and integrals"]:::done
+    special_["Bessel, Legendre and<br/>elliptic functions"]:::done
+    transforms_["Laplace and Fourier<br/>transforms"]:::done
+    vectors_["Vectors, matrices<br/>and vector calculus"]:::done
+    limits_["Limits, and sums<br/>without an end"]:::done
+    solve_(["Solve an equation<br/>with a formula"]):::open
+    steps_(["An integral step by<br/>step"]):::open
+    assume_(["Say what a letter is"]):::open
+    series_(["Series of Taylor and<br/>of Laurent"]):::open
+    odes_{{"Differential<br/>equations with a<br/>formula"}}:::waits
+    severlimits_(["Limits of two<br/>variables, and sums<br/>with letters"]):::open
+    digits_(["Numbers with 50<br/>digits"]):::open
+    units_(["Numbers with units"]):::open
+    tables_(["Tables of data, and<br/>curves that fit them"]):::open
+    space_(["Inequalities and<br/>stems in 3D"]):::open
+    shader_ --> list_
+    list_ --> complex_
+    list_ --> coords_
+    complex_ --> cas_
+    complex_ --> special_
+    cas_ --> transforms_
+    special_ --> transforms_
+    cas_ --> vectors_
+    coords_ --> vectors_
+    cas_ --> limits_
+    special_ --> limits_
+    cas_ -.-> solve_
+    cas_ -.-> steps_
+    cas_ -.-> assume_
+    limits_ -.-> series_
+    solve_ -.-> odes_
+    transforms_ -.-> odes_
+    limits_ -.-> severlimits_
+    vectors_ -.-> severlimits_
+    cas_ -.-> digits_
+    list_ -.-> units_
+    list_ -.-> tables_
+    coords_ -.-> space_
+```
+
+Done: A formula in the graphics card, [A list of lines, as in Desmos](#what-you-can-write), [Sums, integrals and complex numbers](#complex-numbers), [Polar, cylindrical and spherical](#polar-cylindrical-and-spherical-coordinates-and-parameters), [Exact derivatives and integrals](#integrals-and-derivatives), [Bessel, Legendre and elliptic functions](docs/FUNCTIONS.md), [Laplace and Fourier transforms](#transforms-and-residues), [Vectors, matrices and vector calculus](#vectors-and-matrices), [Limits, and sums without an end](docs/LIMITS.md).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **Solve an equation with a formula** | Write solve(x^2 = a, x) and see all its answers, also for systems | Put each answer back in the equation, with random letters | Nothing, it can start | M |
+| **An integral step by step** | The rule that was used in each line, to learn how it is done | The derivative of each line is the same one | Nothing, it can start | L |
+| **Say what a letter is** | n is an integer, a is positive: formulas become shorter, and some limits exist only then | The same formula with random values that obey | Nothing, it can start | S |
+| **Series of Taylor and of Laurent** | The terms around a point, where they converge, and the error of cutting them | mpmath, and the residues that already exist | Nothing, it can start | M |
+| **Differential equations with a formula** | The formula of a circuit or a spring, beside the numbers of Equations | Put it back in the equation, and compare with the steps in time | Solve an equation with a formula | L |
+| **Limits of two variables, and sums with letters** | If a limit depends on the way to arrive, and the method of Zeilberger for sums with binomials | Paths in many directions, and tables of known sums | Nothing, it can start | L |
+| **Numbers with 50 digits** | Check a formula where 16 digits are not enough | mpmath | Nothing, it can start | M |
+| **Numbers with units** | 5 mm + 2 cm, and an error when metres are added to volts | A list of known conversions | Nothing, it can start | M |
+| **Tables of data, and curves that fit them** | Paste a measurement, draw it, and find the formula that is nearest | Data that was made with a known formula and noise | Nothing, it can start | M |
+| **Inequalities and stems in 3D** | Solid regions, cut open | Their volume against the integral | Nothing, it can start | M |
+
+</details>
+
+<details>
+<summary><b>Equations, movement and motors</b>: what changes with the time. 4 done, 4 can start, 4 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    ode_["Any equation that<br/>evolves in time"]:::done
+    buck_["Converters, by<br/>formula and by<br/>equations"]:::done
+    lagrange_["Movements from their<br/>energies"]:::done
+    nema_["A NEMA 17 motor and<br/>its drive"]:::done
+    measured_(["Numbers of a real<br/>NEMA 17"]):::open
+    closed_(["A drive that<br/>measures the<br/>position"]):::open
+    control_{{"Design of a<br/>regulator"}}:::waits
+    schematic_(["Circuits that are<br/>drawn"]):::open
+    bridge_{{"The real bridge of<br/>the drive"}}:::waits
+    rigid_(["Things that hit,<br/>roll and slide"]):::open
+    axis_{{"One axis of a<br/>printer"}}:::waits
+    bldc_{{"Brushless and<br/>induction motors"}}:::waits
+    list_["A list of lines, as<br/>in Desmos"]:::other
+    transforms_["Laplace and Fourier<br/>transforms"]:::other
+    cas_["Exact derivatives<br/>and integrals"]:::other
+    time_["Iron that saturates,<br/>circuits and time"]:::other
+    relay_(["Parts that move in a<br/>field"]):::other
+    list_ --> ode_
+    ode_ --> buck_
+    transforms_ --> buck_
+    ode_ --> lagrange_
+    cas_ --> lagrange_
+    time_ --> nema_
+    lagrange_ --> nema_
+    nema_ -.-> measured_
+    nema_ -.-> closed_
+    transforms_ -.-> control_
+    closed_ -.-> control_
+    ode_ -.-> schematic_
+    schematic_ -.-> bridge_
+    nema_ -.-> bridge_
+    lagrange_ -.-> rigid_
+    closed_ -.-> axis_
+    rigid_ -.-> axis_
+    relay_ -.-> bldc_
+    nema_ -.-> bldc_
+```
+
+Done: [Any equation that evolves in time](#equations-that-evolve-in-time), [Converters, by formula and by equations](#buck-converter-formula-equations-and-spice), [Movements from their energies](docs/MECHANICS.md), [A NEMA 17 motor and its drive](docs/MOTOR.md).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **Numbers of a real NEMA 17** | Resistance, inductance, the voltage when it is turned by hand, and the angle of each microstep. Then the correction of the current is for your motor | An oscilloscope, and a laser on a mirror | Nothing, it can start | S |
+| **A drive that measures the position** | An encoder and a regulator: less heat, no lost steps, and how fast it can be | The same motor without the encoder, and drives that are published | Nothing, it can start | M |
+| **Design of a regulator** | Diagram of Bode, margins, PID with limits, and what the delay of a processor does | Exact answers of systems of second order | A drive that measures the position | M |
+| **Circuits that are drawn** | Transistors, diodes and gate drivers with their losses, instead of writing the equations | SPICE, as with the buck converter | Nothing, it can start | L |
+| **The real bridge of the drive** | Dead time, the heat of each transistor, and the noise in its supply | A drive with an oscilloscope | Circuits that are drawn | M |
+| **Things that hit, roll and slide** | Gears, balls, belts and robots with contacts | Billiard balls, a ball on a slope, and momentum | Nothing, it can start | L |
+| **One axis of a printer** | The motor with its belt or its screw, the friction, and the shape that is printed | The ringing that is seen in a real print | A drive that measures the position, Things that hit, roll and slide | L |
+| **Brushless and induction motors** | Torque, back voltage and the control of its field, from the drawing of its cut | A motor that is published with its measurements, such as the ones of TEAM | Parts that move in a field | L |
+
+</details>
+
+<details>
+<summary><b>Fields and materials</b>: magnets, coils, iron, charges, heat and transformers. 7 done, 7 can start, 0 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    wires_["Magnetic field of<br/>wires"]:::done
+    mesh_["Triangles for any<br/>shape"]:::done
+    fem_["Magnets, charges and<br/>heat in the plane"]:::done
+    time_["Iron that saturates,<br/>circuits and time"]:::done
+    space3_["Cores, coils and<br/>magnets in 3D"]:::done
+    eddy_["Induced currents and<br/>heat in 3D"]:::done
+    trafo_["The circuit of a<br/>transformer"]:::done
+    anyshape_(["Any shape in 3D,<br/>also from a CAD file"]):::open
+    relay_(["Parts that move in a<br/>field"]):::open
+    hysteresis_(["Iron with memory"]):::open
+    windings_(["More than two<br/>windings"]):::open
+    dcbias_(["Losses with a<br/>constant current"]):::open
+    hot_(["A transformer that<br/>heats itself"]):::open
+    library_(["Curves of real<br/>materials"]):::open
+    vectors_["Vectors, matrices<br/>and vector calculus"]:::other
+    list_["A list of lines, as<br/>in Desmos"]:::other
+    special_["Bessel, Legendre and<br/>elliptic functions"]:::other
+    ode_["Any equation that<br/>evolves in time"]:::other
+    buck_["Converters, by<br/>formula and by<br/>equations"]:::other
+    bends_["Solids that bend and<br/>vibrate"]:::other
+    room_["Radiation, sun and<br/>the age of the air"]:::other
+    vectors_ --> wires_
+    list_ --> mesh_
+    mesh_ --> fem_
+    special_ --> fem_
+    fem_ --> time_
+    ode_ --> time_
+    fem_ --> space3_
+    wires_ --> space3_
+    space3_ --> eddy_
+    time_ --> eddy_
+    eddy_ --> trafo_
+    buck_ --> trafo_
+    space3_ -.-> anyshape_
+    time_ -.-> relay_
+    bends_ -.-> relay_
+    time_ -.-> hysteresis_
+    trafo_ -.-> windings_
+    trafo_ -.-> dcbias_
+    trafo_ -.-> hot_
+    room_ -.-> hot_
+    time_ -.-> library_
+```
+
+Done: [Magnetic field of wires](#magnetic-field-of-wires), [Triangles for any shape](docs/FEM.md), [Magnets, charges and heat in the plane](docs/FEM.md), [Iron that saturates, circuits and time](docs/FEM.md), [Cores, coils and magnets in 3D](#in-3d), [Induced currents and heat in 3D](#induced-currents-and-heat-in-3d), [The circuit of a transformer](docs/FEM.md#the-circuit-of-a-transformer).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **Any shape in 3D, also from a CAD file** | Tetrahedra that follow curved surfaces, and files STL and STEP | The same tests of the bricks, and TEAM problem 13 | Nothing, it can start | XL |
+| **Parts that move in a field** | A relay that closes, a plunger, a loudspeaker: the field, the circuit and the movement in each moment | The current of a real relay, that has a dip when it closes | Nothing, it can start | L |
+| **Iron with memory** | The magnetism that remains, and the current of a transformer when it is connected again | The loop of a published material: its area is the loss | Nothing, it can start | L |
+| **More than two windings** | Flyback and forward converters with several outputs | Short circuits between pairs, and the complete field | Nothing, it can start | M |
+| **Losses with a constant current** | The real loss of the inductor of a buck converter | Curves of the maker of the core | Nothing, it can start | S |
+| **A transformer that heats itself** | Hot copper loses more and hot ferrite loses less: where it stops, with a fan or without it | A transformer with a thermocouple | Nothing, it can start | M |
+| **Curves of real materials** | B-H, losses and conductivity from a file, and not only from a formula | The curves of the maker, drawn over them | Nothing, it can start | M |
+
+</details>
+
+<details>
+<summary><b>Solids</b>: what bends, breaks and vibrates. 2 done, 3 can start, 3 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    bends_["Solids that bend and<br/>vibrate"]:::done
+    pushed_["Pushed by magnets,<br/>voltages, heat and<br/>wind"]:::done
+    contact_(["Pieces that touch,<br/>slide and rub"]):::open
+    plastic_(["Metals that stay<br/>bent"]):::open
+    wood_(["Wood and fibres"]):::open
+    twist_{{"Solids in 3D"}}:::waits
+    noise_{{"The noise of a motor"}}:::waits
+    flutter_{{"Flags and wings"}}:::waits
+    mesh_["Triangles for any<br/>shape"]:::other
+    lagrange_["Movements from their<br/>energies"]:::other
+    time_["Iron that saturates,<br/>circuits and time"]:::other
+    anyshape_(["Any shape in 3D,<br/>also from a CAD file"]):::other
+    walls_(["Solids that move in<br/>the air"]):::other
+    mesh_ --> bends_
+    lagrange_ --> bends_
+    bends_ --> pushed_
+    time_ --> pushed_
+    bends_ -.-> contact_
+    bends_ -.-> plastic_
+    bends_ -.-> wood_
+    anyshape_ -.-> twist_
+    bends_ -.-> twist_
+    pushed_ -.-> noise_
+    twist_ -.-> noise_
+    pushed_ -.-> flutter_
+    walls_ -.-> flutter_
+```
+
+Done: [Solids that bend and vibrate](docs/SOLIDS.md), [Pushed by magnets, voltages, heat and wind](docs/SOLIDS.md#what-can-push).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **Pieces that touch, slide and rub** | Bolts, springs, brakes, and two pieces that are not glued | Two cylinders that are pressed, by the formula of Hertz | Nothing, it can start | L |
+| **Metals that stay bent** | What happens over the strength, and how many times a piece resists | A bar that is bent until its section yields, with its formula | Nothing, it can start | L |
+| **Wood and fibres** | Stiffness that is different in each direction | A plate that is pulled at an angle | Nothing, it can start | S |
+| **Solids in 3D** | Pieces that twist, and plates that bend out of the drawing | Torsion of a bar, and a square plate with its formula | Any shape in 3D, also from a CAD file | L |
+| **The noise of a motor** | Which steps make it sound, and how to avoid them | A microphone and the frequencies of the housing | Solids in 3D | M |
+| **Flags and wings** | Air and solid in each moment, with whirls | The flag behind a cylinder of Turek and Hron, that is published for this | Solids that move in the air | XL |
+
+</details>
+
+<details>
+<summary><b>Air, smoke and heat</b>: wind, fans, flames and houses. 4 done, 7 can start, 3 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    wind_["Air and fans in 3D"]:::done
+    room_["Radiation, sun and<br/>the age of the air"]:::done
+    film_["Films of smoke,<br/>flames and shocks"]:::done
+    warm_["Smoke that heats<br/>solids"]:::done
+    card_(["Films in the<br/>graphics card"]):::open
+    small_(["Small bricks only<br/>where they are<br/>needed"]):::open
+    walls_(["Solids that move in<br/>the air"]):::open
+    house_(["A house that is<br/>measured"]):::open
+    plan_(["Doors, and a plan as<br/>a picture"]):::open
+    dart_{{"A dart that flies"}}:::waits
+    turbulence_(["Better whirls"]):::open
+    round_{{"Air around curved<br/>surfaces"}}:::waits
+    fire_(["Fire that burns its<br/>fuel"]):::open
+    water_{{"Water with a surface"}}:::waits
+    space3_["Cores, coils and<br/>magnets in 3D"]:::other
+    eddy_["Induced currents and<br/>heat in 3D"]:::other
+    rigid_(["Things that hit,<br/>roll and slide"]):::other
+    anyshape_(["Any shape in 3D,<br/>also from a CAD file"]):::other
+    space3_ --> wind_
+    wind_ --> room_
+    eddy_ --> room_
+    wind_ --> film_
+    film_ --> warm_
+    room_ --> warm_
+    film_ -.-> card_
+    film_ -.-> small_
+    film_ -.-> walls_
+    room_ -.-> house_
+    room_ -.-> plan_
+    wind_ -.-> dart_
+    rigid_ -.-> dart_
+    wind_ -.-> turbulence_
+    anyshape_ -.-> round_
+    wind_ -.-> round_
+    warm_ -.-> fire_
+    card_ -.-> water_
+```
+
+Done: [Air and fans in 3D](docs/FLOW.md), [Radiation, sun and the age of the air](docs/FLOW.md), [Films of smoke, flames and shocks](docs/GAS.md), [Smoke that heats solids](docs/GAS.md).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **Films in the graphics card** | Fine films in 3D in minutes | The same film of the processor | Nothing, it can start | L |
+| **Small bricks only where they are needed** | Forces of small solids with the same memory | The same cases with all the bricks small | Nothing, it can start | L |
+| **Solids that move in the air** | A fan that turns, and a door that closes | A cylinder that oscillates | Nothing, it can start | M |
+| **A house that is measured** | How much of the result is real | Some thermometers on a day with sun | Nothing, it can start | S |
+| **Doors, and a plan as a picture** | Draw a house over its plan | A room with a known opening | Nothing, it can start | M |
+| **A dart that flies** | All its way, and how fast it stops shaking | Throws that were measured and published | Things that hit, roll and slide | M |
+| **Better whirls** | The drag of balls and cylinders in fast air | Their curves of drag | Nothing, it can start | L |
+| **Air around curved surfaces** | Wings, balls, and any file | A wing with its lift | Any shape in 3D, also from a CAD file | XL |
+| **Fire that burns its fuel** | A flame that makes its own heat | The speed of a flame | Nothing, it can start | M |
+| **Water with a surface** | A dam that breaks, and waves | A dam that was measured | Films in the graphics card | L |
+
+</details>
+
+<details>
+<summary><b>Waves and antennas</b>: light, radio and cables. 4 done, 3 can start, 1 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    antenna_["Antennas made of<br/>wires"]:::done
+    light_["Waves in the plane"]:::done
+    cable_["Cables and tracks"]:::done
+    yee_["Waves in 3D"]:::done
+    pulses_(["Pulses with all<br/>their frequencies"]):::open
+    pattern_(["The pattern in 3D of<br/>any antenna"]):::open
+    ground_(["Real ground, and<br/>lines between<br/>antennas"]):::open
+    rectifier_{{"Cables with a diode<br/>at the end"}}:::waits
+    wires_["Magnetic field of<br/>wires"]:::other
+    special_["Bessel, Legendre and<br/>elliptic functions"]:::other
+    fem_["Magnets, charges and<br/>heat in the plane"]:::other
+    ode_["Any equation that<br/>evolves in time"]:::other
+    space3_["Cores, coils and<br/>magnets in 3D"]:::other
+    schematic_(["Circuits that are<br/>drawn"]):::other
+    wires_ --> antenna_
+    special_ --> antenna_
+    fem_ --> light_
+    ode_ --> cable_
+    light_ --> yee_
+    space3_ --> yee_
+    yee_ -.-> pulses_
+    yee_ -.-> pattern_
+    antenna_ -.-> ground_
+    cable_ -.-> rectifier_
+    schematic_ -.-> rectifier_
+```
+
+Done: [Antennas made of wires](#antennas-made-of-wires), [Waves in the plane](#waves), [Cables and tracks](#transmission-lines), [Waves in 3D](#waves-in-3d).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **Pulses with all their frequencies** | One run for all the band of an antenna, and a radar | The same antenna at each frequency | Nothing, it can start | M |
+| **The pattern in 3D of any antenna** | As the one of the wires, for a patch or a horn | A dipole, that both studies can do | Nothing, it can start | S |
+| **Real ground, and lines between antennas** | An antenna over soil or the sea | NEC-2, that is public | Nothing, it can start | M |
+| **Cables with a diode at the end** | Digital lines and their echoes | SPICE | Circuits that are drawn | S |
+
+</details>
+
+<details>
+<summary><b>Quantum physics</b>: one particle, and some day more. 2 done, 2 can start, 2 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    levels_["Levels, packets and<br/>orbitals"]:::done
+    plane_["Packets in a plane"]:::done
+    qfield_(["A particle in a<br/>magnetic field"]):::open
+    two_(["Two particles"]):::open
+    spin_{{"Spin, and magnetic<br/>resonance"}}:::waits
+    gradient_{{"The power of an MRI<br/>machine"}}:::waits
+    ode_["Any equation that<br/>evolves in time"]:::other
+    special_["Bessel, Legendre and<br/>elliptic functions"]:::other
+    schematic_(["Circuits that are<br/>drawn"]):::other
+    eddy_["Induced currents and<br/>heat in 3D"]:::other
+    ode_ --> levels_
+    special_ --> levels_
+    levels_ --> plane_
+    plane_ -.-> qfield_
+    plane_ -.-> two_
+    ode_ -.-> spin_
+    qfield_ -.-> spin_
+    spin_ -.-> gradient_
+    schematic_ -.-> gradient_
+    eddy_ -.-> gradient_
+```
+
+Done: [Levels, packets and orbitals](#quantum-particles), [Packets in a plane](#quantum-particles).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **A particle in a magnetic field** | Levels of Landau, and the effect of Aharonov and Bohm | Their exact levels | Nothing, it can start | M |
+| **Two particles** | Repulsion, entanglement, and the atom of helium in a line | Two oscillators that are joined, which are exact | Nothing, it can start | M |
+| **Spin, and magnetic resonance** | How a pulse of radio turns it: the beginning of an MRI machine | The equations of Bloch, that are exact | A particle in a magnetic field | S |
+| **The power of an MRI machine** | Its coils, the converters that feed them, and the picture that they make | Published coils, and an image that is known | Spin, and magnetic resonance, Circuits that are drawn | L |
+
+</details>
+
+<details>
+<summary><b>Interface and customization</b>: how the program looks and answers, and how to make it yours. 4 done, 9 can start, 6 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    themes_["Settings and themes"]:::done
+    files_["Files, and examples<br/>by topic"]:::done
+    windows_["Windows that move<br/>and join"]:::done
+    help_["Help in each name<br/>and button"]:::done
+    mythemes_(["Your own themes"]):::open
+    scales_(["Your own scales of<br/>colors"]):::open
+    keys_(["Your own shortcuts,<br/>and a search of<br/>commands"]):::open
+    toolbar_{{"Your own toolbar"}}:::waits
+    layouts_(["A layout for each<br/>task"]):::open
+    mine_{{"Your own materials<br/>and motors"}}:::waits
+    functions_(["Your own functions<br/>in all the graphs"]):::open
+    parts_{{"Your own parts"}}:::waits
+    dashboard_{{"Your own panel"}}:::waits
+    export_(["Pictures, films and<br/>data"]):::open
+    compare_(["Two graphs, side by<br/>side"]):::open
+    tours_(["Lessons inside the<br/>program"]):::open
+    spanish_(["The program in<br/>Spanish"]):::open
+    scripts_{{"Scripts and<br/>extensions"}}:::waits
+    sweep_{{"Find the best value"}}:::waits
+    list_["A list of lines, as<br/>in Desmos"]:::other
+    library_(["Curves of real<br/>materials"]):::other
+    space3_["Cores, coils and<br/>magnets in 3D"]:::other
+    list_ --> themes_
+    list_ --> files_
+    themes_ --> windows_
+    files_ --> help_
+    themes_ -.-> mythemes_
+    themes_ -.-> scales_
+    windows_ -.-> keys_
+    keys_ -.-> toolbar_
+    windows_ -.-> layouts_
+    library_ -.-> mine_
+    files_ -.-> mine_
+    files_ -.-> functions_
+    mine_ -.-> parts_
+    space3_ -.-> parts_
+    layouts_ -.-> dashboard_
+    files_ -.-> export_
+    windows_ -.-> compare_
+    help_ -.-> tours_
+    help_ -.-> spanish_
+    functions_ -.-> scripts_
+    export_ -.-> scripts_
+    export_ -.-> sweep_
+```
+
+Done: [Settings and themes](#settings), [Files, and examples by topic](#files-and-examples), [Windows that move and join](#windows), [Help in each name and button](docs/GUIDE.md).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **Your own themes** | Save all the colors with a name, and share them as a file | A theme that is saved, sent and opened is the same one | Nothing, it can start | S |
+| **Your own scales of colors** | Choose the one of each study, also for people who do not see some colors | A test that simulates how they are seen | Nothing, it can start | S |
+| **Your own shortcuts, and a search of commands** | Press a key, write "wind", and arrive there | All the commands can be found | Nothing, it can start | M |
+| **Your own toolbar** | The buttons that you use, and not the others | It stays after closing the program | Your own shortcuts, and a search of commands | S |
+| **A layout for each task** | One for class, one for a motor, one for the screen of a projector | It opens the same in another screen | Nothing, it can start | S |
+| **Your own materials and motors** | Write a datasheet once and use it in all the graphs | The file of one computer opens in another | Curves of real materials | M |
+| **Your own functions in all the graphs** | A library that is always there | An old graph does not change when the library does | Nothing, it can start | S |
+| **Your own parts** | A motor or a heat sink as one piece with its sizes, made from others | The same field as with its pieces | Your own materials and motors | M |
+| **Your own panel** | Choose which sliders and results are seen, with your names, for a class or a report | It has the same numbers | A layout for each task | M |
+| **Pictures, films and data** | PNG, SVG, video and CSV of what is seen | The CSV has the values of the graph | Nothing, it can start | M |
+| **Two graphs, side by side** | The same colors and the same moment: before and after, or 2D and 3D | The difference of a graph with itself is zero | Nothing, it can start | M |
+| **Lessons inside the program** | Three minutes for each study, where you do each step | Someone who never used it can finish them | Nothing, it can start | M |
+| **The program in Spanish** | All the texts in one file for each language | No text is missing, and all of them fit | Nothing, it can start | M |
+| **Scripts and extensions** | Python that changes a graph, runs it a thousand times, and adds studies | The same results as by hand | Your own functions in all the graphs, Pictures, films and data | L |
+| **Find the best value** | Change some sliders until something is the least or the largest | A minimum that is known | Pictures, films and data | M |
+
+</details>
+
+<details>
+<summary><b>Tests</b>: how to know that all of it is right. 2 done, 9 can start, 2 wait</summary>
+
+```mermaid
+flowchart LR
+    classDef done fill:#2f6f4f,stroke:#58a67c,color:#ffffff
+    classDef open fill:#1f5f9e,stroke:#6cb2f0,color:#ffffff,stroke-width:3px
+    classDef waits fill:#5b616b,stroke:#a5abb5,color:#ffffff,stroke-dasharray:5 4
+    classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
+    suites_["Tests with exact<br/>answers"]:::done
+    allexamples_["All the examples are<br/>opened"]:::done
+    ci_(["Tests in each change"]):::open
+    linux_{{"Linux, and later<br/>macOS"}}:::waits
+    pictures_(["Pictures that must<br/>not change"]):::open
+    random_(["Someone who clicks<br/>everywhere"]):::open
+    manycases_(["Thousands of random<br/>formulas"]):::open
+    order_(["The error falls as<br/>it should"]):::open
+    femm_(["Other programs for<br/>each study"]):::open
+    team_(["More TEAM problems"]):::open
+    speed_(["A limit of time for<br/>each example"]):::open
+    oldfiles_(["Files of older<br/>versions"]):::open
+    real_{{"Measurements in the<br/>laboratory"}}:::waits
+    cas_["Exact derivatives<br/>and integrals"]:::other
+    files_["Files, and examples<br/>by topic"]:::other
+    limits_["Limits, and sums<br/>without an end"]:::other
+    eddy_["Induced currents and<br/>heat in 3D"]:::other
+    measured_(["Numbers of a real<br/>NEMA 17"]):::other
+    house_(["A house that is<br/>measured"]):::other
+    cas_ --> suites_
+    suites_ --> allexamples_
+    files_ --> allexamples_
+    suites_ -.-> ci_
+    ci_ -.-> linux_
+    allexamples_ -.-> pictures_
+    allexamples_ -.-> random_
+    suites_ -.-> manycases_
+    limits_ -.-> manycases_
+    suites_ -.-> order_
+    suites_ -.-> femm_
+    eddy_ -.-> team_
+    allexamples_ -.-> speed_
+    allexamples_ -.-> oldfiles_
+    measured_ -.-> real_
+    house_ -.-> real_
+    femm_ -.-> real_
+```
+
+Done: [Tests with exact answers](docs/FEM.md#tests), [All the examples are opened](docs/EXAMPLES.md).
+
+| Missing | What it gives | How to know that it is right | Needs | Size |
+|---|---|---|---|---|
+| **Tests in each change** | GitHub builds it in Windows and Linux and runs the short tests | A mistake on purpose is found | Nothing, it can start | S |
+| **Linux, and later macOS** | The build exists, but nobody tried it there | The same tests | Tests in each change | S |
+| **Pictures that must not change** | Each example is drawn and compared with the one of before | A line that is one pixel wider is found | Nothing, it can start | S |
+| **Someone who clicks everywhere** | Random use of all the buttons for hours, to find crashes | The crashes that were already fixed appear again in the old version | Nothing, it can start | M |
+| **Thousands of random formulas** | Integrals, limits, sums and transforms against numbers with 50 digits | mpmath | Nothing, it can start | M |
+| **The error falls as it should** | Each study with three meshes: the error has to fall as the theory says | The order of each method | Nothing, it can start | S |
+| **Other programs for each study** | FEMM for motors, NEC-2 for antennas, CalculiX for solids, OpenFOAM for air | The same case in both, with the reason of each difference | Nothing, it can start | M |
+| **More TEAM problems** | 13 with iron, 21 with losses, 36 with heat, and later 20 with force | Their published measurements | Nothing, it can start | M |
+| **A limit of time for each example** | To know when a change makes something slower | A change that is slower on purpose is found | Nothing, it can start | S |
+| **Files of older versions** | A graph that was saved a year ago still opens | One file of each version | Nothing, it can start | S |
+| **Measurements in the laboratory** | A transformer, a motor, a room and a steel ruler, with their error | The measurement itself | Numbers of a real NEMA 17, A house that is measured, Other programs for each study | L |
+
+</details>
+
+### Good places to start
+
+The ones that can start now and that open the most:
+
+| Step | Branch | Steps that wait for it | Size |
+|---|---|---|---|
+| **Circuits that are drawn** | Equations, movement and motors | 3 | L |
+| **Any shape in 3D, also from a CAD file** | Fields and materials | 3 | XL |
+| **A drive that measures the position** | Equations, movement and motors | 2 | M |
+| **Curves of real materials** | Fields and materials | 2 | M |
+| **A particle in a magnetic field** | Quantum physics | 2 | M |
+| **Pictures, films and data** | Interface and customization | 2 | M |
+| **Things that hit, roll and slide** | Equations, movement and motors | 2 | L |
+| **Numbers of a real NEMA 17** | Equations, movement and motors | 1 | S |
+| **A house that is measured** | Air, smoke and heat | 1 | S |
+| **A layout for each task** | Interface and customization | 1 | S |
+
+The sizes are only a guess: S is some hours, M is some days, L is some weeks, XL is more.
+
+<!-- End of the road -->
+
+To add a step, write one line in [docs/road.txt](docs/road.txt) and run `python docs/make.py`: the graphs, the tables and the page are made from it.

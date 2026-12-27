@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# The magnet of the rotor pulls the ring of steel at its two poles, so the ring is an oval, and the oval turns with the rotor. In a real motor that is a part of its noise. The movement is seen thousands of times larger. a turns the magnet.
+# How to check: The oval should follow the magnet: it is short where the poles are. Turn it with a, and the size of the movement does not change.
+Materials study=6 unit=1 depth=5 weight=0 pushes=1 show=1
+color=0 at_of=steel : 3.6^2 < x^2 + y^2 < 4^2
+color=1 at_of=neodymium at_angle=180a/pi at_holdx=0 at_holdy=0 : x^2 + y^2 < 3^2
+color=4 : a = 0.6 {0 <= a <= 6.28}

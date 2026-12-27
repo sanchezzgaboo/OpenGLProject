@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The road of OpenGL Grapher</title>
+<!-- One file without anything from outside: open it in a browser. docs/make.py writes its data from docs/road.txt -->
+<style>
+:root { color-scheme: dark; --back: #21252b; --panel: #282c34; --line: #3b4048; --text: #d7dae0; --soft: #9aa2af; --done: #2f6f4f; --done2: #58a67c; --open: #1f5f9e; --open2: #6cb2f0; --wait: #3a3f48; --wait2: #8b93a1; --mark: #e5c07b; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --back: #f4f5f7; --panel: #ffffff; --line: #d9dce1; --text: #24292f; --soft: #57606a; --done: #2f7d57; --done2: #1d5a3d; --open: #1f66ad; --open2: #0d3f75; --wait: #e4e7eb; --wait2: #7a828e; --mark: #b35900; } }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--back); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+button, input, select { font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+button { cursor: pointer; } button:hover { border-color: var(--open2); }
+button:focus-visible, input:focus-visible, select:focus-visible, .step:focus-visible rect { outline: 2px solid var(--mark); outline-offset: 1px; }
+button[aria-pressed="false"] { opacity: .5; }
+input { width: 170px; }
+main { flex: 1; min-height: 0; display: flex; }
+#map { flex: 1; min-width: 0; overflow: hidden; position: relative; cursor: grab; touch-action: none; }
+#map.moving { cursor: grabbing; }
+svg { width: 100%; height: 100%; display: block; }
+aside { width: 330px; overflow: auto; padding: 14px 16px; background: var(--panel); border-left: 1px solid var(--line); }
+aside h2 { font-size: 17px; margin: 0 0 4px; } aside h3 { font-size: 13px; margin: 16px 0 4px; color: var(--soft); font-weight: 600; }
+aside p { margin: 6px 0; } aside ul { margin: 0; padding: 0; list-style: none; }
+aside li button { display: block; width: 100%; text-align: left; margin: 3px 0; }
+aside a { color: var(--open2); }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.key i { width: 22px; height: 13px; border-radius: 3px; background: var(--done); border: 1.5px solid var(--done2); }
+.key.open i { border-radius: 7px; background: var(--open); border-color: var(--open2); } .key.waits i { background: var(--wait); border: 1.5px dashed var(--wait2); }
+.lane { fill: var(--panel); opacity: .55; } .title { fill: var(--soft); font-weight: 600; }
+.step { cursor: pointer; } .step text { fill: #fff; font-size: 12.5px; text-anchor: middle; pointer-events: none; }
+.step rect { fill: var(--done); stroke: var(--done2); stroke-width: 1.5; rx: 5; }
+.step.open rect { fill: var(--open); stroke: var(--open2); stroke-width: 2.5; rx: 20; }
+.step.waits rect { fill: var(--wait); stroke: var(--wait2); stroke-dasharray: 6 4; } .step.waits text { fill: var(--text); }
+.step.supposed rect { stroke: var(--mark); stroke-width: 3; }
+.step.chosen rect { stroke: var(--mark); stroke-width: 4; stroke-dasharray: none; }
+.way { fill: none; stroke: var(--wait2); stroke-width: 1.2; opacity: .35; } .way.lit { stroke: var(--mark); stroke-width: 2.4; opacity: 1; }
+.away { opacity: .13; } .hidden { display: none; }
+@media (max-width: 800px) { main { flex-direction: column; } aside { width: auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); } }
+@media (prefers-reduced-motion: no-preference) { .step, .way { transition: opacity .2s; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>The road of OpenGL Grapher</h1>
+  <button id="play">Play the long way</button>
+  <button class="key done" data-state="done" aria-pressed="true"><i></i>Done <span></span></button>
+  <button class="key open" data-state="open" aria-pressed="true"><i></i>Can start <span></span></button>
+  <button class="key waits" data-state="waits" aria-pressed="true"><i></i>Waits <span></span></button>
+  <select id="branch" aria-label="Branch"></select>
+  <input id="search" type="search" placeholder="Search a step" aria-label="Search a step">
+  <button id="all">See all</button>
+</header>
+<main>
+  <div id="map"><svg role="group" aria-label="Graph of the steps"><g id="world"><g id="lanes"></g><g id="ways"></g><g id="steps"></g></g></svg></div>
+  <aside id="about" aria-live="polite"></aside>
+</main>
+<script id="road" type="application/json">
+{
+"branches": {
+"calc": {
+"name": "Formulas",
+"about": "Everything that is written in the list"
+},
+"move": {
+"name": "Equations, movement and motors",
+"about": "What changes with the time"
+},
+"field": {
+"name": "Fields and materials",
+"about": "Magnets, coils, iron, charges, heat and transformers"
+},
+"solid": {
+"name": "Solids",
+"about": "What bends, breaks and vibrates"
+},
+"air": {
+"name": "Air, smoke and heat",
+"about": "Wind, fans, flames and houses"
+},
+"wave": {
+"name": "Waves and antennas",
+"about": "Light, radio and cables"
+},
+"quantum": {
+"name": "Quantum physics",
+"about": "One particle, and some day more"
+},
+"ui": {
+"name": "Interface and customization",
+"about": "How the program looks and answers, and how to make it yours"
+},
+"test": {
+"name": "Tests",
+"about": "How to know that all of it is right"
+}
+},
+"steps": {
+"shader": {
+"branch": "calc",
+"state": "done",
+"day": "2026-03-23",
+"name": "A formula in the graphics card",
+"needs": [],
+"gives": "A window with a curve that was written inside of the shader, after the OpenGL series of The Cherno",
+"page": "",
+"opens": 112
+},
+"list": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-23",
+"name": "A list of lines, as in Desmos",
+"needs": [
+"shader"
+],
+"gives": "Write functions, equations and inequalities in 2D and 3D, with sliders",
+"page": "readme.md#what-you-can-write",
+"opens": 111
+},
+"complex": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-23",
+"name": "Sums, integrals and complex numbers",
+"needs": [
+"list"
+],
+"gives": "Fourier series, integrals that follow the mouse, and j",
+"page": "readme.md#complex-numbers",
+"opens": 84
+},
+"coords": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-24",
+"name": "Polar, cylindrical and spherical",
+"needs": [
+"list"
+],
+"gives": "Curves and surfaces with parameters",
+"page": "readme.md#polar-cylindrical-and-spherical-coordinates-and-parameters",
+"opens": 37
+},
+"cas": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-24",
+"name": "Exact derivatives and integrals",
+"needs": [
+"complex"
+],
+"gives": "The formula of an integral, and not only its number",
+"page": "readme.md#integrals-and-derivatives",
+"opens": 71
+},
+"special": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-24",
+"name": "Bessel, Legendre and elliptic functions",
+"needs": [
+"complex"
+],
+"gives": "The functions that other studies need to be compared with something exact",
+"page": "docs/FUNCTIONS.md",
+"opens": 60
+},
+"transforms": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-24",
+"name": "Laplace and Fourier transforms",
+"needs": [
+"cas",
+"special"
+],
+"gives": "Transforms, inverses, residues, and the delta of Dirac",
+"page": "readme.md#transforms-and-residues",
+"opens": 7
+},
+"vectors": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-24",
+"name": "Vectors, matrices and vector calculus",
+"needs": [
+"cas",
+"coords"
+],
+"gives": "Gradient, curl, flux, theorems, and Lagrange multipliers",
+"page": "readme.md#vectors-and-matrices",
+"opens": 35
+},
+"limits": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-27",
+"name": "Limits, and sums without an end",
+"needs": [
+"cas",
+"special"
+],
+"gives": "Limits from each side, if a sum converges, and its exact value",
+"page": "docs/LIMITS.md",
+"opens": 3
+},
+"solve": {
+"branch": "calc",
+"state": "open",
+"size": "M",
+"name": "Solve an equation with a formula",
+"needs": [
+"cas"
+],
+"gives": "Write solve(x^2 = a, x) and see all its answers, also for systems",
+"check": "Put each answer back in the equation, with random letters",
+"opens": 1
+},
+"steps": {
+"branch": "calc",
+"state": "open",
+"size": "L",
+"name": "An integral step by step",
+"needs": [
+"cas"
+],
+"gives": "The rule that was used in each line, to learn how it is done",
+"check": "The derivative of each line is the same one",
+"opens": 0
+},
+"assume": {
+"branch": "calc",
+"state": "open",
+"size": "S",
+"name": "Say what a letter is",
+"needs": [
+"cas"
+],
+"gives": "n is an integer, a is positive: formulas become shorter, and some limits exist only then",
+"check": "The same formula with random values that obey",
+"opens": 0
+},
+"series": {
+"branch": "calc",
+"state": "open",
+"size": "M",
+"name": "Series of Taylor and of Laurent",
+"needs": [
+"limits"
+],
+"gives": "The terms around a point, where they converge, and the error of cutting them",
+"check": "mpmath, and the residues that already exist",
+"opens": 0
+},
+"odes": {
+"branch": "calc",
+"state": "waits",
+"size": "L",
+"name": "Differential equations with a formula",
+"needs": [
+"solve",
+"transforms"
+],
+"gives": "The formula of a circuit or a spring, beside the numbers of Equations",
+"check": "Put it back in the equation, and compare with the steps in time",
+"opens": 0
+},
+"severlimits": {
+"branch": "calc",
+"state": "open",
+"size": "L",
+"name": "Limits of two variables, and sums with letters",
+"needs": [
+"limits",
+"vectors"
+],
+"gives": "If a limit depends on the way to arrive, and the method of Zeilberger for sums with binomials",
+"check": "Paths in many directions, and tables of known sums",
+"opens": 0
+},
+"digits": {
+"branch": "calc",
+"state": "open",
+"size": "M",
+"name": "Numbers with 50 digits",
+"needs": [
+"cas"
+],
+"gives": "Check a formula where 16 digits are not enough",
+"check": "mpmath",
+"opens": 0
+},
+"units": {
+"branch": "calc",
+"state": "open",
+"size": "M",
+"name": "Numbers with units",
+"needs": [
+"list"
+],
+"gives": "5 mm + 2 cm, and an error when metres are added to volts",
+"check": "A list of known conversions",
+"opens": 0
+},
+"tables": {
+"branch": "calc",
+"state": "open",
+"size": "M",
+"name": "Tables of data, and curves that fit them",
+"needs": [
+"list"
+],
+"gives": "Paste a measurement, draw it, and find the formula that is nearest",
+"check": "Data that was made with a known formula and noise",
+"opens": 0
+},
+"space": {
+"branch": "calc",
+"state": "open",
+"size": "M",
+"name": "Inequalities and stems in 3D",
+"needs": [
+"coords"
+],
+"gives": "Solid regions, cut open",
+"check": "Their volume against the integral",
+"opens": 0
+},
+"ode": {
+"branch": "move",
+"state": "done",
+"day": "2026-12-24",
+"name": "Any equation that evolves in time",
+"needs": [
+"list"
+],
+"gives": "Pendulums, heat, waves and circuits, from a formula for the derivative",
+"page": "readme.md#equations-that-evolve-in-time",
+"opens": 46
+},
+"buck": {
+"branch": "move",
+"state": "done",
+"day": "2026-12-25",
+"name": "Converters, by formula and by equations",
+"needs": [
+"ode",
+"transforms"
+],
+"gives": "A buck converter that agrees with SPICE",
+"page": "readme.md#buck-converter-formula-equations-and-spice",
+"opens": 4
+},
+"lagrange": {
+"branch": "move",
+"state": "done",
+"day": "2026-12-27",
+"name": "Movements from their energies",
+"needs": [
+"ode",
+"cas"
+],
+"gives": "Write a Lagrangian or a Hamiltonian, with restrictions, forces and friction",
+"page": "docs/MECHANICS.md",
+"opens": 19
+},
+"nema": {
+"branch": "move",
+"state": "done",
+"day": "2026-12-27",
+"name": "A NEMA 17 motor and its drive",
+"needs": [
+"time",
+"lagrange"
+],
+"gives": "Its error, its torque at each speed, and the current that it needs to be precise",
+"page": "docs/MOTOR.md",
+"opens": 7
+},
+"measured": {
+"branch": "move",
+"state": "open",
+"size": "S",
+"name": "Numbers of a real NEMA 17",
+"needs": [
+"nema"
+],
+"gives": "Resistance, inductance, the voltage when it is turned by hand, and the angle of each microstep. Then the correction of the current is for your motor",
+"check": "An oscilloscope, and a laser on a mirror",
+"opens": 1
+},
+"closed": {
+"branch": "move",
+"state": "open",
+"size": "M",
+"name": "A drive that measures the position",
+"needs": [
+"nema"
+],
+"gives": "An encoder and a regulator: less heat, no lost steps, and how fast it can be",
+"check": "The same motor without the encoder, and drives that are published",
+"opens": 2
+},
+"control": {
+"branch": "move",
+"state": "waits",
+"size": "M",
+"name": "Design of a regulator",
+"needs": [
+"transforms",
+"closed"
+],
+"gives": "Diagram of Bode, margins, PID with limits, and what the delay of a processor does",
+"check": "Exact answers of systems of second order",
+"opens": 0
+},
+"schematic": {
+"branch": "move",
+"state": "open",
+"size": "L",
+"name": "Circuits that are drawn",
+"needs": [
+"ode"
+],
+"gives": "Transistors, diodes and gate drivers with their losses, instead of writing the equations",
+"check": "SPICE, as with the buck converter",
+"opens": 3
+},
+"bridge": {
+"branch": "move",
+"state": "waits",
+"size": "M",
+"name": "The real bridge of the drive",
+"needs": [
+"schematic",
+"nema"
+],
+"gives": "Dead time, the heat of each transistor, and the noise in its supply",
+"check": "A drive with an oscilloscope",
+"opens": 0
+},
+"rigid": {
+"branch": "move",
+"state": "open",
+"size": "L",
+"name": "Things that hit, roll and slide",
+"needs": [
+"lagrange"
+],
+"gives": "Gears, balls, belts and robots with contacts",
+"check": "Billiard balls, a ball on a slope, and momentum",
+"opens": 2
+},
+"axis": {
+"branch": "move",
+"state": "waits",
+"size": "L",
+"name": "One axis of a printer",
+"needs": [
+"closed",
+"rigid"
+],
+"gives": "The motor with its belt or its screw, the friction, and the shape that is printed",
+"check": "The ringing that is seen in a real print",
+"opens": 0
+},
+"bldc": {
+"branch": "move",
+"state": "waits",
+"size": "L",
+"name": "Brushless and induction motors",
+"needs": [
+"relay",
+"nema"
+],
+"gives": "Torque, back voltage and the control of its field, from the drawing of its cut",
+"check": "A motor that is published with its measurements, such as the ones of TEAM",
+"opens": 0
+},
+"wires": {
+"branch": "field",
+"state": "done",
+"day": "2026-12-24",
+"name": "Magnetic field of wires",
+"needs": [
+"vectors"
+],
+"gives": "Coils of any shape in air, with their resistance and inductance",
+"page": "readme.md#magnetic-field-of-wires",
+"opens": 33
+},
+"mesh": {
+"branch": "field",
+"state": "done",
+"day": "2026-12-24",
+"name": "Triangles for any shape",
+"needs": [
+"list"
+],
+"gives": "The mesh that all the studies in the plane use",
+"page": "docs/FEM.md",
+"opens": 50
+},
+"fem": {
+"branch": "field",
+"state": "done",
+"day": "2026-12-24",
+"name": "Magnets, charges and heat in the plane",
+"needs": [
+"mesh",
+"special"
+],
+"gives": "Iron, copper, insulators and magnets, drawn as inequalities",
+"page": "docs/FEM.md",
+"opens": 45
+},
+"time": {
+"branch": "field",
+"state": "done",
+"day": "2026-12-24",
+"name": "Iron that saturates, circuits and time",
+"needs": [
+"fem",
+"ode"
+],
+"gives": "Transformers with a source and a load, and induced currents",
+"page": "docs/FEM.md",
+"opens": 28
+},
+"space3": {
+"branch": "field",
+"state": "done",
+"day": "2026-12-25",
+"name": "Cores, coils and magnets in 3D",
+"needs": [
+"fem",
+"wires"
+],
+"gives": "Parts with their sizes, in bricks",
+"page": "readme.md#in-3d",
+"opens": 30
+},
+"eddy": {
+"branch": "field",
+"state": "done",
+"day": "2026-12-25",
+"name": "Induced currents and heat in 3D",
+"needs": [
+"space3",
+"time"
+],
+"gives": "Also in time",
+"page": "readme.md#induced-currents-and-heat-in-3d",
+"opens": 12
+},
+"trafo": {
+"branch": "field",
+"state": "done",
+"day": "2026-12-26",
+"name": "The circuit of a transformer",
+"needs": [
+"eddy",
+"buck"
+],
+"gives": "From its core, its turns and its gauge: losses, leakage and capacitance",
+"page": "docs/FEM.md#the-circuit-of-a-transformer",
+"opens": 3
+},
+"anyshape": {
+"branch": "field",
+"state": "open",
+"size": "XL",
+"name": "Any shape in 3D, also from a CAD file",
+"needs": [
+"space3"
+],
+"gives": "Tetrahedra that follow curved surfaces, and files STL and STEP",
+"check": "The same tests of the bricks, and TEAM problem 13",
+"opens": 3
+},
+"relay": {
+"branch": "field",
+"state": "open",
+"size": "L",
+"name": "Parts that move in a field",
+"needs": [
+"time",
+"bends"
+],
+"gives": "A relay that closes, a plunger, a loudspeaker: the field, the circuit and the movement in each moment",
+"check": "The current of a real relay, that has a dip when it closes",
+"opens": 1
+},
+"hysteresis": {
+"branch": "field",
+"state": "open",
+"size": "L",
+"name": "Iron with memory",
+"needs": [
+"time"
+],
+"gives": "The magnetism that remains, and the current of a transformer when it is connected again",
+"check": "The loop of a published material: its area is the loss",
+"opens": 0
+},
+"windings": {
+"branch": "field",
+"state": "open",
+"size": "M",
+"name": "More than two windings",
+"needs": [
+"trafo"
+],
+"gives": "Flyback and forward converters with several outputs",
+"check": "Short circuits between pairs, and the complete field",
+"opens": 0
+},
+"dcbias": {
+"branch": "field",
+"state": "open",
+"size": "S",
+"name": "Losses with a constant current",
+"needs": [
+"trafo"
+],
+"gives": "The real loss of the inductor of a buck converter",
+"check": "Curves of the maker of the core",
+"opens": 0
+},
+"hot": {
+"branch": "field",
+"state": "open",
+"size": "M",
+"name": "A transformer that heats itself",
+"needs": [
+"trafo",
+"room"
+],
+"gives": "Hot copper loses more and hot ferrite loses less: where it stops, with a fan or without it",
+"check": "A transformer with a thermocouple",
+"opens": 0
+},
+"library": {
+"branch": "field",
+"state": "open",
+"size": "M",
+"name": "Curves of real materials",
+"needs": [
+"time"
+],
+"gives": "B-H, losses and conductivity from a file, and not only from a formula",
+"check": "The curves of the maker, drawn over them",
+"opens": 2
+},
+"bends": {
+"branch": "solid",
+"state": "done",
+"day": "2026-12-27",
+"name": "Solids that bend and vibrate",
+"needs": [
+"mesh",
+"lagrange"
+],
+"gives": "Stress, frequencies, large movements, rubber and columns",
+"page": "docs/SOLIDS.md",
+"opens": 9
+},
+"pushed": {
+"branch": "solid",
+"state": "done",
+"day": "2026-12-27",
+"name": "Pushed by magnets, voltages, heat and wind",
+"needs": [
+"bends",
+"time"
+],
+"gives": "One drawing for the field, the force and the movement",
+"page": "docs/SOLIDS.md#what-can-push",
+"opens": 2
+},
+"contact": {
+"branch": "solid",
+"state": "open",
+"size": "L",
+"name": "Pieces that touch, slide and rub",
+"needs": [
+"bends"
+],
+"gives": "Bolts, springs, brakes, and two pieces that are not glued",
+"check": "Two cylinders that are pressed, by the formula of Hertz",
+"opens": 0
+},
+"plastic": {
+"branch": "solid",
+"state": "open",
+"size": "L",
+"name": "Metals that stay bent",
+"needs": [
+"bends"
+],
+"gives": "What happens over the strength, and how many times a piece resists",
+"check": "A bar that is bent until its section yields, with its formula",
+"opens": 0
+},
+"wood": {
+"branch": "solid",
+"state": "open",
+"size": "S",
+"name": "Wood and fibres",
+"needs": [
+"bends"
+],
+"gives": "Stiffness that is different in each direction",
+"check": "A plate that is pulled at an angle",
+"opens": 0
+},
+"twist": {
+"branch": "solid",
+"state": "waits",
+"size": "L",
+"name": "Solids in 3D",
+"needs": [
+"anyshape",
+"bends"
+],
+"gives": "Pieces that twist, and plates that bend out of the drawing",
+"check": "Torsion of a bar, and a square plate with its formula",
+"opens": 1
+},
+"noise": {
+"branch": "solid",
+"state": "waits",
+"size": "M",
+"name": "The noise of a motor",
+"needs": [
+"pushed",
+"twist"
+],
+"gives": "Which steps make it sound, and how to avoid them",
+"check": "A microphone and the frequencies of the housing",
+"opens": 0
+},
+"flutter": {
+"branch": "solid",
+"state": "waits",
+"size": "XL",
+"name": "Flags and wings",
+"needs": [
+"pushed",
+"walls"
+],
+"gives": "Air and solid in each moment, with whirls",
+"check": "The flag behind a cylinder of Turek and Hron, that is published for this",
+"opens": 0
+},
+"wind": {
+"branch": "air",
+"state": "done",
+"day": "2026-12-26",
+"name": "Air and fans in 3D",
+"needs": [
+"space3"
+],
+"gives": "Heat sinks, rooms, and bodies in the wind",
+"page": "docs/FLOW.md",
+"opens": 16
+},
+"room": {
+"branch": "air",
+"state": "done",
+"day": "2026-12-26",
+"name": "Radiation, sun and the age of the air",
+"needs": [
+"wind",
+"eddy"
+],
+"gives": "A house on a warm day, and a chip with its cooler",
+"page": "docs/FLOW.md",
+"opens": 6
+},
+"film": {
+"branch": "air",
+"state": "done",
+"day": "2026-12-26",
+"name": "Films of smoke, flames and shocks",
+"needs": [
+"wind"
+],
+"gives": "The complete equations of a gas, calculated once and played later",
+"page": "docs/GAS.md",
+"opens": 7
+},
+"warm": {
+"branch": "air",
+"state": "done",
+"day": "2026-12-26",
+"name": "Smoke that heats solids",
+"needs": [
+"film",
+"room"
+],
+"gives": "Air, smoke and heat in the same study",
+"page": "docs/GAS.md",
+"opens": 1
+},
+"card": {
+"branch": "air",
+"state": "open",
+"size": "L",
+"name": "Films in the graphics card",
+"needs": [
+"film"
+],
+"gives": "Fine films in 3D in minutes",
+"check": "The same film of the processor",
+"opens": 1
+},
+"small": {
+"branch": "air",
+"state": "open",
+"size": "L",
+"name": "Small bricks only where they are needed",
+"needs": [
+"film"
+],
+"gives": "Forces of small solids with the same memory",
+"check": "The same cases with all the bricks small",
+"opens": 0
+},
+"walls": {
+"branch": "air",
+"state": "open",
+"size": "M",
+"name": "Solids that move in the air",
+"needs": [
+"film"
+],
+"gives": "A fan that turns, and a door that closes",
+"check": "A cylinder that oscillates",
+"opens": 1
+},
+"house": {
+"branch": "air",
+"state": "open",
+"size": "S",
+"name": "A house that is measured",
+"needs": [
+"room"
+],
+"gives": "How much of the result is real",
+"check": "Some thermometers on a day with sun",
+"opens": 1
+},
+"plan": {
+"branch": "air",
+"state": "open",
+"size": "M",
+"name": "Doors, and a plan as a picture",
+"needs": [
+"room"
+],
+"gives": "Draw a house over its plan",
+"check": "A room with a known opening",
+"opens": 0
+},
+"dart": {
+"branch": "air",
+"state": "waits",
+"size": "M",
+"name": "A dart that flies",
+"needs": [
+"wind",
+"rigid"
+],
+"gives": "All its way, and how fast it stops shaking",
+"check": "Throws that were measured and published",
+"opens": 0
+},
+"turbulence": {
+"branch": "air",
+"state": "open",
+"size": "L",
+"name": "Better whirls",
+"needs": [
+"wind"
+],
+"gives": "The drag of balls and cylinders in fast air",
+"check": "Their curves of drag",
+"opens": 0
+},
+"round": {
+"branch": "air",
+"state": "waits",
+"size": "XL",
+"name": "Air around curved surfaces",
+"needs": [
+"anyshape",
+"wind"
+],
+"gives": "Wings, balls, and any file",
+"check": "A wing with its lift",
+"opens": 0
+},
+"fire": {
+"branch": "air",
+"state": "open",
+"size": "M",
+"name": "Fire that burns its fuel",
+"needs": [
+"warm"
+],
+"gives": "A flame that makes its own heat",
+"check": "The speed of a flame",
+"opens": 0
+},
+"water": {
+"branch": "air",
+"state": "waits",
+"size": "L",
+"name": "Water with a surface",
+"needs": [
+"card"
+],
+"gives": "A dam that breaks, and waves",
+"check": "A dam that was measured",
+"opens": 0
+},
+"antenna": {
+"branch": "wave",
+"state": "done",
+"day": "2026-12-24",
+"name": "Antennas made of wires",
+"needs": [
+"wires",
+"special"
+],
+"gives": "Impedance, gain and pattern",
+"page": "readme.md#antennas-made-of-wires",
+"opens": 1
+},
+"light": {
+"branch": "wave",
+"state": "done",
+"day": "2026-12-24",
+"name": "Waves in the plane",
+"needs": [
+"fem"
+],
+"gives": "Lenses, waveguides and slits, at one frequency",
+"page": "readme.md#waves",
+"opens": 3
+},
+"cable": {
+"branch": "wave",
+"state": "done",
+"day": "2026-12-25",
+"name": "Cables and tracks",
+"needs": [
+"ode"
+],
+"gives": "Reflections, matching, and the chart of Smith",
+"page": "readme.md#transmission-lines",
+"opens": 1
+},
+"yee": {
+"branch": "wave",
+"state": "done",
+"day": "2026-12-25",
+"name": "Waves in 3D",
+"needs": [
+"light",
+"space3"
+],
+"gives": "Patch antennas and insulators",
+"page": "readme.md#waves-in-3d",
+"opens": 2
+},
+"pulses": {
+"branch": "wave",
+"state": "open",
+"size": "M",
+"name": "Pulses with all their frequencies",
+"needs": [
+"yee"
+],
+"gives": "One run for all the band of an antenna, and a radar",
+"check": "The same antenna at each frequency",
+"opens": 0
+},
+"pattern": {
+"branch": "wave",
+"state": "open",
+"size": "S",
+"name": "The pattern in 3D of any antenna",
+"needs": [
+"yee"
+],
+"gives": "As the one of the wires, for a patch or a horn",
+"check": "A dipole, that both studies can do",
+"opens": 0
+},
+"ground": {
+"branch": "wave",
+"state": "open",
+"size": "M",
+"name": "Real ground, and lines between antennas",
+"needs": [
+"antenna"
+],
+"gives": "An antenna over soil or the sea",
+"check": "NEC-2, that is public",
+"opens": 0
+},
+"rectifier": {
+"branch": "wave",
+"state": "waits",
+"size": "S",
+"name": "Cables with a diode at the end",
+"needs": [
+"cable",
+"schematic"
+],
+"gives": "Digital lines and their echoes",
+"check": "SPICE",
+"opens": 0
+},
+"levels": {
+"branch": "quantum",
+"state": "done",
+"day": "2026-12-24",
+"name": "Levels, packets and orbitals",
+"needs": [
+"ode",
+"special"
+],
+"gives": "Wells, tunnel effect, bands and hydrogen",
+"page": "readme.md#quantum-particles",
+"opens": 5
+},
+"plane": {
+"branch": "quantum",
+"state": "done",
+"day": "2026-12-25",
+"name": "Packets in a plane",
+"needs": [
+"levels"
+],
+"gives": "Two slits, a ring, and barriers",
+"page": "readme.md#quantum-particles",
+"opens": 4
+},
+"qfield": {
+"branch": "quantum",
+"state": "open",
+"size": "M",
+"name": "A particle in a magnetic field",
+"needs": [
+"plane"
+],
+"gives": "Levels of Landau, and the effect of Aharonov and Bohm",
+"check": "Their exact levels",
+"opens": 2
+},
+"two": {
+"branch": "quantum",
+"state": "open",
+"size": "M",
+"name": "Two particles",
+"needs": [
+"plane"
+],
+"gives": "Repulsion, entanglement, and the atom of helium in a line",
+"check": "Two oscillators that are joined, which are exact",
+"opens": 0
+},
+"spin": {
+"branch": "quantum",
+"state": "waits",
+"size": "S",
+"name": "Spin, and magnetic resonance",
+"needs": [
+"ode",
+"qfield"
+],
+"gives": "How a pulse of radio turns it: the beginning of an MRI machine",
+"check": "The equations of Bloch, that are exact",
+"opens": 1
+},
+"gradient": {
+"branch": "quantum",
+"state": "waits",
+"size": "L",
+"name": "The power of an MRI machine",
+"needs": [
+"spin",
+"schematic",
+"eddy"
+],
+"gives": "Its coils, the converters that feed them, and the picture that they make",
+"check": "Published coils, and an image that is known",
+"opens": 0
+},
+"themes": {
+"branch": "ui",
+"state": "done",
+"day": "2026-12-23",
+"name": "Settings and themes",
+"needs": [
+"list"
+],
+"gives": "Colors, sizes, numbers and mouse",
+"page": "readme.md#settings",
+"opens": 8
+},
+"files": {
+"branch": "ui",
+"state": "done",
+"day": "2026-12-24",
+"name": "Files, and examples by topic",
+"needs": [
+"list"
+],
+"gives": "Save, open, undo, and learn from a graph",
+"page": "readme.md#files-and-examples",
+"opens": 14
+},
+"windows": {
+"branch": "ui",
+"state": "done",
+"day": "2026-12-25",
+"name": "Windows that move and join",
+"needs": [
+"themes"
+],
+"gives": "Each part of the program in its place",
+"page": "readme.md#windows",
+"opens": 5
+},
+"help": {
+"branch": "ui",
+"state": "done",
+"day": "2026-12-26",
+"name": "Help in each name and button",
+"needs": [
+"files"
+],
+"gives": "What each option does, and how to check each example",
+"page": "docs/GUIDE.md",
+"opens": 2
+},
+"mythemes": {
+"branch": "ui",
+"state": "open",
+"size": "S",
+"name": "Your own themes",
+"needs": [
+"themes"
+],
+"gives": "Save all the colors with a name, and share them as a file",
+"check": "A theme that is saved, sent and opened is the same one",
+"opens": 0
+},
+"scales": {
+"branch": "ui",
+"state": "open",
+"size": "S",
+"name": "Your own scales of colors",
+"needs": [
+"themes"
+],
+"gives": "Choose the one of each study, also for people who do not see some colors",
+"check": "A test that simulates how they are seen",
+"opens": 0
+},
+"keys": {
+"branch": "ui",
+"state": "open",
+"size": "M",
+"name": "Your own shortcuts, and a search of commands",
+"needs": [
+"windows"
+],
+"gives": "Press a key, write \"wind\", and arrive there",
+"check": "All the commands can be found",
+"opens": 1
+},
+"toolbar": {
+"branch": "ui",
+"state": "waits",
+"size": "S",
+"name": "Your own toolbar",
+"needs": [
+"keys"
+],
+"gives": "The buttons that you use, and not the others",
+"check": "It stays after closing the program",
+"opens": 0
+},
+"layouts": {
+"branch": "ui",
+"state": "open",
+"size": "S",
+"name": "A layout for each task",
+"needs": [
+"windows"
+],
+"gives": "One for class, one for a motor, one for the screen of a projector",
+"check": "It opens the same in another screen",
+"opens": 1
+},
+"mine": {
+"branch": "ui",
+"state": "waits",
+"size": "M",
+"name": "Your own materials and motors",
+"needs": [
+"library",
+"files"
+],
+"gives": "Write a datasheet once and use it in all the graphs",
+"check": "The file of one computer opens in another",
+"opens": 1
+},
+"functions": {
+"branch": "ui",
+"state": "open",
+"size": "S",
+"name": "Your own functions in all the graphs",
+"needs": [
+"files"
+],
+"gives": "A library that is always there",
+"check": "An old graph does not change when the library does",
+"opens": 1
+},
+"parts": {
+"branch": "ui",
+"state": "waits",
+"size": "M",
+"name": "Your own parts",
+"needs": [
+"mine",
+"space3"
+],
+"gives": "A motor or a heat sink as one piece with its sizes, made from others",
+"check": "The same field as with its pieces",
+"opens": 0
+},
+"dashboard": {
+"branch": "ui",
+"state": "waits",
+"size": "M",
+"name": "Your own panel",
+"needs": [
+"layouts"
+],
+"gives": "Choose which sliders and results are seen, with your names, for a class or a report",
+"check": "It has the same numbers",
+"opens": 0
+},
+"export": {
+"branch": "ui",
+"state": "open",
+"size": "M",
+"name": "Pictures, films and data",
+"needs": [
+"files"
+],
+"gives": "PNG, SVG, video and CSV of what is seen",
+"check": "The CSV has the values of the graph",
+"opens": 2
+},
+"compare": {
+"branch": "ui",
+"state": "open",
+"size": "M",
+"name": "Two graphs, side by side",
+"needs": [
+"windows"
+],
+"gives": "The same colors and the same moment: before and after, or 2D and 3D",
+"check": "The difference of a graph with itself is zero",
+"opens": 0
+},
+"tours": {
+"branch": "ui",
+"state": "open",
+"size": "M",
+"name": "Lessons inside the program",
+"needs": [
+"help"
+],
+"gives": "Three minutes for each study, where you do each step",
+"check": "Someone who never used it can finish them",
+"opens": 0
+},
+"spanish": {
+"branch": "ui",
+"state": "open",
+"size": "M",
+"name": "The program in Spanish",
+"needs": [
+"help"
+],
+"gives": "All the texts in one file for each language",
+"check": "No text is missing, and all of them fit",
+"opens": 0
+},
+"scripts": {
+"branch": "ui",
+"state": "waits",
+"size": "L",
+"name": "Scripts and extensions",
+"needs": [
+"functions",
+"export"
+],
+"gives": "Python that changes a graph, runs it a thousand times, and adds studies",
+"check": "The same results as by hand",
+"opens": 0
+},
+"sweep": {
+"branch": "ui",
+"state": "waits",
+"size": "M",
+"name": "Find the best value",
+"needs": [
+"export"
+],
+"gives": "Change some sliders until something is the least or the largest",
+"check": "A minimum that is known",
+"opens": 0
+},
+"suites": {
+"branch": "test",
+"state": "done",
+"day": "2026-12-24",
+"name": "Tests with exact answers",
+"needs": [
+"cas"
+],
+"gives": "Each study is compared with formulas, and with other programs",
+"page": "docs/FEM.md#tests",
+"opens": 11
+},
+"allexamples": {
+"branch": "test",
+"state": "done",
+"day": "2026-12-26",
+"name": "All the examples are opened",
+"needs": [
+"suites",
+"files"
+],
+"gives": "None has an error, and each one is the same after saving it",
+"page": "docs/EXAMPLES.md",
+"opens": 4
+},
+"ci": {
+"branch": "test",
+"state": "open",
+"size": "S",
+"name": "Tests in each change",
+"needs": [
+"suites"
+],
+"gives": "GitHub builds it in Windows and Linux and runs the short tests",
+"check": "A mistake on purpose is found",
+"opens": 1
+},
+"linux": {
+"branch": "test",
+"state": "waits",
+"size": "S",
+"name": "Linux, and later macOS",
+"needs": [
+"ci"
+],
+"gives": "The build exists, but nobody tried it there",
+"check": "The same tests",
+"opens": 0
+},
+"pictures": {
+"branch": "test",
+"state": "open",
+"size": "S",
+"name": "Pictures that must not change",
+"needs": [
+"allexamples"
+],
+"gives": "Each example is drawn and compared with the one of before",
+"check": "A line that is one pixel wider is found",
+"opens": 0
+},
+"random": {
+"branch": "test",
+"state": "open",
+"size": "M",
+"name": "Someone who clicks everywhere",
+"needs": [
+"allexamples"
+],
+"gives": "Random use of all the buttons for hours, to find crashes",
+"check": "The crashes that were already fixed appear again in the old version",
+"opens": 0
+},
+"manycases": {
+"branch": "test",
+"state": "open",
+"size": "M",
+"name": "Thousands of random formulas",
+"needs": [
+"suites",
+"limits"
+],
+"gives": "Integrals, limits, sums and transforms against numbers with 50 digits",
+"check": "mpmath",
+"opens": 0
+},
+"order": {
+"branch": "test",
+"state": "open",
+"size": "S",
+"name": "The error falls as it should",
+"needs": [
+"suites"
+],
+"gives": "Each study with three meshes: the error has to fall as the theory says",
+"check": "The order of each method",
+"opens": 0
+},
+"femm": {
+"branch": "test",
+"state": "open",
+"size": "M",
+"name": "Other programs for each study",
+"needs": [
+"suites"
+],
+"gives": "FEMM for motors, NEC-2 for antennas, CalculiX for solids, OpenFOAM for air",
+"check": "The same case in both, with the reason of each difference",
+"opens": 1
+},
+"team": {
+"branch": "test",
+"state": "open",
+"size": "M",
+"name": "More TEAM problems",
+"needs": [
+"eddy"
+],
+"gives": "13 with iron, 21 with losses, 36 with heat, and later 20 with force",
+"check": "Their published measurements",
+"opens": 0
+},
+"speed": {
+"branch": "test",
+"state": "open",
+"size": "S",
+"name": "A limit of time for each example",
+"needs": [
+"allexamples"
+],
+"gives": "To know when a change makes something slower",
+"check": "A change that is slower on purpose is found",
+"opens": 0
+},
+"oldfiles": {
+"branch": "test",
+"state": "open",
+"size": "S",
+"name": "Files of older versions",
+"needs": [
+"allexamples"
+],
+"gives": "A graph that was saved a year ago still opens",
+"check": "One file of each version",
+"opens": 0
+},
+"real": {
+"branch": "test",
+"state": "waits",
+"size": "L",
+"name": "Measurements in the laboratory",
+"needs": [
+"measured",
+"house",
+"femm"
+],
+"gives": "A transformer, a motor, a room and a steel ruler, with their error",
+"check": "The measurement itself",
+"opens": 0
+}
+}
+}
+</script>
+<script>
+"use strict";
+const road = JSON.parse(document.getElementById("road").textContent), steps = road.steps, ids = Object.keys(steps);
+const sizes = { S: "some hours", M: "some days", L: "some weeks", XL: "more than some weeks" }, pages = "https://github.com/sanchezzgaboo/OpenGLProject/blob/HEAD/";
+const el = id => document.getElementById(id), svg = (name, given, to) => { const e = document.createElementNS("http://www.w3.org/2000/svg", name); for (const k in given) e.setAttribute(k, given[k]); to.append(e); return e; };
+const supposed = new Set(), shown = { done: true, open: true, waits: true };
+let chosen = null, branch = "", words = "", playing = 0, until = Infinity;
+
+const done = id => steps[id].state === "done" || supposed.has(id);
+const state = id => done(id) ? "done" : steps[id].needs.every(done) ? "open" : "waits";
+const opens = id => ids.filter(k => steps[k].needs.includes(id));
+function reach(id, next, seen = new Set()) { for (const k of next(id)) if (!seen.has(k)) { seen.add(k); reach(k, next, seen); } return seen; }
+
+// Each branch is a row, and each step is to the right of all that it needs
+const W = 176, H = 46, GX = 40, GY = 10, HEAD = 58, LEFT = 24, place = {}, column = {};
+const depth = id => column[id] ??= steps[id].needs.length ? 1 + Math.max(...steps[id].needs.map(depth)) : 0;
+let height = 0, columns = 0;
+for (const b in road.branches) {
+  const own = ids.filter(k => steps[k].branch === b), used = {};
+  let rows = 1;
+  for (const k of own.sort((a, c) => depth(a) - depth(c))) { const x = depth(k), y = used[x] = (used[x] ?? -1) + 1; rows = Math.max(rows, y + 1); columns = Math.max(columns, x + 1); place[k] = { x: LEFT + x * (W + GX), y: height + HEAD + y * (H + GY) }; }
+  road.branches[b].top = height; road.branches[b].tall = HEAD + rows * (H + GY) + 6;
+  height += road.branches[b].tall + 16;
+}
+const wide = LEFT * 2 + columns * (W + GX) - GX;
+for (const b in road.branches) { const q = road.branches[b]; q.lane = svg("rect", { class: "lane", x: 0, y: q.top, width: wide, height: q.tall, rx: 10 }, el("lanes")); q.title = svg("text", { class: "title", x: Math.min(...ids.filter(k => steps[k].branch === b).map(k => place[k].x)), y: q.top + 41 }, el("lanes")); q.title.textContent = q.name; }
+const ways = [], boxes = {};
+for (const k of ids) for (const n of steps[k].needs) {
+  const a = place[n], b = place[k], x0 = a.x + W, y0 = a.y + H / 2, x1 = b.x, y1 = b.y + H / 2, bend = Math.max(30, Math.min(160, (x1 - x0) / 2));
+  ways.push({ from: n, to: k, line: svg("path", { class: "way", d: `M${x0} ${y0} C${x0 + bend} ${y0} ${x1 - bend} ${y1} ${x1} ${y1}` }, el("ways")) });
+}
+for (const k of ids) {
+  const g = svg("g", { class: "step", transform: `translate(${place[k].x} ${place[k].y})`, tabindex: 0, role: "button" }, el("steps")), lines = [""];
+  svg("rect", { width: W, height: H }, g);
+  for (const w of steps[k].name.split(" ")) { if (lines.at(-1) && lines.at(-1).length + w.length > 25) lines.push(""); lines[lines.length - 1] = (lines.at(-1) + " " + w).trim(); }
+  lines.forEach((t, i) => svg("text", { x: W / 2, y: H / 2 + 4.5 + (i - (lines.length - 1) / 2) * 16 }, g).textContent = t);
+  g.addEventListener("click", () => { if (!moved) choose(k); });
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(k); } });
+  svg("title", {}, g).textContent = steps[k].name;
+  boxes[k] = g;
+}
+
+function choose(id) { chosen = id; stop(); draw(); if (id) show([id]); }
+function stop() { clearInterval(playing); playing = 0; until = Infinity; el("play").textContent = "Play the long way"; }
+const order = ids.filter(k => steps[k].state === "done").sort((a, b) => steps[a].day.localeCompare(steps[b].day) || depth(a) - depth(b));
+
+function draw() {
+  const needs = chosen ? reach(chosen, k => steps[k].needs) : null, after = chosen ? reach(chosen, opens) : null, count = { done: 0, open: 0, waits: 0 };
+  const visible = {}, near = {};
+  for (const k of ids) {
+    const s = state(k), box = boxes[k], q = steps[k], at = order.indexOf(k);
+    count[s]++;
+    visible[k] = playing ? at >= 0 && at <= until : shown[s];
+    near[k] = chosen ? k === chosen || needs.has(k) || after.has(k) : (!branch || q.branch === branch) && (!words || (q.name + " " + q.gives).toLowerCase().includes(words));
+    box.setAttribute("class", `step ${s}${supposed.has(k) ? " supposed" : ""}${k === chosen ? " chosen" : ""}${near[k] ? "" : " away"}${visible[k] ? "" : " hidden"}`);
+    box.setAttribute("aria-label", `${q.name}: ${{ done: "done", open: "can start", waits: "waits" }[s]}`);
+  }
+  for (const w of ways) {
+    const lit = chosen && near[w.from] && near[w.to] && (w.from === chosen || w.to === chosen || (needs.has(w.from) && (needs.has(w.to))) || (after.has(w.to) && after.has(w.from)));
+    w.line.setAttribute("class", `way${lit ? " lit" : near[w.from] && near[w.to] && !chosen ? "" : " away"}${visible[w.from] && visible[w.to] ? "" : " hidden"}`);
+  }
+  for (const b of document.querySelectorAll("[data-state]")) { b.setAttribute("aria-pressed", shown[b.dataset.state]); b.querySelector("span").textContent = count[b.dataset.state]; }
+  about(count, needs, after);
+}
+
+function about(count, needs, after) {
+  const box = el("about"), add = (name, text, to = box) => { const e = document.createElement(name); if (text) e.textContent = text; to.append(e); return e; };
+  const list = (title, some) => { if (!some.length) return; add("h3", title); const u = add("ul"); for (const k of some) { const b = add("button", steps[k].name + { done: "", open: " (can start)", waits: " (waits)" }[state(k)], add("li", "", u)); b.onclick = () => choose(k); } };
+  box.textContent = "";
+  if (playing && order[until]) { const q = steps[order[until]]; add("p", `${q.day}, step ${until + 1} of ${order.length}`).style.color = "var(--soft)"; add("h2", q.name); add("p", q.gives); return; }
+  if (!chosen) {
+    add("h2", "Where to?");
+    add("p", `${count.done} steps are done, ${count.open} can start now, and ${count.waits} wait for another one. Click a step to see what it needs and what it opens.`);
+    add("p", "The wheel makes it larger, and dragging moves it. Or choose one branch above.");
+    list("The ones that open the most", ids.filter(k => state(k) === "open").sort((a, b) => reach(b, opens).size - reach(a, opens).size).slice(0, 8));
+    if (supposed.size) { const b = add("button", "Forget what I supposed"); b.style.marginTop = "14px"; b.onclick = () => { supposed.clear(); draw(); }; }
+    return;
+  }
+  const q = steps[chosen], s = state(chosen);
+  add("h2", q.name);
+  add("p", road.branches[q.branch].name + ". " + (q.state === "done" ? `Done on ${q.day}` : supposed.has(chosen) ? "Not done: you supposed it" : s === "open" ? "It can start now" : `It waits for ${[...needs].filter(k => !done(k)).length}`) + (q.size ? `. Size: ${sizes[q.size]}` : "")).style.color = "var(--soft)";
+  add("p", q.gives);
+  if (q.check) { add("h3", "How to know that it is right"); add("p", q.check); }
+  if (q.page) { const a = add("a", "Read about it", add("p")); a.href = pages + q.page; a.target = "_blank"; a.rel = "noopener"; }
+  if (q.state !== "done") { const b = add("button", supposed.has(chosen) ? "It is not done" : "Suppose that it is done"); b.onclick = () => { if (!supposed.delete(chosen)) supposed.add(chosen); draw(); }; }
+  list("It needs", q.needs);
+  list("It opens", opens(chosen));
+  const later = [...after].filter(k => !steps[k].needs.includes(chosen));
+  if (later.length) add("p", `And ${later.length} more after them.`);
+}
+
+// The view
+let x = 0, y = 0, z = 1, moved = false, held = null;
+const map = el("map"), world = el("world"), apply = () => { world.setAttribute("transform", `translate(${x} ${y}) scale(${z})`); el("lanes").style.fontSize = Math.min(44, Math.max(16, 15 / z)) + "px"; };
+function fit(a, b, c, d, most = 1.1) { const w = map.clientWidth, h = map.clientHeight; z = Math.min(most, w / (c - a + 40), h / (d - b + 40)); x = w / 2 - z * (a + c) / 2; y = h / 2 - z * (b + d) / 2; apply(); }
+function show(some) { const p = place[some[0]], X = x + z * p.x, Y = y + z * p.y; if (z < 0.6 || X < 20 || Y < 20 || X + W * z > map.clientWidth - 20 || Y + H * z > map.clientHeight - 20) { z = Math.max(z, 0.7); x = map.clientWidth / 2 - z * (p.x + W / 2); y = map.clientHeight / 2 - z * (p.y + H / 2); apply(); } }
+function start() { if (branch) { const q = road.branches[branch]; const own = ids.filter(k => steps[k].branch === branch).map(k => place[k]); fit(Math.min(...own.map(p => p.x)) - 20, q.top, Math.max(...own.map(p => p.x)) + W + 20, q.top + q.tall); } else fit(0, 0, wide, height); }
+map.addEventListener("wheel", e => { e.preventDefault(); const r = map.getBoundingClientRect(), a = e.clientX - r.left, b = e.clientY - r.top, k = Math.min(3, Math.max(0.15, z * Math.exp(-e.deltaY * 0.0012))) / z; x = a - k * (a - x); y = b - k * (b - y); z *= k; apply(); }, { passive: false });
+map.addEventListener("pointerdown", e => { held = { x: e.clientX - x, y: e.clientY - y, a: e.clientX, b: e.clientY }; moved = false; });
+addEventListener("pointermove", e => { if (!held) return; if (Math.hypot(e.clientX - held.a, e.clientY - held.b) > 5) { moved = true; map.classList.add("moving"); } if (moved) { x = e.clientX - held.x; y = e.clientY - held.y; apply(); } });
+addEventListener("pointerup", () => { held = null; map.classList.remove("moving"); });
+map.addEventListener("click", e => { if (!moved && !e.target.closest(".step") && chosen) choose(null); });
+addEventListener("keydown", e => { if (e.key === "Escape") { chosen = null; stop(); draw(); } });
+addEventListener("resize", start);
+
+for (const b of document.querySelectorAll("[data-state]")) b.onclick = () => { shown[b.dataset.state] = !shown[b.dataset.state]; draw(); };
+el("branch").append(new Option("All the branches", ""), ...Object.entries(road.branches).map(([k, b]) => new Option(b.name, k)));
+el("branch").onchange = e => { branch = e.target.value; chosen = null; stop(); draw(); start(); };
+el("search").oninput = e => { words = e.target.value.trim().toLowerCase(); chosen = null; stop(); draw(); };
+el("all").onclick = () => { chosen = null; branch = words = ""; el("branch").value = el("search").value = ""; for (const k in shown) shown[k] = true; stop(); draw(); start(); };
+el("play").onclick = () => {
+  if (playing) { stop(); draw(); return; }
+  chosen = null; branch = words = ""; el("branch").value = el("search").value = ""; until = 0; start();
+  playing = setInterval(() => { if (++until >= order.length) stop(); draw(); }, 900);
+  el("play").textContent = "Stop"; draw();
+};
+draw(); start();
+</script>
+</body>
+</html>

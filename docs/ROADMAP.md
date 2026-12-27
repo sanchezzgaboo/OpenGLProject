@@ -1,6 +1,8 @@
-# Road to materials, waves, antennas and quantum physics
+# The road, in detail
 
-The order is chosen so that each stage is useful alone, and so that each one has something exact to be compared with.
+What each stage does, how it was going to be made, and what it is compared with. The order is chosen so that each stage is useful alone, and so that each one has something exact to be compared with.
+
+For all the steps in one graph, with the ones that are missing in the interface, the formulas and the tests, see [the README](../readme.md#the-long-way-and-what-comes-next), or open [road.html](road.html) in a browser.
 
 ## What already exists
 
@@ -10,6 +12,9 @@ The button **Simulate** has these parts:
 - **Antennas**: thin wires with sources (method of moments). Impedance, gain, field and waves, with a perfect ground.
 - **Magnetic field**: the field of thin wires in air (law of Biot and Savart), with their resistance and inductance. It is very precise for wires, but it cannot have iron, induced currents or heat.
 - **Materials**: iron, magnets, conductors and insulators in a plane or around an axis, with finite elements. Fields, force, inductance, capacitance, induced currents, coils in a circuit and heat, at one frequency or in time. [How it works](FEM.md). Also air that moves and the heat that it takes, in 3D. [How it works](FLOW.md).
+- **Solids**, in **Materials**: how pieces bend, vibrate and move with forces, heat, magnets, voltages and wind. [How it works](SOLIDS.md).
+- **Motor**: a stepper motor with its drive. [How it works](MOTOR.md).
+- **Movements from their energies**, in **Equations**: a Lagrangian or a Hamiltonian that you write. [How it works](MECHANICS.md).
 - **Quantum**: states and packets in a line and in a plane, and atoms.
 - **Lines**: transmission lines, at one frequency or in time.
 
@@ -21,6 +26,7 @@ Stages 1 to 6, the largest part of 7, W1, W3, Q1, Q2 and Q3 are done, and W2 for
 | [Circuit of a transformer](#what-the-circuit-of-a-transformer-does-not-have) | T7. Temperature of the wires and the core in the circuit | The heat and the losses are done, and only have to be joined |
 | [Air and heat](#air-and-heat) | A9. A dart that flies | Its throws were measured, so it can be compared |
 | [Smoke](#smoke-as-a-film) | S2. The graphics card calculates | All the rest of this road needs more speed |
+| [Movement, motors and solids](#movement-motors-and-solids) | M4. A drive that measures the position | The motor is done, and it says where a drive without that measurement fails |
 | [Waves and antennas](#waves-and-antennas) | W2 for pulses, then W4 | The 3D one uses the same method |
 | [Quantum physics](#quantum-physics) | A magnetic field, or two particles | The three stages are done |
 
@@ -185,6 +191,27 @@ A gas that can be compressed, calculated once and played later. [How it works, a
 | S4. Solids that move | A fan that turns, a door that closes, the wing of a bird | Walls with a speed | A cylinder that oscillates | Medium |
 | S5. Water with a surface | A dam that breaks, waves on a beach | Particles, or a surface that is followed | A dam that breaks, measured | Large |
 | S6. Fire that burns | A flame that makes its own heat | A fuel that moves with the air | Speed of a flame | Medium |
+
+# Movement, motors and solids
+
+What moves and what bends. How it works: [movements](MECHANICS.md), [motor](MOTOR.md), [solids](SOLIDS.md).
+
+| Stage | What can be done with it | New mathematics | Compare with | Size |
+|---|---|---|---|---|
+| M1. Movements from their energies (done) | Pendulums, robots without contacts, orbits, charges in a field | Variational steps, restrictions, friction | Exact solutions, and the energy that stays | Medium |
+| M2. A stepper motor (done) | How the current has to be so that it moves precisely | The field between two teeth, that depends on the angle and on the current, inside of the circuit | The curve of torque of the maker | Large |
+| M3. Solids that bend (done) | Stress, vibrations, large movements, and what a field, heat or the wind do | Two unknowns in each point, steps that keep the energy | Lame, Timoshenko, Euler, Mattiasson | Large |
+| M4. A drive that measures the position | An encoder, a regulator, and current only when it is needed | A regulator that works in samples, with its delay and with the steps of the encoder | The same motor without the encoder | Medium |
+| M5. A real motor | The numbers of one motor, and not the ones of its family: its teeth, its friction, and the correction of its current | Nothing new: the fit of a few numbers | Measurements with an oscilloscope, and a laser on a mirror | Small |
+| M6. The bridge of the drive | Dead time, heat of each transistor, noise in the supply | Models of transistors in the circuit | SPICE, and a drive | Medium |
+| M7. Parts that move in a field | A relay that closes, a loudspeaker, a plunger | The field again in each moment, a mesh that follows, and the voltage that the movement makes | The current of a relay, that has a dip when it closes | Large |
+| M8. Motors that turn in their field | Brushless and induction motors from their cut | A ring of air where two meshes slide | Motors that are published with their measurements | Large |
+| M9. Pieces that touch | Bolts, brakes, springs, gears | Restrictions that only push, and friction | The formula of Hertz | Large |
+| M10. Metals that stay bent | What happens over the strength | A strain that does not return | A bar that is bent until its section yields | Large |
+| M11. Solids in 3D | Pieces that twist, the housing of a motor and its noise | Tetrahedra, the same work as [any shape in 3D](#7-materials-in-3d) | Torsion, and a square plate | Large |
+| M12. Solids and air together | Flags, wings and valves | The film of the air with walls that move | The flag behind a cylinder of Turek and Hron | Very large |
+
+M5 is the one that says the most about a design: the program can only know what the datasheet says, and the error of each microstep depends on the shape of the teeth, which no datasheet has.
 
 # Waves and antennas
 

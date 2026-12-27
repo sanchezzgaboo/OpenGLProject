@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A block of rubber between two plates of steel. The upper plate goes down d. The rubber almost does not change its area, so it goes out by the sides, as the rings that close a bottle or a pipe.
+# How to check: The upper plate says the force that it needs. With A little in Bends it is a straight line with d. Large movements need more force for each millimetre: compare d = 1 and d = 5.
+Materials study=6 unit=2 depth=20 weight=0 large=1
+color=0 at_of=rubber : |x| < 12 + 0.04(y - 10)^2 {0 < y < 20}
+color=3 at_of=steel at_holdx=0 at_holdy=-d : |x| < 24 {20 < y < 24}
+color=3 at_of=steel at_holdx=0 at_holdy=0 : |x| < 24 {-4 < y < 0}
+color=4 : d = 5 {0 <= d <= 6}

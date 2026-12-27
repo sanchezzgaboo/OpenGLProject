@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# A bar of steel that goes out of a wall, with a force at its end. The movement is seen many times larger, and the gray line is its shape before. F is the force.
+# How to check: It should move 2.05 mm at x = 29. The formula of a bar that is held at one end gives F a^2 (3L - a)/(6 E I) + w L^4/(8 E I), with I = b h^3/12. The white point is a third of the way: there the stress is 46 MPa, (F (a - x) + w (L - x)^2/2) h/(2 I).
+Materials study=6 unit=1 depth=5
+color=0 at_of=steel : 0 < x < 30 {0 < y < 1}
+color=3 at_of=stainless at_holdx=0 at_holdy=0 : -3 < x < 0 {-4 < y < 5}
+color=1 at_of=steel at_pully=-F : 28.5 < x < 29.5 {1 < y < 3}
+color=4 : F = 200 {0 <= F <= 1000}
+color=6 : (10, 0.99)

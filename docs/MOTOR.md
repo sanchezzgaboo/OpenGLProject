@@ -180,7 +180,7 @@ At low speed the real motor gives less, because a brake makes it shake and it fa
 - The temperature. Coils with 10 W get hot, their resistance grows, and the magnet gets weaker.
 - The currents inside of the steel of the rotor. They stop the swings a little.
 - Errors of the construction: teeth that are not equal, or a rotor that is not in the center. The datasheet says 5 % of a step.
-- A drive that measures the position. It is the next step: see the [road map](ROADMAP.md).
+- A drive that measures the position. It is the next step: see [the road](ROADMAP.md#movement-motors-and-solids).
 - Noise.
 
 ## Sources

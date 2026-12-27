@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A sheet of aluminium that stands in the wind, as a road sign. The lines are the way of the air. Its pressure pushes the front, and behind the sheet it pulls. The wind takes some seconds to be calculated.
+# How to check: The force should be near 2 times rho V^2/2 times the height, that is 480 N for each metre with 20 m/s. The movement of the top should be near q L^4/(8 E I) = 48 mm, with q the force over the height. With the double of wind, the force is 4 times larger.
+Materials study=6 unit=0 pushes=3 arrives=20 weight=0
+color=0 at_of=aluminium : 0 < x < 0.006 {0 < y < 1}
+color=3 at_of=concrete at_holdx=0 at_holdy=0 : |x| < 0.15 {-0.1 < y < 0}

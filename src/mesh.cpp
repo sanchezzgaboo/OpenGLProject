@@ -166,6 +166,16 @@ bool extent(const MeshRegion& region, bool half, double most, dvec2& low, dvec2&
         if (!found) return false;
     }
     if (open) { low = glm::max(low, dvec2(-most)); high = glm::min(high, dvec2(most)); }
+    // Something thin and long is only seen from near, where its ends are outside of the window
+    else for (int k = 0; k < 80 && look(low, high, l, h); k++) {
+        const dvec2 size = high - low, cell = size / (double)N;
+        bool more = false;
+        for (int c = 0; c < 2; c++) {
+            if (l[c] < low[c] + cell[c] && low[c] > -most && !(half && !c && low[c] < 0)) { low[c] = std::max(low[c] - 0.7 * size[c], -most); more = true; }
+            if (h[c] > high[c] - cell[c] && high[c] < most) { high[c] = std::min(high[c] + 0.7 * size[c], most); more = true; }
+        }
+        if (!more) break;
+    }
     // Nearer, until its size is well known
     for (int k = 0; k < 12; k++) {
         if (!look(low, high, l, h)) break;

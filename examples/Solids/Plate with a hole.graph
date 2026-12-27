@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# A plate that is pulled from its two ends, with a hole in the middle. The stress has to go around the hole, so it is three times larger next to it. That is why things break where they have a hole.
+# How to check: The plate has 10 MPa far from the hole, that is F over its section, and next to the hole it should have 30.3 MPa. The solution of Howland (1930) for a hole that is a tenth of the plate gives 3.03 times. Make r larger and see how it grows.
+Materials study=6 unit=1 depth=0.5 weight=0 stage=2
+color=0 at_of=steel : |x| < 20 {|y| < 10} {x^2 + y^2 > r^2}
+color=1 at_of=steel at_pullx=F : 20 < x < 21 {|y| < 10}
+color=1 at_of=steel at_pullx=-F : -21 < x < -20 {|y| < 10}
+color=4 : F = 10000 {0 <= F <= 50000}
+color=5 : r = 1 {0.3 <= r <= 6}

@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# The slowest ways to vibrate of a fork of steel, with their frequencies. Click a frequency to see how it moves. In the one of the note, both arms go in opposite directions, so the handle almost does not move and it does not take their energy: that is why it sounds for so long.
+# How to check: The second one is the note, 440 Hz. A bar that is held at one end gives 0.1615 (t/L^2) sqrt(E/density), that is 440 Hz for arms of 86.6 mm. The arms of the drawing are 10 mm shorter, because the round part bends too. The note goes with 1/L^2: with a half of L it is almost 4 times higher.
+Materials study=6 unit=2 depth=5 weight=0 vibrates=1 mode=1
+color=0 at_of=steel : 5 < |x| < 9 {0 < y < L}
+color=0 at_of=steel : 25 < x^2 + y^2 < 81 {y < 0}
+color=3 at_of=steel : |x| < 2 {-32 < y < -6}
+color=5 at_of=rubber at_holdx=0 at_holdy=0 : |x| < 6 {-38 < y < -32}
+color=1 : L = 76.17 {40 <= L <= 120}

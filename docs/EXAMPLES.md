@@ -2,9 +2,9 @@
 
 <!-- Written by docs/make.py. Do not change it here: change the lines with # of the file of the example and run it again -->
 
-There are 264. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
+There are 281. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
 
-[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Limits and sums](#limits-and-sums) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Motors](#motors) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
+[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Limits and sums](#limits-and-sums) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Motors](#motors) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Solids](#solids) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
 
 ## Antennas
 
@@ -384,6 +384,45 @@ More about it: [the film](GAS.md) and [the final state](FLOW.md).
   - *How to check it*: In Speed, the wind next to the corners is about 20 m/s, two times the one that arrives.
 - **Wing that stalls**. A wing of 10 cm in a wind of 3 m/s. With A = 5 the air follows its back. With 20 degrees it cannot, and the lift changes all the time: the wing stalls. All the wind turns down with it, as in the jet of a tunnel without walls. Change A and calculate another film.
   - *How to check it*: With A = 20 the force up changes all the time between 0.30 and 0.64 N. With A = 5 its mean is 0.10 N, and the force along the wind is ten times smaller than with 20.
+
+## Solids
+
+More about it: [how solids bend and move](SOLIDS.md).
+
+- **Bridge of bars**. A bridge of steel with cars on it. In red what is pulled, in blue what is pushed: the lower bars are pulled and the upper ones are pushed, as in a rope and a column. Change W, the weight on it.
+  - *How to check it*: Each support should hold a half of the weight on it, 100 kN, plus a half of the weight of the bridge, that is 34900 kg with its supports: 271 kN in all. Between two joints, a bar of a real bridge can turn. Here all of it is only one piece, so its corners have more stress.
+- **Column near its limit**. A thin column with a weight P on it. While P grows, it vibrates slower and slower, and at the limit of Euler its frequency is zero: it does not return, so it folds. It happens much before the steel is over its strength.
+  - *How to check it*: Without P the first frequency is 33.0 Hz. With P = 4215, a half of the limit, it should be 23.4 Hz: about sqrt(1 - P/Pe) of the first one. The limit is Pe = pi^2 E I/(4 L^2) = 8430 N.
+- **Leaf that gives way to the wind**. A strip of rubber in the wind. It bends until the air almost does not find it, so its force grows much less than the one of a sheet that is hard: that is how grass and trees survive a storm. The air is calculated again for each new shape.
+  - *How to check it*: With A little in Bends it is as hard as a sheet: with the double of wind its force is 4 times larger. With A lot, the force along the wind is 1.2 N with 3 m/s, 3.7 with 6 and 7.8 with 12. If it were hard, the last one would be 19.
+- **Magnet that bends a strip**. A strip of iron that is held at its two ends, and a magnet under it. Its forces come from the magnetic field, that is calculated with the same pieces. Bring the magnet closer with d.
+  - *How to check it*: The magnet says the force that is needed to hold it, and the strip pulls it with the same one: both supports together hold that force and the weight of the strip. The force grows fast when d is smaller.
+- **Pipe with pressure**. A cut of a steel pipe with oil at 200 bar inside. All of it is pulled around, more in the inner side. Nothing holds the pipe, because the forces are the same in all directions.
+  - *How to check it*: The largest pull should be 91.1 MPa, in the inner side. The formula of Lame is p (R^2 + r^2)/(R^2 - r^2). The one of thin pipes, p r/t, gives 80 MPa.
+- **Plate with a hole**. A plate that is pulled from its two ends, with a hole in the middle. The stress has to go around the hole, so it is three times larger next to it. That is why things break where they have a hole.
+  - *How to check it*: The plate has 10 MPa far from the hole, that is F over its section, and next to the hole it should have 30.3 MPa. The solution of Howland (1930) for a hole that is a tenth of the plate gives 3.03 times. Make r larger and see how it grows.
+- **Plates of a tiny switch**. A thin beam of silicon over a plate, with a voltage between them, as in the sensors of a phone. The charges pull it down, and when it is closer they pull more. Over some voltage nothing can hold it, and it falls on the plate.
+  - *How to check it*: For a beam that is held at one end, the known formula is V = sqrt(0.28 E t^3 g^3/(e0 L^4)). With t = 2, g = 2 and L = 100 micrometres it is 58.5 V. Move V slowly: from 60 V the program says that the pieces touch.
+- **Reed switch**. Two thin reeds of iron in a coil. The current makes them two magnets that pull each other, so they bend until they touch: that is how a reed relay works. I is the current of the coil.
+  - *How to check it*: The movement should grow with the square of the current while they are far: with the double of I it is four times larger. When they are close it grows faster, because the force does too, and near I = 0.07, that is 70 ampere-turns, nothing stops them. The real ones close with 10 to 60.
+- **Ring of a motor that becomes an oval**. The magnet of the rotor pulls the ring of steel at its two poles, so the ring is an oval, and the oval turns with the rotor. In a real motor that is a part of its noise. The movement is seen thousands of times larger. a turns the magnet.
+  - *How to check it*: The oval should follow the magnet: it is short where the poles are. Turn it with a, and the size of the movement does not change.
+- **Rubber ball that bounces**. A roller of rubber that falls on the floor. The graph has the energy of its movement, the one of what is bent, and the one that rubber loses. Write another damping, or drop it from another place with h.
+  - *How to check it*: It arrives at the floor after sqrt(2 h/g) = 0.156 s with h = 12 cm. With damping 0 it should come back almost to the same place, because all the energy that is bent returns, except a part that stays as a vibration.
+- **Rubber that is pressed**. A block of rubber between two plates of steel. The upper plate goes down d. The rubber almost does not change its area, so it goes out by the sides, as the rings that close a bottle or a pipe.
+  - *How to check it*: The upper plate says the force that it needs. With A little in Bends it is a straight line with d. Large movements need more force for each millimetre: compare d = 1 and d = 5.
+- **Ruler that bends a lot**. A thin ruler of steel with a force at its end. It turns so much that the simple formulas are not valid: choose A little in Bends to see the difference. F is the force.
+  - *How to check it*: With F = 7.59 the white point should move (-48, -148) mm, in a ruler of 300 mm. It is the curve that Euler called elastica: Mattiasson calculated it in 1981 with elliptic integrals, 0.4935 L and 0.1606 L when F L^2 = 2 E I. With A little it goes down 200 mm, and it does not come back.
+- **Sheet in the wind**. A sheet of aluminium that stands in the wind, as a road sign. The lines are the way of the air. Its pressure pushes the front, and behind the sheet it pulls. The wind takes some seconds to be calculated.
+  - *How to check it*: The force should be near 2 times rho V^2/2 times the height, that is 480 N for each metre with 20 m/s. The movement of the top should be near q L^4/(8 E I) = 48 mm, with q the force over the height. With the double of wind, the force is 4 times larger.
+- **Shelf with a weight**. A bar of steel that goes out of a wall, with a force at its end. The movement is seen many times larger, and the gray line is its shape before. F is the force.
+  - *How to check it*: It should move 2.05 mm at x = 29. The formula of a bar that is held at one end gives F a^2 (3L - a)/(6 E I) + w L^4/(8 E I), with I = b h^3/12. The white point is a third of the way: there the stress is 46 MPa, (F (a - x) + w (L - x)^2/2) h/(2 I).
+- **Tuning fork**. The slowest ways to vibrate of a fork of steel, with their frequencies. Click a frequency to see how it moves. In the one of the note, both arms go in opposite directions, so the handle almost does not move and it does not take their energy: that is why it sounds for so long.
+  - *How to check it*: The second one is the note, 440 Hz. A bar that is held at one end gives 0.1615 (t/L^2) sqrt(E/density), that is 440 Hz for arms of 86.6 mm. The arms of the drawing are 10 mm shorter, because the round part bends too. The note goes with 1/L^2: with a half of L it is almost 4 times higher.
+- **Two metals that bend with heat**. Aluminium grows twice as much as steel when it is heated. If they are joined, the pair bends: that is the switch of an old thermostat, or of the thermal protection of a breaker. T is the temperature.
+  - *How to check it*: At 120 degrees the end should go down 2.64 mm. Timoshenko found in 1925 that the curvature is 24 (a2 - a1) dT/(h (14 + n + 1/n)), with n the ratio of the stiffnesses, and the end moves the curvature times L^2/2. The white point says how much it moved.
+- **Why a transformer hums**. An electromagnet with a current of 60 Hz over a strip of iron that is held at one end, as a loose sheet of a transformer. The magnet pulls when the current is positive and also when it is negative, so the strip moves 120 times each second, not 60.
+  - *How to check it*: In the graph there are two movements in each turn of the current, 16.7 ms. The strip alone vibrates at about 120 Hz, so it moves more in each turn. Write 50 in Frequency: it moves less, because the strip does not follow so well.
 
 ## Special functions
 

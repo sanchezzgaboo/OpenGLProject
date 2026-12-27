@@ -311,6 +311,15 @@ private:
     void materialsPanel(float width);
     void materialRow(Expression& e, float width);
     void materialResults(const Expression& e, float width);
+    // Solids that bend, see ui_bend.cpp
+    bool bendingNow(double seconds, bool fresh);
+    void bendingRows(float width);
+    void bendingLook(float width);
+    void bendingResults(float width);
+    void bendingRow(Expression& e, const std::function<void(const char*, std::string&, const char*, const char*, const char*, float, const char*)>& box, const std::function<void(float)>& next);
+    void bendingPiece(const Expression& e, float width);
+    void bendingLabels();
+    std::vector<std::string> bendingPlace(const std::complex<double>& moved, const FemSolution::Field& stress) const;
     void materialLabels();
     float timeHeight() const;             // of its window, before it is changed
     void materialGraph();                 // of what changes with time, over the bottom of the drawing
@@ -414,6 +423,10 @@ private:
     void drawCuts();
     void timeBar(double total, float width);      // play, back to the start and the time
     std::shared_ptr<const MaterialPicture> materialNow_;     // the last one, at the moment that is seen
+    std::shared_ptr<const BendSolution> bentLargest_;    // the moment when they move more
+    std::shared_ptr<const BendSolution> bentNow_;        // the moment of the solids that is seen
+    double bentTimes_ = 0, bentShown_ = 1, bentFar_ = 0; // how many times larger the movement is seen
+    std::string bentKey_, bentLook_;
     std::string materialMovie_;           // the problem of the time that is seen
     int materialFrame_ = -1;
     double materialSpacing_ = 0;          // between the lines, equal in all the frames

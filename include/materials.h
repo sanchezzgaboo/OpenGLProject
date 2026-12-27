@@ -1,6 +1,7 @@
 #ifndef MATERIALS_H
 #define MATERIALS_H
 
+#include "bend.h"
 #include "build.h"
 #include "fem.h"
 #include "magnetic.h"
@@ -17,6 +18,8 @@ struct NamedMaterial {
     double density = 0;                          // kg/m3
     double emits = 0.9;                          // emissivity of its surface
     double takes = 0.7, clear = 0;               // part of the light of the sun that its surface takes, and that goes through it
+    BendMaterial solid;                          // how it bends. Of air and water nothing: they only push
+    bool flows = false;
 };
 const std::vector<NamedMaterial>& materialList();
 const NamedMaterial& findMaterial(const std::string& id);    // copper when it does not exist
@@ -43,10 +46,24 @@ struct MaterialOptions {
     std::string pulse;                           // %
     double on = 1;                               // calculated from it
     double lapse = 0, parts = 0;                 // calculated from those two
-    bool moves() const { return evolves && (study == FemProblem::Magnetic || study == FemProblem::Heat || study == FemProblem::Air); }
+    bool moves() const { return evolves && (study == FemProblem::Magnetic || study == FemProblem::Heat || study == FemProblem::Air || bends()); }
     // How the small swirls of the air are counted. -1: Rooms when the unit is a metre, and if not Layers. See FlowProblem::Model
     int swirls = -1;
     int airModel() const { return swirls >= 0 ? swirls : unit == 0 ? 1 : 2; }
+    // Solids that bend, see bend.h
+    bool thick = false;                          // it is long along z, and it cannot become thicker. If not, it is a plate
+    bool large = false;                          // it can turn and bend without a limit
+    bool vibrates = false;                       // its ways to vibrate, and "mode" is the one that is seen
+    int mode = 0;
+    bool warm = false;                           // the heat of its pieces makes them grow
+    enum Pushes { Nothing, MagneticField, ElectricField, Wind };
+    int pushes = Nothing;
+    bool wet = false;                           // the wind is water
+    std::string weight, damping, times, floorAt; // m/s2 down, %, how many times more the movement is seen, and y of the floor
+    double falls = 9.81, damped = 0.02, more = 0, floor = NAN;           // calculated from them. more: 0 when the program chooses it
+    bool bends() const { return study == FemProblem::Solid; }
+    // The studies that say something about the pieces: with the solids there can be more than one
+    bool uses(int other) const { return study == other || (bends() && (other == FemProblem::Heat ? warm : other == FemProblem::Magnetic ? pushes == MagneticField : other == FemProblem::Electric && pushes == ElectricField)); }
     // The steps of the work: what is built, its elements, and the field. In 3D the parts are seen as "look" says
     enum Stage { Build, Elements, Field, Circuit };       // Circuit: only in 3D, see design.h
     int stage = Field;
@@ -98,18 +115,43 @@ struct MaterialRequest {
     std::vector<BuildPart> parts;                // in 3D: the body of each piece
     std::string key() const;
 };
+// The air, or the water, that goes around the solids of a drawing and pushes them. In the plane, as if they were long along z. See bend_wind.cpp
+struct Breeze {
+    std::string error;
+    std::shared_ptr<const FemSolution> air;      // velocity, pressure and turning, in units of the wind and of the solids
+    glm::dvec2 center{0};                        // of its drawing, m
+    double size = 1, fast = 0, density = 1.2;    // of its drawing, m, and of the wind
+    double reynolds = 0, friction = 0, least = 0;          // friction: viscosity of the real air, in those units. least: side of the triangles next to the solids
+    int rounds = 0;
+    bool settled = true;
+    std::vector<std::vector<glm::vec2>> lines;   // that the air follows, in the units of the drawing
+    std::vector<glm::dvec2> parts;               // N on each piece
+    glm::dvec2 whole() const { glm::dvec2 f(0); for (const auto& q : parts) f += q; return f; }
+    // The forces on each point of a mesh, and on each piece
+    void on(const BendProblem& given, const Mesh& mesh, const std::vector<glm::dvec2>& moved, std::vector<glm::dvec2>& push, std::vector<glm::dvec2>& parts) const;
+    bool at(const glm::dvec2& place, glm::dvec2& speed, double& pressure, double& turns) const;       // of a place in m
+    void paths(const glm::dvec2& along, double unit);
+};
+std::shared_ptr<Breeze> breezeOf(const BendProblem& problem, const Mesh& mesh, const std::vector<glm::dvec2>& moved, glm::dvec2 wind, bool water, int detail, const Breeze* before = nullptr);
+
 struct MaterialPicture {
     MaterialRequest request;
     std::string error;
     std::shared_ptr<const FemSolution> solution;         // what is seen
     std::shared_ptr<const FemSolution> magnetic;         // of the currents that heat it
     std::shared_ptr<const FemMovie> movie;               // when it changes with time. Then "solution" is one moment
+    std::shared_ptr<const BendSolution> bent;            // of solids that bend. Then "solution" is what is seen of it
+    std::shared_ptr<const BendMovie> bending;
+    std::shared_ptr<const Breeze> breeze;                // the wind that pushes them
     double empty = 0;                                    // energy without the insulators, for the impedance of a line. 0: not known
     bool finished = false;                               // if not, the mesh is still changing
     int pieceOf(int id) const { for (size_t i = 0; i < request.pieces.size(); i++) if (request.pieces[i].id == id) return (int)i; return -1; }
 };
 
 FemProblem problemOf(const MaterialRequest& request, int study);
+BendProblem bendingOf(const MaterialRequest& request);   // without its fields and its heat
+void solveBending(const MaterialRequest& request, const MeshRequest& shape, const std::function<void(MaterialPicture)>& send);
+std::shared_ptr<Mesh> followed(const BendSolution& s);   // the same mesh, where the air follows the solids that moved
 void solveMaterials(const MaterialRequest& request, const std::function<void(MaterialPicture)>& send);
 
 using MaterialSolver = Newest<MaterialRequest, MaterialPicture>;

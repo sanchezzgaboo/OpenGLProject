@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A roller of rubber that falls on the floor. The graph has the energy of its movement, the one of what is bent, and the one that rubber loses. Write another damping, or drop it from another place with h.
+# How to check: It arrives at the floor after sqrt(2 h/g) = 0.156 s with h = 12 cm. With damping 0 it should come back almost to the same place, because all the energy that is bent returns, except a part that stays as a vibration.
+Materials study=6 unit=1 depth=5 evolves=1 large=1 floor=0 span=0.4 damping=6 plot=3 show=1
+color=0 at_of=rubber : x^2 + (y - 3 - h)^2 < 9
+color=4 : h = 12 {2 <= h <= 30}

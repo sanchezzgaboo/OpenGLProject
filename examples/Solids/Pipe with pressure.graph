@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A cut of a steel pipe with oil at 200 bar inside. All of it is pulled around, more in the inner side. Nothing holds the pipe, because the forces are the same in all directions.
+# How to check: The largest pull should be 91.1 MPa, in the inner side. The formula of Lame is p (R^2 + r^2)/(R^2 - r^2). The one of thin pipes, p r/t, gives 80 MPa.
+Materials study=6 unit=1 thick=1 weight=0 show=3
+color=0 at_of=steel : r^2 < x^2 + y^2 < 25
+color=1 at_of=water at_press=2e7 : x^2 + y^2 < r^2
+color=4 : r = 4 {2 <= r <= 4.7}

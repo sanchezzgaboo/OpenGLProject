@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A thin beam of silicon over a plate, with a voltage between them, as in the sensors of a phone. The charges pull it down, and when it is closer they pull more. Over some voltage nothing can hold it, and it falls on the plate.
+# How to check: For a beam that is held at one end, the known formula is V = sqrt(0.28 E t^3 g^3/(e0 L^4)). With t = 2, g = 2 and L = 100 micrometres it is 58.5 V. Move V slowly: from 60 V the program says that the pieces touch.
+Materials study=6 unit=2 depth=0.02 weight=0 pushes=2 large=1
+color=0 at_of=custom at_young=169 at_poisson=0.06 at_density=2330 at_strength=1000 at_conductivity=1e4 at_volts=V : 0 < x < 0.1 {0 < y < 0.002}
+color=3 at_of=ceramics at_holdx=0 at_holdy=0 : -0.01 < x < 0 {-0.004 < y < 0.006}
+color=1 at_of=copper at_volts=0 at_holdx=0 at_holdy=0 : 0.002 < x < 0.11 {-0.004 < y < -0.002}
+color=4 : V = 40 {0 <= V <= 80}

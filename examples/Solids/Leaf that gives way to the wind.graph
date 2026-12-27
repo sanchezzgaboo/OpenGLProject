@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A strip of rubber in the wind. It bends until the air almost does not find it, so its force grows much less than the one of a sheet that is hard: that is how grass and trees survive a storm. The air is calculated again for each new shape.
+# How to check: With A little in Bends it is as hard as a sheet: with the double of wind its force is 4 times larger. With A lot, the force along the wind is 1.2 N with 3 m/s, 3.7 with 6 and 7.8 with 12. If it were hard, the last one would be 19.
+Materials study=6 unit=1 pushes=3 arrives=6 large=1 weight=0 show=1 detail=0
+color=2 at_of=rubber : 0 < x < 0.3 {0 < y < 12}
+color=3 at_of=steel at_holdx=0 at_holdy=0 : |x| < 1 {-1 < y < 0}

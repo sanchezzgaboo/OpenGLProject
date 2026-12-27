@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# An electromagnet with a current of 60 Hz over a strip of iron that is held at one end, as a loose sheet of a transformer. The magnet pulls when the current is positive and also when it is negative, so the strip moves 120 times each second, not 60.
+# How to check: In the graph there are two movements in each turn of the current, 16.7 ms. The strip alone vibrates at about 120 Hz, so it moves more in each turn. Write 50 in Frequency: it moves less, because the strip does not follow so well.
+Materials study=6 unit=2 depth=20 weight=0 pushes=1 evolves=1 frequency=60 span=0.15 steps=600 damping=2 plot=2 show=1
+color=0 at_of=iron : 0 < x < 79 {-0.9 < y < 0}
+color=3 at_of=stainless at_holdx=0 at_holdy=0 : -8 < x < 0 {-8 < y < 8}
+color=1 at_of=sheets at_holdx=0 at_holdy=0 : 40 < x < 70 {2 < y < 26} {{|x - 55| > 9, y > 18}}
+color=2 current=I at_turns=200 at_holdx=0 at_holdy=0 : 33 < x < 39 {4 < y < 16}
+color=2 current=-I at_turns=200 at_holdx=0 at_holdy=0 : 47 < x < 53 {4 < y < 16}
+color=4 : I = 1 {0 <= I <= 5}

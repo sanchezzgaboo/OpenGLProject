@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A thin column with a weight P on it. While P grows, it vibrates slower and slower, and at the limit of Euler its frequency is zero: it does not return, so it folds. It happens much before the steel is over its strength.
+# How to check: Without P the first frequency is 33.0 Hz. With P = 4215, a half of the limit, it should be 23.4 Hz: about sqrt(1 - P/Pe) of the first one. The limit is Pe = pi^2 E I/(4 L^2) = 8430 N.
+Materials study=6 unit=1 depth=5 weight=0 vibrates=1 large=1
+color=0 at_of=steel : |x| < 0.5 {0 < y < 50}
+color=1 at_of=steel at_pully=-P : |x| < 0.5 {50 < y < 50.5}
+color=3 at_of=steel at_holdx=0 at_holdy=0 : |x| < 6 {-3 < y < 0}
+color=4 : P = 4215 {0 <= P <= 9500}

@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A strip of iron that is held at its two ends, and a magnet under it. Its forces come from the magnetic field, that is calculated with the same pieces. Bring the magnet closer with d.
+# How to check: The magnet says the force that is needed to hold it, and the strip pulls it with the same one: both supports together hold that force and the weight of the strip. The force grows fast when d is smaller.
+Materials study=6 unit=2 depth=10 weight=0 pushes=1
+color=0 at_of=iron : |x| < 30 {0 < y < 0.8}
+color=3 at_of=stainless at_holdx=0 at_holdy=0 : 30 < |x| < 34 {-3 < y < 3}
+color=1 at_of=neodymium at_holdx=0 at_holdy=0 : |x| < 6 {-10 - d < y < -d}
+color=4 : d = 4 {1.5 <= d <= 15}

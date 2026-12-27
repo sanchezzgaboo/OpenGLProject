@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# A thin ruler of steel with a force at its end. It turns so much that the simple formulas are not valid: choose A little in Bends to see the difference. F is the force.
+# How to check: With F = 7.59 the white point should move (-48, -148) mm, in a ruler of 300 mm. It is the curve that Euler called elastica: Mattiasson calculated it in 1981 with elliptic integrals, 0.4935 L and 0.1606 L when F L^2 = 2 E I. With A little it goes down 200 mm, and it does not come back.
+Materials study=6 unit=2 depth=20 weight=0 large=1
+color=0 at_of=steel : 0 < x < 299.5 {|y| < 0.5}
+color=1 at_of=steel at_pully=-F : 299.5 < x < 300.5 {|y| < 0.5}
+color=3 at_of=steel at_holdx=0 at_holdy=0 : -10 < x < 0 {|y| < 12}
+color=6 : (299.4, 0)
+color=4 : F = 7.59 {0 <= F <= 20}

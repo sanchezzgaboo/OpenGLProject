@@ -34,6 +34,7 @@ std::vector<const char*> UI::cutNames(const char*& unit) const {
     switch (graph.mat.study) {
     case FemProblem::Electric: unit = "V/m"; return {"|E|", "Ex", "Ey", "V"};
     case FemProblem::Heat: unit = "\xC2\xB0""C"; return {"T"};
+    case FemProblem::Solid: unit = "Pa"; return {"Stress", "x", "y", "xy"};
     case FemProblem::Wave: unit = "V/m"; return {graph.mat.flat ? "377 |H|" : "|E|"};
     }
     return {"|B|", "Bx", "By"};
@@ -63,8 +64,9 @@ std::vector<double> UI::measure(const std::vector<glm::dvec3>& places, int part)
         std::complex<double> v;
         FemSolution::Field g{0, 0};
         int region = -1;
-        if (!s.at(p, v, g, region)) { if (kind == FemProblem::Heat) continue; s.outside(p, v, g); }
-        if (kind == FemProblem::Heat) { if (region >= 0) out[i] = v.real(); }
+        if (!s.at(p, v, g, region)) { if (kind == FemProblem::Heat || kind == FemProblem::Solid) continue; s.outside(p, v, g); }
+        if (kind == FemProblem::Solid) { const BendSolution::Stress t{g.x.real(), g.x.imag(), g.y.real(), g.y.imag()}; if (region >= 0 && t.mises() > 0) out[i] = part == 1 ? t.x : part == 2 ? t.y : part == 3 ? t.xy : t.mises(); }
+        else if (kind == FemProblem::Heat) { if (region >= 0) out[i] = v.real(); }
         else if (kind == FemProblem::Wave) out[i] = std::abs(v);
         else if (kind == FemProblem::Electric && part == 3) out[i] = v.real();
         else if (part) { const std::complex<double> c = part == 1 ? g.x : g.y; out[i] = (s.problem.frequency > 0 ? std::abs(c) : c.real()) * (mirror && part == 1 && s.problem.frequency == 0 ? -1 : 1); }

@@ -42,17 +42,27 @@ const std::vector<NamedMaterial>& materialList() {
         {"silicon", "Silicon", of(1, 0, 0, 11.7, 150)},
         {"brick", "Brick", of(1, 0, 0, 4, 0.7)},
         {"concrete", "Concrete", of(1, 0, 0, 5, 1.6)},
+        {"rubber", "Rubber", of(1, 0, 0, 3, 0.16)},
+        {"pla", "PLA (3D printed)", of(1, 0, 0, 2.7, 0.13)},
+        {"titanium", "Titanium (Ti-6Al-4V)", of(1, 0, 5.8e5, 1, 6.7)},
         {"custom", "Your own values", of(1, 0, 0, 1, 1)},
     };
     // Density by specific heat
     static const std::map<std::string, double> capacity = {{"copper", 3.45e6}, {"aluminium", 2.42e6}, {"iron", 3.54e6}, {"steel", 3.8e6}, {"sheets", 3.5e6}, {"ferrite", 3.6e6}, {"stainless", 4e6}, {"neodymium", 3.4e6}, {"ceramic", 3.7e6}, {"alnico", 3.2e6},
-        {"superconductor", 3e6}, {"air", 1.2e3}, {"water", 4.18e6}, {"glass", 2.1e6}, {"fr4", 2e6}, {"teflon", 2.2e6}, {"plastic", 2.1e6}, {"ceramics", 3.4e6}, {"wood", 1e6}, {"wool", 8e4}, {"custom", 2e6}, {"tungsten", 2.4e6}, {"silicon", 1.65e6}, {"brick", 1.5e6}, {"concrete", 2e6}};
+        {"superconductor", 3e6}, {"air", 1.2e3}, {"water", 4.18e6}, {"glass", 2.1e6}, {"fr4", 2e6}, {"teflon", 2.2e6}, {"plastic", 2.1e6}, {"ceramics", 3.4e6}, {"wood", 1e6}, {"wool", 8e4}, {"custom", 2e6}, {"rubber", 2e6}, {"pla", 2.2e6}, {"titanium", 2.33e6}, {"tungsten", 2.4e6}, {"silicon", 1.65e6}, {"brick", 1.5e6}, {"concrete", 2e6}};
     // Part of the heat of a black body that a usual surface radiates. Clean metals almost nothing, and anything that is painted 0.9
     static const std::map<std::string, double> emits = {{"copper", 0.05}, {"aluminium", 0.09}, {"iron", 0.3}, {"steel", 0.6}, {"sheets", 0.7}, {"stainless", 0.3}, {"neodymium", 0.1}, {"alnico", 0.3}, {"superconductor", 0.1}, {"air", 0}, {"tungsten", 0.2}, {"silicon", 0.7}, {"ceramics", 0.8}};
     static const std::map<std::string, double> takes = {{"copper", 0.3}, {"aluminium", 0.15}, {"stainless", 0.4}, {"steel", 0.7}, {"brick", 0.65}, {"concrete", 0.6}, {"wood", 0.6}, {"wool", 0.5}, {"plastic", 0.4}, {"teflon", 0.2}, {"ceramics", 0.25}, {"ferrite", 0.9}, {"glass", 0.1}};
     static const std::map<std::string, double> density = {{"copper", 8960}, {"aluminium", 2700}, {"iron", 7870}, {"steel", 7850}, {"sheets", 7650}, {"ferrite", 4800}, {"stainless", 7900}, {"neodymium", 7500}, {"ceramic", 4900}, {"alnico", 7200},
-        {"superconductor", 6300}, {"air", 0}, {"water", 1000}, {"glass", 2500}, {"fr4", 1900}, {"teflon", 2200}, {"plastic", 950}, {"ceramics", 3900}, {"wood", 600}, {"wool", 50}, {"custom", 1000}, {"tungsten", 17000}, {"silicon", 2330}, {"brick", 1800}, {"concrete", 2300}};
+        {"superconductor", 6300}, {"air", 0}, {"water", 1000}, {"glass", 2500}, {"fr4", 1900}, {"teflon", 2200}, {"plastic", 950}, {"ceramics", 3900}, {"wood", 600}, {"wool", 50}, {"custom", 1000}, {"rubber", 1100}, {"pla", 1240}, {"titanium", 4430}, {"tungsten", 17000}, {"silicon", 2330}, {"brick", 1800}, {"concrete", 2300}};
+    // Stiffness in GPa, Poisson, growth for each degree in 1e-6, and strength in MPa: where a metal starts to stay bent, or where a brittle one breaks when it is pulled
+    static const std::map<std::string, std::array<double, 4>> stiff = {{"copper", {120, 0.34, 16.5, 200}}, {"aluminium", {69, 0.33, 23.6, 275}}, {"iron", {211, 0.29, 11.8, 120}}, {"steel", {205, 0.29, 11.7, 250}}, {"sheets", {190, 0.29, 12, 300}}, {"ferrite", {130, 0.28, 10, 50}},
+        {"stainless", {193, 0.29, 17.2, 215}}, {"neodymium", {160, 0.24, 5, 80}}, {"ceramic", {150, 0.28, 10, 40}}, {"alnico", {150, 0.3, 11.5, 37}}, {"superconductor", {150, 0.3, 11, 30}}, {"glass", {70, 0.22, 9, 40}}, {"fr4", {22, 0.15, 14, 300}}, {"teflon", {0.5, 0.46, 125, 20}},
+        {"plastic", {1, 0.42, 130, 25}}, {"ceramics", {370, 0.22, 8, 300}}, {"wood", {11, 0.35, 5, 40}}, {"wool", {1e-4, 0, 10, 0.01}}, {"custom", {1, 0.3, 0, 0}}, {"rubber", {0.005, 0.48, 150, 15}}, {"pla", {3.5, 0.36, 68, 50}}, {"titanium", {114, 0.34, 8.6, 880}},
+        {"tungsten", {345, 0.28, 5.2, 600}}, {"silicon", {160, 0.22, 2.6, 300}}, {"brick", {15, 0.2, 6, 3}}, {"concrete", {30, 0.2, 10, 3}}};
     for (NamedMaterial& m : list) {
+        if (const auto it = stiff.find(m.id); it != stiff.end()) m.solid = {it->second[0] * 1e9, it->second[1], density.at(m.id), it->second[2] * 1e-6, it->second[3] * 1e6};
+        else m.flows = true;
         m.material.capacity = capacity.at(m.id); m.density = density.at(m.id);
         if (const auto it = emits.find(m.id); it != emits.end()) m.emits = it->second;
         if (const auto it = takes.find(m.id); it != takes.end()) m.takes = it->second;
@@ -74,8 +84,8 @@ std::string MaterialOptions::text() const {
     std::ostringstream out;
     const auto whole = [&](const char* name, int v, int usual) { if (v != usual) out << name << '=' << v << ' '; };
     whole("study", study, normal.study); whole("round", round, normal.round); whole("unit", unit, normal.unit); whole("show", show, normal.show);
-    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("draft", draft, normal.draft); whole("flat", flat, normal.flat); whole("evolves", evolves, normal.evolves); whole("plot", plot, normal.plot); whole("swirls", swirls, normal.swirls); whole("square", square, normal.square);
-    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}, {"cut", cutAt}, {"scale", scale}, {"span", span}, {"steps", steps}, {"otherspan", otherSpan}, {"othersteps", otherSteps}, {"hurry", hurry}, {"pulse", pulse}, {"x0", edges[0]}, {"x1", edges[1]}, {"y0", edges[2]}, {"y1", edges[3]}, {"z0", edges[4]}, {"z1", edges[5]}, {"rows", lineCount}, {"sticky", sticky}, {"pace", pace}, {"sun", sun}, {"high", high}, {"from", from}})
+    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("draft", draft, normal.draft); whole("flat", flat, normal.flat); whole("thick", thick, normal.thick); whole("large", large, normal.large); whole("vibrates", vibrates, normal.vibrates); whole("mode", mode, normal.mode); whole("warm", warm, normal.warm); whole("pushes", pushes, normal.pushes); whole("wet", wet, normal.wet); whole("evolves", evolves, normal.evolves); whole("plot", plot, normal.plot); whole("swirls", swirls, normal.swirls); whole("square", square, normal.square);
+    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"weight", weight}, {"damping", damping}, {"times", times}, {"floor", floorAt}, {"arrives", arrives}, {"direction", direction}, {"cut", cutAt}, {"scale", scale}, {"span", span}, {"steps", steps}, {"otherspan", otherSpan}, {"othersteps", otherSteps}, {"hurry", hurry}, {"pulse", pulse}, {"x0", edges[0]}, {"x1", edges[1]}, {"y0", edges[2]}, {"y1", edges[3]}, {"z0", edges[4]}, {"z1", edges[5]}, {"rows", lineCount}, {"sticky", sticky}, {"pace", pace}, {"sun", sun}, {"high", high}, {"from", from}})
         if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); out << name << '=' << value << ' '; }
     whole("sides", sides, normal.sides); whole("smoke", smoke, normal.smoke); whole("fast", fast, normal.fast);
     if (bright != normal.bright) out << "bright=" << bright << ' ';
@@ -97,7 +107,7 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     else if (name == "space") space = whole != 0;
     else if (name == "painted") painted = whole != 0;
     else if (name == "open") open = whole != 0;
-    else if (name == "study") study = std::clamp(whole, 0, 5);
+    else if (name == "study") study = std::clamp(whole, 0, 6);
     else if (name == "round") round = whole != 0;
     else if (name == "square") square = whole != 0;
     else if (name == "pulse") pulse = text;
@@ -122,6 +132,17 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     else if (name == "high") high = text;
     else if (name == "from") from = text;
     else if (name == "flat") flat = whole != 0;
+    else if (name == "thick") thick = whole != 0;
+    else if (name == "large") large = whole != 0;
+    else if (name == "vibrates") vibrates = whole != 0;
+    else if (name == "mode") mode = std::clamp(whole, 0, 5);
+    else if (name == "warm") warm = whole != 0;
+    else if (name == "pushes") pushes = std::clamp(whole, 0, 3);
+    else if (name == "wet") wet = whole;
+    else if (name == "weight") weight = text;
+    else if (name == "damping") damping = text;
+    else if (name == "times") times = text;
+    else if (name == "floor") floorAt = text;
     else if (name == "evolves") evolves = whole != 0;
     else if (name == "plot") plot = std::clamp(whole, 0, 4);
     else if (name == "span") span = text;
@@ -146,6 +167,7 @@ std::string MaterialRequest::key() const {
     out << o.study << ' ' << o.round << ' ' << o.unit << ' ' << o.detail << ' ' << o.length << ' ' << o.hertz << ' ' << o.celsius << ' ' << o.exchange << ' ' << o.outside.x << ' ' << o.outside.y << ' ' << o.strength << ' ' << o.angle << ' ' << o.flat << ' ' << o.airModel() << ' ' << (o.square ? o.on : 0);
     if (o.light != glm::dvec3(0)) out << " sun " << o.light.x << ' ' << o.light.y << ' ' << o.light.z;
     if (o.moves()) out << " t " << o.lapse << ' ' << o.parts;
+    if (o.bends()) out << " bends " << o.thick << o.large << o.vibrates << o.warm << o.pushes << o.wet << ' ' << o.falls << ' ' << o.damped << ' ' << o.floor;
     for (const MaterialPiece& p : pieces) { out << '\n' << p.id << ' ' << p.material << ' ' << p.content; for (const auto& [name, v] : p.amounts) out << ' ' << name << '=' << v; }
     for (const BuildPart& p : parts) out << "\nin 3D " << p.kind << ' ' << p.shape << ' ' << p.around << ' ' << p.axis << ' ' << p.at.x << ' ' << p.at.y << ' ' << p.at.z << ' ' << p.width << ' ' << p.height << ' ' << p.depth << ' ' << p.leg << ' ' << p.gap << ' ' << p.radius << ' ' << p.hole << ' ' << p.length << ' ' << p.thick << ' ' << p.turns << ' ' << p.contact;
     return out.str();
@@ -161,7 +183,7 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
     p.depth = o.length > 0 && !wave ? o.length * p.unit : 1;
     p.frequency = study == FemProblem::Magnetic || wave ? o.hertz : 0;
     if (wave || study == FemProblem::Air) { p.arrives = o.strength; p.angle = o.angle; p.flat = o.flat; }
-    if (study == o.study) p.outside = o.round ? dvec2(0, o.outside.y) : o.outside;
+    if (o.uses(study)) p.outside = o.round ? dvec2(0, o.outside.y) : o.outside;
     if (study == FemProblem::Heat || wave) p.outside = dvec2(0);
     p.air = o.celsius; p.exchange = o.exchange;
     for (const MaterialPiece& piece : request.pieces) {
@@ -184,7 +206,7 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
         q.amperes = amount("current", 0) * q.turns;
         const auto formula = [&](const char* name) -> std::function<double(double)> {
             const auto it = piece.formulas.find(name);
-            if (it == piece.formulas.end() || !o.moves() || study != FemProblem::Magnetic || o.study != study) return nullptr;
+            if (it == piece.formulas.end() || !o.moves() || study != FemProblem::Magnetic || !o.uses(study)) return nullptr;
             return [tape = it->second](double t) { const double* in[] = {&t}; double re = 0, im = 0; return tape->run(in, 1, &re, tape->complex() ? &im : nullptr) && std::isfinite(re) ? re : 0; };
         };
         if (const auto f = formula("current")) q.amperesAt = [f, turns = q.turns](double t) { return f(t) * turns; };
@@ -220,7 +242,7 @@ FemProblem problemOf(const MaterialRequest& request, int study) {
         if (const double fill = amount("fill", 0); q.wire.copper > 0 && fill > 0 && m.conductivity > 0 && !q.solid) {
             q.fill = std::min(fill, 0.95);
             if (study == FemProblem::Magnetic) {
-                if (!(o.study == FemProblem::Magnetic && o.moves())) q.wound = woundOf(q.wire, q.fill, m.conductivity, p.frequency);
+                if (!(o.uses(FemProblem::Magnetic) && o.moves())) q.wound = woundOf(q.wire, q.fill, m.conductivity, p.frequency);
                 m.conductivity *= q.fill / q.wound.skin;
             } else if (study == FemProblem::Heat) { m.heat = woundHeat(m.heat, q.fill); m.capacity = q.fill * m.capacity + (1 - q.fill) * 1.6e6; }
         }
@@ -328,6 +350,7 @@ void solveMaterials(const MaterialRequest& request, const std::function<void(Mat
         send(picture);
         return;
     }
+    if (o.bends()) { solveBending(request, shape, send); return; }
     if (o.moves()) { evolve(request, shape, send); return; }
     static const double errors[] = {0.03, 0.007, 0.0015};
     static const int most[] = {5000, 16000, 60000};
@@ -493,7 +516,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
     const bool alternating = problem.kind == FemProblem::Magnetic && problem.frequency > 0, moves = alternating && std::isfinite(phase);
     const Complex turn = moves ? std::polar(1.0, phase) : 1.0;
     const bool potential = problem.kind == FemProblem::Electric ? show == 1 : problem.kind == FemProblem::Heat && show == 0;
-    const bool current = problem.kind == FemProblem::Magnetic && show == 1, heat = problem.kind == FemProblem::Heat;
+    const bool current = problem.kind == FemProblem::Magnetic && show == 1, bends = problem.kind == FemProblem::Solid, heat = problem.kind == FemProblem::Heat || bends;     // heat: nothing is drawn outside of the pieces
     const double NOTHING = -1e30;
     const auto length = [&](const FemSolution::Field& f) {
         if (!alternating) return std::hypot(f.x.real(), f.y.real());
@@ -502,6 +525,15 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
     };
     const auto shown = [&](Complex value, const FemSolution::Field& f, const dvec2& place, int region, Complex rate = 0) -> double {
         if (show == 2 || (heat && region < 0)) return NOTHING;
+        if (bends) {
+            if (show == 1) return std::abs(value);
+            const BendSolution::Stress t{f.x.real(), f.x.imag(), f.y.real(), f.y.imag()};
+            if (show != 3) return t.mises();
+            double high, low, angle;
+            t.main(high, low, angle);
+            high = std::max(high, t.z); low = std::min(low, t.z);
+            return high > -low ? high : low;
+        }
         if (potential) return value.real();
         if (!current) return length(f);
         if (region < 0) return NOTHING;
@@ -510,7 +542,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
         return !alternating ? j.real() : moves ? (j * turn).real() : std::abs(j);
     };
     out->center = mesh.center;
-    out->both = current && (!alternating || moves);
+    out->both = (current && (!alternating || moves)) || (bends && show == 3);
     out->mean = !out->both && !potential;
 
     std::vector<std::pair<double, double>> places;       // the values and how much each one counts
@@ -529,7 +561,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
     const auto lineOf = [&](Complex value, const dvec2& place) { return ((twoPi ? 2 * PI * place.x * problem.unit : 1) * value * (moves ? turn : still)).real(); };
     for (size_t t = 0; t < mesh.triangles.size(); t++) {
         const auto& e = mesh.triangles[t];
-        if (heat && e.region < 0) continue;
+        if (heat && (e.region < 0 || (bends && !s.smooth[t * 6]))) continue;
         dvec2 p[6];
         double v[6], l[6];
         for (int i = 0; i < 6; i++) {
@@ -578,7 +610,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
         for (size_t i = 0; i < mesh.points.size(); i++) largest = std::max(largest, std::abs(s.flux[i]));
         least = -largest;
     }
-    if (lines && largest > least) out->spacing = (largest - least) / 24;
+    if (lines && !bends && largest > least) out->spacing = (largest - least) / 24;
     if (!values.empty()) {
         if (alternating && moves) {              // of all the turn
             values.clear();
@@ -602,6 +634,7 @@ std::shared_ptr<Painting> paint(const MaterialPicture& picture, int show, bool l
             if (!places.empty()) { std::sort(places.begin(), places.end()); for (const auto& q : places) whole += q.second; }
             double top = values.back();
             for (const auto& q : places) if ((until += q.second) >= 0.97 * whole) { top = q.first; break; }
+            if (bends && show == 1) top = values.back();
             out->high = niceAbove(top);
             out->low = out->both ? -out->high : 0;
         }

@@ -39,9 +39,10 @@ void UI::askMaterials(double seconds) {
     const MaterialRequest r = graph.pieces();
     if (r.pieces.empty()) { materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; return; }
     materials_.ask(r);
-    if (fresh || !materials_.now() || !materials_.now()->movie) materialNow_ = materials_.now();
     bool another = false;                        // moment
-    if (const auto all = materials_.now(); all && all->movie && !all->movie->frames.empty() && all->movie->base) {
+    if (graph.mat.bends()) another = bendingNow(seconds, fresh);
+    else if (fresh || !materials_.now() || !materials_.now()->movie) { materialNow_ = materials_.now(); bentNow_ = nullptr; }
+    if (const auto all = materials_.now(); !graph.mat.bends() && all && all->movie && !all->movie->frames.empty() && all->movie->base) {
         const FemMovie& m = *all->movie;
         const std::string key = r.key();
         if (key != materialMovie_) { materialMovie_ = key; materialHigh_ = 0; materialSpacing_ = 0; if (!simStill_) simTime_ = 0; }
@@ -63,11 +64,27 @@ void UI::askMaterials(double seconds) {
     if (!p || !p->error.empty() || !p->solution || p->request.options.study != graph.mat.study) { painting_ = nullptr; return; }
     const MaterialOptions& o = graph.mat;
     const bool wave = o.study == FemProblem::Wave;
+    if (fitMaterials_ && o.bends() && bentNow_ && (fresh || !materials_.job())) {
+        // All that is solid, and the floor
+        fitMaterials_ = false;
+        glm::dvec2 a(1e300), b(-1e300);
+        const Mesh& m = *bentNow_->mesh;
+        for (const auto& t : m.triangles) if (t.region >= 0) for (const int v : t.v) {
+            const glm::dvec2 q = m.points[v], now = o.large && !o.vibrates && (size_t)v < bentNow_->moved.size() ? q + bentNow_->moved[v] / bentNow_->problem.unit : q;
+            a = glm::min(a, glm::min(q, now)); b = glm::max(b, glm::max(q, now));
+        }
+        if (o.evolves && std::isfinite(o.floor)) { a.y = std::min(a.y, o.floor); b.y = std::max(b.y, o.floor); }
+        if (o.round) a.x = -b.x;
+        const bool below = o.evolves && o.plot;
+        const double tall = (b.y - a.y) * (below ? 1.75 : 1.25), wide = (b.x - a.x) * 1.35, least = 0.35 * std::max(b.x - a.x, b.y - a.y);
+        view2D.unitsPerPixel = glm::dvec2(std::max(std::max(tall, least) / std::max((double)area_.height, 200.0), std::max(wide, least) / std::max((double)area_.width - 60 * scale_, 200.0)));
+        view2D.center = (a + b) * 0.5 - glm::dvec2(0, below ? 0.2 * (b.y - a.y) * 1.25 + 0.1 * view2D.unitsPerPixel.y * area_.height : 0);
+    }
     if (fitMaterials_ && fresh) {
         fitMaterials_ = false;
         const Mesh& m = *p->solution->mesh;
         const bool below = o.moves() && o.plot;              // the graph needs its place
-        const double half = m.radius * (wave ? 1.3 : below ? 0.95 : 0.72);
+        const double half = m.radius * (wave ? 1.3 : below ? 0.95 : o.bends() ? 0.85 : 0.72);
         view2D.center = m.center + glm::dvec2(p->solution->problem.axial ? half * 0.8 : 0, below ? -0.25 * half : 0);
         view2D.unitsPerPixel = glm::dvec2(2 * half / std::max(std::min(area_.width, area_.height), 200));
     }
@@ -78,9 +95,9 @@ void UI::askMaterials(double seconds) {
     const std::string look = std::to_string(mesh) + std::to_string(o.show) + std::to_string(o.lines) + std::to_string(moves) + ' ' + std::to_string(o.top);
     if (!fresh && !another && (wave || !moves) && look == paintingLook_ && painting_) return;
     paintingLook_ = look;
-    const auto next = paint(*p, mesh ? 2 : o.show, o.lines && !mesh, moves && !wave ? antennaPhase_ : NAN);
+    const auto next = paint(*p, mesh ? 2 : o.bends() && o.vibrates ? 1 : o.show, o.lines && !mesh, moves && !wave ? antennaPhase_ : NAN);
     next->wire = mesh;
-    if (p->movie) {
+    if (p->movie && !o.bends()) {
         if (next->spacing > 0) next->spacing = materialSpacing_;
         if (o.study == FemProblem::Heat && o.show == 0) {         // the limits of all the time
             next->low = 1e300; next->high = -1e300;
@@ -89,13 +106,14 @@ void UI::askMaterials(double seconds) {
         }
     }
     // The colors change their scale only when the field is quite different, so they do not jump while a slider plays
-    const std::string kind = std::to_string(document_) + ' ' + std::to_string(o.study) + std::to_string(o.show) + std::to_string(moves);
+    const std::string kind = std::to_string(document_) + ' ' + std::to_string(o.study) + std::to_string(o.bends() && o.vibrates ? 1 : o.show) + std::to_string(moves || (o.bends() && o.vibrates));
+    if (o.bends() && o.vibrates) next->high = 1;
     if (next->mean || next->both) {
-        if (kind == materialKind_ && materialHigh_ > 0 && next->high <= materialHigh_ && (p->movie || next->high > 0.55 * materialHigh_)) next->high = materialHigh_;
+        if (kind == materialKind_ && materialHigh_ > 0 && next->high <= materialHigh_ && (p->movie || p->bending || next->high > 0.55 * materialHigh_)) next->high = materialHigh_;
         materialHigh_ = next->high;
         if (next->both) next->low = -next->high;
     } else materialHigh_ = 0;
-    if (o.top > 0 && !mesh && o.show < 2) { if (next->both) { next->low = -o.top; next->high = o.top; } else if (o.top > next->low) next->high = o.top; }
+    if (o.top > 0 && !mesh && (o.show < 2 || o.bends())) { if (next->both) { next->low = -o.top; next->high = o.top; } else if (o.top > next->low) next->high = o.top; }
     materialKind_ = kind;
     painting_ = next;
 }
@@ -120,7 +138,7 @@ void UI::materialsPanel(float width) {
     const auto word = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(0, gap); };
     const auto after = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
-    const bool magnetic = o.study == FemProblem::Magnetic, electric = o.study == FemProblem::Electric, heat = o.study == FemProblem::Heat, wave = o.study == FemProblem::Wave, air = o.study == FemProblem::Air, gas = o.study == FemProblem::Gas;
+    const bool magnetic = o.study == FemProblem::Magnetic, electric = o.study == FemProblem::Electric, heat = o.study == FemProblem::Heat, wave = o.study == FemProblem::Wave, air = o.study == FemProblem::Air, gas = o.study == FemProblem::Gas, bends = o.bends();
     const float small = 2 * scale_;
     const bool space = o.space, building = o.stage == MaterialOptions::Build, elements = o.stage == MaterialOptions::Elements, results = o.stage == MaterialOptions::Field, circuit = o.stage == MaterialOptions::Circuit;
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
@@ -128,7 +146,7 @@ void UI::materialsPanel(float width) {
     if (choice("2D cut", !o.space, "What a plane finds of the parts, as if it were the same along all of z. It is fast, and it has all the studies. In 3D the air and the fields also go around the parts, so the results are not the same") && o.space) { if (air) airWay(FemProblem::Gas, false); o.space = graph.is3D = false; fitMaterials_ = true; }
     ImGui::SameLine(0, small);
     if (choice("3D", o.space, "The whole parts, with their depth. The magnetic field of the coils and magnets, the currents that are induced, the heat, waves, and the air that moves around them") && !o.space) {
-        if (o.study == FemProblem::Electric) { o.study = FemProblem::Magnetic; o.show = 0; }
+        if (o.study == FemProblem::Electric || o.bends()) { o.study = FemProblem::Magnetic; o.show = 0; }
         o.space = graph.is3D = true; fitMaterials_ = true;
     }
     const bool turns = o.round && !wave;
@@ -149,13 +167,13 @@ void UI::materialsPanel(float width) {
     for (int i = 0; i < (space && magnetic ? 4 : 3); i++) {
         if (gas && i == MaterialOptions::Elements) continue;
         if (i) ImGui::SameLine(0, small);
-        if (choice(gas && i ? "2 Smoke" : steps[i], o.stage == i, gas && i ? "The air that moves around these parts. It is calculated only when you ask for it, and it is saved as a film" : doing[i])) o.stage = i;
+        if (choice(gas && i ? "2 Smoke" : bends && i == 2 ? "3 Result" : steps[i], o.stage == i, gas && i ? "The air that moves around these parts. It is calculated only when you ask for it, and it is saved as a film" : doing[i])) o.stage = i;
     }
     ImGui::SetCursorPosX(pad);
     ImGui::PushTextWrapPos(width - pad);
     static const char* const now[2][4] = {{"Add parts and write their sizes. Drag a part to move it, and its blue points to change it.", "Each triangle has a simple formula for the field. All of them together are the finite elements (FEM).", "The field that satisfies the equations in all the triangles at the same time.", ""},
         {"Add parts and write their sizes. In the 2D cut they can also be moved with the mouse.", "The parts and the air are divided in bricks. The field is calculated at their corners.", "The field that satisfies the equations in all the bricks at the same time.", "What these parts are for a circuit, from their field. The first winding needs a source, and the second one can have a load."}};
-    ImGui::TextDisabled("%s", gas && !building ? "The equations of Navier and Stokes for a gas that can be compressed. The film is calculated once, and then it is played." : now[space][o.stage]);
+    ImGui::TextDisabled("%s", bends && results ? "How the pieces bend. The ones that touch are joined, as if they were glued. Choose what holds them, and write their forces." : gas && !building ? "The equations of Navier and Stokes for a gas that can be compressed. The film is calculated once, and then it is played." : now[space][o.stage]);
     ImGui::PopTextWrapPos();
     if (building) {
         label("Add");
@@ -183,6 +201,11 @@ void UI::materialsPanel(float width) {
         const bool smoke = i == FemProblem::Air;
         if (choice(studies[i], smoke ? o.airy() : o.study == i || (space && i == FemProblem::Magnetic && electric), about[i]) && !(smoke && o.airy())) { o.study = smoke ? (int)FemProblem::Gas : i; o.show = smoke && gasHeats(graph.pieces()) ? (int)GasView::Heat : 0; o.scale.clear(); if (space || smoke) fitMaterials_ = true; }
     }
+    if (!elements && !space) {
+        ImGui::SameLine(0, 2 * scale_);
+        if (ImGui::GetCursorPosX() + ImGui::CalcTextSize("Solids").x + 16 * scale_ > width - pad) { ImGui::NewLine(); label(""); }
+        if (choice("Solids", bends, "How the pieces bend with their weight, forces, heat, magnets or voltages: their stresses, how they vibrate, and how they move") && !bends) { o.study = FemProblem::Solid; o.show = 0; o.scale.clear(); }
+    }
     if (o.airy() && !elements) {
         label("Result");
         static const char* const ways[] = {"Film", "Final state", "Hours"}, * const why[] = {"Each moment of the air, with its whirls, its smoke and its sound, and the temperature of the parts. It uses the complete equations, for a gas that can be compressed. It is calculated once, and it is saved",
@@ -204,6 +227,11 @@ void UI::materialsPanel(float width) {
         for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(lengths[i], o.unit == i, "How long 1 is in the drawing. A thing of 1 cm and one of 1 m do not have the same field, heat or wind")) o.unit = i; }
     } else {
     label("Shape");
+    if (bends) {
+        if (choice("Plate", !o.round && !o.thick, "It is thin along z, and nothing pushes its two faces, as a piece cut from a sheet")) o.round = o.thick = false;
+        ImGui::SameLine(0, 2 * scale_);
+        if (choice("Long", !o.round && o.thick, "It is very long along z, as a wall, a pipe or a rail. It cannot become thicker along z")) { o.round = false; o.thick = true; }
+    } else
     if (!wave && choice("Long", !o.round, "The drawing is a cut, and it is the same along z")) o.round = false;
     if (!wave) ImGui::SameLine(0, 2 * scale_);
     if (!wave && choice("Round", o.round, "The drawing turns around the axis y, as in a coil or a pot. Only the side x > 0 is used")) o.round = true;
@@ -296,6 +324,7 @@ void UI::materialsPanel(float width) {
         textBox(0, "cooling", o.cooling, "10", rest(50), "Watts that each square metre of surface loses for each degree. About 5 to 10 in still air, 25 to 100 with a fan, and more than 500 in water");
     }
 
+    if (bends && results) bendingRows(width);
     if (!building) {
     label("Detail");
     static const char* const details[] = {"Quick", "Normal", "Fine"};
@@ -305,7 +334,8 @@ void UI::materialsPanel(float width) {
     }
     }
     if (results) section("What you see", "These options only change the drawing. Nothing is calculated again", width);
-    if (o.moves() && results) {
+    if (bends && results) bendingLook(width);
+    if (o.moves() && results && !bends) {
         timeBar(space ? solidNow_ && solidNow_->movie ? solidNow_->movie->seconds : o.lapse : materialNow_ && materialNow_->movie ? materialNow_->movie->seconds : o.lapse, width);
         label("Graph");
         static const char* const curves[] = {"Current", "Voltage", "Energy", "Force"}, * const what[] = {"Of each winding and of each piece with a current", "At the ends of each winding", "Of all the field", "On each piece of iron or magnet"};
@@ -342,7 +372,7 @@ void UI::materialsPanel(float width) {
         for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(planes[i], o.look.plane == i, "The plane with the colors has these two axes. Write its place in the third one")) o.look.plane = i; }
         word("=");
         textBox(0, "at", o.look.at, "0", rest(60), "Place of the plane. It can be the name of a slider");
-    } else if (results) {
+    } else if (results && !bends) {
     label("Show");
     static const char* const shown[4][2] = {{"|B|", "Current"}, {"|E|", "Voltage"}, {"Temperature", "Heat flow"}, {"Wave", "Strength"}};
     for (int i = 0; i < 2; i++) {
@@ -354,10 +384,10 @@ void UI::materialsPanel(float width) {
     ImGui::SameLine(0, gap);
     if (choice("Mesh", settings.mesh, "The triangles of the calculation (Ctrl + M)")) { settings.mesh = !settings.mesh; saveSettings_ = true; }
     }
-    if (results && (space || o.show < 2)) {
+    if (results && (space || o.show < 2 || (bends && o.show == 3)) && !(bends && o.vibrates)) {
         const SolidSolution::Quantity what = solidQuantity();
         static const char* const flat[4][2] = {{"T", "A/m\xC2\xB2"}, {"V/m", "V"}, {"\xC2\xB0""C", "W/m\xC2\xB2"}, {"V/m", "V/m"}};
-        const char* const unit = !space ? flat[std::clamp(o.study, 0, 3)][o.show] : what == SolidSolution::Age ? "s" : what == SolidSolution::Pressure ? "Pa" : what == SolidSolution::Heat ? "\xC2\xB0""C" : what == SolidSolution::Current ? "A/m\xC2\xB2" : air ? "m/s" : wave ? "V/m" : "T";
+        const char* const unit = bends ? o.show == 1 ? "m" : "Pa" : !space ? flat[std::clamp(o.study, 0, 3)][o.show] : what == SolidSolution::Age ? "s" : what == SolidSolution::Pressure ? "Pa" : what == SolidSolution::Heat ? "\xC2\xB0""C" : what == SolidSolution::Current ? "A/m\xC2\xB2" : air ? "m/s" : wave ? "V/m" : "T";
         const double now = space ? solidScale_.high : painting_ ? painting_->high : 0;
         label("Colors to");
         textBox(0, "scale", o.scale, now > 0 ? text("%.4g", now).c_str() : "auto", 60 * scale_, "The value of the last color. If it is empty, the program chooses it. Write the same number in two graphs, for example in 2D and in 3D, and the same color is then the same value in both");
@@ -378,6 +408,7 @@ void UI::materialsPanel(float width) {
         const std::string per = f.axial || p->request.options.length > 0 ? "" : "/m";
         const auto result = [&](const std::string& name, const std::string& help) { ImGui::SetCursorPosX(pad); ImGui::TextUnformatted(name.c_str()); tooltip(help.c_str()); };
         if (elements) {}
+        else if (bends) bendingResults(width);
         else if (magnetic) {
             result((f.frequency > 0 ? "Mean energy " : "Energy ") + withUnit(s.energy, ("J" + per).c_str(), 4), "Of all the field, without end");
             // Inductance, when there is only one current
@@ -437,11 +468,12 @@ void UI::materialsPanel(float width) {
             result("Hottest place " + degrees(high), p->movie ? "At this moment" : "When the temperature does not change any more");
             result("Heat " + withUnit(watts, ("W" + per).c_str(), 4), "That appears inside of the pieces. A piece with a fixed temperature gives or takes the rest");
         }
-        if (!s.warning.empty()) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("%s", s.warning.c_str()); }
+        if (!s.warning.empty() && !bends) { ImGui::SetCursorPosX(pad); ImGui::TextDisabled("%s", s.warning.c_str()); }
         ImGui::SetCursorPosX(pad);
-        if (p->movie) ImGui::TextDisabled("%d triangles, %d of %d steps", (int)s.mesh->triangles.size(), std::max((int)p->movie->times.size() - 1, (int)std::lround(p->movie->frames.back()->time / p->movie->seconds * p->movie->steps)), p->movie->steps);
+        if (bends) { if (elements) ImGui::TextDisabled("%d triangles", (int)s.mesh->triangles.size()); }
+        else if (p->movie) ImGui::TextDisabled("%d triangles, %d of %d steps", (int)s.mesh->triangles.size(), std::max((int)p->movie->times.size() - 1, (int)std::lround(p->movie->frames.back()->time / p->movie->seconds * p->movie->steps)), p->movie->steps);
         else ImGui::TextDisabled("%d triangles, error about %s %%%s", (int)s.mesh->triangles.size(), text("%.2g", 100 * std::sqrt(s.error2)).c_str(), p->finished ? "" : "...");
-        if (!p->movie) tooltip("Of the field. The forces, the energy and the inductance have a smaller one");
+        if (!p->movie && !bends) tooltip("Of the field. The forces, the energy and the inductance have a smaller one");
     } else {
         const bool any = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.piece && e.visible; });
         ImGui::TextDisabled(any ? "Calculating..." : "Add a part in the step 1, or write a region such as 1 < x < 3 {0 < y < 2}. There are more in Examples.");
@@ -479,14 +511,15 @@ void UI::materialRow(Expression& e, float width) {
         if (*after) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", after); }
     };
     const FemMaterial& f = m.material;
-    const bool custom = std::string(m.id) == "custom", magnetic = o.study == FemProblem::Magnetic, air = o.study == FemProblem::Air, heat = o.study == FemProblem::Heat || air, gas = o.study == FemProblem::Gas;
+    const bool custom = std::string(m.id) == "custom", magnetic = o.uses(FemProblem::Magnetic), air = o.study == FemProblem::Air, heat = o.uses(FemProblem::Heat) || air, gas = o.study == FemProblem::Gas, electric = o.uses(FemProblem::Electric);
     const bool conducts = custom ? e.piece->amounts.count("conductivity") != 0 : f.conductivity > 1 || std::string(m.id) == "superconductor";
     if (custom && (magnetic || wave)) box("mu", e.start["mu"], "\xCE\xBCr", "", "1", 50, "Relative permeability, with little field");
     if (custom && magnetic) {
         box("saturation", e.start["saturation"], "saturates at", "T", "never", 50, "Field that the material can add");
     }
-    if (custom && !gas) box("conductivity", e.start["conductivity"], "\xCF\x83", "S/m", "0", 60, "Conductivity. Copper has 5.8e7");
-    if (custom && (wave || o.study == FemProblem::Electric)) box("epsilon", e.start["epsilon"], "\xCE\xB5r", "", "1", 50, "Relative permittivity");
+    if (o.bends()) bendingRow(e, box, [&](float size) { ImGui::SameLine(0, 2 * gap); if (ImGui::GetCursorPosX() + size > right) { ImGui::NewLine(); ImGui::SetCursorPosX(left); } });
+    if (custom && !gas && (!o.bends() || magnetic || heat || electric)) box("conductivity", e.start["conductivity"], "\xCF\x83", "S/m", "0", 60, "Conductivity. Copper has 5.8e7");
+    if (custom && (wave || electric)) box("epsilon", e.start["epsilon"], "\xCE\xB5r", "", "1", 50, "Relative permittivity");
     if (custom && (heat || gas)) box("conduction", e.start["conduction"], "k", "W/(m K)", "1", 50, "How well it conducts heat. Copper has 400, and plastic 0.3");
     if (custom && ((heat && o.evolves) || gas)) box("capacity", e.start["capacity"], "c", "J/(m\xC2\xB3 K)", "2e6", 60, "Energy that each cubic metre needs for one degree more: density by specific heat");
     if (magnetic && (f.remanence != glm::dvec2(0) || custom)) {
@@ -520,7 +553,7 @@ void UI::materialRow(Expression& e, float width) {
         else box("current", e.current, o.flat ? "V" : "I", o.flat ? "V" : "A", "none", 60, o.flat ? "A source: a small loop of current. Then its material does not count" : "A source: the current of a wire, towards you. Then its material does not count");
         if (e.current.find_first_not_of(' ') != std::string::npos) box("phase", e.start["phase"], "at", "\xC2\xB0", "0", 50, "Phase of this current. It can be the name of a slider");
     }
-    if (o.study == FemProblem::Electric && conducts) {
+    if (electric && conducts) {
         const bool free = e.piece->amounts.count("free") != 0;
         ImGui::SameLine(0, 2 * gap);
         if (ImGui::Button(free ? "Free" : "Voltage")) { free ? (void)e.start.erase("free") : (void)(e.start["free"] = "1"); changed_ = true; }
@@ -564,6 +597,7 @@ void UI::materialResults(const Expression& e, float width) {
     if (smoky()) { gasResults(e, width); return; }
     const auto p = materialNow_;
     if (!e.visible || graph.mat.stage != MaterialOptions::Field || !p || !p->error.empty() || !p->solution || p->request.options.study != graph.mat.study) { ImGui::Dummy({1, 1}); return; }
+    if (graph.mat.bends()) { bendingPiece(e, width); return; }
     const FemSolution& s = *p->solution;
     const FemProblem& f = s.problem;
     const bool magnetic = f.kind == FemProblem::Magnetic, electric = f.kind == FemProblem::Electric, wave = f.kind == FemProblem::Wave, alternating = f.frequency > 0;
@@ -685,13 +719,15 @@ void UI::materialLabels() {
         list->AddPolyline(points.data(), (int)points.size(), ink, 0, 2 * dpi_);
     }
     list->PopClipRect();
+    const bool bends = f.kind == FemProblem::Solid;
+    if (bends) bendingLabels();
     if (f.kind == FemProblem::Magnetic) drawBuild();
     static const char* const names[4][2] = {{"Magnetic field |B|", "Current density J"}, {"Electric field |E|", "Voltage"}, {"Temperature", "Heat flow"}, {"Electric field E", "Largest |E|"}}, * const units[4][2] = {{"T", "A/m\xC2\xB2"}, {"V/m", "V"}, {"", "W/m\xC2\xB2"}, {"V/m", "V/m"}};
-    const char* title = o.show < 2 ? f.kind == FemProblem::Wave && f.flat ? o.show ? "Largest 377 |H|" : "Magnetic field 377 H" : names[f.kind][o.show] : "";
+    const char* title = bends ? o.vibrates ? "How much it moves" : o.show == 3 ? "Pulled (+) or pushed (-)" : o.show == 1 ? "Moved" : "Stress (von Mises)" : o.show < 2 ? f.kind == FemProblem::Wave && f.flat ? o.show ? "Largest 377 |H|" : "Magnetic field 377 H" : names[f.kind][o.show] : "";
     materialGraph();
-    const auto value = [&](double v, int digits) { return f.kind == FemProblem::Heat && o.show == 0 ? degrees(v) : withUnit(v, units[f.kind][o.show], digits); };
+    const auto value = [&](double v, int digits) { return bends ? o.vibrates ? text("%.2g", v) : withUnit(v, o.show == 1 ? "m" : "Pa", digits) : f.kind == FemProblem::Heat && o.show == 0 ? degrees(v) : withUnit(v, units[f.kind][o.show], digits); };
     const auto job = materials_.job();
-    if (o.show < 2) legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.8 ? "Calculating..." : title, painting_->both, value(painting_->low, 3), value((painting_->low + painting_->high) / 2, 3), value(painting_->high, 3));
+    if (o.show < 2 || (bends && (o.show == 3 || o.vibrates))) legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.8 ? "Calculating..." : title, painting_->both, value(painting_->low, 3), value((painting_->low + painting_->high) / 2, 3), value(painting_->high, 3));
 
     const ImGuiIO& io = ImGui::GetIO();
     if (io.WantCaptureMouse || dragging_ || drawingCut_ || movingPoint_ || io.MousePos.x < area_.x || io.MousePos.y < area_.y) return;
@@ -701,12 +737,13 @@ void UI::materialLabels() {
     FemSolution::Field g{0, 0};
     int region = -1;
     Complex rate = 0;
-    if (!s.at(place, v, g, region, &rate)) { if (f.kind == FemProblem::Heat) return; s.outside(place, v, g); }
-    if (f.kind == FemProblem::Heat && region < 0) return;
+    if (!s.at(place, v, g, region, &rate)) { if (f.kind == FemProblem::Heat || bends) return; s.outside(place, v, g); }
+    if ((f.kind == FemProblem::Heat && region < 0) || (bends && (region < 0 || !bentNow_ || !bentNow_->problem.parts[region].solid))) return;
     std::vector<std::string> texts;
     const bool alternating = f.frequency > 0;
     const double all = alternating ? std::sqrt((std::norm(g.x) + std::norm(g.y) + std::abs(g.x * g.x + g.y * g.y)) / 2) : std::hypot(g.x.real(), g.y.real());
-    if (f.kind == FemProblem::Wave) {
+    if (bends) texts = bendingPlace(v, g);
+    else if (f.kind == FemProblem::Wave) {
         texts.push_back((f.flat ? "377 |H| = " : "|E| = ") + withUnit(std::abs(v), "V/m", 4) + " at " + text("%.3g", std::arg(v) * 180 / PI) + "\xC2\xB0");
         texts.push_back((f.flat ? "|E| = " : "377 |H| = ") + withUnit(all, "V/m", 4));
     } else if (f.kind == FemProblem::Magnetic) {
@@ -728,15 +765,16 @@ void UI::materialGraph() {
     const auto film = smoky() && gas_.film && gas_.film->info.heats && gas_.film->count() > 1 ? gas_.film : nullptr;
     const auto p = o.space || film ? nullptr : materialNow_;
     const auto solid = o.space && !film ? solidNow_ : nullptr;
-    if (!settings.showTime || !o.plot || !(film ? true : solid ? solid->movie && solid->movie->frames.size() > 1 : p && p->movie && p->solution && p->movie->frames.size() > 1)) return;
+    if (!settings.showTime || !o.plot || !(film ? true : solid ? solid->movie && solid->movie->frames.size() > 1 : p && p->bending ? p->bending->times.size() > 1 : p && !o.bends() && p->movie && p->solution && p->movie->frames.size() > 1)) return;
     const MaterialRequest& request = film ? gas_.request : solid ? solid->solution->request : p->request;
+    const auto bent = !film && !solid ? p->bending : nullptr;
     const bool heat = film || request.options.study == FemProblem::Heat || request.options.study == FemProblem::Air;
-    const double seconds = film ? film->info.span : solid ? solid->movie->seconds : p->movie->seconds;
+    const double seconds = film ? film->info.span : solid ? solid->movie->seconds : bent ? bent->seconds : p->movie->seconds;
     struct Curve { std::string name; glm::vec3 ink; std::vector<double> t, v; };
     std::vector<Curve> curves;
     const auto inkOf = [&](size_t part) { for (const Expression& e : graph.expressions) if (e.id == request.pieces[part].id) return colorOf(e, theme_); return theme_.text; };
-    const char* unit = heat ? "" : o.plot == 1 ? "A" : o.plot == 2 ? "V" : o.plot == 3 ? "J" : "N";
-    const std::string title = heat ? "Mean temperature" : o.plot == 1 ? "Current" : o.plot == 2 ? "Voltage" : o.plot == 3 ? "Energy" : "Force";
+    const char* unit = bent ? o.plot >= 3 ? "J" : "m" : heat ? "" : o.plot == 1 ? "A" : o.plot == 2 ? "V" : o.plot == 3 ? "J" : "N";
+    const std::string title = bent ? o.plot >= 3 ? "Energy" : o.plot == 2 ? "Moved upwards" : "Moved to the right" : heat ? "Mean temperature" : o.plot == 1 ? "Current" : o.plot == 2 ? "Voltage" : o.plot == 3 ? "Energy" : "Force";
     std::string per;
     const auto collect = [&](const auto& m, const std::string& name, const glm::vec3& ink, const auto& value) { Curve c{name, ink, {}, {}}; for (const auto& q : m.frames) { c.t.push_back(q->time); c.v.push_back(value(*q)); } curves.push_back(std::move(c)); };
     if (film) {
@@ -757,6 +795,21 @@ void UI::materialGraph() {
             curves.push_back({(o.plot == 1 ? "I" : "V") + std::to_string(k + 1), inkOf(m.base->coils[k].parts[0]), {m.times.begin(), m.times.begin() + v.size()}, v});
         } else if (o.plot == 3) frames("", theme_.palette[settings.accent], [](const SolidFrame& q) { return q.energy; });
         else for (size_t i = 0; i < parts.size(); i++) if (parts[i].body || parts[i].solid) frames("", inkOf(i), [i](const SolidFrame& q) { return glm::length(q.parts[i].force); });
+    } else if (bent) {
+        const BendMovie& m = *bent;
+        per = o.plot >= 3 && !(request.options.round || request.options.length > 0) ? "/m" : "";
+        if (o.plot >= 3) {
+            curves.push_back({"moving", theme_.palette[settings.accent], m.times, m.kinetic});
+            curves.push_back({"bent", theme_.text, m.times, m.elastic});
+            if (m.lost.back() > 0) curves.push_back({"lost", theme_.error, m.times, m.lost});
+            for (double& v : curves[1].v) v -= std::min(0.0, m.elastic[0]);
+        } else for (size_t i = 0; i < m.base->problem.parts.size(); i++) {
+            const BendPart& q = m.base->problem.parts[i];
+            if (!q.solid || m.base->mesh->empty[i] || (std::isfinite(q.stays[0]) && q.stays[0] == 0 && std::isfinite(q.stays[1]) && q.stays[1] == 0)) continue;
+            Curve c{"", inkOf(i), m.times, {}};
+            for (const auto& w : m.means) c.v.push_back(o.plot == 2 ? w[i].y : w[i].x);
+            curves.push_back(std::move(c));
+        }
     } else {
         const FemMovie& m = *p->movie;
         const FemProblem& f = m.base->problem;
@@ -776,7 +829,7 @@ void UI::materialGraph() {
         } else if (o.plot == 3) frames("", theme_.palette[settings.accent], [](const FemFrame& q) { return q.energy; });
         else for (size_t i = 0; i < f.parts.size(); i++) if (!m.base->mesh->empty[i] && (f.parts[i].material.mu != 1 || f.parts[i].material.remanence != glm::dvec2(0))) frames("", inkOf(i), [i](const FemFrame& q) { return glm::length(q.parts[i].force); });
     }
-    const std::string units = std::string(unit) + (o.plot >= 2 && !heat ? per : "");
+    const std::string units = std::string(unit) + ((o.plot >= 2 || bent) && !heat ? per : "");
     const float margin = 16 * scale_, pad = 8 * scale_, line = ImGui::GetTextLineHeight();
     const Theme& t = theme_;
     if (!beginFloating("###time", title, settings.showTime, {area_.x + margin, bottomEdge() - margin}, {std::min(520 * scale_, std::max(area_.width - 290 * scale_, 200 * scale_)), timeHeight()})) { ImGui::End(); return; }

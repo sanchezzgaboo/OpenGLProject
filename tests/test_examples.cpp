@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -80,6 +81,13 @@ int main(int argc, char** argv) {
             solveMaterials(g.pieces(), [&](MaterialPicture p) { last = std::move(p); });
             check(last.solution && last.finished && last.error.empty(), name + " has a field: " + last.error);
             if (last.solution) for (const char seen : last.solution->mesh->empty) check(!seen, name + ": all its pieces are seen");
+            if (g.mat.bends()) {
+                check(g.notes.find("\nHow to check: ") != std::string::npos, name + " says how to check it");
+                if (!g.mat.evolves) check(last.bent && last.bent->error.empty() && last.bent->warning.empty() && (g.mat.vibrates || last.bent->farthest > 0) && std::isfinite(last.bent->highest), name + " bends: " + (last.bent ? last.bent->error + last.bent->warning : ""));
+                if (g.mat.vibrates && last.bent) check(last.bent->modes.size() > 3 && last.bent->modes.back().hertz > 0, name + " vibrates");
+                if (g.mat.evolves) check(last.bending && last.bending->finished && last.bending->error.empty() && last.bending->warning.empty() && last.bending->frames.size() > 20, name + " moves: " + (last.bending ? last.bending->error + last.bending->warning : ""));
+                if (g.mat.pushes == MaterialOptions::Wind) check(last.breeze && last.breeze->error.empty() && last.breeze->settled && glm::length(last.breeze->whole()) > 0, name + " has wind");
+            }
         }
         if (g.quantum) {
             QuantumPicture last;
@@ -109,7 +117,7 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Motors", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Motors", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke", "Solids"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
     // The examples of the tooltips of the functions can be written as they are. With some topics alone they are not repeated
     if (files == 0 || files > 100) for (const FunctionHelp& h : functionHelps()) {
@@ -120,10 +128,12 @@ int main(int argc, char** argv) {
         for (const bool space : {false, true}) {
             Graph g;
             g.is3D = space;
-            for (const std::string line : {"A = [2, 1; 1, 3]", "a = (1, 2, 0)", all.find("solve") == 0 ? "b = [3; 1]" : "b = (3, 1, 2)", "f(x) = x^2"}) g.add(line);
+            g.simulate = std::strcmp(h.group, "Movement") == 0;
+            for (const std::string line : {"A = [2, 1; 1, 3]", "a = (1, 2, 0)", all.find("solve") == 0 ? "b = [3; 1]" : g.simulate ? "b = 1" : "b = (3, 1, 2)", "f(x) = x^2"}) g.add(line);
             if (all.find('F') != std::string::npos) g.add("F(x, y, z) = (x, y, z)");
             if (all.find("_C") != std::string::npos) g.add("C = (cos(t), sin(t), 0)");
             if (all.find("_S") != std::string::npos) g.add("S = (sin(v)cos(u), sin(v)sin(u), cos(v)) {0 < u < 2pi, 0 < v < pi}");
+            if (!std::strcmp(h.keys, "D = ")) g.add("L = 1/2 x'^2 - x^2");      // a friction is of a movement
             const int at = g.add(result ? all.substr(0, equal) : all);
             for (int turn = 0; turn < 6; turn++) {
                 g.analyze(); g.wait(); g.analyze();
