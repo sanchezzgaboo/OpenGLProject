@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Largest and smallest value of x y on a circle.
+# How to check: The largest value should be 4, at (2, 2) and (-2, -2), and the smallest one -4. There the dashed curves only touch the circle.
 2D
 color=0 : x^2 + y^2 = 8
 color=1 : lagrange(x y, x^2 + y^2 = 8)

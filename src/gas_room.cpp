@@ -14,6 +14,7 @@ struct Piece {
     const MaterialPiece* piece;
     const BuildPart* part;                       // in 3D, or null for a region
     bool solid = true, bounded = true;
+    bool endless = false;                        // in 3D: a region without z, as x^2 + y^2 < 1. It is the same along all of it
     dvec3 low{0}, high{0};
     double amount(const char* name, double usual) const { const auto it = piece->amounts.find(name); return it != piece->amounts.end() && std::isfinite(it->second) ? it->second : usual; }
     // Negative inside, about the distance
@@ -86,6 +87,16 @@ bool boundsOf(const MaterialPiece& piece, bool flat, dvec3& low, dvec3& high) {
     for (int k = 0; k < (flat ? 2 : 3); k++) if (low[k] <= -most * 0.999 || high[k] >= most * 0.999) return false;
     return true;
 }
+// A shape that was written for the plane, seen in the space
+bool sameAlongZ(const Piece& q) {
+    const dvec3 size = q.high - q.low;
+    for (int j = 0; j < 24; j++) for (int i = 0; i < 24; i++) {
+        const dvec3 p(q.low.x + size.x * (i + 0.37) / 24, q.low.y + size.y * (j + 0.41) / 24, 0);
+        const bool here = q.inside(p);
+        for (const double z : {-1.0, 0.3, 7.0}) if (q.inside({p.x, p.y, z * std::max(size.x, size.y)}) != here) return false;
+    }
+    return true;
+}
 vec3 hue(double part) {                          // colors that add up to white, as light
     const auto wave = [&](double at) { const double d = std::fabs(part - at); return (float)std::clamp(1.5 - 3 * std::min(d, 1 - d) * 1.0, 0.0, 1.0); };
     return {wave(0.02), wave(0.36), wave(0.67)};
@@ -122,12 +133,15 @@ void sizesOf(const Piece& q, bool flat, double unit, dvec3 a, dvec3 b, double& v
 double twoDigits(double v) { const double p = std::pow(10, std::floor(std::log10(v)) - 1); return std::round(v / p) * p; }
 }
 
+bool gasHeats(const MaterialRequest& r) { return warms(r); }
 std::string gasKey(const MaterialRequest& r) {
     std::ostringstream out;
     out.precision(12);
     const MaterialOptions& o = r.options;
     const bool heats = warms(r);
-    out << "gas 2 " << o.space << ' ' << o.unit << ' ' << o.detail << ' ' << o.celsius << ' ' << o.strength << ' ' << o.angle << ' ' << o.sides << ' ' << o.smoke << ' ' << o.rows << ' ' << o.fast << ' ' << o.thicker << ' ' << o.gasSpan << ' ' << o.pictures;
+    // The space of these ones was another one before, so a film of then cannot be continued
+    const bool fans = o.strength == 0 && std::any_of(r.pieces.begin(), r.pieces.end(), [](const MaterialPiece& p) { const auto it = p.amounts.find("speed"); return it != p.amounts.end() && std::isfinite(it->second) && it->second != 0; });
+    out << (o.space || fans ? "gas 3 " : "gas 2 ") << o.space << ' ' << o.unit << ' ' << (o.draft ? -1 : o.detail) << ' ' << o.celsius << ' ' << o.strength << ' ' << o.angle << ' ' << o.sides << ' ' << o.smoke << ' ' << o.rows << ' ' << o.fast << ' ' << o.thicker << ' ' << o.gasSpan << ' ' << o.pictures;
     for (const double v : o.around) out << ' ' << v;
     if (heats) out << " heats " << o.faster << ' ' << o.light.x << ' ' << o.light.y << ' ' << o.light.z << ' ' << (o.space ? 0 : o.length);
     for (const MaterialPiece& p : r.pieces) {
@@ -164,22 +178,31 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
         q.part = !flat && i < request.parts.size() && request.parts[i].id != 0 ? &request.parts[i] : nullptr;
         const bool fan = std::isfinite(q.amount("speed", NAN)) && (!q.part || q.part->kind == BuildPart::Block || q.part->kind == BuildPart::Cylinder);
         q.solid = q.piece->material != "air" && !fan;
-        if (q.part) q.part->bounds(q.low, q.high); else q.bounded = boundsOf(*q.piece, flat, q.low, q.high);
+        if (q.part) q.part->bounds(q.low, q.high); else {
+            q.bounded = boundsOf(*q.piece, flat, q.low, q.high);
+            if (!flat && !q.bounded && boundsOf(*q.piece, true, q.low, q.high)) q.bounded = q.endless = sameAlongZ(q);
+        }
         pieces.push_back(q);
     }
     // What moves the air
     dvec3 low(1e300), high(-1e300);
-    bool house = false, grounded = false;
+    bool house = false, grounded = false, endless = false, deepSome = false;
     const dvec3 wind = o.strength * dvec3(std::cos(o.angle), std::sin(o.angle), 0);
     p.wind = wind;
     for (int k = 0; k < 2; k++) if (std::fabs(p.wind[k]) < 1e-9 * std::fabs(o.strength)) p.wind[k] = 0;
+    dvec3 blown(0);                              // by the fans, all together
     double fastest = std::fabs(o.strength), warmest = 0, burst = 1, watts = 0;
     p.heats = warms(request);
     const FemProblem made = problemOf(request, FemProblem::Heat);
     const double deep = flat && o.length > 0 ? o.length * unit : 1;           // what a piece of the plane says is for all its depth
     const auto kelvinOf = [&](double celsius) { return std::max(celsius + 273.15, 50.0); };
     for (const Piece& q : pieces) {
-        if (q.bounded) { low = glm::min(low, q.low); high = glm::max(high, q.high); }
+        if (q.bounded) {
+            for (int k = 0; k < (q.endless ? 2 : 3); k++) { low[k] = std::min(low[k], q.low[k]); high[k] = std::max(high[k], q.high[k]); }
+            endless = endless || q.endless; deepSome = deepSome || !q.endless;
+        }
+        if (!q.solid && q.part) if (const double v = q.amount("speed", 0); v != 0) { const BuildPart& b = *q.part; blown[b.kind == BuildPart::Cylinder ? b.axis : b.width <= b.height && b.width <= b.depth ? 0 : b.height <= b.depth ? 1 : 2] += v; }
+        if (!q.solid && flat && q.piece->kind >= 0) if (const double v = q.amount("speed", 0); v != 0) { const double t = q.amount("angle", 0) * PI / 180; blown += v * dvec3(std::cos(t), std::sin(t), 0); }
         if (!q.solid) { fastest = std::max(fastest, std::fabs(q.amount("speed", 0))); burst = std::max(burst, q.amount("burst", 1)); }
         for (const char* name : {"hot", "begins"}) if (const double hot = q.amount(name, NAN); std::isfinite(hot) && !(q.solid && !p.heats && name[0] == 'b')) warmest = std::max(warmest, std::fabs(hot + 273.15 - p.kelvin) / std::min(p.kelvin, kelvinOf(hot)));
         watts += std::fabs(q.amount("watts", 0)) / deep;
@@ -188,11 +211,14 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
     // A house is on the ground, if nothing is under it
     if (house) for (const Piece& q : pieces) if (q.piece->kind == BuildPart::Room && q.piece->material != "air" && q.bounded && q.low.y < low.y + 1e-6 * (high.y - low.y)) grounded = true;
     if (!(high.x >= low.x)) { low = dvec3(-1, -1, 0); high = dvec3(1, 1, 0); if (!flat) { low.z = -1; high.z = 1; } }
+    // Something without an end along z has the same space in 2D and in 3D, and only a slice of it, so its bricks are not much larger
+    if (endless && !deepSome) { const double half = 0.4 * std::max(0.6 * (high.x - low.x), high.y - low.y); low.z = -half; high.z = half; }
+    const bool slice = endless && !deepSome;
     const bool blows = o.strength != 0, ground = o.sides == MaterialOptions::Ground || (grounded && o.sides == MaterialOptions::OpenSides), closed = o.sides == MaterialOptions::Closed;
 
     // The space: more of it where the wind goes, or over what is hot
     const dvec3 size = high - low, middle = (low + high) / 2.0;
-    const double body = std::max({size.x * 0.6, size.y, flat ? 0.0 : size.z * 0.7, 1e-9});
+    const double body = std::max({size.x * 0.6, size.y, flat || slice ? 0.0 : size.z * 0.7, 1e-9});
     dvec3 a, b;
     if (closed) { a = low - 0.05 * body; b = high + 0.05 * body; }
     else if (house) {
@@ -207,21 +233,30 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
         if (std::fabs(to.y) > std::fabs(to.x)) std::swap(half.x, half.y);
         const dvec3 center = middle + to * 0.26 * wide;
         a = center - half; b = center + half;
+    } else if (glm::length(blown) > 0) {
+        // A fan sends all its air through the parts, so what matters is next to them
+        const double most = std::max({size.x, size.y, flat || slice ? 0.0 : size.z});
+        a = low - 0.24 * most; b = high + 0.24 * most;
+        for (int k = 0; k < 2; k++) if (std::fabs(blown[k]) > 0.7 * glm::length(blown)) (blown[k] > 0 ? b[k] : a[k]) += (blown[k] > 0 ? 0.55 : -0.55) * most;
+        if (watts > 0 || warmest > 0) b.y += 0.15 * most;
     } else {
-        const double most = std::max({size.x, size.y, flat ? 0.0 : size.z}), wide = std::max(4.2 * most, 1e-9);
-        const dvec3 half(wide / 2, (flat ? 0.75 : 1.0) * wide / 2, wide / 2 * 0.8);
+        const double most = std::max({size.x, size.y, flat || slice ? 0.0 : size.z}), wide = std::max(4.2 * most, 1e-9);
+        const dvec3 half(wide / 2, (flat || slice ? 0.75 : 1.0) * wide / 2, wide / 2 * 0.8);
         const dvec3 center = middle + dvec3(0, warmest > 0 ? 0.55 * half.y : 0, 0);
         a = center - half; b = center + half;
     }
     if (ground) { const double up = b.y - a.y; a.y = low.y; if (!house) b.y = a.y + (blows ? 0.75 : 1) * up; }
     if (flat) { a.z = 0; b.z = 1; }
+    if (slice) { a.z = low.z; b.z = high.z; }
     room.usualLow = a; room.usualHigh = b;
     for (int k = 0; k < dims; k++) { if (std::isfinite(o.around[2 * k])) a[k] = o.around[2 * k]; if (std::isfinite(o.around[2 * k + 1])) b[k] = o.around[2 * k + 1]; }
     for (int k = 0; k < dims; k++) if (!(b[k] > a[k])) { room.error = "The space has to go from a smaller number to a larger one"; return room; }
+    for (Piece& q : pieces) if (q.endless) { q.low.z = a.z; q.high.z = b.z; }          // until both sides of the space
 
     const dvec3 whole = (b - a) * unit;
-    static const double along[] = {320, 640, 1120}, all[] = {260000, 900000, 2600000};
-    double step = flat ? std::max(whole.x, whole.y) / along[o.detail] : std::cbrt(whole.x * whole.y * whole.z / all[o.detail]);
+    static const double along[] = {320, 640, 1120, 160}, all[] = {260000, 900000, 2600000, 65000};
+    const int detail = o.draft ? 3 : o.detail;
+    double step = flat ? std::max(whole.x, whole.y) / along[detail] : std::cbrt(whole.x * whole.y * whole.z / all[detail]);
     p.c[0] = std::max(16, (int)std::lround(whole.x / step / 8) * 8);         // the processor does eight at a time
     step = whole.x / p.c[0];
     p.c[1] = std::max(8, (int)std::lround(whole.y / step)); p.c[2] = flat ? 1 : std::max(8, (int)std::lround(whole.z / step));
@@ -238,6 +273,7 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
         if (closed) s = GasProblem::Wall;
         else if (o.sides == MaterialOptions::Tunnel && k != (std::fabs(p.wind.y) > std::fabs(p.wind.x) ? 1 : 0)) s = GasProblem::Slip;
         else if (ground && k == 1 && !up) s = GasProblem::Wall;
+        else if (slice && k == 2) s = GasProblem::Slip;          // it goes on at the other side of them
     }
     if (closed) p.wind = dvec3(0);
 
@@ -382,8 +418,8 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
         if (stops > 0 && std::isfinite(speed)) s.stops = stops;
         if (std::isfinite(speed)) {
             dvec3 way(0);
-            if (flat) { const double t = q.amount("angle", 0) * PI / 180; way = {std::cos(t), std::sin(t), 0}; }
-            else { const BuildPart* b = q.part; way[!b ? 0 : b->kind == BuildPart::Cylinder ? b->axis : b->width <= b->height && b->width <= b->depth ? 0 : b->height <= b->depth ? 1 : 2] = 1; }
+            if (flat || !q.part) { const double t = q.amount("angle", 0) * PI / 180; way = {std::cos(t), std::sin(t), 0}; }
+            else { const BuildPart* b = q.part; way[b->kind == BuildPart::Cylinder ? b->axis : b->width <= b->height && b->width <= b->depth ? 0 : b->height <= b->depth ? 1 : 2] = 1; }
             s.speed = speed * way;
         }
         if (std::isfinite(hot)) s.kelvin = kelvinOf(hot);
@@ -420,7 +456,7 @@ GasRoom roomOf(const MaterialRequest& request, bool bricks) {
             for (const double cx : {0.0, length.x}) for (const double cy : {0.0, length.y}) { const double v = over({cx, cy, 0}); least = std::min(least, v); most = std::max(most, v); }
             const double at = (over(x) - least) / (most - least) * lines, k = std::floor(at), in = std::fabs(at - k - 0.5) * 2;
             double strong = 1 - std::clamp((in - 0.42) / 0.16, 0.0, 1.0);
-            if (!plane) strong *= 1 - std::clamp((std::fabs(x.z - center) - 0.5 * thick) / (0.25 * thick), 0.0, 1.0);
+            if (!plane && !slice) strong *= 1 - std::clamp((std::fabs(x.z - center) - 0.5 * thick) / (0.25 * thick), 0.0, 1.0);
             if (strong <= 0) return vec3(0);
             const double part = (k + 0.5) / lines;
             const vec3 c = kind == MaterialOptions::White ? vec3(0.9f) : kind == MaterialOptions::Two ? (part < 0.5 ? vec3(0.1f, 0.45f, 1.0f) : vec3(1.0f, 0.42f, 0.08f)) : hue(0.78 * part);

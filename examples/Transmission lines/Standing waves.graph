@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # A cable of 50 ohm with another load, R. The part that returns is added to the one that goes, and the voltage has fixed places with large and small values. With R = 50 they disappear.
+# How to check: With R = 150 the SWR should be 150/50 = 3, and 25 % of the power returns: ((150 - 50)/(150 + 50))^2.
 Line ohms=R length=4
 color=0 : Z(x) = 50
 color=1 : R = 150 {0 <= R <= 500}

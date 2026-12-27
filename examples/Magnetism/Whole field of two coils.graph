@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The strength in all the space, that can be seen through. With the same direction (I = 1) the field is uniform between them, and with opposite ones (I = -1) it is 0 in the center.
+# How to check: With I = 1 the largest value of the cut is 30.0 uT, in the center. Two times the formula of a ring on its axis, with a = 3 cm and z = 1.5 cm, gives the same.
 Magnetic volume=1 slice=0 lines=0 opacity=0.55
 color=0 : (3cos(t), 3sin(t), -1.5)
 color=1 current=I : (3cos(t), 3sin(t), 1.5)

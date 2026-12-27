@@ -191,6 +191,9 @@ private:
     struct { Todo what = Todo::None; std::string path; } asked_;    // it waits until the changes are saved or not
     bool question_ = false, quitting_ = false, discarded_ = false, filesChanged_ = false;
     std::string problem_;                 // of a file
+    char helpSearch_[60] = "";
+    bool writing_ = false;                // the notes of the graph
+    void notesWindow();
     int helpPage_ = 0;
     bool modified() const;
     void startDocument(Document d);
@@ -312,7 +315,7 @@ private:
     void airResults(float width);
     // Smoke, in ui_gas.cpp
     struct GasNow {
-        struct Shared { std::mutex mutex; std::map<int, std::shared_ptr<const GasFrame>> frames; float most[GasView::SHOWS] = {1, 1, 1, 1, 1, 1}; };
+        struct Shared { std::mutex mutex; std::map<int, std::shared_ptr<const GasFrame>> frames; float most[GasView::SHOWS] = {1, 1, 1, 1, 1, 1}, coldest = 1; };
         struct Shape { std::shared_ptr<const std::vector<unsigned char>> cover; std::vector<GasRoom::Outline> lines; int c[3] = {0, 0, 0}; };
         struct Shapes { std::mutex mutex; std::shared_ptr<const Shape> next; };
         std::string key, shaped, note;           // key: of the problem. shaped: of the one whose shapes are known
@@ -328,7 +331,12 @@ private:
         float part = 0;
         bool follow = false;                     // the last picture, while it is calculated
         int measured = 0;                        // how many pictures there were when the colors were chosen
-        double rate = 0;                         // of the last calculation
+        double rate[2] = {0, 0};                 // of the last calculation, in 2D and in 3D
+        std::string wanted, wantedFor;           // the film that was chosen in the list, and the key of its graph
+        bool other = false;                      // it was made by another version of the program, so it can be seen but not continued
+        bool begin = false, more = false;        // begin: as soon as the problem is known. more: all the options are seen
+        std::string quickFor;                    // key whose draft is known
+        double quick = 0;                        // its time, with a rate of 1
         std::shared_ptr<const GasView> view;
         std::vector<films::Saved> list;
         bool listed = false, told = false;       // told: the user already knows that it is over
@@ -339,6 +347,10 @@ private:
     void startGas();
     void deleteFilm(const std::string& path);
     void gasPanel(float width);
+    double gasRate() const { const double r = gas_.rate[graph.mat.space]; return r > 0 ? r : graph.mat.space ? 1.3e6 : 3e6; }      // bricks each second
+    void gasCard();                              // over the drawing: what to do with a film that does not exist yet
+    void busyNote();                             // over the drawing: something takes long
+    void section(const char* name, const char* help, float width);     // title of some rows of the options
     void filmList();
     void gasForces(float width);
     void gasResults(const Expression& e, float width);        // its temperature and its heat
@@ -427,7 +439,7 @@ private:
     void askLine(double seconds);
     void linePanel(float width);
     void drawLine();
-    float legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high);    // returns where the next one goes
+    float legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high, int colors = -1, double from = 0);    // colors: see FieldScale. from: the first one that is there. Returns where the next one goes
     void fieldLabels();                   // the colors, and the field under the mouse
     bool textBox(int id, const char* name, std::string& text, const char* hint, float width, const char* help, bool wrong = false);
     void insert(const std::string& keys);

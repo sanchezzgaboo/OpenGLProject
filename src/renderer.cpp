@@ -1272,7 +1272,7 @@ void Renderer::drawCrossings(const Graph& graph, const glm::mat4& mvp, double ra
     std::vector<const Expression*> surfaces;
     if (settings.crossings) for (const Expression& item : graph.expressions) {
         const Expression* e = last(item);
-        if (!e || !item.visible || smokes(graph, item) || item.opacity <= 0 || !(e->kind == Kind::Surface || e->kind == Kind::Implicit3D || e->kind == Kind::Patch)) continue;
+        if (!e || !item.visible || smokes(graph, item) || (item.piece && brickWalls()) || item.opacity <= 0 || !(e->kind == Kind::Surface || e->kind == Kind::Implicit3D || e->kind == Kind::Patch)) continue;
         if (e->slow && e->kind == Kind::Implicit3D && e->slow->terms() > 200) continue;
         surfaces.push_back(e);
         if (surfaces.size() == 8) break;
@@ -1378,10 +1378,11 @@ void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewpor
         set(slice_, "u_values", 0);
         set(slice_, "u_size", (float)f.size);
         set(slice_, "u_limits", f.linear ? glm::vec2(fieldScale.low, fieldScale.high) : glm::vec2(std::log10(fieldScale.low), std::log10(fieldScale.high)));
-        set(slice_, "u_opacity", f.linear ? 0.94f : 0.8f);
-        set(slice_, "u_weak", f.linear ? 0.22f : 0.8f);
+        const bool film = fieldScale.colors >= 0;            // black is a color of them, so nothing is seen through it
+        set(slice_, "u_opacity", film ? 0.98f : f.linear ? 0.94f : 0.8f);
+        set(slice_, "u_weak", film ? 0.98f : f.linear ? 0.22f : 0.8f);
         glm::vec3 colors[9];
-        for (int i = 0; i < 9; i++) colors[i] = strengthColor(i / 8.0);
+        for (int i = 0; i < 9; i++) colors[i] = scaleColor(fieldScale, i / 8.0);
         glUniform3fv(glGetUniformLocation(slice_, "u_colors"), 9, &colors[0].x);
         glBindVertexArray(quadVao_);
         GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
@@ -1390,7 +1391,7 @@ void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewpor
     const glm::vec2 half = glm::vec2(v.width, v.height) * 0.5f;
     const auto place = [&](const glm::dvec3& p) { glm::vec4 c = mvp * glm::vec4(glm::vec3(p / (double)range), 1); c.z -= 0.0015f * c.w; return c; };
     std::vector<PathVertex> vertices;
-    const auto colorAt = [&](double strength) { return f.options.slice ? glm::mix(t.text, t.background(), 0.1f) : strengthColor(fieldScale.part(strength)); };
+    const auto colorAt = [&](double strength) { return !f.options.slice ? scaleColor(fieldScale, fieldScale.part(strength)) : fieldScale.colors >= 0 ? glm::vec3(t.dark ? 0.9f : 0.55f) : glm::mix(t.text, t.background(), 0.1f); };
     const auto triangle = [&](const glm::vec4& c, glm::vec2 u, float size, glm::vec3 color, float alpha) {
         const glm::vec2 n(-u.y, u.x);
         for (const glm::vec2 q : {u * size * 1.2f, -u * size * 0.8f + n * size * 0.75f, -u * size * 0.8f - n * size * 0.75f})
@@ -1456,6 +1457,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     const glm::mat4 mvp = view.matrix(v, settings.fieldOfView);
     const float range = (float)view.range;
     const float step = (float)niceStep(view.range / 5);
+    if (gas && gas->c[2] > 1) darkBox(view, mvp);
 
     const auto drawMesh = [&](const Traced& mesh, const Expression& item, glm::vec3 color) {
         const unsigned int painter = painted(patch_, SHADER_Patch, item);
@@ -1556,7 +1558,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
             layers([&] { drawMesh(*found, item, color); });
             continue;
         }
-        if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible || smokes(graph, item) || item.opacity <= 0 || (item.opacity < 1) != transparent) continue;
+        if (!ready || (ready->kind != Kind::Surface && ready->kind != Kind::Implicit3D) || !item.visible || smokes(graph, item) || (item.piece && brickWalls()) || item.opacity <= 0 || (item.opacity < 1) != transparent) continue;
         const Slow* slow = nullptr;
         Program none;
         const Program* found = &none;
@@ -1671,7 +1673,7 @@ void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v,
     GLCall(glDrawArrays(GL_LINES, 0, (int)thin));
     GLCall(glDrawArrays(GL_LINES, (int)thin, (int)(lines.size() / 7 - thin)));
     if (block) drawBlock(view, mvp, settings, t);
-    if (gas && gas->c[2] > 1) drawCloud(view, mvp, t);
+    if (gas && gas->c[2] > 1) drawCloud(view, mvp);
     glDisable(GL_DEPTH_TEST);
 }
 

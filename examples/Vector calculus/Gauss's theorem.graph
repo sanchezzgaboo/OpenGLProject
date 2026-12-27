@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The flux through the sphere is the integral of the divergence inside of it.
+# How to check: Both integrals should be 241.27, that is 12 pi 2^5 / 5.
 3D
 color=0 : F(x,y,z) = (x^3, y^3, z^3)
 color=1 opacity=0.4 : S = (2sin(v)cos(u), 2sin(v)sin(u), 2cos(v))

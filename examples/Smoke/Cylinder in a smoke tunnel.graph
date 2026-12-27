@@ -1,4 +1,5 @@
 OpenGLGrapher 3
 # Lines of smoke in a wind of 0.4 m/s and a cylinder of 1 cm. Behind it the air turns to one side and to the other one, always at the same pace: the street of von Karman. It is why a wire sings in the wind. The force up and down of the graph has that same pace.
+# How to check: The options say that the force goes up and down about 9.2 times each second. Multiplied by the diameter and divided by the wind, 9.2 x 0.01 / 0.4, it is the number of Strouhal: 0.23. In books it is about 0.2 for any cylinder, from a wire to a chimney. Press 3D and calculate a draft: it should give almost the same.
 Materials study=5 unit=1 arrives=0.4 detail=0 pace=14
 color=0 at_of=steel : x^2 + y^2 < 0.25

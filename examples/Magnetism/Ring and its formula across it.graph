@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The calculated field of the ring along x, and the formula of the books with elliptic integrals as a dashed line. Both are together until the wire itself, where the formula has no end.
+# How to check: Under the cut, the largest difference with the formula should be less than 0.001 %.
 Magnetic volume=1 slice=0 lines=0 opacity=0.4 radius=0.05
 color=0 : (3cos(t), 3sin(t), 0)
 color=1 at_cut=1 at_ax=-8 at_bx=8 : \left|\frac{100\mu_{0}}{2\pi\left(3+\left|x\right|\right)}\left(\operatorname{ellipK}\left(k\left(x\right)\right)+\frac{3+\left|x\right|}{3-\left|x\right|}\operatorname{ellipE}\left(k\left(x\right)\right)\right)\right|

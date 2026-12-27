@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Drag the sliders: f is the focal length, d the distance of the object and h its height. The image is where the rays cross.
+# How to check: With f = 3 and d = 6.5 the rays should cross at 5.57, because 1/d + 1/q = 1/f.
 2D
 color=0 : f = 3 {1 <= f <= 6}
 color=1 : d = 6.5 {0.5 <= d <= 10}

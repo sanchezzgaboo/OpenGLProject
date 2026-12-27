@@ -279,7 +279,7 @@ void UI::simulationPanel(float width) {
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + LABEL * scale_); };
+    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); rowName("Equations", text); ImGui::SameLine(pad + LABEL * scale_); };
     const auto word = [&](const char* text) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(0, gap); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_);

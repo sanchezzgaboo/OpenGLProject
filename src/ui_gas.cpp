@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <sstream>
 
 using glm::dvec3;
@@ -31,6 +32,8 @@ vec3 gasColor(int show, double part) {
     const int i = std::min((int)x, 7);
     return glm::mix(c[i], c[i + 1], (float)(x - i));
 }
+
+vec3 scaleColor(const FieldScale& scale, double part) { return scale.colors < 0 ? strengthColor(part) : gasColor(scale.colors, part); }
 
 // How much of the light of a lamp above, at the left and in front, arrives through the smoke
 static void lightOf(GasFrame& f, const int* c, const std::vector<unsigned char>* cover) {
@@ -66,7 +69,8 @@ static void lightOf(GasFrame& f, const int* c, const std::vector<unsigned char>*
 }
 
 // The value that is over almost all the other ones, of some pictures, for the colors
-static void limits(const GasFilm& film, float (&most)[GasView::SHOWS]) {
+static void limits(const GasFilm& film, float (&most)[GasView::SHOWS], float& coldest) {
+    coldest = 0;                                 // how much colder than the air outside
     const int count = film.count(), many = std::min(count, 8);
     std::vector<float> found[GasView::SHOWS];
     for (int k = 0; k < many; k++) {
@@ -84,6 +88,13 @@ static void limits(const GasFilm& film, float (&most)[GasView::SHOWS]) {
             const size_t all = film.info.bricks(), jump = std::max<size_t>(1, all / 60000) | 1;
             for (size_t n = 0; n < all; n += jump) v.push_back((float)(show == GasView::Speed && film.info.flat() ? std::hypot(f->value(SpeedX, n), f->value(SpeedY, n)) : std::fabs(f->value(channel, n))));
             if (v.empty()) continue;
+            if (show == GasView::Heat) {
+                std::vector<float> cold;
+                for (size_t n = 0; n < all; n += jump) cold.push_back((float)std::max(-f->value(channel, n), 0.0));
+                const auto at = cold.begin() + (size_t)(0.9985 * (cold.size() - 1));
+                std::nth_element(cold.begin(), at, cold.end());
+                coldest = std::max(coldest, *at);
+            }
             const double part = show == GasView::Heat ? 0.9985 : show == GasView::Swirls ? film.info.flat() ? 0.975 : 0.992 : show == GasView::Shocks ? 0.985 : 0.996;
             const auto at = v.begin() + (size_t)(part * (v.size() - 1));
             std::nth_element(v.begin(), at, v.end());
@@ -116,7 +127,14 @@ void UI::askGas(double seconds) {
         g.room = roomOf(r, false);
         const auto running = g.run.film();
         if (running && running->info.key == key) g.film = running;
-        else { const std::string path = films::find(key); g.film = path.empty() || std::find(g.trash.begin(), g.trash.end(), path) != g.trash.end() ? nullptr : GasFilm::open(path); }
+        else {
+            const auto open = [&](const std::string& path) { return path.empty() || std::find(g.trash.begin(), g.trash.end(), path) != g.trash.end() ? nullptr : GasFilm::open(path); };
+            g.film = open(films::find(key));
+            // One of the list is always seen, also when this version would calculate it in another way
+            if (!g.wanted.empty() && g.wantedFor.empty()) g.wantedFor = key;
+            if (!g.film && g.wantedFor == key) g.film = open(g.wanted);
+        }
+        g.other = g.film && g.film->info.key != key;
         g.shared = std::make_shared<GasNow::Shared>();
         g.reading = g.measuring = nullptr;
         g.measured = 0;
@@ -150,6 +168,7 @@ void UI::askGas(double seconds) {
     }
     { std::lock_guard<std::mutex> lock(g.shapes->mutex); if (g.shapes->next) { g.shape = g.shapes->next; g.shapes->next = nullptr; } }
 
+    if (g.begin) { g.begin = false; if (!(g.film && g.film->finished())) startGas(); }
     if (calculateNow && g.room.error.empty() && !g.run.busy() && !(g.film && g.film->finished()) && g.run.report().state != GasRun::Failed) startGas();
 
     auto view = std::make_shared<GasView>();
@@ -157,6 +176,10 @@ void UI::askGas(double seconds) {
     view->rest = (float)std::fabs(o.sides == MaterialOptions::Closed ? 0 : o.strength);
     view->show = std::clamp(o.show, 0, (int)GasView::SHOWS - 1); view->light = (float)o.bright;
     for (int k = 0; k < 3; k++) view->c[k] = g.room.problem.c[k];
+    if (o.space) {
+        view->cut = !o.look.volume && o.stage != MaterialOptions::Build; view->open = o.open; view->axis = 2 - o.look.plane; view->place = o.look.offset;
+        for (const Expression& e : graph.expressions) if (e.visible && e.piece && !e.part && e.piece->material != "air") { view->walls = true; view->ink = materialColor(e.piece->material); break; }
+    }
     if (g.film) {
         const GasFilmInfo& info = g.film->info;
         view->low = info.low / info.unit; view->high = (info.low + info.step * dvec3(info.c[0], info.c[1], info.c[2])) / info.unit; view->step = info.step; view->kelvin = (float)info.kelvin;
@@ -209,12 +232,12 @@ void UI::askGas(double seconds) {
         }
         if ((g.measured == 0 || count >= 1.6 * g.measured || (g.film->finished() && g.measured != count)) && count > 1 && (!g.measuring || g.measuring->done())) {
             g.measured = count;
-            g.measuring = Background::start([film = g.film, shared = g.shared] { float most[GasView::SHOWS]; limits(*film, most); std::lock_guard<std::mutex> lock(shared->mutex); std::copy(most, most + GasView::SHOWS, shared->most); });
+            g.measuring = Background::start([film = g.film, shared = g.shared] { float most[GasView::SHOWS], coldest; limits(*film, most, coldest); std::lock_guard<std::mutex> lock(shared->mutex); std::copy(most, most + GasView::SHOWS, shared->most); shared->coldest = coldest; });
         }
         if (fa && fb) { g.a = fa; g.b = fb; g.part = (float)std::clamp(at - a, 0.0, 1.0); if (g.part < 1e-4f || a == b) g.part = 0; }
         view->a = g.a; view->b = g.b; view->part = g.part; view->lapse = info.span / info.frames;
         std::lock_guard<std::mutex> lock(g.shared->mutex);
-        view->most = g.shared->most[view->show];
+        view->most = o.top > 0 && view->show != GasView::Dye ? (float)std::max(view->show == GasView::Heat && info.heats ? o.top - (info.kelvin - 273.15) : o.top, 1e-9) : g.shared->most[view->show];
         view->light /= g.shared->most[GasView::Dye];
     }
     if (o.stage == MaterialOptions::Build) { view->a = view->b = nullptr; view->part = 0; }
@@ -226,6 +249,7 @@ void UI::startGas() {
     GasNow& g = gas_;
     if (g.run.busy() || !g.room.error.empty()) return;
     g.note.clear();
+    if (g.other) { g.film = nullptr; g.other = false; }
     if (!g.film) {
         GasFilmInfo info = g.room.info;
         info.key = g.key;
@@ -255,6 +279,7 @@ void UI::deleteFilm(const std::string& path) {
 void UI::airWay(int study, bool evolves) {
     MaterialOptions& o = graph.mat;
     if (study != o.study) {
+        if (study == FemProblem::Gas ? o.show == 3 : o.show != GasView::Heat && o.show != GasView::Speed && o.show != GasView::Pressure) o.scale.clear();     // it was of something else
         static const int toFilm[] = {GasView::Speed, GasView::Heat, GasView::Pressure, GasView::Dye}, fromFilm[] = {0, 1, 0, 0, 2, 0};
         o.show = study == FemProblem::Gas ? toFilm[std::clamp(o.show, 0, 3)] : fromFilm[std::clamp(o.show, 0, 5)];
         std::swap(o.span, o.otherSpan); std::swap(o.steps, o.otherSteps);
@@ -280,7 +305,7 @@ void UI::gasPanel(float width) {
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* t) { if (*t) row_ = t; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(pad + 72 * scale_); };
+    const auto label = [&](const char* t) { if (*t) row_ = t; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); rowName("Smoke film", t); ImGui::SameLine(pad + 72 * scale_); };
     const auto word = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(0, gap); };
     const auto after = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
@@ -292,7 +317,7 @@ void UI::gasPanel(float width) {
     if (!results) {
         label("1 unit");
         static const char* const lengths[] = {"m", "cm", "mm"};
-        for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(lengths[i], o.unit == i, "Length of 1 in the drawing")) o.unit = i; }
+        for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(lengths[i], o.unit == i, "How long 1 is in the drawing. A thing of 1 cm and one of 1 m do not have the same field, heat or wind")) o.unit = i; }
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_); ImGui::Separator();
         return;
     }
@@ -300,7 +325,15 @@ void UI::gasPanel(float width) {
     // The calculation
     const float button = ImGui::GetFrameHeight();
     const bool other = busy && !mine;
-    if (other || (mine && (busy || now.state == GasRun::Failed)) || (g.film && !g.film->finished()) || !g.film) {
+    if (g.other) {
+        say("Another version of the program made this film. It can be seen, but not continued, because its bricks are not the same ones.");
+        ImGui::SetCursorPosX(pad);
+        ImGui::BeginDisabled(busy);
+        if (ImGui::Button("Calculate it again")) startGas();
+        ImGui::EndDisabled();
+        tooltip("A new film of this graph. The old one stays in Films until you delete it");
+        after(("about " + lapse(room.seconds(gasRate()))).c_str());
+    } else if (other || (mine && (busy || now.state == GasRun::Failed)) || (g.film && !g.film->finished()) || !g.film) {
         const auto film = other ? g.run.film() : g.film;
         const double part = film ? std::clamp(busy ? now.time / film->info.span : film->count() ? film->time(film->count() - 1) / film->info.span : 0, 0.0, 1.0) : 0;
         if (film) {
@@ -330,12 +363,12 @@ void UI::gasPanel(float width) {
             ImGui::PopStyleColor();
             ImGui::EndDisabled();
             tooltip("It works in other threads with little priority, and it can be stopped at any moment. The film is saved while it is made");
-            if (!g.film || !g.film->count()) if (room.error.empty()) { const double rate = g.rate > 0 ? g.rate : o.space ? 1.3e6 : 3e6; after(("about " + lapse(room.seconds(rate)) + ", " + megabytes(GasSolver::memory(room.problem) + room.problem.bricks() * 80.0 / 1048576) + " of memory").c_str()); }
+            if (!g.film || !g.film->count()) if (room.error.empty()) { after(("about " + lapse(room.seconds(gasRate())) + ", " + megabytes(GasSolver::memory(room.problem) + room.problem.bricks() * 80.0 / 1048576) + " of memory").c_str()); }
         }
         if (mine && !now.message.empty() && now.state == GasRun::Failed) { ImGui::SetCursorPosX(pad); ImGui::PushTextWrapPos(width - pad); ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(now.message.c_str()); ImGui::PopStyleColor(); ImGui::PopTextWrapPos(); }
         if (!g.note.empty()) { ImGui::SetCursorPosX(pad); ImGui::PushTextWrapPos(width - pad); ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(g.note.c_str()); ImGui::PopStyleColor(); ImGui::PopTextWrapPos(); }
         if (busy && now.steps > 0) {
-            if (now.rate > 0 && now.state == GasRun::Running) g.rate = now.rate;
+            if (now.rate > 0 && now.state == GasRun::Running) g.rate[!film->info.flat()] = now.rate;
             const bool well = now.retries == 0 && now.careful > 0.99;
             const ImVec2 p = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()->AddCircleFilled({p.x + pad + 4 * scale_, p.y + ImGui::GetTextLineHeight() / 2}, 4 * scale_, well ? IM_COL32(80, 200, 120, 255) : IM_COL32(235, 170, 60, 255));
@@ -351,7 +384,7 @@ void UI::gasPanel(float width) {
 
     // The film
     if (g.film && g.film->count() > 1) {
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3 * scale_);
+        section("What you see", "These options only change the drawing. Nothing is calculated again", width);
         const double before = simTime_;
         const bool played = simPlaying_;
         timeBar(g.film->info.span, width);
@@ -359,11 +392,43 @@ void UI::gasPanel(float width) {
         label("Show");
         static const char* const shows[] = {"Smoke", "Heat", "Speed", "Whirls", "Pressure", "Shocks"}, * const about[] = {"The smoke. What is very hot also glows", "Red where it is hotter than the air outside, and blue where it is colder", "How fast it goes, and lines along it", "How fast the air turns at each place, and to which side", "Red where there is more than outside, and blue where there is less",
             "Where the density changes, as a schlieren camera sees it: shock waves, sound and hot air"};
-        for (int i = 0; i < 6; i++) { if (i == 3) label(" "); else if (i) ImGui::SameLine(0, small); if (choice(shows[i], o.show == i, about[i])) o.show = i; }
+        for (int i = 0; i < 6; i++) { if (i == 3) label(" "); else if (i) ImGui::SameLine(0, small); if (choice(shows[i], o.show == i, about[i]) && o.show != i) { o.show = i; o.scale.clear(); } }
+        if (o.show == GasView::Dye) {
+            bool gives = o.strength != 0 && o.sides != MaterialOptions::Closed && o.smoke != MaterialOptions::NoSmoke;
+            for (const Expression& e : graph.expressions) if (e.visible && e.piece) {
+                const auto has = [&](const char* name) { const auto it = e.piece->amounts.find(name); return it != e.piece->amounts.end() && std::isfinite(it->second) && (it->second != 0 || !std::strcmp(name, "hot")); };
+                const bool none = e.piece->amounts.count("smoke") && e.piece->amounts.at("smoke") == 0;
+                gives = gives || (!none && (has("speed") || (e.piece->material == "air" && (has("hot") || has("burst") || has("smoke") || has("watts")))));
+            }
+            if (!gives) say(std::string("Nothing gives smoke here, so all is black. Choose Heat or Speed") + (o.strength != 0 ? ", or some lines of smoke in the wind" : ", or write some smoke in a piece of air"));
+        }
+        if (o.space) {
+            label("Seen as");
+            if (choice("Cut", !o.look.volume, "One plane, with the same colors as a film in 2D. With the mouse over it you see its values")) o.look.volume = false;
+            ImGui::SameLine(0, small);
+            if (choice("Cloud", o.look.volume, "All the smoke, that can be seen through. It has a shadow of itself, as the real one")) o.look.volume = true;
+            if (!o.look.volume) {
+                ImGui::SameLine(0, gap);
+                if (choice("Open the parts", o.open, "The side of the parts and of the space that is nearer to you is not seen")) o.open = !o.open;
+                label("Plane");
+                static const char* const planes[] = {"xy", "xz", "yz"}, * const axes[] = {"z =", "y =", "x ="}, * const ways[] = {"Upright, seen from the front. It is the one of a film in 2D", "Flat, seen from above", "Upright, seen from a side"};
+                for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(planes[i], o.look.plane == i, ways[i])) o.look.plane = i; }
+                word(axes[o.look.plane]);
+                textBox(0, "at", o.look.at, "0", rest(60), "Place of the plane. It can be the name of a slider, to move it");
+            }
+        }
+        if (o.show != GasView::Dye && g.view) {
+            static const char* const units[] = {"", "\xC2\xB0""C", "m/s", "1/s", "Pa", "1/m"};
+            label("Colors to");
+            textBox(0, "scale", o.scale, text("%.4g", g.view->most + (o.show == GasView::Heat && g.view->heats ? g.view->kelvin - 273.15 : 0)).c_str(), 60 * scale_, "The value of the last color. If it is empty, the program chooses it for this film. Write the same number in two films, for example in 2D and in 3D, and the same color is then the same value in both");
+            after(units[o.show]);
+        }
+        if (o.show == GasView::Dye || (o.space && o.look.volume)) {
         label("Light");
         double light = std::log(o.bright);
         if (track("##bright", light, std::log(0.2), std::log(5.0), width - ImGui::GetCursorPosX() - pad)) { o.bright = std::exp(light); changed_ = true; }
-        tooltip("Of the smoke");
+        tooltip("Brighter or darker smoke. In a cloud, also how much it hides what is behind");
+        }
         label("Plays in");
         textBox(0, "pace", o.pace, "10", 40 * scale_, "Seconds that the whole film takes on the screen");
         const double slower = o.lasts / g.film->info.span;
@@ -396,23 +461,23 @@ void UI::gasPanel(float width) {
         }
     }
     filmList();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3 * scale_);
-    ImGui::Separator();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3 * scale_);
+    section("What is calculated", "Each change here is another film. The ones that you already have stay saved, so they are found again when you go back", width);
 
     // What is calculated
     label("1 unit");
     static const char* const lengths[] = {"m", "cm", "mm"};
-    for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(lengths[i], o.unit == i, "Length of 1 in the drawing")) o.unit = i; }
+    for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(lengths[i], o.unit == i, "How long 1 is in the drawing. A thing of 1 cm and one of 1 m do not have the same field, heat or wind")) o.unit = i; }
     label("Wind");
     textBox(0, "arrives", o.arrives, "0", 46 * scale_, "Its speed. With 0 the air only moves because of what is hot, blows or explodes. Over 343 m/s it is supersonic. It can be the name of a slider");
     word("m/s towards");
     textBox(0, "direction", o.direction, "0", rest(46), "Direction where it goes, in degrees: 0 is to the right and 90 is up");
     after("\xC2\xB0");
-    label("Air");
-    textBox(0, "air", o.air, "20", 40 * scale_, "Its temperature");
-    word("\xC2\xB0""C, viscosity x");
-    textBox(0, "sticky", o.sticky, "1", rest(46), "How many times the viscosity of the air. More of it is as a smaller or slower thing: the whirls are larger and calmer");
+    if (o.strength != 0 && o.sides != MaterialOptions::Closed) {
+        label("Smoke");
+        static const char* const smokes[] = {"Rainbow", "Two", "White", "None"}, * const what[] = {"Lines of smoke that enter with the wind, each one with its color", "Blue below and orange above, to see how they mix", "As in a real wind tunnel", "Only the one of the pieces of air"};
+        for (int i = 0; i < 4; i++) { if (i) ImGui::SameLine(0, small); if (choice(smokes[i], o.smoke == i, what[i])) o.smoke = i; }
+        if (o.smoke != MaterialOptions::NoSmoke) { label(" "); textBox(0, "rows", o.lineCount, o.space ? "9" : "16", 40 * scale_, "How many lines there are in the height of the space"); after("lines"); }
+    }
     if (room.info.heats) {
         label("Solids");
         ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("change"); ImGui::SameLine(0, gap);
@@ -420,15 +485,38 @@ void UI::gasPanel(float width) {
         after("times faster");
         say("The film has " + withUnit(room.info.span, "s", 3) + " of the air and " + lasting(room.info.span * room.info.faster) + " of the solids", "The heat that goes through each surface is the real one. Only the energy that a solid needs for each degree is divided by this number");
     }
+    label("Sides");
+    static const char* const sides[] = {"Open", "Ground", "Tunnel", "Closed"}, * const kinds[] = {"The air comes and goes at all of them, and so does the sound", "There is a floor under it", "A wind tunnel: the air cannot go through the sides that are along the wind", "A closed box"};
+    for (int i = 0; i < 4; i++) { if (i) ImGui::SameLine(0, small); if (choice(sides[i], o.sides == i, kinds[i])) o.sides = i; }
+    label("Time");
+    textBox(0, "span", o.span, text("%.3g", room.usualSpan).c_str(), 60 * scale_, "Seconds that are calculated. If it is empty, about what the air needs to cross the space three times");
+    word("s in");
+    textBox(0, "steps", o.steps, o.space ? "240" : "360", rest(46), "Pictures that are saved. Between them the smoke is moved with the air, so it is always smooth");
+    after("pictures");
+    label("Detail");
+    static const char* const details[] = {"Draft", "Quick", "Normal", "Fine"}, * const flat[] = {"160 bricks along the longest side. To see soon if the idea is good, but small whirls are lost", "320 bricks along the longest side", "640 bricks along the longest side. About 8 times longer than Quick", "1120 bricks along the longest side. About 40 times longer than Quick"},
+        * const deep[] = {"65 thousand bricks. To see soon if the idea is good, but small whirls are lost", "260 thousand bricks", "900 thousand bricks. About 5 times longer than Quick", "2.6 million bricks. About 20 times longer than Quick"};
+    for (int i = 0; i < 4; i++) { if (i) ImGui::SameLine(0, small); if (choice(details[i], i ? !o.draft && o.detail == i - 1 : o.draft, o.space ? deep[i] : flat[i])) { o.draft = !i; if (i) o.detail = i - 1; } }
+    // The ones that are almost never changed
+    const auto some = [](const std::string& s) { return s.find_first_not_of(' ') != std::string::npos; };
+    std::string used;
+    const auto use = [&](bool yes, const char* name) { if (yes) used += (used.empty() ? "" : ", ") + std::string(name); };
+    use(some(o.air) || some(o.sticky), "air"); use(some(o.sun), "sun"); use(std::any_of(std::begin(o.edges), std::end(o.edges), some), "space"); use(o.fast, "sound");
+    ImGui::SetCursorPosX(pad);
+    if (ImGui::Button(g.more ? "Fewer options" : "More options")) g.more = !g.more;
+    tooltip("The temperature of the air, the sun, the limits of the space, and the speed of the sound");
+    if (!g.more && !used.empty()) after(("changed: " + used).c_str());
+    if (g.more || (!room.error.empty() && used.find("space") != std::string::npos)) {
+    label("Air");
+    textBox(0, "air", o.air, "20", 40 * scale_, "Its temperature");
+    word("\xC2\xB0""C, viscosity x");
+    textBox(0, "sticky", o.sticky, "1", rest(46), "How many times the viscosity of the air. More of it is as a smaller or slower thing: the whirls are larger and calmer");
     label("Sun");
     textBox(0, "sun", o.sun, "0", 40 * scale_, "Its power on something that faces it, 0 to 1000 W/m\xC2\xB2. On a clear day about 900. It goes through glass, and the heat inside does not");
     word("W/m\xC2\xB2 at");
     textBox(0, "high", o.high, "45", 32 * scale_, "Degrees over the horizon. 90 is just above");
     if (o.space) { word("from"); textBox(0, "from", o.from, "0", rest(40), "Where it is, in degrees seen from above: 0 is at the right (x) and 90 at the front (z)"); }
     after("\xC2\xB0");
-    label("Sides");
-    static const char* const sides[] = {"Open", "Ground", "Tunnel", "Closed"}, * const kinds[] = {"The air comes and goes at all of them, and so does the sound", "There is a floor under it", "A wind tunnel: the air cannot go through the sides that are along the wind", "A closed box"};
-    for (int i = 0; i < 4; i++) { if (i) ImGui::SameLine(0, small); if (choice(sides[i], o.sides == i, kinds[i])) o.sides = i; }
     static const char* const names[] = {"x0", "x1", "y0", "y1", "z0", "z1"};
     for (int k = 0; k < (o.space ? 3 : 2); k++) {
         label(k == 0 ? "Space" : k == 1 ? "" : " ");
@@ -438,24 +526,11 @@ void UI::gasPanel(float width) {
         word("to");
         textBox(0, names[2 * k + 1], o.edges[2 * k + 1], usual(room.usualHigh[k]).c_str(), rest(52), "Where it ends");
     }
-    if (o.strength != 0 && o.sides != MaterialOptions::Closed) {
-        label("Smoke");
-        static const char* const smokes[] = {"Rainbow", "Two", "White", "None"}, * const what[] = {"Lines of smoke that enter with the wind, each one with its color", "Blue below and orange above, to see how they mix", "As in a real wind tunnel", "Only the one of the pieces of air"};
-        for (int i = 0; i < 4; i++) { if (i) ImGui::SameLine(0, small); if (choice(smokes[i], o.smoke == i, what[i])) o.smoke = i; }
-        if (o.smoke != MaterialOptions::NoSmoke) { label(" "); textBox(0, "rows", o.lineCount, o.space ? "9" : "16", 40 * scale_, "How many lines there are in the height of the space"); after("lines"); }
-    }
-    label("Time");
-    textBox(0, "span", o.span, text("%.3g", room.usualSpan).c_str(), 60 * scale_, "Seconds that are calculated. If it is empty, about what the air needs to cross the space three times");
-    word("s in");
-    textBox(0, "steps", o.steps, o.space ? "240" : "360", rest(46), "Pictures that are saved. Between them the smoke is moved with the air, so it is always smooth");
-    after("pictures");
     label("Sound");
     if (choice("Slower", !o.fast, "Slow air is almost the same with a slower sound, and it is calculated many times faster. The sound is then six times faster than the wind. It is never changed when there are shocks or fast air")) o.fast = false;
     ImGui::SameLine(0, small);
     if (choice("Real", o.fast, "343 m/s at 20 degrees. With a slow wind it takes many more steps")) o.fast = true;
-    label("Detail");
-    static const char* const details[] = {"Quick", "Normal", "Fine"};
-    for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, small); if (choice(details[i], o.detail == i, o.space ? "0.26, 0.9 or 2.6 million bricks. Twice as fine takes 16 times longer" : "320, 640 or 1120 bricks along the longest side. Twice as fine takes 8 times longer")) o.detail = i; }
+    }
 
     // What it will be
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_);
@@ -522,6 +597,57 @@ void UI::gasProgress() {
         ImGui::PopStyleColor();
     }
     ImGui::End();
+}
+
+// What to do with a film that nobody has calculated yet: without this the space would only be black
+void UI::gasCard() {
+    GasNow& g = gas_;
+    MaterialOptions& o = graph.mat;
+    if (!smoky() || o.stage == MaterialOptions::Build || calculateNow || !g.room.error.empty() || g.room.problem.c[0] < 2 || (g.film && (g.film->count() > 0 || (g.run.busy() && g.film == g.run.film())))) return;
+    if (g.quickFor != g.key) { g.quickFor = g.key; MaterialRequest r = g.request; r.options.draft = true; g.quick = roomOf(r, false).seconds(1); }
+    const bool busy = g.run.busy();
+    ImGui::SetNextWindowPos({area_.x + area_.width / 2.0f, bottomEdge() - 18 * scale_}, 0, {0.5f, 1});
+    ImGui::SetNextWindowBgAlpha(0.95f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {14 * scale_, 11 * scale_});
+    if (ImGui::Begin("###card", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoMove)) {
+        const float wide = std::min(400 * scale_, area_.width - 60.0f * scale_);
+        ImGui::TextUnformatted("This film is not calculated yet");
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wide);
+        ImGui::TextDisabled("%s", busy ? "The computer is busy with another film. When it is ready, or if you stop it, this one can start." : "The black space is the air. It is calculated once, for every moment, and then it plays. You can use the program meanwhile, and stop and continue it when you want.");
+        ImGui::PopTextWrapPos();
+        ImGui::BeginDisabled(busy);
+        ImGui::PushStyleColor(ImGuiCol_Button, vec(theme_.palette[settings.accent], 0.55f));
+        if (ImGui::Button(("Calculate, about " + lapse(g.room.seconds(gasRate()))).c_str())) startGas();
+        ImGui::PopStyleColor();
+        tooltip("With the detail that is chosen in the options");
+        if (!o.draft) {
+            ImGui::SameLine();
+            if (ImGui::Button(("Only a draft, about " + lapse(g.quick / gasRate())).c_str())) { o.draft = true; g.begin = changed_ = true; }
+            tooltip("Larger bricks, to see soon if this is what you want. Later choose Quick, Normal or Fine in Detail for a better one");
+        }
+        ImGui::EndDisabled();
+        if (!g.note.empty()) { ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wide); ImGui::TextUnformatted(g.note.c_str()); ImGui::PopTextWrapPos(); }
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
+// Some seconds without any change look like an error, so it says what it is doing
+void UI::busyNote() {
+    if (!graph.materials || smoky() || calculateNow) return;
+    const JobPtr job = graph.mat.space ? solids_.job() : materials_.job();
+    if (!job || job->seconds() < 1.5) return;
+    const bool air = graph.mat.study == FemProblem::Air, first = !(graph.mat.space ? (bool)solidNow_ : (bool)materialNow_);
+    const std::string t = std::string(air ? "Calculating the air" : "Calculating") + ", " + text("%.0f s", job->seconds()) + (first ? "" : ". What you see is still rough, or the one before");
+    const ImVec2 size = ImGui::CalcTextSize(t.c_str()), p = {area_.x + (area_.width - size.x) / 2 + 12 * scale_, area_.y + (gas_.run.busy() ? 62 : 16) * scale_};
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    list->AddRectFilled({p.x - 34 * scale_, p.y - 7 * scale_}, {p.x + size.x + 12 * scale_, p.y + size.y + 7 * scale_}, color(theme_.panel, 0.92f), 6 * scale_);
+    const ImVec2 c = {p.x - 17 * scale_, p.y + size.y / 2};
+    const float turn = (float)std::fmod(ImGui::GetTime() * 5.5, 6.283185);
+    list->AddCircle(c, 7 * scale_, color(theme_.text, 0.15f), 0, 2.2f * scale_);
+    list->PathArcTo(c, 7 * scale_, turn, turn + 1.7f, 16);
+    list->PathStroke(color(theme_.palette[settings.accent]), 0, 2.2f * scale_);
+    list->AddText(p, color(theme_.text), t.c_str());
 }
 
 void UI::filmList() {
@@ -612,6 +738,11 @@ void UI::gasForces(float width) {
             ImGui::TextDisabled("Drag coefficient %.3g, lift %.3g, by its height", (mean[0] * cx + mean[1] * cy) / press / info.size, (mean[1] * cx - mean[0] * cy) / press / info.size);
             tooltip("The force divided by the pressure of the wind and by the height of the pieces, across the wind. For a wing the books divide by its length, so multiply them by its height and divide by its length");
         }
+        if (const double pace = wind != 0 && info.size > 0 ? GasFilm::pace(moments, b, {-std::sin(graph.mat.angle), std::cos(graph.mat.angle), 0}) : 0; pace > 0) {
+            ImGui::SetCursorPosX(pad);
+            ImGui::TextDisabled("Goes up and down %.3g times each second, Strouhal %.2g", pace, pace * info.size / wind);
+            tooltip("Each whirl that leaves it pushes it to one side, and the next one to the other. This pace, multiplied by its height across the wind and divided by the wind, is the number of Strouhal. For a cylinder it is about 0.2, from a wire to a chimney");
+        }
         ImDrawList* list = ImGui::GetWindowDrawList();
         for (int d = 0; d < 2; d++) {
             if (d) ImGui::SameLine(0, 14 * scale_); else ImGui::SetCursorPosX(pad);
@@ -667,10 +798,11 @@ void UI::gasLabels() {
             if (k != 0) p.x = k == 1 ? (eye.x > p.x ? low.x : high.x) : (eye.x > p.x ? high.x : low.x);
             if (k != 2) p.z = eye.z > p.z ? high.z : low.z;
             const ImVec2 q = spot(p), middle = spot((low + high) / 2.0);
-            const std::string t = std::string(1, "xyz"[k]) + "  " + withUnit((high[k] - low[k]) * unit, "m", 3);
+            const std::string t = std::string(1, "xyz"[k]) + "  " + withUnit((high[k] - low[k]) * unit, "m", 3) + "\n" + text("%.3g", low[k]) + " to " + text("%.3g", high[k]);
             const ImVec2 size = ImGui::CalcTextSize(t.c_str());
             const float away = std::hypot(q.x - middle.x, q.y - middle.y) + 1;
-            list->AddText({q.x + (q.x - middle.x) / away * (size.x / 2 + 8 * scale_) - size.x / 2, q.y + (q.y - middle.y) / away * (size.y / 2 + 8 * scale_) - size.y / 2}, color(theme_.text, 0.75f), t.c_str());
+            const ImVec2 at = {q.x + (q.x - middle.x) / away * (size.x / 2 + 8 * scale_) - size.x / 2, q.y + (q.y - middle.y) / away * (size.y / 2 + 8 * scale_) - size.y / 2};
+            list->AddText({std::clamp(at.x, area_.x + 4.0f, std::max(area_.x + area_.width - size.x - 4, area_.x + 4.0f)), at.y}, color(theme_.text, 0.75f), t.c_str());
         }
     }
     materialGraph();
@@ -682,7 +814,9 @@ void UI::gasLabels() {
         const ImVec2 a = {area_.x + area_.width - margin - w, bottomEdge() - 16 * scale_ - line - height - 4 * scale_};
         list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + w + pad, a.y + height + line + 4 * scale_ + pad}, color(theme_.panel, 0.85f), 6 * scale_);
         list->AddText({a.x, a.y - line - 4 * scale_}, color(theme_.text), titles[show]);
-        const bool two = gasSigned(show) && !(show == GasView::Swirls && o.space);
+        float coldest;
+        { std::lock_guard<std::mutex> lock(g.shared->mutex); coldest = g.shared->coldest; }
+        const bool two = gasSigned(show) && !(show == GasView::Swirls && o.space) && !(show == GasView::Heat && coldest < 0.04f * g.view->most);
         for (int i = 0; i < 32; i++) {
             const auto at = [&](int k) { const double x = k / 32.0; return color(gasColor(show, gasSigned(show) && !two ? 0.5 + 0.5 * x : show == GasView::Shocks ? 1 - std::exp(-3.2 * x) : x)); };
             list->AddRectFilledMultiColor({a.x + w * i / 32, a.y}, {a.x + w * (i + 1) / 32, a.y + height}, at(i), at(i + 1), at(i + 1), at(i));
@@ -696,13 +830,16 @@ void UI::gasLabels() {
     }
     // The values under the mouse
     const ImGuiIO& io = ImGui::GetIO();
-    if (o.space || io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x || io.MousePos.y < area_.y) return;
-    const glm::dvec2 place = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_), in = (place - glm::dvec2(g.view->low)) / glm::dvec2(g.view->high - g.view->low) * glm::dvec2(g.view->c[0], g.view->c[1]);
-    if (!(in.x >= 0 && in.y >= 0 && in.x < g.view->c[0] && in.y < g.view->c[1])) return;
-    const size_t n = (size_t)in.x + (size_t)g.view->c[0] * (size_t)in.y;
+    if ((o.space && !g.view->cut) || io.WantCaptureMouse || dragging_ || io.MousePos.x < area_.x || io.MousePos.y < area_.y) return;
+    dvec3 place(view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_), 0);
+    if (o.space && !onPlane(o.look, place)) return;
+    const dvec3 in = (place - g.view->low) / glm::max(g.view->high - g.view->low, dvec3(1e-300)) * dvec3(g.view->c[0], g.view->c[1], g.view->c[2]);
+    if (!(in.x >= 0 && in.y >= 0 && in.x < g.view->c[0] && in.y < g.view->c[1]) || (o.space && !(in.z >= 0 && in.z < g.view->c[2]))) return;
+    const size_t n = (size_t)in.x + (size_t)g.view->c[0] * ((size_t)in.y + (o.space ? (size_t)g.view->c[1] * (size_t)in.z : 0));
     const GasFrame& f = g.view->part > 0.5f && g.view->b ? *g.view->b : *g.view->a;
     if (g.view->cover && (*g.view->cover)[n] > 200) { if (g.view->heats && !f.part[Warm].empty()) mouseLabel({"T = " + text("%.4g", f.value(Warm, n) + g.view->kelvin - 273.15) + units[1]}); return; }
-    std::vector<std::string> texts = {"v = " + withUnit(std::hypot(f.value(SpeedX, n), f.value(SpeedY, n)), "m/s", 3) + "   (" + withUnit(f.value(SpeedX, n), "m/s", 2) + ", " + withUnit(f.value(SpeedY, n), "m/s", 2) + ")", "p = " + withUnit(f.value(Press, n), "Pa", 3) + " over the one outside"};
+    const std::string fast = o.space ? withUnit(f.value(SpeedX, n), "m/s", 3) : withUnit(std::hypot(f.value(SpeedX, n), f.value(SpeedY, n)), "m/s", 3) + "   (" + withUnit(f.value(SpeedX, n), "m/s", 2) + ", " + withUnit(f.value(SpeedY, n), "m/s", 2) + ")";
+    std::vector<std::string> texts = {"v = " + fast, "p = " + withUnit(f.value(Press, n), "Pa", 3) + " over the one outside"};
     if (!f.part[Warm].empty()) texts.push_back("T = " + text("%.4g", f.value(Warm, n) + g.view->kelvin - 273.15) + units[1]);
     mouseLabel(texts);
 }

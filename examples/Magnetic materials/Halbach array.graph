@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Each magnet is turned 90 degrees from the one before. The field is strong at one side and almost nothing at the other one.
+# How to check: The field at the same distance should be 442 mT under the magnets and 27 mT over them.
 Materials
 color=0 at_of=neodymium at_angle=90 : -2.5 < x < -1.5 {0 < y < 1}
 color=1 at_of=neodymium at_angle=0 : -1.5 < x < -0.5 {0 < y < 1}

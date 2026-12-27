@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Two towers of 40 and 25 m in a wind of 10 m/s. Between them and at their corners the wind is stronger, and behind them there are whirls that are as large as them. Speed shows only the air that is not as the wind. Whirls and Smoke are other ways to see the same film.
+# How to check: In Speed, the wind next to the corners is about 20 m/s, two times the one that arrives.
 Materials study=5 space=1 unit=0 arrives=10 sides=1 smoke=1 rows=8 detail=0 show=2 x0=-45 x1=95 y0=0 y1=62 z0=-38 z1=42 span=40 pace=12
 color=0 at_part=block at_of=concrete at_w=15 at_h=40 at_depth=15 at_x=-14 at_y=20 : Tower
 color=4 at_part=block at_of=concrete at_w=18 at_h=25 at_depth=24 at_x=16 at_y=12.5 at_z=4 : Offices

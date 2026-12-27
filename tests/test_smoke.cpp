@@ -1,5 +1,6 @@
 // The films of a gas: how they are saved, how a calculation stops and continues, and the walls that the pieces of a graph make
 //   tests_smoke [group], or tests_smoke file.graph [sizes | look] to calculate it, or only to know how long it takes, or the largest values of what is saved
+//   tests_smoke file.film [all] for its numbers: temperatures, forces, and how many times the force goes up and down each second
 #include "gas_room.h"
 #include "graph.h"
 
@@ -192,6 +193,51 @@ static void run() {
     films::remove(where);
 }
 
+// A shape that is written without z is the same along all the space, and it has the same space as in 2D
+// How many times each second a force goes and returns
+static double paceOf(double (*force)(double)) {
+    std::vector<GasFilm::Moment> all(241);
+    for (size_t k = 0; k < all.size(); k++) { all[k].time = 0.6 * k / 240; all[k].force = {{1, force(all[k].time), 0}}; }
+    return GasFilm::pace(all, 0, {0, 1, 0});
+}
+
+static void slices() {
+    check("pace of a wave", paceOf([](double t) { return 0.3 + 0.7 * std::sin(6.28318530718 * 9.2 * t); }), 9.2, 0.005);
+    check("pace of a wave with small ones over it", paceOf([](double t) { return std::sin(6.28318530718 * 9.2 * t) + 0.2 * std::sin(400 * t); }), 9.2, 0.03);
+    check("no pace without a wave", paceOf([](double) { return 0.4; }), 0, 0);
+    check("no pace in one that only rises", paceOf([](double t) { return t; }), 0, 0);
+    check("no pace in one without order", paceOf([](double t) { return std::sin(1e4 * t * t) + std::sin(700 * t * t * t); }), 0, 0);
+    check("no pace of another solid", GasFilm::pace(std::vector<GasFilm::Moment>(50), 2, {0, 1, 0}), 0, 0);
+    for (const std::string shape : {"color=0 at_of=steel : x^2 + y^2 < 0.25", "color=0 at_of=steel : -1 < x < 0.5 {-0.4 < y < 0.7}", "color=0 at_of=steel : |x| < 0.5 {|y| < 0.3}"}) {
+        const GasRoom flat = roomOf(request("unit=1 arrives=0.4 detail=0", {shape}), true), deep = roomOf(request("unit=1 arrives=0.4 detail=0 space=1", {shape}), true);
+        for (int k = 0; k < 2; k++) { check("from", deep.low[k], flat.low[k], 0.06); check("to", deep.high[k], flat.high[k], 0.06); }
+        const GasProblem &p = deep.problem, &q = flat.problem;
+        const size_t layer = (size_t)p.c[0] * p.c[1];
+        size_t first = 0, different = 0, whole = 0;
+        for (size_t n = 0; n < p.body.size(); n++) { if (n < layer) first += p.body[n] >= 0; different += (p.body[n] >= 0) != (p.body[n % layer] >= 0); }
+        for (const short b : q.body) whole += b >= 0;
+        check("bricks that are not as the ones of the first layer", (double)different, 0, 0);
+        check("size of its cut", first * p.step * p.step, whole * q.step * q.step, 0.08);
+        check("layers", p.c[2] >= 12, 1, 0);
+        check("the air goes on at both sides of z", p.side[2][0] == GasProblem::Slip && p.side[2][1] == GasProblem::Slip, 1, 0);
+    }
+    // One with z has an end
+    const GasRoom ball = roomOf(request("unit=1 arrives=0.4 detail=0 space=1", {"color=0 at_of=steel : x^2 + y^2 + z^2 < 0.25"}), true);
+    const size_t layer = (size_t)ball.problem.c[0] * ball.problem.c[1];
+    size_t border = 0, all = 0;
+    for (size_t n = 0; n < ball.problem.body.size(); n++) { all += ball.problem.body[n] >= 0; if (n < layer) border += ball.problem.body[n] >= 0; }
+    check("a ball does not touch the border", (double)border, 0, 0);
+    check("volume of the ball", all * std::pow(ball.problem.step / 0.01, 3), 3.14159265 / 6, 0.08);
+    // Air that blows goes where its angle says, also in 3D
+    const GasRoom blow = roomOf(request("unit=1 detail=0 space=1", {"color=0 at_of=air at_speed=2 at_angle=90 : |x| < 0.5 {|y| < 0.3}"}), true);
+    check("sources", (double)blow.problem.sources.size(), 1, 0);
+    if (!blow.problem.sources.empty()) { check("up", blow.problem.sources[0].speed.y, 2, 1e-12); check("not to the side", 1 + std::fabs(blow.problem.sources[0].speed.x), 1, 1e-12); }
+    // A draft is another film, and the other ones keep their names
+    const auto key = [](const char* options) { return gasKey(request(options, {"color=0 at_of=steel : x^2 + y^2 < 0.25"})); };
+    check("a draft is another film", key("arrives=1") != key("arrives=1 draft=1"), 1, 0);
+    check("what is seen does not change it", key("arrives=1") == key("arrives=1 scale=5 cut=2 look_volume=1 show=2"), 1, 0);
+}
+
 static void rooms() {
     {
         const GasRoom room = roomOf(request("unit=1 arrives=5 detail=1", {"color=1 at_of=steel : (x-3)^2/4 + (y+1)^2 < 1"}), true);
@@ -326,9 +372,37 @@ static void calculate(const std::string& path, const std::string& only) {
     std::printf("%.1f s, state %d %s, %ld steps, %d pictures, %.1f MB, retries %d\n", seconds() - start, n.state, n.message.c_str(), n.steps, film->count(), film->bytes() / 1048576, n.retries);
 }
 
+static void numbers(const std::string& path, bool all_) {
+    const auto film = GasFilm::open(path);
+    if (!film) { std::printf("%s could not be read\n", path.c_str()); return; }
+    const GasFilmInfo& info = film->info;
+    std::printf("%s: %d x %d x %d bricks of %.3g mm, %.3g s, %d of %d pictures, Reynolds %.4g\n", info.name.c_str(), info.c[0], info.c[1], info.c[2], info.step * 1000, info.span, film->count(), info.frames + 1, info.speed * info.size / info.viscosity);
+    const auto all = film->moments();
+    if (all_) for (const auto& m : all) { std::printf("%10.4g", m.time); for (const auto& f : m.force) std::printf("  %10.4g %10.4g", f.x, f.y); for (const auto& h : m.heat) std::printf("  %8.2f", h.warm - 273.15); std::printf("\n"); }
+    for (size_t b = 0; b < info.bodies.size(); b++) {
+        std::printf("   line %d:", info.bodies[b]);
+        if (b < all.back().heat.size()) { const GasHeat &h = all.back().heat[b], &q = all[all.size() * 9 / 10].heat[b]; std::printf(" %.1f C at the end (%.1f to %.1f), %.1f before the last tenth, gives %.4g W, radiates %.4g W;", h.warm - 273.15, h.coldest - 273.15, h.hottest - 273.15, q.warm - 273.15, h.gives, h.radiates); }
+        if (b < all.back().force.size()) {
+            // Only the second half, when the beginning is forgotten
+            const size_t from = all.size() / 2;
+            glm::dvec3 mean(0), low(1e300), high(-1e300);
+            for (size_t k = from; k < all.size(); k++) { mean += all[k].force[b] / double(all.size() - from); low = glm::min(low, all[k].force[b]); high = glm::max(high, all[k].force[b]); }
+            std::printf(" force %.4g %.4g %.4g N, up from %.4g to %.4g", mean.x, mean.y, mean.z, low.y, high.y);
+            if (const double pace = GasFilm::pace(all, b, {0, 1, 0}); pace > 0) std::printf(", %.4g times each second", pace);
+        }
+        std::printf("\n");
+    }
+    for (const double part : {0.25, 0.5, 0.75, 1.0}) if (const auto f = film->read((int)std::lround(part * (film->count() - 1)))) {
+        double low = 0, high = 0, fast = 0, less = 0, more = 0;
+        for (size_t n = 0; n < info.bricks(); n++) { const double t = f->value(Warm, n), q = f->value(Press, n); low = std::min(low, t); high = std::max(high, t); less = std::min(less, q); more = std::max(more, q); fast = std::max(fast, std::hypot(f->value(SpeedX, n), f->value(SpeedY, n))); }
+        std::printf("   %.4g s: air from %.1f to %.1f C, up to %.4g m/s, pressure from %.4g to %.4g Pa, Mach %.3g\n", f->time, low + info.kelvin - 273.15, high + info.kelvin - 273.15, fast, less, more, f->mach);
+    }
+}
+
 int main(int count, char** words) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);      // if it crashes, the last line is the one before
     const std::string only = count > 1 ? words[1] : "";
+    if (only.size() > 5 && only.substr(only.size() - 5) == ".film") { numbers(only, count > 2); return 0; }
     if (only.size() > 6 && only.substr(only.size() - 6) == ".graph") { calculate(only, count > 2 ? words[2] : ""); Background::finish(); return 0; }
     if (!std::getenv("OPENGL_GRAPHER_FILMS")) {
         // Not between the films of the user
@@ -339,7 +413,7 @@ int main(int count, char** words) {
         putenv(const_cast<char*>(place.c_str()));
 #endif
     }
-    const std::pair<const char*, void (*)()> groups[] = {{"codec", codec}, {"film", film}, {"run", run}, {"rooms", rooms}};
+    const std::pair<const char*, void (*)()> groups[] = {{"codec", codec}, {"film", film}, {"run", run}, {"rooms", rooms}, {"slices", slices}};
     for (const auto& [name, group] : groups) if (only.empty() || only == name) group();
     std::printf("%d of %d checks passed\n", passed, total);
     Background::finish();

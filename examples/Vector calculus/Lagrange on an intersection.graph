@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The highest and the lowest point of the curve where a cylinder and a plane meet: the function is z, with two restrictions. With a = 1 and b = 1 the function is x + y + z. On this plane it is 1 + y, so the extremes go to the sides although the height there is the same.
+# How to check: With a = 0 and b = 0 the highest point is z = 3, at x = -2, and the lowest one z = -1, at x = 2.
 3D
 color=0 opacity=0.4 : x^2 + y^2 = 4
 color=1 opacity=0.4 : x + z = 1

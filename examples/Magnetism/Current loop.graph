@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The strength of the field at (0, 0, 1) is under its line.
+# How to check: At (0, 0, 1) there should be 17.88 uT. The formula of a ring on its axis, mu_0 I a^2 / (2 (a^2 + z^2)^(3/2)), gives the same with 1 A, a = 3 cm and z = 1 cm.
 Magnetic
 color=0 : (3cos(t), 3sin(t), 0)
 color=1 : (0, 0, 1)

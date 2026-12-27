@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Decibels against the logarithm of the angular frequency. A small R gives a peak.
+# How to check: With R = 0.5 the curve should have 6 dB at x = 0, where the angular frequency is 1: there |H| is 1/(R C w) = 2.
 2D view=0,-25,90,0.09
 color=0 hidden=1 : H(s) = 1/(L C s^2 + R C s + 1)
 color=1 width=3 : y = 20log(|H(j 10^x)|)

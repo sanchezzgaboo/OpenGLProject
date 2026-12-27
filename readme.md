@@ -14,6 +14,20 @@ You do not need to know programming or install anything else.
 
 Windows can show the message "Windows protected your PC", because the installer has no paid signature. The [Windows guide](docs/WINDOWS.md) explains that message, how to uninstall, and what to do if the program does not open.
 
+## Documentation
+
+| Page | What it has |
+|---|---|
+| [Guide](docs/GUIDE.md) | The window, the first graph, the first simulation of each kind, why 2D and 3D are different, how to check a result, and questions |
+| [Functions](docs/FUNCTIONS.md) | Everything that can be written, with an example of each one |
+| [Options](docs/OPTIONS.md) | Every option of the simulations |
+| [Examples](docs/EXAMPLES.md) | What each example shows, and the numbers that you should find in it |
+| [Windows](docs/WINDOWS.md) | Install, uninstall, and what to do if it does not open |
+| [Films of smoke](docs/GAS.md), [final state of the air](docs/FLOW.md), [finite elements](docs/FEM.md) | How the simulations work, what they were compared with, and their limits |
+| [Road](docs/ROADMAP.md) | What is done and what is missing |
+
+The program has the same help inside: leave the mouse over any name or button to see what it does, press F1 to search in all the pages, and press **i** at the right side to see what an example shows and how to check it.
+
 ## What you can write
 
 | Example | Result |
@@ -45,6 +59,8 @@ Windows can show the message "Windows protected your PC", because the installer 
 | `w = 3 + 4j` | A complex number, with its magnitude and argument |
 | `abs(w)`, `arg(w)`, `re(w)`, `im(w)`, `conj(w)` | Parts of a complex number |
 
+[All the functions and symbols](docs/FUNCTIONS.md), with what each one does.
+
 ## Files and examples
 
 ![Menu of examples](docs/menu.png)
@@ -64,6 +80,8 @@ The examples are files too, in the folder [examples](examples), with one folder 
 | Optics | Probability | Quantum mechanics | Signals |
 | Smoke | Special functions | Surfaces | Transmission lines |
 | Vector calculus | Waves | | |
+
+When an example opens, the window **About this graph** says what it shows and what to move. Many of them, and all the ones of **Smoke**, also say how to check them: which number should come out, and with which formula or method it was compared. [Here they are together](docs/EXAMPLES.md). Your own files can have these notes too: **Help**, **Write notes about this graph**. In the file they are the lines that start with `#`.
 
 A new file or folder there appears in the menu the next time that the program starts. **Examples**, **Open their folder** shows where it is. Saving an example asks for another name, so the original does not change.
 
@@ -745,6 +763,12 @@ The examples are in the topic **Smoke**. Some of them:
 - **Dart** with and without its flights. The panel says where the force of the air is, and if it straightens the dart.
 - **Cylinder in a smoke tunnel**, **Wing that stalls**, **Explosion next to a wall** and **Shock wave of a capsule**, as films.
 
+**The same example in 2D and in 3D.** They are two different objects: in 2D everything is infinitely long, so the air can only go over it or under it. In 3D it also goes around its sides. The whirls are weaker, a flame is thinner, and the air passes between the fins of a cooler, that in the plane is only a plate. To compare them, choose **Seen as**, **Cut** in 3D, that has the same colors as the film in 2D, and write the same number in **Colors to**. [The guide](docs/GUIDE.md#the-same-thing-in-2d-and-in-3d) has pictures and numbers of three pairs.
+
+- **Only a draft** calculates a film with large bricks in about a minute, to see if the idea is good.
+- In 2D, **Cut at** is the place of the plane, to go through a window or a fin. The panel says which parts it does not touch.
+- In 3D, **Cut** and **Cloud** are two ways to see the same film.
+
 The film agrees with exact solutions and with the usual references with less than 5 % of difference in almost all the cases, and the other two with 0.2 to 2.2 %. The forces of a film need at least 24 bricks across a solid. How they work, the comparisons and the limits: [the film](docs/GAS.md), [the final state and the hours](docs/FLOW.md).
 
 Limits of all the studies:
@@ -874,7 +898,7 @@ The button with a gear, or Ctrl and the comma key, opens the settings: themes (O
 
 ## Windows
 
-The list, the options of the simulations, the graph of the cuts, the graph in time, the performance, the settings and the help are windows:
+The list, the options of the simulations, the notes of the graph, the graph of the cuts, the graph in time, the performance, the settings and the help are windows:
 
 - **Move**: drag the title. While it moves, some squares show where it can stay: at a border of the screen, at a side of another window, or over another window, and then both are tabs. The graph uses the space that is left.
 - **Resize**: drag a border, or a corner.
@@ -894,6 +918,8 @@ The program remembers where they were. They stay inside of the main window, so t
 | Button 1:1 | The same scale in both axes again |
 | Click a number at the end of a slider | Change its limits and its step |
 | Point at a curve `y = ...` | See its coordinates |
+| Leave the mouse over a name, a button or a box | See what it does |
+| Button i, at the right side | What the graph shows, and how to check it |
 | Click a curve | Select it, to see its points of interest |
 | Click a point of interest | Keep its coordinates, or remove them |
 | Drag a point of the list | Change its numbers, or its sliders |
@@ -905,7 +931,7 @@ The program remembers where they were. They stay inside of the main window, so t
 | Ctrl + S, Ctrl + Shift + S | Save, and save with another name |
 | Ctrl + M | Show or hide the mesh of a simulation |
 | Ctrl + P | Show or hide the performance |
-| F1 | Help |
+| F1 | Help. It has a search |
 | Ctrl + Z, Ctrl + Y | Undo and redo any change of the list, also **Clear all**, an example or another tab |
 | Enter | New line |
 | Up and Down | Go to another line |
@@ -1024,6 +1050,8 @@ A short sum is a little slower than before, because the formula is longer than a
 
 Windows does not give the temperature of the processor to normal programs. With a chip or a card of AMD it comes from its driver. In a processor with graphics, both are the same chip. In other computers it can be the one of a thermal zone, or not available.
 
+To save a picture without opening the window, run for example `OpenGLGrapher --capture picture.ppm --size 1300x860 --example "Heat/Cube that cools"`. With `--text` it also writes everything that its windows say, with the results of each line, so another program can read them. With `--film` it first calculates the film of the smoke.
+
 To measure your computer without the window, run for example `OpenGLGrapher --bench --size 1500x900 "y = x^2"`, with `--3d` before the expressions for the 3D view.
 
 | Path | Content |
@@ -1033,6 +1061,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/ui_files.cpp`, `src/files.cpp` | Menus, files, examples and the windows to open and save |
 | `src/ui_simulation.cpp`, `src/ui_field.cpp`, `src/ui_antenna.cpp` | Options of the simulations |
 | `examples/` | One file for each example |
+| `src/help.cpp`, `docs/make.py` | The texts of the tooltips and of the help, and the script that writes three pages of the docs from them and from the examples |
 | `src/mathfield.cpp`, `src/math_view.cpp` | Formula editor and its drawing |
 | `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
 | `src/build.cpp`, `src/solid.cpp`, `src/ui_build.cpp` | Cores, coils and magnets with their sizes, their field in 3D, and their part of the interface |

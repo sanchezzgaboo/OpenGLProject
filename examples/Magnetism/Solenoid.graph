@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The field inside is almost constant.
+# How to check: The field at the center should be 346 uT. The formula of an endless one, mu_0 n I with 3 turns in each cm, gives 377 uT. This one is short, and the formula for its length gives 346.
 Magnetic density=8
 color=0 : (1.5cos(t), 1.5sin(t), t/(2pi n)) {-3.5(2pi n) <= t <= 3.5(2pi n)}
 color=1 : n = 3 {1 <= n <= 6}

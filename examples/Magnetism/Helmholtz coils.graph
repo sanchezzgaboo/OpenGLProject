@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # With d = R the field in the middle is the most uniform.
+# How to check: With R = d = 2.5 cm and 100 A, the field in the middle should be 3.60 mT. The formula is (4/5)^(3/2) mu_0 I / R.
 Magnetic
 color=0 current=100 : (R cos(t), R sin(t), d/2)
 color=1 current=100 : (R cos(t), R sin(t), -d/2)

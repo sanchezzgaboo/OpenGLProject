@@ -33,6 +33,8 @@ For a Fourier series, open **Examples**, **Fourier**, and choose **Series of a s
 
 The button **Simulate** at the top has equations in time, the magnetic field of wires, antennas, and pieces of materials. To start, open **Examples**, **Heat**, **Cube with a hot core**, or **Magnetism**, **Current loop**.
 
+The window **About this graph** says what each example shows and how to check it. Leave the mouse over any name or button to see what it does, and press **F1** to search in the help. [The guide](GUIDE.md) goes through the window and the first simulation of each kind.
+
 ## If something fails
 
 | Problem | Solution |

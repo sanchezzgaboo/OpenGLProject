@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # a turns the direction of the waves.
+# How to check: With the phase a = 0 the wave is equal at both sides.
 Antenna pattern=0 field=2 plane=0 range=15
 color=0 current=e^(-j*a) : (d/2, 0, t) {-2.4 <= t <= 2.4}
 color=1 : (-d/2, 0, t) {-2.4 <= t <= 2.4}

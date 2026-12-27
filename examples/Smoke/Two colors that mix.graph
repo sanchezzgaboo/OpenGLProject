@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Two fans blow one against the other one, not at the same height, and next to each one there are threads of smoke of its color. The whirls turn and divide the threads until they are too thin to be seen: this is how everything mixes in the air.
+# How to check: The fans blow at 1.5 m/s, and at the end there is air at more than 6 m/s. It is not a mistake: in 2D the whirls join and become stronger, because they cannot break in the third direction. In a real room it does not happen.
 Materials study=5 unit=0 detail=0 sides=3 x0=-2 x1=2 y0=-1.2 y1=1.2 span=12 pace=20
 color=6 at_of=air at_speed=1.5 at_smoke=0 : -1.8 < x < -1.7 {-0.35 < y < 0.05}
 color=6 at_of=air at_speed=1.5 at_angle=180 at_smoke=0 : 1.7 < x < 1.8 {-0.05 < y < 0.35}

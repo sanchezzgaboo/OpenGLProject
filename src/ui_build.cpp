@@ -20,6 +20,8 @@ static std::string nameOf(const Expression& e) {
     return p.kind == BuildPart::Core ? "Core" : p.kind == BuildPart::Coil ? "Coil" : p.kind == BuildPart::Sink ? "Heat sink" : p.kind == BuildPart::Room ? "Room" : magnet ? "Magnet" : p.kind == BuildPart::Cylinder ? (p.hole > 0 ? "Ring" : "Cylinder") : "Block";
 }
 
+// A thousandth of a cubic metre is not a cubic millimetre: from there, litres
+static std::string volume(double v) { return std::fabs(v) >= 0.5 ? withUnit(v, "m\xC2\xB3", 3) : withUnit(v * 1000, "L", 3); }
 static std::string celsius(double v) { char t[40]; std::snprintf(t, sizeof t, "%.4g \xC2\xB0""C", v); return t; }
 
 // ------------------------------------------------------------------ The list
@@ -527,14 +529,21 @@ void UI::askSolids() {
     const SolidSolution::Quantity what = solidQuantity();
     if (ready) {
         solidScale_.linear = true;
+        // The air has the colors of its film, so both can be compared
+        solidScale_.colors = !now->solution->air ? -1 : what == SolidSolution::Heat ? (int)GasView::Heat : what == SolidSolution::Pressure ? (int)GasView::Pressure : what == SolidSolution::Field ? (int)GasView::Speed : -1;
         if (what == SolidSolution::Heat || what == SolidSolution::Pressure) {
             const SolidMovie* all = now->movie.get();            // the limits of all the time
-            const double low = all ? all->least(what) : now->solution->least(what), high = std::max(all ? all->most(what) : now->solution->most(what), low + (what == SolidSolution::Heat ? 0.1 : 1e-9)), away = std::max(std::fabs(low - solidScale_.low), std::fabs(high - solidScale_.high));
-            if (away > (all && all->finished ? 1e-9 : 0.03) * (high - low)) { solidScale_.low = low; solidScale_.high = high; }
+            double low = all ? all->least(what) : now->solution->least(what), high = std::max(all ? all->most(what) : now->solution->most(what), low + (what == SolidSolution::Heat ? 0.1 : 1e-9));
+            if (solidScale_.colors >= 0) {                       // black is the air that arrives
+                const double middle = what == SolidSolution::Heat ? now->solution->problem.air : 0, most = o.top > middle ? o.top - middle : niceAbove(std::max(high - middle, middle - low));
+                low = middle - most; high = middle + most;
+            } else if (o.top > low) high = o.top;
+            const double away = std::max(std::fabs(low - solidScale_.low), std::fabs(high - solidScale_.high));
+            if (away > ((all && all->finished) || o.top > 0 ? 1e-9 : 0.03) * (high - low)) { solidScale_.low = low; solidScale_.high = high; }
         } else {
-            const double high = niceAbove(now->movie ? now->movie->most(what) : now->solution->most(what));
+            const double high = o.top > 0 ? o.top : niceAbove(now->movie ? now->movie->most(what) : now->solution->most(what));
             solidScale_.low = 0;
-            if (high > solidScale_.high || high < 0.55 * solidScale_.high) solidScale_.high = high;
+            if (o.top > 0 || high > solidScale_.high || high < 0.55 * solidScale_.high) solidScale_.high = high;
         }
         const bool moves = o.moving && what != SolidSolution::Heat && (now->solution->wave || now->solution->alternating());
         if (moves) antennaPhase_ = simStill_ ? simTime_ * 2 * PI : std::fmod(antennaPhase_ + std::min((double)ImGui::GetIO().DeltaTime, 0.1) * PI, 2 * PI);
@@ -573,7 +582,7 @@ void UI::askSolids() {
                 for (const float away : {0.02f, 0.1f, 0.3f, 0.8f}) {
                     const glm::dvec3 p(v.place + v.normal * (float)(away * size * (what == SolidSolution::Heat ? -1 : 1)));
                     if (what == SolidSolution::Heat ? s.partAt(p) != owner : s.partAt(p) >= 0) continue;
-                    if (const double value = s.value(what, p); std::isfinite(value)) { v.color = strengthColor(solidScale_.part(value)); return; }
+                    if (const double value = s.value(what, p); std::isfinite(value)) { v.color = scaleColor(solidScale_, solidScale_.part(value)); return; }
                 }
             };
             parallelFor(((int)model->vertices.size() + 1023) / 1024, [&](int block) {
@@ -583,7 +592,7 @@ void UI::askSolids() {
                     if (r.parts[model->owner[i]].kind == BuildPart::Coil && what != SolidSolution::Heat) continue;
                     for (const float deep : {0.35f, 0.8f, 1.6f}) {
                         const double value = s.value(what, glm::dvec3(v.place - v.normal * (float)(deep * size)));
-                        if (std::isfinite(value)) { v.color = strengthColor(solidScale_.part(value)); break; }
+                        if (std::isfinite(value)) { v.color = scaleColor(solidScale_, solidScale_.part(value)); break; }
                     }
                 }
             });
@@ -597,7 +606,9 @@ void UI::askSolids() {
 void UI::gasModel() {
     const MaterialRequest r = graph.pieces();
     if (!graph.mat.space || std::none_of(r.parts.begin(), r.parts.end(), [](const BuildPart& p) { return p.id != 0; })) { model_ = nullptr; modelLook_.clear(); return; }
-    std::string key = "smoke " + std::to_string(graph.mat.stage) + r.key();
+    const MaterialOptions& o = graph.mat;
+    const bool cut = !o.look.volume && o.open && o.stage != MaterialOptions::Build;
+    std::string key = "smoke " + std::to_string(o.stage) + (cut ? "cut " + std::to_string(o.look.plane) + ' ' + std::to_string(o.look.offset) : "") + r.key();
     if (model_ && key == modelLook_) return;
     modelLook_ = std::move(key);
     const auto model = std::make_shared<Model>();
@@ -608,6 +619,7 @@ void UI::gasModel() {
         addPart(*model, r.parts[i], (int)i, extent / 40, glm::dvec3(0));
         if (r.parts[i].material == "air") model->indices.resize(before);
     }
+    if (cut) { model->clip = glm::vec4(0); model->clip[2 - o.look.plane] = 1; model->clip.w = (float)o.look.offset; }
     model_ = model;
 }
 
@@ -626,7 +638,8 @@ void UI::makeCloud() {
     b->grid = false;
     b->haze = 0;
     b->density = (float)(-14 * std::log(1 - 0.97 * std::clamp(o.opacity, 0.0, 1.0)));
-    for (int i = 0; i < 9; i++) b->colors[i] = strengthColor(i / 8.0);
+    for (int i = 0; i < 9; i++) b->colors[i] = scaleColor(scale, i / 8.0);
+    b->both = scale.colors >= 0 && gasSigned(scale.colors);
     if (o.slice) { b->normal = 2 - o.plane; b->at = (float)(o.offset / view3D.range); }
     b->values.resize(p->cloud->size());
     const double low = p->linear ? scale.low : std::log10(scale.low), high = p->linear ? scale.high : std::log10(scale.high);
@@ -648,7 +661,7 @@ void UI::lookRows(FieldOptions& o, float width, float after) {
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + after); };
+    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); rowName(graph.magnetic ? "Wires" : "Materials", text); ImGui::SameLine(pad + after); };
     const bool heat = !graph.magnetic && graph.mat.study == FemProblem::Heat, air = !graph.magnetic && graph.mat.study == FemProblem::Air, currents = !graph.magnetic && solidQuantity() == SolidSolution::Current;
     label("Show");
     if (!heat) {
@@ -672,7 +685,7 @@ void UI::lookRows(FieldOptions& o, float width, float after) {
     static const char* const planes[] = {"xy", "xz", "yz"}, * const axes[] = {"z =", "y =", "x ="};
     for (int i = 0; i < 3; i++) {
         if (i) ImGui::SameLine(0, small);
-        if (choice(planes[i], o.plane == i, "Where the strength is, and where the lines start")) o.plane = i;
+        if (choice(planes[i], o.plane == i, "The plane with the colors has these two axes. The lines of the field also start there")) o.plane = i;
     }
     ImGui::SameLine(0, 2 * gap);
     ImGui::TextDisabled("%s", axes[o.plane]);
@@ -746,7 +759,7 @@ void UI::solidPanel(float width) {
         else if (s.finished && std::isfinite(s.change)) { char t[60]; std::snprintf(t, sizeof t, s.wave ? ", the power changed %.2g %% with them" : s.air ? ", the result changed %.2g %% with them" : s.request.options.study == FemProblem::Heat ? ", the rise changed %.2g %% with them" : ", the energy changed %.2g %% with them", 100 * s.change); more = t; }
         ImGui::TextDisabled("%d %s%s", (s.size[0] - 1) * (s.size[1] - 1) * (s.size[2] - 1), s.wave ? "cubes" : "bricks", more.c_str());
         tooltip("They are smaller near the parts. The change is from a calculation with fewer bricks, and it says how much more of them would change");
-    } else if (graph.mat.stage != MaterialOptions::Build) ImGui::TextDisabled(model_ ? "Calculating..." : "Add a core or a coil. The regions with inequalities are only in 2D");
+    } else if (graph.mat.stage != MaterialOptions::Build) ImGui::TextDisabled(model_ ? "Calculating..." : "Only parts count here: add one in the step 1. Shapes that are written, such as x^2 + y^2 < 1, are only in 2D and in the films of Smoke");
     ImGui::PopTextWrapPos();
 }
 
@@ -839,7 +852,7 @@ void UI::solidResults(const Expression& e, float width) {
             result("Air at " + celsius(q.indoors) + t, "Mean temperature of the air inside, and its limits");
             std::snprintf(t, sizeof t, "Changes %.3g times each hour,  mean speed %.2g m/s", q.breathes / q.room * 3600, q.breeze);
             result(t, "How many times all its air is replaced by the one that enters. For a bedroom, 4 to 10 is fresh, and less than 0.5 is stale");
-            result("Enters " + withUnit(q.breathes, "m\xC2\xB3/s", 3) + " in " + withUnit(q.room, "m\xC2\xB3", 3), "Through all its openings");
+            result("Enters " + volume(q.breathes) + "/s in " + volume(q.room), "Through all its openings");
             if (q.age >= 1e6) result("Its air is never replaced", "It has no openings, or nothing enters through them");
             else if (q.age > 0) {
                 result("Age of its air " + lasting(q.age), ("Mean time since the air of each place entered. With all the air well mixed it would be " + lasting(q.room / q.breathes) + ". If it is less, the clean air pushes the old one out, or some also mixes through the openings. If it is much more, a part of what enters leaves without cleaning the rest").c_str());
@@ -854,7 +867,7 @@ void UI::solidResults(const Expression& e, float width) {
             }
             if (const double size = glm::length(q.force); size > 1e-4 * glm::length(s.force)) result("Force " + withUnit(size, "N", 3) + "  " + parts(q.force, "N", 0.01 * size), "Of the pressure and the friction of the air, along x, y and z");
         }
-        if (q.blows != 0) result("Blows " + withUnit(q.blows, "m\xC2\xB3/s", 3) + " at " + withUnit(q.pressure, "Pa", 3), "The air that crosses it, and the static pressure that it has to make");
+        if (q.blows != 0) result("Blows " + volume(q.blows) + "/s" + " at " + withUnit(q.pressure, "Pa", 3), "The air that crosses it, and the static pressure that it has to make");
         ImGui::Dummy({1, 4 * scale_});
         return;
     }
@@ -904,7 +917,9 @@ void UI::solidLabels() {
     const auto written = [&](double v, int digits) { return what == SolidSolution::Age ? lasting(v) : what == SolidSolution::Heat ? celsius(v) : withUnit(v, what == SolidSolution::Pressure ? "Pa" : s.air ? "m/s" : s.wave ? "V/m" : what == SolidSolution::Current ? "A/m\xC2\xB2" : "T", digits); };
     const std::string title = what == SolidSolution::Age ? "Age of the air" : what == SolidSolution::Pressure ? "Pressure of the air" : s.air && what == SolidSolution::Field ? "Speed of the air" : s.wave ? "Electric field |E|" : what == SolidSolution::Heat ? "Temperature" : what == SolidSolution::Current ? "Induced currents |J|" : "Magnetic field |B|";
     materialGraph();
-    legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : title, false, written(solidScale_.low, 3), written((solidScale_.low + solidScale_.high) / 2, 3), written(solidScale_.high, 3));
+    // Without anything colder than the air outside, half of the colors would never be seen
+    const double middle = (solidScale_.low + solidScale_.high) / 2, least = p->movie ? p->movie->least(what) : s.least(what), from = solidScale_.colors == GasView::Heat && least > middle - 0.04 * (solidScale_.high - middle) ? middle : solidScale_.low;
+    legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : title, false, written(from, 3), written((from + solidScale_.high) / 2, 3), written(solidScale_.high, 3), solidScale_.colors, from == middle ? 0.5 : 0);
     const ImGuiIO& io = ImGui::GetIO();
     glm::dvec3 place;
     if (!graph.mat.look.slice || io.WantCaptureMouse || dragging_ || drawingCut_ || io.MousePos.x < area_.x || !onPlane(graph.mat.look, place)) return;

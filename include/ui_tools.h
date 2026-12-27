@@ -9,7 +9,17 @@
 
 inline ImVec4 vec(glm::vec3 c, float alpha = 1) { return {c.r, c.g, c.b, alpha}; }
 inline ImU32 color(glm::vec3 c, float alpha = 1) { return ImGui::GetColorU32(vec(c, alpha)); }
-inline void tooltip(const char* text) { if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) ImGui::SetTooltip("%s", text); }
+// In several lines when it is long. Also over a button that cannot be used, to know why
+inline void tooltip(const char* text) {
+    if (!*text || !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) return;
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 25);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+// The name of a row of the options, in gray. With the mouse over it, what it is for: see help.h. In ui_windows.cpp
+void rowName(const char* panel, const char* name);
 
 // Blue for negative values, red for positive ones, and gray in the middle. In ui_simulation.cpp
 glm::vec3 signedColor(double part);

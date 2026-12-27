@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The two integrals give the same number.
+# How to check: Both integrals should be 50.27. The curl is 2 everywhere, and the area of the ellipse is 8 pi.
 2D
 color=0 : F(x,y) = (x^2 - y, x + y^3)
 color=1 width=4 : C = (4cos(t), 2sin(t))

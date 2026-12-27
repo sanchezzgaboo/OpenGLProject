@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Largest and smallest value of a function in a disk, with everything inside of it. The minimum is inside, where the gradient is zero and lambda is 0. The maximums are at the border, where the curve of the same value touches the circle. With = in place of <= only the circle counts, and the minimum moves to it.
+# How to check: The smallest value should be -1/4 at (1/2, 0), and the largest one 9/4 at x = -1/2 of the border.
 2D view=0,0,4,1
 color=0 : x^2 + y^2 <= 1
 color=1 : lagrange(x^2 + 2y^2 - x, x^2 + y^2 <= 1)

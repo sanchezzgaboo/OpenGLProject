@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # A current in the focus of a parabola. All the wave goes to one side.
+# How to check: Power of the currents and Goes away must be equal: the metal does not take any.
 Materials study=3 frequency=6e9
 color=0 at_of=copper : y^2/24 - 6.5 < x < y^2/24 - 6 {|y| < 12}
 color=1 current=0.01 : x^2 + y^2 < 0.04

@@ -28,6 +28,7 @@ struct MaterialOptions {
     int show = 0;                                // strength of the field, the other one of each study, or nothing
     bool lines = true, moving = false;
     int detail = 1;                              // 0: quick, 2: fine
+    bool draft = false;                          // of the film: larger bricks than Quick, to see soon if the idea is good
     std::string depth, frequency, outsideX, outsideY, air, cooling;
     // Waves. The one that arrives (V/m, and its direction in degrees), and if E is in the plane
     std::string arrives, direction;              // of the air: the wind, in m/s
@@ -50,6 +51,10 @@ struct MaterialOptions {
     enum Stage { Build, Elements, Field, Circuit };       // Circuit: only in 3D, see design.h
     int stage = Field;
     bool space = false;                          // in 3D
+    std::string cutAt;                           // z of the plane that is seen in 2D
+    double cut = 0;                              // calculated from it
+    std::string scale;                           // of the colors of the air: the value of the last one. Empty: it is chosen
+    double top = 0;                              // calculated from it, or 0
     bool painted = true, open = true;            // the parts have the color of the field, and they are cut by the plane
     FieldOptions look = [] { FieldOptions f; f.plane = 0; f.lines = true; return f; }();
     // The air has one study, Smoke, and two ways to calculate it. FemProblem::Gas is a film with the complete equations, see gas_room.h. FemProblem::Air is

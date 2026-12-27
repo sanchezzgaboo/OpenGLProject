@@ -119,6 +119,7 @@ FieldLimits limitsOf(const std::vector<FieldRequest>& requests);
 struct FieldScale {
     double low = 0, high = 0;                    // in teslas
     bool linear = false;                         // without logarithms
+    int colors = -1;                             // the ones of a film of the air (GasView::Show), or -1: see strengthColor
     double part(double strength) const;          // its place in the colors, from 0 to 1
     // all: the limits of the range of the sliders, or null. moving: something is changing with the mouse. True while the colors change
     bool follow(const FieldPicture& picture, const FieldLimits* all, bool moving, double seconds);

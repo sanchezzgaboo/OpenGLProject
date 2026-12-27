@@ -138,7 +138,7 @@ void UI::fieldPanel(float width) {
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", text); ImGui::SameLine(pad + 62 * scale_); };
+    const auto label = [&](const char* text) { if (*text) row_ = text; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); rowName("Wires", text); ImGui::SameLine(pad + 62 * scale_); };
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
     lookRows(o, width, 62 * scale_);
     cutPanel(width);
@@ -147,7 +147,7 @@ void UI::fieldPanel(float width) {
     static const char* const units[] = {"m", "cm", "mm"};
     for (int i = 0; i < 3; i++) {
         if (i) ImGui::SameLine(0, 2 * scale_);
-        if (choice(units[i], o.unit == i, "Length of 1 in the graph")) o.unit = i;
+        if (choice(units[i], o.unit == i, "How long 1 is in the drawing. A thing of 1 cm and one of 1 m do not have the same field, heat or wind")) o.unit = i;
     }
     ImGui::SameLine(0, 2 * gap);
     ImGui::TextDisabled("Radius");
@@ -190,7 +190,9 @@ void UI::wireRow(Expression& e, float width) {
         ImGui::SameLine(0, gap);
         ImGui::TextUnformatted("A");
         ImGui::SameLine(0, 2 * gap);
-        if (ImGui::Button("Reverse")) {
+        const bool turned = ImGui::Button("Reverse");
+        tooltip("The current goes the other way, and so does its field");
+        if (turned) {
             // - is removed when it is already of the whole formula
             std::string s = e.current;
             s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
@@ -208,7 +210,6 @@ void UI::wireRow(Expression& e, float width) {
             e.current = s == "1" ? "" : s;
             changed_ = true;
         }
-        tooltip("The current goes the other way");
     }
     ImGui::PopStyleVar();
     ImGui::SetCursorScreenPos({start.x, start.y + ImGui::GetFrameHeight() + 4 * scale_});

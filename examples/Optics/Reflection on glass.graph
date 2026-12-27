@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Part of the light that is reflected, against the angle in degrees. One polarization has an angle without reflection, the one of Brewster.
+# How to check: With n = 1.5, 4 % returns when the light arrives straight, and one of the curves is 0 at 56.3 degrees, the arctangent of n.
 2D view=47,0.48,1.25,95
 color=0 : n = 1.5 {1.1 <= n <= 4}
 color=1 hidden=1 : c(x) = cos(pi x/180)

@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Inverse, determinant, eigenvalues and products. B' is the conjugate transpose.
+# How to check: The determinant of A is 2 * 3 - 1 * 1 = 5, and the eigenvalues, 1.382 and 3.618, multiply to 5 and add up to 5.
 2D
 color=0 : A = [2, 1; 1, 3]
 color=1 : A^-1

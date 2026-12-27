@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The heat goes from the center to the whole cube. It is insulated, so it ends at the same temperature everywhere.
+# How to check: No heat leaves, so all the cube goes to the mean temperature, 8.6 degrees: the volume of the hot ball, over the volume of the cube, times 100.
 Equations dimensions=3 colors=1 time=3
 color=0 at_start0={x^2+y^2+z^2<0.3:100,0} at_leftedge=1 : u_t = k \nabla^2 u
 color=1 : k = 0.1 {0.02 <= k <= 0.5}

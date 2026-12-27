@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The function goes a little into the walls, where a ball could not be. In nm and eV.
+# How to check: The first level should be 0.298 eV. With walls of any height it would be 0.376.
 Quantum nano=1 low=-2 high=2 count=6
 color=0 : V(x) = {|x| < a/2: 0, U}
 color=1 : a = 1 {0.3 <= a <= 3}

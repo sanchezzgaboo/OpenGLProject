@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The same house with a heater of 1500 W and air of 10 degrees outside. The warm air goes up and stays under the ceiling, and it goes to the other room through the top of the door, while the cold one returns near the floor.
+# How to check: The air under the ceiling must be warmer than the one near the floor, and no place can be colder than the 10 degrees of outside.
 Materials study=4 space=1 unit=0 show=1 air=10 look_plane=0 look_slice=1 look_lines=1 look_at=1.5
 color=5 at_part=room at_of=brick at_w=9 at_h=2.8 at_depth=7 at_thick=0.15 : House
 color=6 at_part=block at_of=brick at_w=0.1 at_h=2.5 at_depth=6.7 at_x=0.5 : Inner wall

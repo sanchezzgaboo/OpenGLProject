@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Hot air of 1400 degrees weighs almost six times less than the one of the room, so it goes up and pulls cold air from the sides. The pot is not in the middle, so more heat escapes by one of its sides. In Heat you see what the pot does not catch.
+# How to check: The air leaves the burner at 0.3 m/s, and over it there is air at 1.7 m/s: it is its lightness that moves it, and not the burner. Look for it in Speed.
 Materials study=5 unit=1 detail=0 x0=-16 x1=16 y0=-5 y1=19 span=0.8 pace=12
 color=4 at_of=air at_hot=1400 at_speed=0.3 at_angle=90 : |x| < 1.5 {|y| < 0.4}
 color=0 at_of=steel at_hot=90 : -4 < x < 6 {7 < y < 12}

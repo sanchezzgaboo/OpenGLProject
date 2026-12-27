@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # With b/a = 3.6 and polyethylene it has 50 ohm.
+# How to check: Its impedance should be 50.6 ohm. The formula is 60 ln(b/a) / sqrt(2.3). The wave goes at 65.9 % of the speed of light, that is 1/sqrt(2.3).
 Materials study=1 unit=2
 color=0 : (x^2 + y^2) < 3.2^2
 color=1 at_of=plastic : x^2 + y^2 < 2.95^2

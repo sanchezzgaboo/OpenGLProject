@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The house with wind, and the colors are the age of the air: how long ago it entered. The stream between the windows is fresh, and the corners keep old air, with more dust and CO2. Move the windows with Z to find where they clean all the rooms.
+# How to check: The mean age of the air should be near the volume of the house divided by the air that enters each second, some tens of seconds. With one window closed it becomes many times older.
 Materials study=4 space=1 unit=0 show=3 arrives=V look_plane=1 look_slice=1 look_lines=1
 color=5 at_part=room at_of=brick at_w=9 at_h=2.8 at_depth=7 at_thick=0.15 : House
 color=6 at_part=block at_of=brick at_w=0.1 at_h=2.5 at_depth=6.7 at_x=0.5 : Inner wall

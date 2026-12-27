@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The drawing turns around the y axis. The field is also outside of the plates, so it has more capacitance than the simple formula.
+# How to check: It should have 4.44 pF. The simple formula, 6 e0 A/d, gives 4.17 pF, because it forgets the field that is outside of the plates. With a smaller d both are closer.
 Materials study=1 round=1 unit=2
 color=0 at_volts=10 : x < 5 {d/2 < y < d/2 + 0.3}
 color=1 at_volts=-10 : x < 5 {-d/2 - 0.3 < y < -d/2}

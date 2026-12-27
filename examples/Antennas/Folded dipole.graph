@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Its impedance is four times the one of a dipole.
+# How to check: Its resistance should be near 300 ohm, about four times the 72 ohm of the dipole, with the same gain.
 Antenna impedance=1
 color=0 : (0, 0, t) {-2.35 <= t <= 2.35}
 color=1 probe=1 : (0.15, 0, t) {-2.35 <= t <= 2.35}

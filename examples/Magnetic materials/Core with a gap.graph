@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Most of the energy is in the gap, although it is small. Move g: the inductance is almost 1/g.
+# How to check: The field in the gap should be 0.60 T. The formula mu_0 N I / g gives 0.63 T, because it forgets the iron and the field around the gap.
 Materials
 color=0 at_of=sheets : max(|x|, |y|) < 3
 color=1 at_of=air : max(|x|, |y|) < 2

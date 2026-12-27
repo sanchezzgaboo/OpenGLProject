@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The dashed curve is the formula, and the wide one is calculated.
+# How to check: Both curves are one over the other. At t = 5 the center is 0.0072, that is e^(-0.1 pi^2 5).
 Equations time=5
 color=0 at_start0=sin(pi~x) opacity=0.5 width=7 : u_t = k u_{xx}
 color=1 : k = 0.1 {0.01 <= k <= 1}

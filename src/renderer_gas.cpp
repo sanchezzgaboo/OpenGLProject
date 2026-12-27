@@ -132,7 +132,26 @@ void Renderer::drawGas(const View2D& view, const Viewport& v) {
     GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
 }
 
-void Renderer::drawCloud(const View3D& view, const glm::mat4& mvp, const Theme& t) {
+// The space is black inside, as the one of the plane. The parts and the smoke are drawn over it
+void Renderer::darkBox(const View3D& view, const glm::mat4& mvp) {
+    const glm::vec3 low = glm::vec3(gas->low / view.range), high = glm::vec3(gas->high / view.range);
+    std::vector<float> all;
+    for (int k = 0; k < 3; k++) for (const glm::vec3& at : {low, high}) for (const int m : {0, 1, 2, 1, 3, 2}) {
+        glm::vec3 p = at;
+        p[(k + 1) % 3] = (m & 1 ? high : low)[(k + 1) % 3]; p[(k + 2) % 3] = (m & 2 ? high : low)[(k + 2) % 3];
+        all.insert(all.end(), {p.x, p.y, p.z, 0, 0, 0, 1});
+    }
+    glUseProgram(basic_);
+    set(basic_, "u_MVP", mvp);
+    glBindVertexArray(lineVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, lineVbo_);
+    glBufferData(GL_ARRAY_BUFFER, all.size() * sizeof(float), all.data(), GL_STREAM_DRAW);
+    glDisable(GL_DEPTH_TEST);
+    GLCall(glDrawArrays(GL_TRIANGLES, 0, (int)(all.size() / 7)));
+    glEnable(GL_DEPTH_TEST);
+}
+
+void Renderer::drawCloud(const View3D& view, const glm::mat4& mvp) {
     const GasView& g = *gas;
     gasKind(false);
     const glm::vec3 low = glm::vec3(g.low / view.range), high = glm::vec3(g.high / view.range), eye = view.eye();
@@ -147,7 +166,7 @@ void Renderer::drawCloud(const View3D& view, const glm::mat4& mvp, const Theme& 
             // An edge is in front when one of its two faces is seen from outside
             const bool seen = (m & 1 ? eye[u] > high[u] : eye[u] < low[u]) || (m & 2 ? eye[w] > high[w] : eye[w] < low[w]);
             if (seen != front) continue;
-            for (const glm::vec3& p : {a, b}) lines.insert(lines.end(), {p.x, p.y, p.z, t.text.r, t.text.g, t.text.b, front ? 0.35f : 0.2f});
+            for (const glm::vec3& p : {a, b}) lines.insert(lines.end(), {p.x, p.y, p.z, 0.62f, 0.66f, 0.72f, front ? 0.45f : 0.3f});
         }
         glUseProgram(basic_);
         set(basic_, "u_MVP", mvp);
@@ -157,8 +176,10 @@ void Renderer::drawCloud(const View3D& view, const glm::mat4& mvp, const Theme& 
         GLCall(glDrawArrays(GL_LINES, 0, (int)(lines.size() / 7)));
     };
     edges(false);
-    if (!g.a) { edges(true); return; }
-    int a = gasOf(g, g.a, g.b && gasFrames_[0] == g.b ? 0 : g.b && gasFrames_[1] == g.b ? 1 : -1), b = g.b && g.b != g.a ? gasOf(g, g.b, a) : a;
+    if (!g.a && !(g.cover && (g.walls || g.cut))) { edges(true); return; }
+    int a = 0, b = 0;
+    if (g.a) { a = gasOf(g, g.a, g.b && gasFrames_[0] == g.b ? 0 : g.b && gasFrames_[1] == g.b ? 1 : -1); b = g.b && g.b != g.a ? gasOf(g, g.b, a) : a; }
+    static const GasFrame none;
     copyCover(g);
     const unsigned int p = gasCloud_;
     glUseProgram(p);
@@ -168,7 +189,9 @@ void Renderer::drawCloud(const View3D& view, const glm::mat4& mvp, const Theme& 
     glActiveTexture(GL_TEXTURE0);
     set(p, "u_inverse", glm::inverse(mvp)); set(p, "u_eye", eye); set(p, "u_low", low); set(p, "u_high", high); set(p, "u_size", glm::vec3(g.c[0], g.c[1], g.c[2]));
     set(p, "u_solid", g.cover ? 1.0f : 0.0f); set(p, "u_heats", g.heats ? 1.0f : 0.0f);
-    const GasFrame &fa = *g.a, &fb = g.b ? *g.b : *g.a;
+    const GasFrame &fa = g.a ? *g.a : none, &fb = g.b ? *g.b : fa;
+    set(p, "u_empty", g.a ? 0.0f : 1.0f); set(p, "u_walls", g.walls ? 1.0f : 0.0f); set(p, "u_ink", g.ink);
+    set(p, "u_look", g.cut ? 1.0f : 0.0f); set(p, "u_axis", g.axis); set(p, "u_at", (float)(g.place / view.range)); set(p, "u_open", g.open ? 1.0f : 0.0f);
     set(p, "u_scaleA", glm::vec3(fa.high[Smoke1], fa.high[Smoke2], fa.high[Smoke3])); set(p, "u_scaleB", glm::vec3(fb.high[Smoke1], fb.high[Smoke2], fb.high[Smoke3]));
     const int channel = channelOf(g.show);
     set(p, "u_scale", glm::vec2(fa.high[channel], fb.high[channel]));

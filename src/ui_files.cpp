@@ -1,12 +1,15 @@
 // The menus at the top, the files of the user and the examples, and the Help window
 #include "ui.h"
+#include "help.h"
 #include "ui_tools.h"
 
 #include "imgui_internal.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -23,6 +26,7 @@ static std::string written(const Graph& graph, Graph::Written what) {
 bool UI::modified() const {
     const Document& d = document();
     if (settled_ != document_) return false;                       // it has just been opened
+    if (graph.notes != d.notes) return true;
     if (d.example) return written(graph, Graph::Lines) != d.lines; // moving its sliders is not a change
     if (written(graph, Graph::Still) == d.saved) return false;
     return !d.path.empty() || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return !e.blank(); });
@@ -101,6 +105,7 @@ bool UI::openFilm(const std::string& path) {
     Document d;
     d.name = film->info.name;
     startDocument(d);
+    gas_.wanted = path; gas_.wantedFor.clear(); gas_.key.clear();
     return true;
 }
 
@@ -328,7 +333,9 @@ void UI::menus() {
     if (!visible) return;
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("New", "Ctrl+N")) start(Todo::New);
+        tooltip("An empty graph. It asks first if this one is not saved");
         if (ImGui::MenuItem("Open...", "Ctrl+O")) start(Todo::Open);
+        tooltip("A .graph file. You can also drop it over the window");
         if (ImGui::BeginMenu("Open recent", !recent_.empty())) {
             const std::vector<std::string> all = recent_;
             for (const std::string& path : all) {
@@ -344,6 +351,7 @@ void UI::menus() {
         ImGui::Separator();
         if (ImGui::MenuItem("Save", "Ctrl+S")) save(false);
         if (ImGui::MenuItem("Save as...", "Ctrl+Shift+S")) save(true);
+        tooltip("Another file with all of this: the lines, the view, the options and the notes");
         ImGui::Separator();
         if (ImGui::MenuItem("Exit")) start(Todo::Quit);
         ImGui::EndMenu();
@@ -354,32 +362,42 @@ void UI::menus() {
         ImGui::Separator();
         if (ImGui::MenuItem("Add a line", "Enter")) addLine();
         if (ImGui::MenuItem("Clear all the lines")) replaceAll({""});
+        tooltip("Ctrl+Z brings them back");
         ImGui::Separator();
         if (ImGui::MenuItem("Settings...", "Ctrl+,")) settingsOpen = true;
+        tooltip("Themes, colors, size of the text, grids, numbers, sliders and the mouse");
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
         static const char* const modes[] = {"2D graph", "3D graph", "Magnetic field of wires", "Equations in time", "Antennas", "Materials (finite elements)", "Quantum particle", "Transmission line"};
-        for (const int m : {Flat, Space, Equations, Magnetic, Antennas, Materials, Quantum, Cable}) if (ImGui::MenuItem(modes[m], nullptr, mode() == m)) setMode(m);
+        for (const int m : {Flat, Space, Equations, Magnetic, Antennas, Materials, Quantum, Cable}) {
+            static const char* const about[] = {"Curves, regions, points and equations with x and y", "Surfaces z = f(x, y), equations with x, y and z, curves and vectors in space", "The magnetic field of wires, loops and coils with currents, in 2D and in 3D",
+                "Something that changes with time: springs, circuits, heat, waves, or your own equations", "Wires with a radio frequency: impedance, gain and field", "Pieces of a material in 2D and 3D: magnets, transformers, heat, waves in glass, wind and smoke",
+                "The levels of a potential, atoms, and packets that cross barriers", "Pulses and waves in a cable, with its load and its echoes"};
+            if (ImGui::MenuItem(modes[m], nullptr, mode() == m)) setMode(m);
+            tooltip(about[m]);
+        }
         ImGui::Separator();
-        const auto option = [&](const char* name, bool& value, const char* keys = nullptr) { if (ImGui::MenuItem(name, keys, value)) { value = !value; saveSettings_ = true; } };
-        option("Mesh of the calculation", settings.mesh, "Ctrl+M");
-        if (graph.is3D) { option("Floor grid", settings.floorGrid); option("Box", settings.box); option("Axes", settings.axes3D); option("Numbers", settings.numbers3D); option("Lines on the surfaces", settings.surfaceLines); }
-        else { option("Large grid", settings.majorGrid); option("Small grid", settings.minorGrid); option("Axes", settings.axes); option("Numbers", settings.numbers); option("Points of interest", settings.points); }
+        const auto option = [&](const char* name, bool& value, const char* help, const char* keys = nullptr) { if (ImGui::MenuItem(name, keys, value)) { value = !value; saveSettings_ = true; } tooltip(help); };
+        option("Mesh of the calculation", settings.mesh, "The triangles or the bricks where a simulation calculates. Smaller ones are more exact and slower", "Ctrl+M");
+        if (graph.is3D) { option("Floor grid", settings.floorGrid, "The grid of the plane z = 0"); option("Box", settings.box, "The box around the drawing"); option("Axes", settings.axes3D, "The arrows of x, y and z"); option("Numbers", settings.numbers3D, "The numbers of the axes"); option("Lines on the surfaces", settings.surfaceLines, "Lines of constant x and of constant y, to see the shape better"); }
+        else { option("Large grid", settings.majorGrid, "The lines that have a number"); option("Small grid", settings.minorGrid, "The lines between two numbers"); option("Axes", settings.axes, "The lines x = 0 and y = 0"); option("Numbers", settings.numbers, "The numbers of the grid"); option("Points of interest", settings.points, "Zeros, maximums, minimums and crossings of the selected line. Put the mouse over one to see its values, and click it to keep them"); }
         ImGui::Separator();
         if (ImGui::MenuItem("Zoom in")) zoom(0.8);
         if (ImGui::MenuItem("Zoom out")) zoom(1.25);
         if (ImGui::MenuItem("Back to the start")) resetView();
+        tooltip("Everything that is drawn, in the middle of the window");
         ImGui::Separator();
         if (ImGui::BeginMenu("Windows")) {
-            option("Expressions", settings.showList);
-            option("Simulation", settings.showOptions);
-            option("Graph of the cuts", settings.showCuts);
-            option("Graph in time", settings.showTime);
-            option("Circuit of a transformer", settings.showCircuit);
-            option("Performance", settings.performance, "Ctrl+P");
-            option("Scale of colors", settings.showLegend);
-            option("Buttons of the view", settings.showButtons);
+            option("Expressions", settings.showList, "The list where you write");
+            option("Simulation", settings.showOptions, "The options and the results of a simulation. It is only seen in Simulate");
+            option("Graph of the cuts", settings.showCuts, "Values along the lines that you draw over a field");
+            option("Graph in time", settings.showTime, "Values of the parts while time passes: temperatures, currents or voltages");
+            option("Circuit of a transformer", settings.showCircuit, "Its resistances, inductances and losses, with a drawing. It appears when there is a core with coils");
+            option("Performance", settings.performance, "How long each part of the drawing takes", "Ctrl+P");
+            option("Scale of colors", settings.showLegend, "What value each color of a field has");
+            option("Buttons of the view", settings.showButtons, "The ones at the right side: zoom, start, settings and notes");
+            option("About this graph", settings.showNotes, "What the graph shows and how to check it, when its file has notes. All the examples have them");
             ImGui::Separator();
             if (ImGui::MenuItem("Restore the layout")) restoreLayout();
             tooltip("Drag the title of a window to move it. At the borders of the screen, or over another window, it joins them");
@@ -417,7 +435,17 @@ void UI::menus() {
     }
     if (ImGui::BeginMenu("Help")) {
         if (ImGui::MenuItem("What you can write", "F1")) { helpOpen = true; helpPage_ = 0; }
+        tooltip("Everything that a line can have, with examples. It has a search");
         if (ImGui::MenuItem("Mouse and keyboard")) { helpOpen = true; helpPage_ = -1; }
+        tooltip("How to move, turn and zoom, and all the shortcuts");
+        if (ImGui::MenuItem("How to check a result")) { helpOpen = true; helpPage_ = -3; }
+        tooltip("Is it right? Ways to know it, for any simulation");
+        ImGui::Separator();
+        if (ImGui::MenuItem(graph.notes.empty() ? "Write notes about this graph" : "About this graph", nullptr, settings.showNotes && !graph.notes.empty())) {
+            settings.showNotes = graph.notes.empty() || !settings.showNotes; saveSettings_ = true;
+            writing_ = graph.notes.empty();
+        }
+        tooltip("They are saved in the file, and they are seen when it is opened");
         ImGui::Separator();
         if (ImGui::MenuItem("About")) { helpOpen = true; helpPage_ = -2; }
         ImGui::EndMenu();
@@ -459,6 +487,55 @@ void UI::menus() {
     ImGui::EndMainMenuBar();
 }
 
+// ------------------------------------------------------------------ The notes of the graph
+
+// What it shows, and how to know if it is right. They are the lines with # of its file
+void UI::notesWindow() {
+    if (graph.notes.empty() && !writing_) return;
+    if (!settings.showNotes || area_.width < 420 * scale_) { writing_ = false; return; }
+    const float margin = 12 * scale_, pad = 12 * scale_, width = std::min(350 * scale_, area_.width * 0.45f), wrap = width - 2 * pad, line = ImGui::GetTextLineHeight(), gap = 7 * scale_;
+    static const std::string CHECK = "How to check:";
+    std::vector<std::string> parts;
+    std::istringstream all(graph.notes);
+    for (std::string part; std::getline(all, part);) if (!part.empty()) {
+        if (part.rfind(CHECK, 0) == 0) { parts.push_back(CHECK); part = part.substr(std::min(part.size(), CHECK.size() + 1)); }
+        parts.push_back(part);
+    }
+    float height = ImGui::GetFrameHeight() * 2 + 2 * pad + gap;
+    for (const std::string& part : parts) height += ImGui::CalcTextSize(part.c_str(), nullptr, false, wrap).y + (part == CHECK ? 0 : gap);
+    if (writing_) height = std::max(height, 14 * line);
+    height = std::clamp(height, 110 * scale_, std::max((bottomEdge() - area_.y) * 0.72f, 120 * scale_));
+    const float top = area_.y + margin + (settings.showList ? 0 : 40 * scale_);
+    if (!beginFloating("###notes", "About this graph", settings.showNotes, {area_.x + margin, top + height}, {width, height})) { ImGui::End(); return; }
+    ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + pad * 0.7f});
+    const float room = ImGui::GetContentRegionAvail().x - pad, buttons = ImGui::GetFrameHeight() + pad;
+    if (writing_) {
+        static char text[12000];
+        std::snprintf(text, sizeof text, "%s", graph.notes.c_str());
+        if (ImGui::InputTextMultiline("##notes", text, sizeof text, {room, std::max(ImGui::GetContentRegionAvail().y - buttons, line * 3)}, ImGuiInputTextFlags_WordWrap)) graph.notes = text;
+        if (graph.notes.empty()) tooltip("What this graph shows. A paragraph that starts with How to check: has its own title");
+    } else {
+        ImGui::BeginChild("text", {room + pad * 0.5f, std::max(ImGui::GetContentRegionAvail().y - buttons, line * 2)});
+        ImGui::PushTextWrapPos(room);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
+        for (const std::string& part : parts) {
+            if (part == CHECK) { ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.palette[settings.accent])); ImGui::TextUnformatted("How to check it"); ImGui::PopStyleColor(); continue; }
+            ImGui::TextUnformatted(part.c_str());
+            ImGui::Dummy({1, gap});
+        }
+        ImGui::PopStyleVar();
+        ImGui::PopTextWrapPos();
+        ImGui::EndChild();
+    }
+    ImGui::SetCursorPosX(pad);
+    if (ImGui::Button(writing_ ? "Done" : "Write")) writing_ = !writing_;
+    tooltip(writing_ ? "It is saved with the graph" : "Change this text. It is saved in the file of the graph");
+    ImGui::SameLine();
+    if (ImGui::Button("More help")) { helpOpen = true; helpPage_ = graph.materials && graph.mat.airy() ? -4 : -3; }
+    tooltip("Ways to know if a result is right, and what each option does");
+    ImGui::End();
+}
+
 // ------------------------------------------------------------------ Help
 
 void UI::helpWindow() {
@@ -489,6 +566,16 @@ void UI::helpWindow() {
         {"Materials", {
             {"1 < x < 3 {0 < y < 2}", "A piece. Below it are its material and its current"}, {"x^2 + y^2 < 4", "Any region: a circle, a gear, y < sin(x) {|x| < 3}"}, {"A line below another one", "It is over the first one, so air can make a hole"},
             {"Round", "The shape turns around the y axis, for coils and pots. Only x > 0 is used"}, {"Turns", "A coil of many wires, without induced currents"}, {"(1, 2)", "The field at a point"}, {"Waves", "Light or radio waves of one frequency. A piece with a current is a source"}}},
+        {"Smoke, heat and air", {
+            {"x^2 + y^2 < 1", "Something solid in the way of the air. In 3D, without z it is as long as the space, and x^2 + y^2 + z^2 < 1 is a ball"}, {"Air, then Blows or At", "Air that moves or is hot. It has smoke with the color of its line"},
+            {"Heat", "Watts that appear in a piece. Its temperature is under its line, at the moment that you see"}, {"Film", "Every moment of the air. It is calculated once, saved, and then it plays"}, {"Final state", "How it ends after a long time, only in 3D. It is ready much sooner"},
+            {"2D cut and 3D", "In 2D everything is as long as you want along z, so the air can only go over or under it. In 3D it also goes around the sides: the whirls are weaker and the parts are colder"}, {"Seen as: Cut", "The same picture as in 2D, inside of the film in 3D. Use the same number in Colors to in both, and the same color is the same value"},
+            {"Draft", "A film with large bricks, in about a minute. When it is what you want, choose Quick, Normal or Fine"}}},
+        {"How to check a result", {
+            {"Change Detail", "Calculate it again with one step more. If the numbers almost do not change, the pieces of the calculation are small enough"}, {"Move the mouse over it", "You see the value of each place, in 2D and on the plane of colors in 3D"},
+            {"What enters, leaves", "At the end the watts of the parts are the ones that the air takes and what is radiated, and the air that enters a room is the one that leaves it"}, {"A case with a formula", "Write a shape that is in the books, such as a cylinder, a ball or a wire, and compare the number. A line such as y = f(x) can be drawn over a cut"},
+            {"The units", "Look at 1 unit first. A thing of 1 m and one of 1 cm do not have the same air, heat or field"}, {"2D against 3D", "They are not the same thing: see the page Smoke, heat and air. They agree in the middle of something that is very long"},
+            {"i, at the right side", "What the graph shows. In the examples, also the numbers that you should find"}}},
         {"Quantum particle", {
             {"V(x) = x^2/2", "The potential along a line. Outside of its limits there is a wall"}, {"V(x) = {|x| < 1: 0, 5}", "A well. The levels and their functions are drawn over it"}, {"V(x, y) = x^2 + 2y^2", "In a plane"},
             {"V(r) = -1/r", "An atom. Without this line it is the one of the nucleus"}, {"Click a level", "See only that state"}, {"Shift + click", "Add another state: they beat"}, {"In a plane, Packet", "The color is the phase. The curve at the right counts where it arrives"}, {"Packet", "A particle that moves, meets barriers and spreads"}}},
@@ -514,8 +601,21 @@ void UI::helpWindow() {
             {"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + P", "Speed, and use of the computer"}, {"Ctrl + N, O, S", "New, open and save"}, {"Ctrl + M", "Show the mesh of the calculation"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}}},
     };
     static const char* const ABOUT = "About";
-    const int count = (int)pages.size();
-    if (helpPage_ == -1) for (int i = 0; i < count; i++) if (std::string(pages[i].first) == "Mouse and keyboard") helpPage_ = i;
+    // All the functions and the options, as in their tooltips
+    static const auto whole = [&] {
+        auto all = pages;
+        Rows functions;
+        for (const FunctionHelp& h : functionHelps()) functions.push_back({h.example, h.text});
+        all.push_back({"Every function", functions});
+        for (const auto& [panel, name] : {std::pair<const char*, const char*>{"Materials", "Options: Materials"}, {"Smoke film", "Options: Films of smoke"}, {"Wires", "Options: Wires"}, {"Antennas", "Options: Antennas"}, {"Equations", "Options: Equations"}, {"Quantum", "Options: Quantum"}, {"Lines", "Options: Lines"}}) {
+            Rows rows;
+            for (const RowHelp& h : rowHelps()) if (!std::strcmp(h.panel, panel)) rows.push_back({h.row, h.text});
+            all.push_back({name, rows});
+        }
+        return all;
+    }();
+    const int count = (int)whole.size();
+    if (helpPage_ == -1 || helpPage_ < -2) for (int i = 0; i < count; i++) if (std::string(whole[i].first) == (helpPage_ == -1 ? "Mouse and keyboard" : helpPage_ == -3 ? "How to check a result" : "Smoke, heat and air")) { helpPage_ = i; helpSearch_[0] = 0; break; }
     if (helpPage_ < 0) helpPage_ = count;
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowSize({std::min(820 * scale_, screen.x - 20), std::min(480 * scale_, screen.y - 20)}, ImGuiCond_Appearing);
@@ -528,30 +628,48 @@ void UI::helpWindow() {
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) helpOpen = false;
     const float side = std::min(210 * scale_, ImGui::GetContentRegionAvail().x * 0.4f);
     ImGui::BeginChild("pages", {side, 0});
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##search", "Search", helpSearch_, sizeof helpSearch_);
+    if (!ImGui::IsItemActive()) tooltip("In all the pages. Such as bessel, wind or undo");
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, {0, 0.5f});
     for (int i = 0; i <= count; i++) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        ImGui::PushStyleColor(ImGuiCol_Button, helpPage_ == i ? vec(theme_.fieldHovered) : ImVec4(0, 0, 0, 0));
-        if (ImGui::Button(i < count ? pages[i].first : ABOUT, {-1, 0})) helpPage_ = i;
+        const bool here = helpPage_ == i && !helpSearch_[0];
+        ImGui::PushStyleColor(ImGuiCol_Button, here ? vec(theme_.fieldHovered) : ImVec4(0, 0, 0, 0));
+        if (ImGui::Button(i < count ? whole[i].first : ABOUT, {-1, 0})) { helpPage_ = i; helpSearch_[0] = 0; }
         ImGui::PopStyleColor();
-        if (helpPage_ == i) ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + 3 * scale_, p.y + ImGui::GetFrameHeight()}, color(theme_.palette[settings.accent]));
+        if (here) ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + 3 * scale_, p.y + ImGui::GetFrameHeight()}, color(theme_.palette[settings.accent]));
     }
     ImGui::PopStyleVar();
     ImGui::EndChild();
     ImGui::SameLine(0, 14 * scale_);
     ImGui::BeginChild("text", {0, 0});
     ImGui::PushTextWrapPos(0);
-    if (helpPage_ == count) {
+    const auto lower = [](std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; };
+    const std::string wanted = lower(helpSearch_);
+    const auto row = [&](const char* a, const char* b) {
+        ImGui::TableNextRow(0, 28 * scale_);
+        ImGui::TableNextColumn(); ImGui::PushTextWrapPos(0); ImGui::TextUnformatted(a); ImGui::PopTextWrapPos();
+        ImGui::TableNextColumn(); ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", b); ImGui::PopTextWrapPos();
+    };
+    if (!wanted.empty()) {
+        int found = 0;
+        for (const auto& [name, rows] : whole) {
+            Rows some;
+            for (const auto& r : rows) if (lower(std::string(r.first) + ' ' + r.second).find(wanted) != std::string::npos) some.push_back(r);
+            if (some.empty()) continue;
+            found += (int)some.size();
+            ImGui::SeparatorText(name);
+            if (ImGui::BeginTable(name, 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) { for (const auto& [a, b] : some) row(a, b); ImGui::EndTable(); }
+        }
+        if (!found) ImGui::TextDisabled("Nothing has this word. The page Every function has all that can be written.");
+    } else if (helpPage_ == count) {
         ImGui::TextUnformatted("OpenGL Grapher " GRAPHER_VERSION);
         ImGui::TextDisabled("Graphs in 2D and 3D, calculus, transforms, equations in time, magnetic fields, antennas and finite elements.");
         ImGui::Dummy({1, 8 * scale_});
         ImGui::TextDisabled("It is made with OpenGL, GLFW, Dear ImGui, GLM, Eigen and glad. The file THIRD_PARTY.txt has their licenses.");
     } else if (ImGui::BeginTable("rows", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) {
-        for (const auto& [a, b] : pages[helpPage_].second) {
-            ImGui::TableNextRow(0, 28 * scale_);
-            ImGui::TableNextColumn(); ImGui::PushTextWrapPos(0); ImGui::TextUnformatted(a); ImGui::PopTextWrapPos();
-            ImGui::TableNextColumn(); ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", b); ImGui::PopTextWrapPos();
-        }
+        for (const auto& [a, b] : whole[helpPage_].second) row(a, b);
         ImGui::EndTable();
     }
     ImGui::PopTextWrapPos();

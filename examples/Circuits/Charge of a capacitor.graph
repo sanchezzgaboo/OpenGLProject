@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # After R C seconds it has 63 % of the voltage.
+# How to check: With R = 1 and C = 1 it should have 3.16 V at t = 1, and 4.97 V at t = 5.
 Equations time=5
 color=0 at_start0=0 : v' = \frac{V - v}{R C}
 color=1 : V = 5 {1 <= V <= 12}

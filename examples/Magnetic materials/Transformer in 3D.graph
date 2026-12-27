@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The same parts of "Build a transformer", with their depth. The iron has the color of the field inside of it, and it is cut open by the plane. The corners outside have less, because the flux takes the short way.
+# How to check: The second coil should have a little less than half of the 17 V: 8.25 V. The coupling of the coils is 0.99.
 Materials frequency=60 space=1 look_at=p
 color=0 at_part=core at_shape=window at_w=6 at_h=6 at_leg=1.2 at_depth=2 : Core
 color=1 at_part=coil at_w=1.35 at_depth=2.15 at_thick=0.7 at_length=3.2 at_x=-2.4 at_winding=1 at_turns=200 at_feed=17 : Primary

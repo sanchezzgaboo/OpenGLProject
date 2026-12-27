@@ -1,6 +1,7 @@
 // The files: every example must open without errors, and saving a list and opening it again must give the same one
 #include "gas_room.h"
 #include "graph.h"
+#include "help.h"
 #include "solid.h"
 #include "tape.h"
 
@@ -36,6 +37,7 @@ int main(int argc, char** argv) {
         check(g.load(entry.path().u8string()), name + " opens");
         check(!g.notes.empty(), name + " has notes");
         check(!g.expressions.empty(), name + " has lines");
+        if (g.mat.study == FemProblem::Gas || g.mat.study == FemProblem::Air) check(g.notes.find("\nHow to check: ") != std::string::npos, name + " says how to check it");
         g.analyze();
         g.wait();
         g.analyze();
@@ -102,6 +104,34 @@ int main(int argc, char** argv) {
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
     for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+
+    // The examples of the tooltips of the functions can be written as they are. With some topics alone they are not repeated
+    if (files == 0 || files > 100) for (const FunctionHelp& h : functionHelps()) {
+        const std::string all = h.example;
+        const size_t equal = all.find(" = ");
+        // The ones as "abs(3 + 4j) = 5" say their result
+        const bool result = equal != std::string::npos && equal > 1 && all.find('(') < equal && all.find_first_of("xyz") > equal && all.compare(0, 2, "e^") != 0;
+        for (const bool space : {false, true}) {
+            Graph g;
+            g.is3D = space;
+            for (const std::string line : {"A = [2, 1; 1, 3]", "a = (1, 2, 0)", all.find("solve") == 0 ? "b = [3; 1]" : "b = (3, 1, 2)", "f(x) = x^2"}) g.add(line);
+            if (all.find('F') != std::string::npos) g.add("F(x, y, z) = (x, y, z)");
+            if (all.find("_C") != std::string::npos) g.add("C = (cos(t), sin(t), 0)");
+            if (all.find("_S") != std::string::npos) g.add("S = (sin(v)cos(u), sin(v)sin(u), cos(v)) {0 < u < 2pi, 0 < v < pi}");
+            const int at = g.add(result ? all.substr(0, equal) : all);
+            for (int turn = 0; turn < 6; turn++) {
+                g.analyze(); g.wait(); g.analyze();
+                if (g.expressions[at].missing.empty()) break;
+                const auto missing = g.expressions[at].missing;
+                for (const auto& name : missing) g.add(name == "F" ? "F(x, y, z) = (-y, x, z)" : name == "C" ? "C = (cos(t), sin(t), 0)" : name + " = 1");
+            }
+            const Expression& e = g.expressions[at];
+            if (!space && !e.error.empty()) continue;                    // it needs the space
+            check(e.error.empty(), std::string("the example of ") + h.keys + ": " + e.text + ": " + e.error);
+            break;
+        }
+    }
+    for (const RowHelp& h : rowHelps()) check(rowHelp(h.panel, h.row) == h.text, std::string(h.panel) + " has two texts for " + h.row);
 
     // Parts with their sizes, and straight cuts
     {

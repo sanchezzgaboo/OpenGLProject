@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "help.h"
 #include "ui_tools.h"
 
 #include "imgui.h"
@@ -339,7 +340,7 @@ void UI::frame(double seconds) {
     if (settings.mesh && graph.antenna && antennas_.now()) meshNodes(antennas_.now()->nodes);
     if (graph.antenna) antennaLabels();
     if (gas()) gasLabels(); else if (graph.materials) graph.mat.space ? solidLabels() : materialLabels();
-    gasProgress();
+    gasProgress(); gasCard(); busyNote();
     if (graph.quantum) quantumLabels();
     if (graph.wave) drawLine();
     if (graph.magnetic) fieldLabels();
@@ -349,6 +350,7 @@ void UI::frame(double seconds) {
     if (settings.showOptions && mode() >= Magnetic) optionsWindow();
     if (settings.showList) listWindow();
     toolbar();
+    notesWindow();
     if (settingsOpen) settingsWindow();
     if (helpOpen) helpWindow();
     performanceWindow();
@@ -365,6 +367,7 @@ void UI::panel(float width) {
     tooltip("Add an expression (Enter)");
     ImGui::SameLine();
     if (ImGui::Button("Functions")) ImGui::OpenPopup("functions");
+    tooltip("All the functions, in groups. Put the mouse over one to see what it does, and click it to write it");
     if (ImGui::IsItemClicked() || ImGui::IsItemDeactivated()) popupY_ = ImGui::GetItemRectMax().y + 4 * scale_;
     // Arrows that turn back and forward
     const float size = ImGui::GetFrameHeight();
@@ -507,6 +510,7 @@ void UI::functionGroups(bool menus) {
             const bool wide = !std::strcmp(name, "Longer names");
             if (column++ % (wide ? 3 : 6)) ImGui::SameLine(0, 5 * scale_);
             if (mathButton(item.latex, (wide ? 137 : 66) * scale_)) insert(item.keys);
+            if (const FunctionHelp* h = functionHelp(item.keys)) tooltip((std::string(h->text) + "\nExample:  " + h->example).c_str());
         }
         if (menus) ImGui::EndMenu();
     }
@@ -557,6 +561,10 @@ void UI::toolbar() {
         list->AddLine({m.x + dx * r * 0.6f, m.y + dy * r * 0.6f}, {m.x + dx * r * 1.15f, m.y + dy * r * 1.15f}, color(t.text), 3 * scale_);
     }
     list->AddCircle(m, r * 0.62f, color(t.text), 0, 2.6f * scale_);
+    if (!graph.notes.empty()) {
+        if (ImGui::Button("i", {size, size})) { settings.showNotes = !settings.showNotes; saveSettings_ = true; }
+        tooltip("About this graph: what it shows, and how to check it");
+    }
     ImGui::End();
     }
 

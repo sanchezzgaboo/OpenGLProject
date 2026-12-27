@@ -277,15 +277,17 @@ void UI::animationMenu(Expression& e) {
     ImGui::TextUnformatted("Speed");
     ImGui::SameLine(0, 24 * scale_);
     if (ImGui::Button("-", {30 * scale_, 0}) && now > 0) { e.speed = speeds[now - 1]; saveRequest_ = true; }
+    tooltip("Slower");
+    const float x = ImGui::GetItemRectMax().x, box = 58 * scale_;
     char text[32];
     std::snprintf(text, sizeof text, "%gx", e.speed);
-    const float x = ImGui::GetItemRectMax().x, box = 58 * scale_;
     ImGui::SameLine(0, 0);
     ImGui::SetCursorScreenPos({x + (box - ImGui::CalcTextSize(text).x) / 2, ImGui::GetCursorScreenPos().y});
     ImGui::TextUnformatted(text);
     ImGui::SameLine(0, 0);
     ImGui::SetCursorScreenPos({x + box, ImGui::GetCursorScreenPos().y});
     if (ImGui::Button("+", {30 * scale_, 0}) && now < last) { e.speed = speeds[now + 1]; saveRequest_ = true; }
+    tooltip("Faster");
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }

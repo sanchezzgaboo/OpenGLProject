@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The potential of Morse for hydrogen. The levels get closer to each other near the energy that breaks it. In nm and eV.
+# How to check: The first levels should be -4.482, -3.968, -3.486 and -3.035 eV. The potential of Morse has a formula, and it gives the same numbers.
 Quantum nano=1 mass=918.6 low=0.02 high=0.35 count=12
 color=0 : V(x) = D(1 - e^(-b(x - 0.074)))^2 - D
 color=1 : D = 4.75 {1 <= D <= 8}

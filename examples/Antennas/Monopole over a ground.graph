@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The ground works as the other half of a dipole.
+# How to check: Its resistance should be 36 ohm, half the one of the dipole, and its gain 5.15 dBi, that are 3 dB more.
 Antenna ground=1 pattern=0 field=2 range=15
 color=0 at_feed=0 : (0, 0, t) {0 <= t <= h}
 color=1 : h = 2.4 {0.5 <= h <= 4.9}

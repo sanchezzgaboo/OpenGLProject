@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # A house that was at 30 degrees when its two windows are opened, with air of 18 degrees outside and a little wind. The air is cold in some minutes, but the walls keep their heat for hours. Press play to see it.
+# How to check: After ten minutes the air should go from 30 to about 21.6 degrees, and the walls only to 29.7.
 Materials study=4 space=1 unit=0 show=1 air=18 arrives=1 evolves=1 span=600 look_plane=1 look_slice=1 look_lines=1
 color=5 at_part=room at_of=brick at_w=9 at_h=2.8 at_depth=7 at_thick=0.15 at_begins=30 : House
 color=6 at_part=block at_of=brick at_w=0.1 at_h=2.5 at_depth=6.7 at_x=0.5 at_begins=30 : Inner wall

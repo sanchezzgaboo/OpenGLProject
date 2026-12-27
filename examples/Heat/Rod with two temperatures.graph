@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # One end at 100 degrees and the other one at 20.
+# How to check: At the end the temperature is a straight line between both ends, so in the middle it is 60 degrees. With a larger k it arrives sooner.
 Equations time=20
 color=0 at_left=100 at_right=20 at_start0=20 : u_t = k u_{xx}
 color=1 : k = 0.02 {0.005 <= k <= 0.2}

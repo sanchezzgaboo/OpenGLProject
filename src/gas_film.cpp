@@ -296,6 +296,33 @@ int GasFilm::count() const { std::lock_guard<std::mutex> lock(mutex_); return (i
 double GasFilm::time(int k) const { std::lock_guard<std::mutex> lock(mutex_); return k >= 0 && k < (int)places_.size() ? places_[k].is.time : 0; }
 double GasFilm::bytes() const { std::lock_guard<std::mutex> lock(mutex_); return (double)end_; }
 
+double GasFilm::pace(const std::vector<Moment>& moments, size_t body, const glm::dvec3& way) {
+    // Only when the beginning is forgotten
+    const size_t from = moments.size() * 2 / 5;
+    if (moments.size() < from + 8) return 0;
+    double mean = 0, sway = 0, all = 0;
+    for (size_t k = from; k < moments.size(); k++) {
+        if (moments[k].force.size() <= body) return 0;
+        mean += glm::dot(moments[k].force[body], way) / double(moments.size() - from);
+        all += glm::length(moments[k].force[body]) / double(moments.size() - from);
+    }
+    for (size_t k = from; k < moments.size(); k++) sway += std::pow(glm::dot(moments[k].force[body], way) - mean, 2) / double(moments.size() - from);
+    sway = std::sqrt(sway);
+    if (!(sway > 0.03 * all)) return 0;
+    // When it goes up through its mean value, after it was clearly under it
+    std::vector<double> ups;
+    bool under = false;
+    for (size_t k = from + 1; k < moments.size(); k++) {
+        const double a = glm::dot(moments[k - 1].force[body], way) - mean, b = glm::dot(moments[k].force[body], way) - mean;
+        if (a < -0.4 * sway) under = true;
+        if (under && a < 0 && b >= 0) { ups.push_back(moments[k - 1].time + (moments[k].time - moments[k - 1].time) * a / (a - b)); under = false; }
+    }
+    if (ups.size() < 3) return 0;
+    const double period = (ups.back() - ups.front()) / double(ups.size() - 1);
+    for (size_t k = 1; k < ups.size(); k++) if (std::fabs(ups[k] - ups[k - 1] - period) > 0.25 * period) return 0;
+    return 1 / period;
+}
+
 std::vector<GasFilm::Moment> GasFilm::moments() const {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<Moment> out;

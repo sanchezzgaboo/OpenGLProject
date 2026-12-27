@@ -212,7 +212,9 @@ private:
     int gasOf(const GasView& g, const std::shared_ptr<const GasFrame>& frame, int other);     // which of both has it, after it is copied
     void copyCover(const GasView& g);
     void drawGas(const View2D& view, const Viewport& v);
-    void drawCloud(const View3D& view, const glm::mat4& mvp, const Theme& t);
+    bool brickWalls() const { return gas && gas->c[2] > 1 && gas->cover && gas->walls; }     // the solids of a film are drawn from its bricks
+    void darkBox(const View3D& view, const glm::mat4& mvp);
+    void drawCloud(const View3D& view, const glm::mat4& mvp);
     void drawSheetMesh(const Sheet& sheet, const glm::mat4& mvp, const Theme& t);
     void copyMesh(Traced& t, const PatchMesh& mesh);
     void createMesh(int size);

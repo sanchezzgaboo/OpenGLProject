@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # A sphere that does not let the field go in. At its side the field is 1.5 times larger.
+# How to check: It is a ball, because the drawing turns around the y axis. Inside there is no field, and at its side the field should be 1.5 times the one of far away: about 15 mT with 10 mT.
 Materials round=1 outsidey=0.01
 color=0 at_of=superconductor : x^2 + y^2 < 1
 color=1 : (1.001, 0)

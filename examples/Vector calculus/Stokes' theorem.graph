@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The flux of the curl only depends on the border.
+# How to check: Both integrals should be 25.13. The curl is 2 upwards, and the area of the circle is 4 pi.
 3D
 color=0 : F(x,y,z) = (-y, x, z)
 color=1 opacity=0.4 : S = (u cos(v), u sin(v), 4 - u^2) {0 < u < 2, 0 < v < 2pi}

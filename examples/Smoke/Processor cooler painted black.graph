@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The fins of the cooler without a fan, painted black. Hot bodies also lose heat as light that is not seen. Shiny aluminium almost does not (E = 0.09), and any paint does (E = 0.9). It is about 15 of the 65 W, because most of the fins only see other fins. With a fan it does not matter.
+# How to check: The processor should be about 89 degrees over the room, 12 less than without the paint, and about 15 of the 65 W leave as light.
 Materials study=4 space=1 unit=1 show=1 look_plane=0 look_slice=1 look_lines=1
 color=5 at_part=sink at_of=aluminium at_w=8 at_h=4 at_depth=8 at_leg=0.5 at_fins=14 at_thick=0.1 at_axis=x at_emissivity=E : Heat sink
 color=2 at_part=block at_of=silicon at_w=3 at_h=0.2 at_depth=3 at_y=-2.1 at_watts=P : Processor

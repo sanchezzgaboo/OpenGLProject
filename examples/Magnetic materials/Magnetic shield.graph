@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # A field of 1 mT comes from the left. The iron takes it, and little goes inside.
+# How to check: With 1 mT outside there should be 3 uT inside, about 330 times less.
 Materials outsidex=0.001
 color=0 at_of=sheets : x^2 + y^2 < 4
 color=1 at_of=air : x^2 + y^2 < (2 - d)^2

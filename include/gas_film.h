@@ -64,6 +64,7 @@ public:
     double bytes() const;
     struct Moment { double time = 0; std::vector<glm::dvec3> force; std::vector<GasHeat> heat; };
     std::vector<Moment> moments() const;         // what each picture says about the solids
+    static double pace(const std::vector<Moment>& moments, size_t body, const glm::dvec3& way);     // how many times each second its force goes and returns, or 0 without a rhythm
     bool finished() const { return count() > info.frames; }
     std::shared_ptr<GasFrame> read(int k) const;
     bool add(const GasFrame& frame);             // false when the disk is full

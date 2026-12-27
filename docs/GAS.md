@@ -15,7 +15,9 @@ The look comes from the projects of Sebastian Lague, [Fluid-Sim](https://github.
 1. **Simulate**, **Materials**, **Smoke**. An inequality such as `x^2 + y^2 < 1` is a solid. In 3D the parts with sizes work too, and also inequalities with `z`.
 2. Choose the **Wind**, or give a piece of **air** something to do: a speed, a temperature, smoke or a burst.
 3. Look at the line under **Calculate**: it says how long it takes and how much memory it needs. **Detail** and **Time** change it.
-4. Press **Calculate**. Nothing is calculated before that.
+4. Press **Calculate**, in the options or in the card that is over the black space. Nothing is calculated before that. **Only a draft** in the card makes a film with large bricks first, in about a minute, to see if the idea is good.
+
+The examples say in **About this graph** what to look at and which number should come out. [How to check a result](GUIDE.md#how-to-check-a-result) has the ways to do it with your own.
 
 | Option | What it is |
 |---|---|
@@ -28,7 +30,8 @@ The look comes from the projects of Sebastian Lague, [Fluid-Sim](https://github.
 | Smoke | Lines that enter with the wind: of all the colors, of two, or white |
 | Time | How many seconds, and how many pictures. Between two pictures the smoke is moved with the air, so it is smooth |
 | Sound | **Slower** is the usual one, see the limits |
-| Detail | 320, 640 or 1120 bricks along the longest side. In 3D 0.26, 0.9 or 2.6 millions in all |
+| Detail | **Quick**, **Normal** and **Fine**: 320, 640 or 1120 bricks along the longest side. In 3D 0.26, 0.9 or 2.6 millions in all. **Draft** has 160, and 65 thousand in 3D |
+| Cut at | In 2D, where the plane goes through the parts. The line under it says which ones it does not touch |
 
 A piece of **air** has: **Blows** and its angle, **At** a temperature (over 700 degrees it glows), **Smoke** from 0 to 1 with the color of its line, and **Bursts with**, how many times the pressure of the air it has at the beginning. With **Heat** it is as a heater, in watts. A solid can have its **Heat** in watts, be **Fixed at** a temperature or start at one (**Starts at**), and it has its **Emissivity**. A **Fan** has its speed, and the pressure that stops it (**Up to**).
 
@@ -70,6 +73,10 @@ The film is played in a loop, and it can be dragged with its bar. **Show** has s
 | Pressure | Red over the one outside, blue under it |
 | Shocks | Where the density changes, as in a schlieren photograph: shock waves, sound, hot air |
 
+In 3D, **Seen as** has two ways to see it. **Cut** is a plane, with the same colors as a film in 2D, and the value under the mouse. **Cloud** is all the volume, with light and shadow.
+
+**Colors to** is the value of the last color of the scale. If it is empty, each film uses its own largest value, so the same color is not the same number in two films. Write the same one in both to compare them.
+
 In 2D the value under the mouse is written, and under the bar there is a graph with the force on each solid. **Films** has the list of all the ones that are saved, to open the graph that made each one or to delete it. They are in `%LOCALAPPDATA%\OpenGL Grapher\Films`, and one of the examples has from 30 to 170 MB. The program finds a film again when its graph is opened. If you change something that changes the result, it is another film, and the old one stays.
 
 ## The method
@@ -94,7 +101,7 @@ In 2D the value under the mouse is written, and under the bar there is a graph w
 
 ## What it is compared with
 
-`tests_gas` tests the method, and `tests_smoke` the walls, the files and the stops.
+`tests_gas` tests the method, and `tests_smoke` the walls, the files and the stops. `tests_smoke "a film.film"` writes the numbers of a film that is saved: the temperature of each solid, the heat that it gives, the force on it and how many times each second it goes up and down.
 
 | Case | Compared with | Difference |
 |---|---|---|
@@ -130,7 +137,9 @@ The cylinder in the channel has only 12 and 16 bricks across. The force across i
 
 - **The sound is slower.** A step cannot be longer than the time that sound needs to cross a brick, so a wind of 1 m/s would need 343 times more steps than what it moves. With slow air the program uses a sound that is six times faster than the wind. The smoke is almost the same one, and the differences of density in **Shocks** are larger than the real ones. **Real** uses the real sound, and it takes longer. With bursts and fast air it is always the real one.
 - **The open sides keep the pressure of outside**, as the jet of a wind tunnel without walls. A solid that pushes the air down turns all the jet: in the example of the wing the wind leaves 19 degrees lower, and its lift divided by the air that crosses the space gives the same 19 degrees. In the open sky it would turn less. For a wing alone leave ten times its length above and below, with more **Detail**.
-- **2D is not a cut of 3D.** In a plane the whirls join and become larger, and in the space they break into smaller ones. The force on a cylinder in 2D is larger than the real one.
+- **2D is not a cut of 3D.** In a plane the whirls join and become larger, and in the space they break into smaller ones. The force on a cylinder in 2D is larger than the real one. [The guide](GUIDE.md#the-same-thing-in-2d-and-in-3d) compares three examples in both.
+- **A shape that is written without z has no end** in 3D, such as `x^2 + y^2 < 1`. The space has then only a part of it, as deep as 0.8 times its size, and nothing crosses its two sides. Its force is the one of that part. For a ball write also `z^2`.
+- **The film in 3D only keeps how fast the air goes, and not to where**, because it would be three times larger. So **Speed** in a cut has no threads.
 - **Turbulence**: there is no model for the whirls that are smaller than a brick. The method itself stops them, which is known as an implicit large eddy simulation. With a large number of Reynolds the large whirls are good, and the friction with the walls is not.
 - **Fire** is only hot air. Nothing burns, so a flame does not make its own heat.
 - **The air is always the same gas**, with the same specific heat. Over Mach 5 or 2000 degrees the real one breaks its molecules.

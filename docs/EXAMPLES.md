@@ -1,0 +1,410 @@
+# All the examples
+
+<!-- Written by docs/make.py. Do not change it here: change the lines with # of the file of the example and run it again -->
+
+There are 236. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
+
+[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
+
+## Antennas
+
+- **Folded dipole**. Its impedance is four times the one of a dipole.
+  - *How to check it*: Its resistance should be near 300 ohm, about four times the 72 ohm of the dipole, with the same gain.
+- **Formula of a dipole pattern**. The pattern that the books give, in spherical coordinates. L is measured in waves.
+- **Half-wave dipole**. Move L to find where the reactance is zero.
+  - *How to check it*: Its impedance should be near 72 ohm, almost without reactance, and its gain 2.14 dBi. The books have 73 ohm and 2.15 dBi.
+- **Helix for 2.45 GHz**. It radiates along its axis.
+- **Loop of one wave**. It radiates to the front and to the back.
+- **Monopole over a ground**. The ground works as the other half of a dipole.
+  - *How to check it*: Its resistance should be 36 ohm, half the one of the dipole, and its gain 5.15 dBi, that are 3 dB more.
+- **Small loop of copper**. It loses most of the power in its own resistance.
+- **Two dipoles with a phase**. a turns the direction of the waves.
+  - *How to check it*: With the phase a = 0 the wave is equal at both sides.
+- **Yagi of three elements**. Only one is fed. The others reflect and direct.
+
+## Calculus
+
+- **Area with rectangles**. The sum of the rectangles gets close to the integral when n grows.
+- **Integrals and derivatives**. Under each line there is its exact result, when it exists.
+- **Tangent line**. Drag a. The slope of the line is the derivative there.
+- **Taylor series**. Raise N: the polynomial follows sin(x) farther from zero.
+
+## Circuits
+
+- **Buck converter**. A switch is on during a part D of each period. The voltage v goes to D V. Time in ms, L in mH and C in mF.
+- **Buck converter with a diode**. With a diode in place of the lower switch the current cannot go back. Raise R: the current reaches 0 in each period, and v is more than D V. Time in ms, f in kHz, L in mH, C in mF.
+- **Buck converter, formula and equations**. The wide lines are the formula of the inverse Laplace transform. The thin ones solve the differential equations. Time in ms, f in kHz, L in mH, C in mF.
+- **Buck converter, inverse Laplace transform**. The voltage of the load Z(s) when the switch turns on, and D V. Change Z(s) to try another load, such as R + M s. In seconds, Hz, H and F.
+- **Charge of a capacitor**. After R C seconds it has 63 % of the voltage.
+  - *How to check it*: With R = 1 and C = 1 it should have 3.16 V at t = 1, and 4.97 V at t = 5.
+- **Frequency response of a filter**. Decibels against the logarithm of the angular frequency. A small R gives a peak.
+  - *How to check it*: With R = 0.5 the curve should have 6 dB at x = 0, where the angular frequency is 1: there |H| is 1/(R C w) = 2.
+- **Rectifier with a capacitor**. The capacitor holds the voltage between the peaks. A larger C gives a smaller ripple. Time in ms and C in mF.
+- **Response of an RLC circuit**. To a step, and the dashed one to an impulse. Try R = 0.
+- **Three-phase voltages**. They add zero at any time.
+
+## Complex numbers
+
+- **Complex plane**. An ellipse and a disk written with |z|.
+- **Magnitude of a function**. |sin(z)| is not limited by 1 in the complex plane.
+- **Residues and a contour**. The integral around the circle changes when a pole gets inside of it.
+
+## Dynamical systems
+
+- **Epidemic**. S can be infected, I are infected and R are recovered. b is how fast it spreads.
+- **Foxes and rabbits**. The foxes grow after the rabbits.
+- **Lorenz attractor**. It never repeats. With p below 24 it stops at a point.
+- **Van der Pol oscillator**. From any start it ends in the same cycle.
+
+## Electric fields
+
+More about it: [the method and its tests](FEM.md).
+
+- **Capacitor of two disks**. The drawing turns around the y axis. The field is also outside of the plates, so it has more capacitance than the simple formula.
+  - *How to check it*: It should have 4.44 pF. The simple formula, 6 e0 A/d, gives 4.17 pF, because it forgets the field that is outside of the plates. With a smaller d both are closer.
+- **Coaxial cable**. With b/a = 3.6 and polyethylene it has 50 ohm.
+  - *How to check it*: Its impedance should be 50.6 ohm. The formula is 60 ln(b/a) / sqrt(2.3). The wave goes at 65.9 % of the speed of light, that is 1/sqrt(2.3).
+- **Point against a plane**. The field is largest at the point: this is why the spark starts there. r is its radius.
+- **Three wires of a line**. The voltages of a line of three phases at one moment, over the ground. Move t.
+- **Track of a circuit board**. A track over a ground plane is a line: w is its width. With 1.7 mm it has 50 ohm.
+  - *How to check it*: With 1.7 mm its impedance should be 49.8 ohm, and the wave goes at 55 % of the speed of light.
+
+## Electromagnetic waves
+
+More about it: [the method and its tests](FEM.md).
+
+- **Crystal of rods**. Rods of alumina at the same distance. Some frequencies cannot go through: it is a mirror without metal. Move f, in GHz.
+- **Dipole and a metal plate**. The plate returns the wave that would go behind, so there is more of it at the front. It works best when the plate is at a quarter of a wave.
+- **Dipole in 3D**. Two metal rods with a source between them, of half a wave together. The impedance of the source is near 73 ohm, and the wave goes away to the sides and not along the rods. Change f, in GHz: the current is easy to send only when the rods have the correct length.
+  - *How to check it*: Its directivity should be about 1.67. The one of a very thin dipole of half a wave is 1.64.
+- **Drop of water**. An index of 9: inside, the wave is nine times shorter, and at some frequencies it stays there. Move f, in GHz.
+- **Fiber of glass**. A strip of glass keeps the wave inside, because it reflects at its borders. n is its index.
+- **Lens of glass**. A flat wave becomes a small point. n is the index of the lens, and with more of it the point is nearer.
+- **Loop antenna in 3D**. A coil of one turn with a current that changes 5e8 times in each second. It sends the same wave in all the directions of its plane, and nothing along its axis.
+  - *How to check it*: Its directivity should be about 1.48. The one of a very small loop is 1.5.
+- **Metal cylinder**. The shadow behind it is never complete. Change the frequency f, in GHz.
+- **Parabolic reflector**. A current in the focus of a parabola. All the wave goes to one side.
+  - *How to check it*: Power of the currents and Goes away must be equal: the metal does not take any.
+- **Prism**. Glass turns the wave, as Snell says. a is the direction where it arrives.
+- **Two slits**. A wall of metal with two holes. d is the distance between them, in waves of 3 cm. The curve around has the power in each direction.
+  - *How to check it*: The first dark direction should be near 11 degrees, and the next bright one near 22, where d sin(angle) is one wave.
+- **Two sources with a phase**. Two currents at half a wave. a is the phase of the second one, in degrees, and it turns the beam without moving anything.
+  - *How to check it*: Power of the currents and Goes away must be equal.
+- **Wave against a block of glass**. A flat wave arrives from the left. Inside of the glass it is slower, so its waves are shorter, and some of it returns.
+- **Waveguide**. Two plates of metal, 2 cm apart, with E along z. Under 7.5 GHz the wave cannot travel between them: move f.
+  - *How to check it*: Between two plates at 2 cm, a wave needs more than c/(2 * 2 cm) = 7.49 GHz. At 10 GHz the distance between two equal places is 45 mm, and not the 30 mm of a wave outside.
+
+## Fourier
+
+- **Arguments of a series**. The phase of each coefficient of a square wave.
+- **Magnitudes of a series**. The spectrum of a square wave.
+- **Series of a square wave**. The coefficients c(n) are integrals. Raise N to add terms.
+- **Series with any period**. A sawtooth of period T.
+- **Square wave with four terms**. The first terms of the series, written one by one.
+- **Transform and its inverse**. g is the same as f.
+- **Transform of a cosine**. Two deltas, at -a and a.
+- **Transform of a pulse**. And the pulse again, from only the frequencies between -W and W.
+
+## Functions
+
+- **Circle and heart**. Any equation with x and y is drawn, although y is not alone.
+- **Colors and styles**. C and D are colors that change with the place. The menu of each line chooses them.
+- **Curves with jumps**. The jumps are not joined by a line.
+- **Parabola with sliders**. Move a, b and c to see what each one does.
+- **Parametric curves**. A point that depends on t. The last one can be dragged.
+- **Pieces and limits**. Conditions between { }: for a function with pieces, for a part of a curve and for the limits of a slider.
+- **Polar curves**. r and theta. Move a to change the petals.
+- **Regions**. Inequalities are filled. With < or > their border is dashed.
+- **Your own function**. f is used by the other lines.
+
+## Heat
+
+- **Against its exact solution**. The dashed curve is the formula, and the wide one is calculated.
+  - *How to check it*: Both curves are one over the other. At t = 5 the center is 0.0072, that is e^(-0.1 pi^2 5).
+- **Block cut by a plane**. Move h to see the temperature in another plane.
+- **Coil that becomes hot**. A coil of copper with a core of iron, from the moment when its current starts. The copper becomes hot first, and the iron follows it.
+- **Cube that cools**. A hot cube whose faces are at zero degrees. The corners are the first ones to cool.
+  - *How to check it*: At t = 2 the center should be at 46 degrees. The exact solution, a sum of cosines, gives 46.07.
+- **Cube with a hot core**. The heat goes from the center to the whole cube. It is insulated, so it ends at the same temperature everywhere.
+  - *How to check it*: No heat leaves, so all the cube goes to the mean temperature, 8.6 degrees: the volume of the hot ball, over the volume of the cube, times 100.
+- **Cube with two heaters**. s is the heat that they give, and the faces are at zero degrees. In the end nothing changes.
+- **Heat sink in 3D**. A chip under a base of aluminium with fins. The cooling of the air is the value of the box of above: with a fan it is between 25 and 100.
+- **Heat sink that warms up in 3D**. The chip is switched on at t = 0. Its heat first goes up through the base, and then along the fins. The graph has the mean temperature of each part.
+- **Heat sink with fins**. A chip gives P watts. The fins have more surface to lose them. h is the cooling of the air.
+- **Inductor that becomes hot in 3D**. The wire has resistance and the core has losses. The heat goes through the iron, and the air takes it from all the surfaces.
+- **Insulated rod**. No heat goes out, so the area does not change.
+  - *How to check it*: No heat leaves, so all the rod goes to the mean value, sqrt(pi)/6 = 0.295.
+- **Pipe heated by induction in 3D**. Nothing touches the pipe. The coil induces currents in it, and they make it hot. The coil becomes hot because of its own resistance.
+- **Plate with a hot disk**. The height and the color are the temperature.
+  - *How to check it*: No heat leaves, so all the plate goes to its mean temperature, 27.5 degrees.
+- **Rod with two temperatures**. One end at 100 degrees and the other one at 20.
+  - *How to check it*: At the end the temperature is a straight line between both ends, so in the middle it is 60 degrees. With a larger k it arrives sooner.
+- **Track that gets hot**. A thin track of copper of 35 um on a board. I is its current.
+- **Wire with insulation**. Under some thickness, d, the insulation makes the wire cooler, because it has more surface. The copper of a hot wire has more resistance.
+
+## Induced currents
+
+More about it: [the method and its tests](FEM.md).
+
+- **Coil that is switched on over a plate in 3D**. A voltage is connected to the coil at t = 0. The plate answers with currents that go against it, first under the wires, and then they spread and vanish.
+- **Copper against a moving field**. A field of 50 Hz tries to go through a pipe of copper. d is its wall. The field inside is smaller and late.
+- **Current that enters in a bar**. A constant current starts at t = 0 in a bar of copper of 2 cm, and returns in the other one. At first it is only at the surface, and it needs some milliseconds to use all the metal.
+- **Field that turns**. Three coils with currents that are 120 degrees apart, as in a motor of induction. The field at the center turns and is always equally strong.
+- **Induction heater**. A flat coil under a pan of steel. The drawing turns around the y axis. The heat of the pan is under its line.
+- **Plate with a hole in 3D**. Problem 7 of TEAM, that is used to compare programs with measurements: a coil over a thick plate of aluminium, whose hole is not in its center. The plate has four blocks that touch, so the currents go from one to the other, and around the hole.
+- **Ring that jumps in 3D**. The currents of the ring are against the ones of the coil, so the field pushes it up. With a lower frequency they are weaker and the push is smaller. The force is under the ring.
+- **Skin effect**. At a high frequency the current goes only near the surface, and the resistance is larger. The wire has a radius of 1 mm.
+  - *How to check it*: The resistance should be 10.79 mohm for each metre. The formula with Bessel functions gives the same, and it is 1.97 times the 5.49 of a constant current. The current stays in the first 0.3 mm.
+- **Two wires with a return**. The currents are in opposite directions, so they go to the sides that look at each other. In the plate there are currents too.
+
+## Laplace
+
+- **Poles in the complex plane**. The height is |F(s)|. The two peaks are the poles of a damped oscillation.
+- **Second order system**. d is the damping and w the natural frequency. Below 1 it goes over the final value.
+- **Transform and its inverse**. F(s) is written under its line, and g comes back to f for t > 0.
+
+## Linear algebra
+
+- **A matrix moves a curve**. A circle becomes an ellipse. Its area is multiplied by det(M).
+- **Matrices**. Inverse, determinant, eigenvalues and products. B' is the conjugate transpose.
+  - *How to check it*: The determinant of A is 2 * 3 - 1 * 1 = 5, and the eigenvalues, 1.382 and 3.618, multiply to 5 and add up to 5.
+
+## Magnetic materials
+
+More about it: [the method and its tests](FEM.md).
+
+- **Build a transformer**. Step 1 is what is built: a core of iron sheets and two coils. A dot is a wire whose current comes to you, and a cross one that goes away. Drag the parts, or write their sizes. Then go to the step 2 to see the mesh, and to the step 3 to see the field.
+- **Circuit of a mains transformer in 3D**. Write the core, the turns and the gauge of each wire, and the program finds the circuit: the resistance of the copper, the leakage, the inductance that magnetizes the core, its losses, and the voltage with and without load. The voltages are the largest ones of each turn: 170 V is 120 V of a wall.
+- **Coil of a converter**. A transistor connects 12 V to this coil 100000 times each second, during 5/12 of the time, and the load has 1 ohm. The voltage is a formula with t. With a small gap g the ferrite saturates, and the current has peaks.
+- **Converter transformer with foil in 3D**. A transformer of 50 kHz with a square voltage. The first coil is Litz wire and the second one is a sheet of copper in each turn, for a large current. A square current has also 150 kHz, 250 kHz and more, and they use less of the metal: the panel says how many times larger the resistance is. Change the thickness of the sheet with S: near 0.1 mm it loses the least, and more copper loses more.
+- **Core with a gap**. Most of the energy is in the gap, although it is small. Move g: the inductance is almost 1/g.
+  - *How to check it*: The field in the gap should be 0.60 T. The formula mu_0 N I / g gives 0.63 T, because it forgets the iron and the field around the gap.
+- **Design of an inductor in 3D**. With a larger gap the inductance is smaller, but the core saturates with a larger current. The graph is the inductance that is left over a constant current, as the makers of cores give it.
+- **Halbach array**. Each magnet is turned 90 degrees from the one before. The field is strong at one side and almost nothing at the other one.
+  - *How to check it*: The field at the same distance should be 442 mT under the magnets and 27 mT over them.
+- **Inductor of a converter in 3D**. The voltage of the coil changes as in a buck converter of 12 V to 4 V: 8 V during a part D of each period T, and -4 V during the rest. So the current goes up and down in straight lines, with the slope V / L.
+- **Inductor with a gap in 3D**. Almost all the energy is in the air of the gap. The cut goes up through the central leg: the field H is much larger in the gap, but B is almost the same. With a larger gap the inductance falls.
+- **Iron that saturates**. With more current the field stops growing, and the inductance goes down.
+- **Magnet and iron**. d is the distance. The force between them grows quickly when it is small.
+  - *How to check it*: The force of the magnet and the one of the iron must be equal and opposite: about 730 N for each metre.
+- **Magnet over a plate in 3D**. A block of neodymium that is attracted by a plate of steel. Change the distance d, and look at the force.
+- **Magnetic shield**. A field of 1 mT comes from the left. The iron takes it, and little goes inside.
+  - *How to check it*: With 1 mT outside there should be 3 uT inside, about 330 times less.
+- **Motor with two magnets**. A cut of a motor of direct current. The torque is under the rotor. a turns it, and the current changes its side as with brushes.
+- **Solenoid and plunger in 3D**. The coil pulls the bar of steel to its center. Move h and look at the force of the plunger: it is 0 when the bar is in the middle.
+- **Solenoid with a plunger**. The drawing turns around the y axis. The force pulls the iron into the coil: move p.
+- **Superconductor in a field**. A sphere that does not let the field go in. At its side the field is 1.5 times larger.
+  - *How to check it*: It is a ball, because the drawing turns around the y axis. Inside there is no field, and at its side the field should be 1.5 times the one of far away: about 15 mT with 10 mT.
+- **Toroid in 3D**. The field stays inside of the ring. The cut goes through it along x, and it is stronger near the hole, as Ampere's law says: B = mu N I / (2 pi r).
+- **Transformer**. The two coils cancel each other. What is left between them is the leakage field.
+- **Transformer in 3D**. The same parts of "Build a transformer", with their depth. The iron has the color of the field inside of it, and it is cut open by the plane. The corners outside have less, because the flux takes the short way.
+  - *How to check it*: The second coil should have a little less than half of the 17 V: 8.25 V. The coupling of the coils is 0.99.
+- **Transformer that is connected**. What happens at the first moments. The voltage is 0 when it is connected (a = -90), so the flux has to reach two times its usual value, the iron saturates, and the current is much larger than later. With a = 0 almost nothing happens.
+- **Transformer with a load**. The input is a voltage, and not a current. Change the load R: the second voltage falls a little, because of the leakage and of the wires.
+  - *How to check it*: With half the turns, the second coil should have a little less than half of the 17 V: 8.34 V. The current goes the other way, 0.42 A in and 0.83 A out.
+- **Transformer with Litz wire in 3D**. A transformer of a converter at 100 kHz. Its wires have many thin strands. Change them for one solid wire, AWG 18 with 1 strand, and look at how many times larger the resistance is than with a constant current.
+- **Two magnets**. a turns the second one. The force changes its direction, and there is also a torque.
+- **Wire that loses more with the frequency**. Three layers of a wire of 0.5 mm, without a core. At 100 kHz the coil loses 4 times more than with a constant current, almost all of it because each turn is in the field of the others. With 25 strands of 0.1 mm there is the same copper, and it almost does not happen.
+- **Wireless charger**. Two flat coils without iron between them, seen as a cut that turns around y. A capacitor in each one cancels its inductance. Move d and look at the efficiency.
+
+## Magnetism
+
+- **Current loop**. The strength of the field at (0, 0, 1) is under its line.
+  - *How to check it*: At (0, 0, 1) there should be 17.88 uT. The formula of a ring on its axis, mu_0 I a^2 / (2 (a^2 + z^2)^(3/2)), gives the same with 1 A, a = 3 cm and z = 1 cm.
+- **Formula of a current loop**. The vertical field calculated with its integral, in the 3D graph.
+- **Helmholtz coils**. With d = R the field in the middle is the most uniform.
+  - *How to check it*: With R = d = 2.5 cm and 100 A, the field in the middle should be 3.60 mT. The formula is (4/5)^(3/2) mu_0 I / R.
+- **Knot**. The current can follow any curve.
+- **Ring and its formula across it**. The calculated field of the ring along x, and the formula of the books with elliptic integrals as a dashed line. Both are together until the wire itself, where the formula has no end.
+  - *How to check it*: Under the cut, the largest difference with the formula should be less than 0.001 %.
+- **Ring and its formula along its axis**. On the axis of a ring the formula is short: mu_0 I a^2 / (2 (a^2 + z^2)^(3/2)). The 100 is because the drawing is in centimetres. The second cut is parallel to the axis, and it needs the elliptic integrals.
+  - *How to check it*: Under the cut, the largest difference with the formula should be less than 0.001 %. With 2 A the field at the center is 41.9 uT.
+- **Rotating field of a motor**. Three coils with currents at 120 degrees make a field that turns.
+- **Solenoid**. The field inside is almost constant.
+  - *How to check it*: The field at the center should be 346 uT. The formula of an endless one, mu_0 n I with 3 turns in each cm, gives 377 uT. This one is short, and the formula for its length gives 346.
+- **Three-phase cable**. The field turns, and outside it is small because the currents add zero.
+- **Toroid and Ampere's law**. The integral of B along the circle is the current that goes through it.
+  - *How to check it*: On the circle in the middle of the turns there should be 320 uT, that is mu_0 N I / (2 pi r) with N = 24, I = 2 A and r = 3 cm.
+- **Two parallel wires**. Change the direction of the second current with a.
+- **Whole field of two coils**. The strength in all the space, that can be seen through. With the same direction (I = 1) the field is uniform between them, and with opposite ones (I = -1) it is 0 in the center.
+  - *How to check it*: With I = 1 the largest value of the cut is 30.0 uT, in the center. Two times the formula of a ring on its axis, with a = 3 cm and z = 1.5 cm, gives the same.
+
+## Mechanics
+
+- **Damped oscillation**. Its decay is a and its frequency is b.
+- **Double pendulum**. A small change of the start gives another movement.
+- **Orbit of a planet**. v is the speed at the start, through the second value of y. With 1 it is a circle.
+- **Oscillator with a force**. Near w = 2 the force and the oscillator go together: resonance.
+- **Pendulum**. With a large angle, and with friction b.
+- **Period of a pendulum**. It is 2 pi only for small angles.
+- **Projectile with air**. The dashed curve has no air. b is the friction.
+- **Two joined springs**. The energy goes from one mass to the other one and comes back.
+
+## Optics
+
+- **Airy disk**. The image of a star in a telescope: a round hole gives a disk with rings.
+- **Diffraction grating**. With more slits, N, the lines are narrower. This is why a grating separates the colors.
+- **Gaussian beam**. A laser beam is narrowest at its waist, w. A narrower waist opens more.
+- **Interference of two slits**. The curve is the light on the screen, and the band under it is what is seen. d is the distance of the slits and w their width, in waves.
+- **Light through two slits**. The wave of the left goes through a wall with two holes. s is the wall and the edges, which absorb.
+- **Pulse of light into glass**. A part comes back at x = 0, upside down, and the other one is slower.
+- **Reflection on glass**. Part of the light that is reflected, against the angle in degrees. One polarization has an angle without reflection, the one of Brewster.
+  - *How to check it*: With n = 1.5, 4 % returns when the light arrives straight, and one of the curves is 0 at 56.3 degrees, the arctangent of n.
+- **Snell's law**. A ray goes from a medium with index n to another one with index m. When m < n, a large angle a reflects all of it.
+- **Thin lens**. Drag the sliders: f is the focal length, d the distance of the object and h its height. The image is where the rays cross.
+  - *How to check it*: With f = 3 and d = 6.5 the rays should cross at 5.57, because 1/d + 1/q = 1/f.
+
+## Probability
+
+- **Binomial and normal**. The probability of k heads in n coins, and the normal curve that it follows.
+- **Normal distribution**. 68 % of the values are at less than one s from m.
+
+## Quantum mechanics
+
+- **Atom with a screen**. Other charges hide the nucleus from far away. With a small a, there are no states inside: their energies are over 0.
+- **Barrier in a plane**. The packet has about the energy of the barrier, and arrives at an angle. A part goes through and the other one returns, as in a mirror.
+- **Harmonic oscillator**. The state n, over its energy. The parabola is the potential.
+- **Hydrogen that sends light**. A mixture of 1s and 2p. The charge moves from side to side, as in an antenna, and that is the light of 121.6 nm. In nm, eV and fs.
+  - *How to check it*: The levels should be -13.606 eV for 1s and -3.401 for 2s and 2p, that is -13.606/n^2. They beat every 405 as. Light goes 121.5 nm in that time, and that is the wave that the atom sends.
+- **Levels of a crystal**. Ten equal wells. The levels are together in groups of ten: the bands, with empty spaces between them.
+- **Levels of an oscillator**. The energies are 1/2, 3/2, 5/2... Move k: a stronger spring separates them. Click a level to see it alone.
+  - *How to check it*: With k = 1 the levels should be 0.5, 1.5, 2.5 and so on: (n + 1/2) sqrt(k).
+- **Molecule that vibrates**. The potential of Morse for hydrogen. The levels get closer to each other near the energy that breaks it. In nm and eV.
+  - *How to check it*: The first levels should be -4.482, -3.968, -3.486 and -3.035 eV. The potential of Morse has a formula, and it gives the same numbers.
+- **Orbital of hydrogen**. Where the electron of the state 3d is with more probability. A smaller c shows more of it.
+- **Orbitals of hydrogen**. Click a state, and choose its direction. Red and blue are the two signs of the function.
+- **Packet against a barrier**. A part goes through, although its energy is smaller than the barrier.
+- **Packet in a ring**. It goes around the ring in both directions, and its two parts meet at the other side. V is the depth of the ring.
+- **Packet in an oscillator**. With this width it does not spread, and it moves as a ball with a spring. Change the width: it breathes.
+- **Particle in a box**. The wave function, and dashed the probability. It has n - 1 places where the particle never is.
+- **Particle that meets an atom**. A small round hill of potential sends it in all the directions, with circles that are waves. Move U: when it is negative, the hill is a hole.
+- **Ring**. The particle goes around a ring. Click each state: except the first one, they come in pairs with the same energy.
+- **Room with the shape of a stadium**. A ball would move in it without any order. The states have no simple shape either.
+- **Step that reflects**. The packet has more energy than the step, and still a part of it returns.
+- **Tunnel through a barrier**. The packet has less energy than the barrier, and a part of it goes through. Look at the probability on the right of 0.
+  - *How to check it*: At the end about half of the packet should be at the right. The formula for only one energy gives 53 %, and the packet has many of them.
+- **Two barriers with a resonance**. Each barrier stops most of the packet, but with the energy of the level between them it goes through both. Move U.
+- **Two slits**. One particle goes through both slits and meets itself. The curve at the right counts where it arrives: there are places where it never does. Close one slit with d = 0.
+- **Two wells side by side**. The two first levels are almost equal. Their sum is a particle in one well, that goes to the other one and returns. Move d.
+- **Well of a laser**. An electron in gallium arsenide moves as if it had 0.067 of its mass, so a well of 10 nm already separates its levels.
+  - *How to check it*: The first level should be 0.034 eV. With walls of any height it would be 0.056, so the walls that are not infinite let the function go out a little.
+- **Well with walls of finite height**. The function goes a little into the walls, where a ball could not be. In nm and eV.
+  - *How to check it*: The first level should be 0.298 eV. With walls of any height it would be 0.376.
+
+## Signals
+
+- **Dirac delta**. Each delta is an arrow with its area.
+- **Discrete impulse and echo**. The convolution of a pulse with the response of a system.
+
+## Smoke
+
+More about it: [the film](GAS.md) and [the final state](FLOW.md).
+
+- **Chips that heat each other**. Three chips of 8 W on a board, and a fan that sends air over them. All give the same heat, but the air arrives at the last one already warm, so it is the hottest. In the film the solids become warm many times faster than the real ones. Choose Smoke or Speed to see why.
+  - *How to check it*: At the end the three chips have about 122, 135 and 145 degrees, from left to right. Each one is under its line, and the graph has all of them.
+- **Cooler with a fan in 3D**. A small cooler with a fan, as a film. The fins become warm from the processor, and the air takes that heat between them. Turn it with the mouse. The fins are thicker than the real ones, because a film in 3D has large bricks: for thin ones choose Final state.
+  - *How to check it*: At the end the heat sink has 76 degrees and gives 17.9 W to the air and 0.5 W as radiation. With what the processor gives, 19.3 of the 20 W leave, because it is still becoming a little warmer. Final state, that is another method, ends at 79 degrees.
+- **Cylinder in a smoke tunnel**. Lines of smoke in a wind of 0.4 m/s and a cylinder of 1 cm. Behind it the air turns to one side and to the other one, always at the same pace: the street of von Karman. It is why a wire sings in the wind. The force up and down of the graph has that same pace.
+  - *How to check it*: The options say that the force goes up and down about 9.2 times each second. Multiplied by the diameter and divided by the wind, 9.2 x 0.01 / 0.4, it is the number of Strouhal: 0.23. In books it is about 0.2 for any cylinder, from a wire to a chimney. Press 3D and calculate a draft: it should give almost the same.
+- **Dart**. A dart that flies at 17 m/s and arrives a little crooked, 8 degrees. Its heavy barrel puts the center of mass at the front, and the flights put the center of pressure at the back. So the air pushes its tail until it points forward, as in a weather vane.
+  - *How to check it*: The force of the air should be about 0.07 N across the dart, and it acts more than 4 cm behind the center of mass. A formula for the flights alone, as small wings, gives 0.056 N.
+- **Dart without flights**. The same dart without its flights. The force of the air is many times smaller, and it pushes almost at the center of mass. So the air does not turn it, and it arrives as crooked as it left the hand.
+  - *How to check it*: The force of the air should be about 20 times smaller than with flights, and it acts almost at the center of mass.
+- **Explosion next to a wall**. A ball of hot gas with 30 times the pressure of the air, over the ground. Its shock wave goes around the wall and comes back from the ground. Whirls grow in the border of the fire, because it is light and heavy air stops it (Rayleigh and Taylor). In Smoke its three colors show how it mixes.
+  - *How to check it*: The wave arrives at the wall after 1.6 ms, when the force of the graph jumps. It is 1.2 m from the border of the ball, and sound would need 3.5 ms: a shock wave is faster than sound while it is strong. Choose Shocks to see it.
+- **Fan that has to push between fins**. A real fan gives less air when it has to push: this one gives 3 m/s when nothing stops it, and none against B pascals. So the processor is hotter than with a fan that never slows down. The panel says how much air it still gives. Change N: with more fins there is more surface, and a part of the air goes around them.
+  - *How to check it*: The fan should give about 63 % of the air that it gives when nothing stops it, and the processor should be between 37 and 39 degrees over the room. With a larger B the fins stop it less. If nothing did, it would be about 33.
+- **Flame under a pot**. Hot air of 1400 degrees weighs almost six times less than the one of the room, so it goes up and pulls cold air from the sides. The pot is not in the middle, so more heat escapes by one of its sides. In Heat you see what the pot does not catch.
+  - *How to check it*: The air leaves the burner at 0.3 m/s, and over it there is air at 1.7 m/s: it is its lightness that moves it, and not the burner. Look for it in Speed.
+- **House that cools at night**. A house that was at 30 degrees when its two windows are opened, with air of 18 degrees outside and a little wind. The air is cold in some minutes, but the walls keep their heat for hours. Press play to see it.
+  - *How to check it*: After ten minutes the air should go from 30 to about 21.6 degrees, and the walls only to 29.7.
+- **House with a heater**. The same house with a heater of 1500 W and air of 10 degrees outside. The warm air goes up and stays under the ceiling, and it goes to the other room through the top of the door, while the cold one returns near the floor.
+  - *How to check it*: The air under the ceiling must be warmer than the one near the floor, and no place can be colder than the 10 degrees of outside.
+- **House with cross ventilation**. A house of two rooms with a window at each side, seen from above. The wind of 2 m/s enters by one window, goes through the door and leaves by the other one. Hide a window to close it, and see how the air changes much less often.
+  - *How to check it*: About 2.5 m3/s of air should go through the house. The formula of openings gives between 1.5 and 2.1, because it does not know that the jet goes from one window to the other without stopping. With one window hidden, much less than half should enter.
+- **House with insulated walls**. A room of brick with 10 cm of mineral wool inside of its walls, and a heater of only 500 W. The air is about 25 degrees over the outside. Hide the wool to see how much of that heat the bricks alone would lose. A wall of more layers is one room inside of another one.
+  - *How to check it*: The air should be about 25 degrees over the outside. The formula of a wall in layers, 1/U = 0.13 + 0.1/0.04 + 0.15/0.7 + 0.04, gives the same within 2 %.
+- **How fresh the air of a house is**. The house with wind, and the colors are the age of the air: how long ago it entered. The stream between the windows is fresh, and the corners keep old air, with more dust and CO2. Move the windows with Z to find where they clean all the rooms.
+  - *How to check it*: The mean age of the air should be near the volume of the house divided by the air that enters each second, some tens of seconds. With one window closed it becomes many times older.
+- **Iron over a flame**. A flame heats a bar of steel from below. The heat goes from the air to the steel, and through the steel to its ends, that are always colder. The hot gas follows the bar and leaves at its sides. Change the material to copper to see all of it with almost the same temperature.
+  - *How to check it*: At the end the bar has 234 degrees, from 229 in its coldest place to 240 in the hottest one, and it is still rising. Over the flame the air has 1100.
+- **Processor cooler painted black**. The fins of the cooler without a fan, painted black. Hot bodies also lose heat as light that is not seen. Shiny aluminium almost does not (E = 0.09), and any paint does (E = 0.9). It is about 15 of the 65 W, because most of the fins only see other fins. With a fan it does not matter.
+  - *How to check it*: The processor should be about 89 degrees over the room, 12 less than without the paint, and about 15 of the 65 W leave as light.
+- **Processor cooler with a fan**. The same fins and the same heat, with a fan that sends air between them. The fins are only the surface: what takes the heat away is new cold air next to it, all the time. Move V to change the speed of the fan.
+  - *How to check it*: Wait for the final result. The processor should be about 39 degrees over the room (20 °C), that are 0.59 degrees for each watt, and 101 without the fan. Under Results, the heat that the air takes must be the 65 W that the processor gives.
+- **Processor cooler without a fan**. A processor of 65 W under fins of aluminium, without a fan. The air only moves because the hot one goes up, so it is slow and it takes little heat. A real processor stops near 100 degrees. Compare it with the next example.
+  - *How to check it*: The processor should be about 101 degrees over the room (20 °C), and 39 in the example with a fan. The air goes up between the fins, and about 5 of the 65 W leave as light.
+- **Room heated by the sun**. A closed room of brick with a window of glass, in winter: 10 degrees outside. The light of the sun goes through the glass and heats the floor, and that heat cannot leave as light, so it stays. Move the sun with H and A, or hide the glass to open the window.
+  - *How to check it*: The air should be about 20 degrees over the outside with the glass, and 12 in a room without a window. The heat that leaves must be the one that the sun gives.
+- **Shock wave of a capsule**. A capsule that comes back from space, at 1000 m/s: three times the speed of sound. A shock wave stays in front of it, and the air behind it is hot and pushes a lot. It is round on purpose: with a sharp nose the wave would touch it, and with it the heat.
+  - *How to check it*: Choose Pressure and put the mouse at the front of the capsule. It is 1.05 MPa over the one outside, and the exact formula of Rayleigh for this speed gives 1.055. In Heat the same place has 524 degrees, and the formula gives 518.
+- **Smoke around a ball in 3D**. White smoke that goes up from something hot and finds a ball. Turn it with the mouse. The light comes from above, so the smoke has its own shadow. It takes some minutes, and it goes on while you do other things.
+  - *How to check it*: In Speed, the air goes up at 0.8 m/s, although it starts at 0.2: hot air at 300 degrees weighs half as much as the one of the room.
+- **Two colors that mix**. Two fans blow one against the other one, not at the same height, and next to each one there are threads of smoke of its color. The whirls turn and divide the threads until they are too thin to be seen: this is how everything mixes in the air.
+  - *How to check it*: The fans blow at 1.5 m/s, and at the end there is air at more than 6 m/s. It is not a mistake: in 2D the whirls join and become stronger, because they cannot break in the third direction. In a real room it does not happen.
+- **Warm air of a heater**. A cut of a house with a heater and 10 degrees outside, moment by moment. The warm air goes up and fills the first room from the ceiling down, until it can pass under the wall over the door to the other one. For how the house is after some hours, open it in 3D and choose Final state.
+  - *How to check it*: After a minute the hottest air has 16 degrees, 6 more than outside, and the walls only 0.2 more. They need hours: this is what Hours and Final state are for.
+- **Wind between two buildings**. Two towers of 40 and 25 m in a wind of 10 m/s. Between them and at their corners the wind is stronger, and behind them there are whirls that are as large as them. Speed shows only the air that is not as the wind. Whirls and Smoke are other ways to see the same film.
+  - *How to check it*: In Speed, the wind next to the corners is about 20 m/s, two times the one that arrives.
+- **Wing that stalls**. A wing of 10 cm in a wind of 3 m/s. With A = 5 the air follows its back. With 20 degrees it cannot, and the lift changes all the time: the wing stalls. All the wind turns down with it, as in the jet of a tunnel without walls. Change A and calculate another film.
+  - *How to check it*: With A = 20 the force up changes all the time between 0.30 and 0.64 N. With A = 5 its mean is 0.10 N, and the force along the wind is ten times smaller than with 20.
+
+## Special functions
+
+- **Bessel functions**. The vibration of a drum and the waves of a round cable use them.
+- **Legendre polynomials**. They are orthogonal between -1 and 1.
+
+## Surfaces
+
+- **Color by height**. C is a color that depends on z.
+- **Curves and surfaces with parameters**. A curve needs t, and a surface needs u and v.
+- **Cylindrical coordinates**. r, theta and z.
+- **Gyroid**. A surface that repeats in the three directions.
+- **Intersection of surfaces**. The curves where they cross are drawn.
+- **Ripples**. Move a to change how close they are.
+- **Saddle**. It goes up along x and down along y.
+- **Sphere and plane**. Equations with x, y and z.
+- **Spherical coordinates**. rho, theta and phi.
+- **Torus**. a is the radius of the tube.
+- **Your own function**. f(x, y) is used by the other line.
+
+## Transmission lines
+
+- **A step and its bounces**. The source has 10 ohm and is connected at t = 0. The voltage at the end goes up and down until all the bounces disappear, as in the fast signals of a circuit board.
+  - *How to check it*: The wave that starts has 3.3 * 50 / 60 = 2.75 V. The end first goes up to 5.24 V, that is 2.75 (1 + 950/1050), and at last it stays at 3.27 V.
+- **Capacitor at the end**. At the first moment a capacitor is as a short circuit, and later as an open one. So what returns changes its sign.
+- **Finding a fault**. A pulse goes along a cable that is damaged between 6 and 6.3 m. What returns, and when, says where the problem is. The end is well joined.
+  - *How to check it*: The pulse goes 6 m and returns at 0.66 times the speed of light, so its echo is seen 60.6 ns after it. It is upside down, because 15 ohm is less than 50.
+- **One stub**. A short piece of cable at the right place cancels what returns. Move d and s until the end of the curve is at the center of the chart. It happens when both are 0.301 m.
+- **Quarter of a wave**. A piece of line with a quarter of a wave joins 50 ohm with another resistance, R, when its impedance is sqrt(50 R). But only at one frequency: look at the sweep.
+  - *How to check it*: With R = 200 at 100 MHz, the source should see 50 ohm, and nothing returns.
+- **Slow change of impedance**. The impedance goes slowly from 50 ohm to R. It works from one frequency up to all the higher ones, and not only at one. Compare it with the quarter of a wave.
+- **Standing waves**. A cable of 50 ohm with another load, R. The part that returns is added to the one that goes, and the voltage has fixed places with large and small values. With R = 50 they disappear.
+  - *How to check it*: With R = 150 the SWR should be 150/50 = 3, and 25 % of the power returns: ((150 - 50)/(150 + 50))^2.
+
+## Vector calculus
+
+- **Divergence and curl**. With a = 1 the field turns, and with a = -1 it does not.
+- **Extremes inside a region**. Largest and smallest value of a function in a disk, with everything inside of it. The minimum is inside, where the gradient is zero and lambda is 0. The maximums are at the border, where the curve of the same value touches the circle. With = in place of <= only the circle counts, and the minimum moves to it.
+  - *How to check it*: The smallest value should be -1/4 at (1/2, 0), and the largest one 9/4 at x = -1/2 of the border.
+- **Field and curl in 3D**. The curl is the same in every place.
+- **Gauss's theorem**. The flux through the sphere is the integral of the divergence inside of it.
+  - *How to check it*: Both integrals should be 241.27, that is 12 pi 2^5 / 5.
+- **Gradient of a potential**. The electric field of two charges is perpendicular to the curves of equal potential.
+- **Green's theorem**. The two integrals give the same number.
+  - *How to check it*: Both integrals should be 50.27. The curl is 2 everywhere, and the area of the ellipse is 8 pi.
+- **Lagrange multipliers**. Largest and smallest value of x y on a circle.
+  - *How to check it*: The largest value should be 4, at (2, 2) and (-2, -2), and the smallest one -4. There the dashed curves only touch the circle.
+- **Lagrange on an intersection**. The highest and the lowest point of the curve where a cylinder and a plane meet: the function is z, with two restrictions. With a = 1 and b = 1 the function is x + y + z. On this plane it is 1 + y, so the extremes go to the sides although the height there is the same.
+  - *How to check it*: With a = 0 and b = 0 the highest point is z = 3, at x = -2, and the lowest one z = -1, at x = 2.
+- **Stokes' theorem**. The flux of the curl only depends on the border.
+  - *How to check it*: Both integrals should be 25.13. The curl is 2 upwards, and the area of the circle is 4 pi.
+
+## Waves
+
+- **Beats**. Two frequencies that are near sound as one that goes up and down.
+- **Membrane**. A drop on a square drum.
+- **Pulse in a cube**. A sound that starts near a corner. Red is more pressure and blue is less.
+- **Standing wave**. The sum of two waves that travel in opposite directions.
+- **String**. A pulse that divides in two and comes back upside down.
+- **Two sources**. Where the waves arrive together they add, and in other directions they cancel.

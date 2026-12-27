@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # A processor of 65 W under fins of aluminium, without a fan. The air only moves because the hot one goes up, so it is slow and it takes little heat. A real processor stops near 100 degrees. Compare it with the next example.
+# How to check: The processor should be about 101 degrees over the room (20 °C), and 39 in the example with a fan. The air goes up between the fins, and about 5 of the 65 W leave as light.
 Materials study=4 space=1 unit=1 show=1 look_plane=0 look_slice=1 look_lines=1
 color=5 at_part=sink at_of=aluminium at_w=8 at_h=4 at_depth=8 at_leg=0.5 at_fins=14 at_thick=0.1 at_axis=x : Heat sink
 color=2 at_part=block at_of=silicon at_w=3 at_h=0.2 at_depth=3 at_y=-2.1 at_watts=P : Processor

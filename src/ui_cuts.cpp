@@ -110,7 +110,7 @@ void UI::cutPanel(float width) {
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* t) { ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(pad + (graph.magnetic ? 62 : 72) * scale_); };
+    const auto label = [&](const char* t) { ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); rowName(graph.magnetic ? "Wires" : "Materials", t); ImGui::SameLine(pad + (graph.magnetic ? 62 : 72) * scale_); };
     label("Cut");
     const bool round = graph.materials && !graph.mat.space && graph.mat.round;
     for (int k = 0; k < (graph.is3D ? 3 : 2); k++) {
@@ -376,11 +376,11 @@ void UI::drawCuts() {
             if (!std::isfinite(v)) continue;
             double p;
             if (graph.magnetic) p = scale3D_.part(std::fabs(v));
-            else if (graph.mat.space) p = solidScale_.part(std::fabs(v));
+            else if (graph.mat.space) p = solidScale_.part(solidScale_.colors < 0 ? std::fabs(v) : v);
             else if (painting_ && graph.mat.show == 0 && painting_->high > painting_->low && !painting_->both) p = ((part ? std::fabs(v) : v) - painting_->low) / (painting_->high - painting_->low);
             else p = log ? std::log10(std::max(std::fabs(v), y0) / y0) / range : (std::fabs(v)) / std::max(std::fabs(y0), std::fabs(y1));
             const float left = px(across(cuts[k], (double)i / (SAMPLES - 1))), right = px(across(cuts[k], std::min(1.0, (i + 2.0) / (SAMPLES - 1))));
-            list->AddRectFilled({std::min(left, right), y}, {std::max(left, right) + 0.5f, y + strip}, color(strengthColor(std::clamp(p, 0.0, 1.0))));
+            list->AddRectFilled({std::min(left, right), y}, {std::max(left, right) + 0.5f, y + strip}, color(!graph.magnetic && graph.mat.space ? scaleColor(solidScale_, p) : strengthColor(std::clamp(p, 0.0, 1.0))));
         }
         if (cuts.size() > 1) list->AddCircleFilled({d.x + 7 * scale_, y + strip / 2}, 3 * scale_, color(colorOf(*cuts[k], t)));
     }

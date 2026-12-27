@@ -74,8 +74,8 @@ std::string MaterialOptions::text() const {
     std::ostringstream out;
     const auto whole = [&](const char* name, int v, int usual) { if (v != usual) out << name << '=' << v << ' '; };
     whole("study", study, normal.study); whole("round", round, normal.round); whole("unit", unit, normal.unit); whole("show", show, normal.show);
-    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("flat", flat, normal.flat); whole("evolves", evolves, normal.evolves); whole("plot", plot, normal.plot); whole("swirls", swirls, normal.swirls); whole("square", square, normal.square);
-    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}, {"span", span}, {"steps", steps}, {"otherspan", otherSpan}, {"othersteps", otherSteps}, {"hurry", hurry}, {"pulse", pulse}, {"x0", edges[0]}, {"x1", edges[1]}, {"y0", edges[2]}, {"y1", edges[3]}, {"z0", edges[4]}, {"z1", edges[5]}, {"rows", lineCount}, {"sticky", sticky}, {"pace", pace}, {"sun", sun}, {"high", high}, {"from", from}})
+    whole("lines", lines, normal.lines); whole("moving", moving, normal.moving); whole("detail", detail, normal.detail); whole("draft", draft, normal.draft); whole("flat", flat, normal.flat); whole("evolves", evolves, normal.evolves); whole("plot", plot, normal.plot); whole("swirls", swirls, normal.swirls); whole("square", square, normal.square);
+    for (auto [name, value] : {std::pair<const char*, std::string>{"depth", depth}, {"frequency", frequency}, {"outsidex", outsideX}, {"outsidey", outsideY}, {"air", air}, {"cooling", cooling}, {"arrives", arrives}, {"direction", direction}, {"cut", cutAt}, {"scale", scale}, {"span", span}, {"steps", steps}, {"otherspan", otherSpan}, {"othersteps", otherSteps}, {"hurry", hurry}, {"pulse", pulse}, {"x0", edges[0]}, {"x1", edges[1]}, {"y0", edges[2]}, {"y1", edges[3]}, {"z0", edges[4]}, {"z1", edges[5]}, {"rows", lineCount}, {"sticky", sticky}, {"pace", pace}, {"sun", sun}, {"high", high}, {"from", from}})
         if (value.find_first_not_of(' ') != std::string::npos) { std::replace(value.begin(), value.end(), ' ', '~'); out << name << '=' << value << ' '; }
     whole("sides", sides, normal.sides); whole("smoke", smoke, normal.smoke); whole("fast", fast, normal.fast);
     if (bright != normal.bright) out << "bright=" << bright << ' ';
@@ -107,6 +107,9 @@ void MaterialOptions::set(const std::string& name, const std::string& value) {
     else if (name == "lines") lines = whole != 0;
     else if (name == "moving") moving = whole != 0;
     else if (name == "detail") detail = std::clamp(whole, 0, 2);
+    else if (name == "draft") draft = whole != 0;
+    else if (name == "cut") cutAt = text;
+    else if (name == "scale") scale = text;
     else if (name == "depth") depth = text;
     else if (name == "frequency") frequency = text;
     else if (name == "outsidex") outsideX = text;

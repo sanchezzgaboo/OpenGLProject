@@ -27,5 +27,7 @@ struct GasRoom {
 GasRoom roomOf(const MaterialRequest& request, bool bricks);
 // All that changes the result. Not the colors of the drawing or what is shown
 std::string gasKey(const MaterialRequest& request);
+// Something in it is hot, so its temperatures are what matters
+bool gasHeats(const MaterialRequest& request);
 
 #endif // GAS_ROOM_H

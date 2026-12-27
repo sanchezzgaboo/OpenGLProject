@@ -159,6 +159,8 @@ std::string Graph::fitCoil(Expression& coil) {
 void Graph::analyzeParts(const std::function<double(const std::string&)>& number) {
     const auto written = [](const std::string& s) { return s.find_first_not_of(' ') != std::string::npos; };
     double depth = 0, blocks = 0;
+    mat.cut = written(mat.cutAt) ? number(mat.cutAt) : 0;
+    if (!std::isfinite(mat.cut)) mat.cut = 0;
     for (Expression& e : expressions) {
         e.part = nullptr; e.sections.clear();
         if (!e.isPart()) continue;
@@ -226,9 +228,14 @@ void Graph::analyzeParts(const std::function<double(const std::string&)>& number
         if (!wrong.empty()) { e.note = wrong; continue; }
         e.part = std::make_shared<BuildPart>(p);
         const bool round = mat.round && mat.study != FemProblem::Wave;
-        if (!mat.space || !round) e.sections = sectionOf(p, round && !mat.space);
+        if (!mat.space || !round) {
+            BuildPart seen = p;
+            if (!mat.space && !round) seen.at.z -= mat.cut;
+            e.sections = sectionOf(seen, round && !mat.space);
+        }
         if (!mat.space && e.note.empty()) {
-            if (e.sections.empty()) e.note = p.kind == BuildPart::Coil && p.around == BuildPart::Ring ? "Its turns are not cut by this plane. Use the axis z, or 3D" : p.kind == BuildPart::Coil && p.axis == 2 ? "Its turns are in this plane, so they are only seen in 3D" : "The plane z = 0 does not cut it. It is seen in 3D";
+            if (e.sections.empty()) e.note = p.kind == BuildPart::Coil && p.around == BuildPart::Ring ? "Its turns are not cut by this plane. Use the axis z, or 3D" : p.kind == BuildPart::Coil && p.axis == 2 ? "Its turns are in this plane, so they are only seen in 3D" : "The cut does not go through it, so in 2D it is not there. Write another z in Cut at, or see it in 3D";
+            else if (p.kind == BuildPart::Sink && p.axis == 0 && !round && e.sections.size() == 1) e.note = "The cut goes between two fins, so in 2D it is only a plate. The air passes between them in 3D";
             else if (round && p.kind == BuildPart::Coil && p.axis != 1) e.note = "In a round drawing its axis must be y";
         }
         if (e.visible && p.kind == BuildPart::Core && p.shape != BuildPart::Pot) depth = std::max(depth, p.depth);
@@ -287,6 +294,7 @@ void Graph::analyzePieces(const std::function<double(const std::string&)>& numbe
     mat.outside = {option(mat.outsideX, 0, -1e9, 1e9), option(mat.outsideY, 0, -1e9, 1e9)};
     mat.celsius = option(mat.air, 20, -273, 5000);
     mat.exchange = option(mat.cooling, 10, 1e-6, 1e7);
+    mat.top = option(mat.scale, 0, 0, 1e12);
     for (int k = 0; k < 6; k++) mat.around[k] = option(mat.edges[k], NAN, -1e9, 1e9);
     mat.rows = option(mat.lineCount, 0, 1, 200); mat.thicker = option(mat.sticky, 1, 1e-6, 1e9);
     mat.gasSpan = option(mat.span, 0, 0, 1e9); mat.pictures = option(mat.steps, 0, 0, 5000); mat.lasts = option(mat.pace, 10, 0.1, 3600);

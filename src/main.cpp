@@ -58,7 +58,7 @@ struct App {
     UI ui;
     Renderer renderer;
     double lastTime = 0;
-    bool capturing = false;
+    bool capturing = false, saying = false;      // saying: all that the windows say is also written as text
     static constexpr int QUERIES = 4;
     unsigned int queries_[2 * QUERIES] = {};
     int frames_ = 0;
@@ -94,7 +94,9 @@ struct App {
         // Two things under the mouse with the same name, in the last image
         if (capturing && ImGui::GetCurrentContext()->HoveredIdPreviousFrameItemCount > 1) std::cout << "Repeated name at " << ImGui::GetIO().MousePos.x << " " << ImGui::GetIO().MousePos.y << std::endl;
         ImGui::NewFrame();
+        if (saying) ImGui::LogToTTY(0);
         ui.frame(seconds);
+        if (saying) ImGui::LogFinish();
         renderer.field = ui.fieldPicture();
         renderer.fieldScale = ui.fieldScale();
         renderer.sheet = ui.sheet();
@@ -313,7 +315,7 @@ int main(int count, char** given) {
     for (std::string& a : arguments) argv.push_back(a.data());
     const int argc = (int)argv.size();
     // For the images of the documentation:
-    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--antenna] [--ant name value] [--materials] [--mat name value] [--quantum] [--quant name value] [--line] [--tl name value] [--set name value] [--settings page] [--no-panel] [--no-menu] [--example Topic/Name] [--zoom units per pixel] "y = x^2" ... or a file .graph
+    // grapher --capture image.ppm [--size 1280x800] [--3d] [--magnetic] [--field name value] [--simulate] [--sim name value] [--time seconds] [--antenna] [--ant name value] [--materials] [--mat name value] [--quantum] [--quant name value] [--line] [--tl name value] [--set name value] [--settings page] [--no-panel] [--no-menu] [--notes] [--text] [--example Topic/Name] [--zoom units per pixel] "y = x^2" ... or a file .graph
     std::string capturePath;
     bool bench = false;
     std::string example, file;
@@ -327,6 +329,7 @@ int main(int count, char** given) {
     double unitsPerPixel = 0, unitsPerPixelY = 0;
     glm::dvec2 center(NAN);
     App app;
+    bool notes = false, words = false;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--capture") && i + 1 < argc) capturePath = argv[++i];
         else if (!std::strcmp(argv[i], "--size") && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &width, &height);
@@ -351,6 +354,8 @@ int main(int count, char** given) {
         else if (!std::strcmp(argv[i], "--set") && i + 2 < argc) { app.ui.settings.set(argv[i + 1], argv[i + 2]); i += 2; }
         else if (!std::strcmp(argv[i], "--settings") && i + 1 < argc) { app.ui.settingsOpen = true; app.ui.settingsPage = std::atoi(argv[++i]); }
         else if (!std::strcmp(argv[i], "--no-panel")) app.ui.settings.showList = app.ui.settings.showOptions = false;
+        else if (!std::strcmp(argv[i], "--notes")) notes = true;      // the window About this graph, that is not in the other captures
+        else if (!std::strcmp(argv[i], "--text")) words = true;      // also writes what the windows say
         else if (!std::strcmp(argv[i], "--film")) app.ui.calculateNow = true;      // of the smoke, before the capture
         else if (!std::strcmp(argv[i], "--no-menu")) app.ui.menuOpen = false;
         else if (!std::strcmp(argv[i], "--help")) app.ui.helpOpen = true;
@@ -362,6 +367,7 @@ int main(int count, char** given) {
     }
 
     app.capturing = bench || !capturePath.empty();
+    if (app.capturing) app.ui.settings.showNotes = notes;
     const std::string settingsPath = app.capturing ? "" : files::dataPath("settings.txt");
     if (!settingsPath.empty()) app.ui.settings.load(settingsPath);
 
@@ -457,6 +463,7 @@ int main(int count, char** given) {
         glFinish();
         const double first = glfwGetTime();
         for (int i = 0; i < 20; i++) { app.draw(); glFinish(); }
+        if (words) { app.saying = true; app.draw(); app.saying = false; std::cout << std::endl; }
         std::cout << "First frame: " << (first - start) * 1000 << " ms, next frames: "
                   << (glfwGetTime() - first) * 50 << " ms" << std::endl;
         if (!app.capture(capturePath) || !app.ui.shaderError.empty()) result = 1;

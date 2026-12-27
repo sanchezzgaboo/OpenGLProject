@@ -1,5 +1,7 @@
 // The windows of the interface: they can be moved, joined in tabs, resized and closed. The graph fills the space that they leave
 #include "ui.h"
+#include "help.h"
+#include "ui_tools.h"
 
 #include <imgui_internal.h>
 
@@ -34,7 +36,7 @@ void UI::space() {
 
 void UI::restoreLayout() {
     layoutAsked_ = true;
-    settings.showList = settings.showOptions = settings.showCuts = settings.showTime = settings.showCircuit = settings.showLegend = settings.showButtons = settings.fitOptions = true;
+    settings.showList = settings.showOptions = settings.showCuts = settings.showTime = settings.showCircuit = settings.showLegend = settings.showButtons = settings.showNotes = settings.fitOptions = true;
     saveSettings_ = true;
 }
 
@@ -104,4 +106,27 @@ bool UI::beginFloating(const char* name, const std::string& title, bool& open, I
     ImGui::PopStyleVar();
     if (!open) saveSettings_ = true;
     return seen;
+}
+
+void rowName(const char* panel, const char* name) {
+    const char* const help = rowHelp(panel, name);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float y = p.y + ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset;
+    ImGui::TextDisabled("%s", name);
+    if (!*help || !ImGui::IsItemHovered()) return;
+    ImGui::GetWindowDrawList()->AddText({p.x, y}, ImGui::GetColorU32(ImGuiCol_Text), name);        // it can be asked
+    tooltip(help);
+}
+
+void UI::section(const char* name, const char* help, float width) {
+    const float pad = 10 * scale_;
+    ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 5 * scale_});
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.palette[settings.accent]));
+    ImGui::TextUnformatted(name);
+    ImGui::PopStyleColor();
+    tooltip(help);
+    const float x = p.x + ImGui::CalcTextSize(name).x + 8 * scale_, y = p.y + ImGui::GetTextLineHeight() / 2;
+    ImGui::GetWindowDrawList()->AddLine({x, y}, {std::max(x, p.x + width - 2 * pad), y}, color(theme_.border));
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2 * scale_);
 }

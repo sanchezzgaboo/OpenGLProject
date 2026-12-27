@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # A ball of hot gas with 30 times the pressure of the air, over the ground. Its shock wave goes around the wall and comes back from the ground. Whirls grow in the border of the fire, because it is light and heavy air stops it (Rayleigh and Taylor). In Smoke its three colors show how it mixes.
+# How to check: The wave arrives at the wall after 1.6 ms, when the force of the graph jumps. It is 1.2 m from the border of the ball, and sound would need 3.5 ms: a shock wave is faster than sound while it is strong. Choose Shocks to see it.
 Materials study=5 unit=0 sides=1 detail=0 steps=300 show=5 x0=-4 x1=4 pace=12
 color=4 at_of=air at_burst=30 at_hot=1500 : x^2 + (y-1)^2 < 0.09
 color=1 at_of=air at_burst=30 at_hot=1500 : x^2 + (y-1)^2 < 0.05

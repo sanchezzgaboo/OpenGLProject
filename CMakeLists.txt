@@ -64,7 +64,7 @@ endif()
 
 # The list of expressions, without the window. The program and the tests share it, so it is compiled only once
 add_library(document STATIC src/graph.cpp src/graph_simulation.cpp src/graph_materials.cpp src/graph_quantum.cpp src/graph_line.cpp
-    src/points.cpp src/regions.cpp src/dashes.cpp src/settings.cpp src/theme.cpp src/mathfield.cpp)
+    src/points.cpp src/regions.cpp src/dashes.cpp src/settings.cpp src/theme.cpp src/mathfield.cpp src/help.cpp)
 target_link_libraries(document PUBLIC calculator)
 
 # The headers of the C++ library are read once, and not again for each file

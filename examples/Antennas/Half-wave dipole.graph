@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # Move L to find where the reactance is zero.
+# How to check: Its impedance should be near 72 ohm, almost without reactance, and its gain 2.14 dBi. The books have 73 ohm and 2.15 dBi.
 Antenna
 color=0 : (0, 0, t) {-L/2 <= t <= L/2}
 color=1 : L = 4.8 {1 <= L <= 9.8}

@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The input is a voltage, and not a current. Change the load R: the second voltage falls a little, because of the leakage and of the wires.
+# How to check: With half the turns, the second coil should have a little less than half of the 17 V: 8.34 V. The current goes the other way, 0.42 A in and 0.83 A out.
 Materials depth=5 frequency=60
 color=0 at_of=sheets : max(|x|, |y|) < 3
 color=1 at_of=air : max(|x|, |y|) < 1.8

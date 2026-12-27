@@ -94,7 +94,7 @@ void UI::antennaPanel(float width) {
         if (pressed) changed_ = true;
         return pressed;
     };
-    const auto label = [&](const char* t) { if (*t) row_ = t; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", t); ImGui::SameLine(pad + 72 * scale_); };
+    const auto label = [&](const char* t) { if (*t) row_ = t; ImGui::SetCursorPosX(pad); ImGui::AlignTextToFramePadding(); rowName("Antennas", t); ImGui::SameLine(pad + 72 * scale_); };
     const auto word = [&](const char* t) { ImGui::SameLine(0, gap); ImGui::TextDisabled("%s", t); ImGui::SameLine(0, gap); };
     const auto rest = [&](float most) { return std::clamp(width - ImGui::GetCursorPosX() - pad, 30 * scale_, most * scale_); };
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4 * scale_);
@@ -108,7 +108,7 @@ void UI::antennaPanel(float width) {
     static const char* const units[] = {"m", "cm", "mm"};
     for (int i = 0; i < 3; i++) {
         if (i) ImGui::SameLine(0, 2 * scale_);
-        if (choice(units[i], o.unit == i, "Length of 1 in the graph")) o.unit = i;
+        if (choice(units[i], o.unit == i, "How long 1 is in the drawing. A thing of 1 cm and one of 1 m do not have the same field, heat or wind")) o.unit = i;
     }
     ImGui::SameLine(0, gap);
     word("Radius");
@@ -132,7 +132,7 @@ void UI::antennaPanel(float width) {
         static const char* const planes[] = {"xy", "xz", "yz"}, * const axes[] = {"z =", "y =", "x ="};
         for (int i = 0; i < 3; i++) {
             if (i) ImGui::SameLine(0, 2 * scale_);
-            if (choice(planes[i], o.plane == i, "Where the field is seen")) o.plane = i;
+            if (choice(planes[i], o.plane == i, "The plane where the field is seen has these two axes. Write its place in the third one")) o.plane = i;
         }
         ImGui::SameLine(0, gap);
         word(axes[o.plane]);
@@ -287,7 +287,7 @@ void UI::antennaResults(const Expression& e, float width) {
     ImGui::Dummy({1, 4 * scale_});
 }
 
-float UI::legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high) {
+float UI::legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high, int colors, double from) {
     if (!settings.showLegend) return bottom;
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const Theme& t = theme_;
@@ -296,7 +296,7 @@ float UI::legend(float bottom, const std::string& title, bool two, const std::st
     list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + width + pad, a.y + height + line + 4 * scale_ + pad}, color(t.panel, 0.85f), 6 * scale_);
     list->AddText({a.x, a.y - line - 4 * scale_}, color(t.text), title.c_str());
     for (int i = 0; i < 32; i++) {
-        const auto at = [&](int k) { return color(two ? signedColor(k / 32.0) : strengthColor(k / 32.0)); };
+        const auto at = [&](int k) { return color(colors >= 0 ? gasColor(colors, from + (1 - from) * k / 32.0) : two ? signedColor(k / 32.0) : strengthColor(k / 32.0)); };
         list->AddRectFilledMultiColor({a.x + width * i / 32, a.y}, {a.x + width * (i + 1) / 32, a.y + height}, at(i), at(i + 1), at(i + 1), at(i));
     }
     const float y = a.y + height + 3 * scale_;

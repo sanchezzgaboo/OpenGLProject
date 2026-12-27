@@ -1,5 +1,6 @@
 OpenGLGrapher 3
 # The energies are 1/2, 3/2, 5/2... Move k: a stronger spring separates them. Click a level to see it alone.
+# How to check: With k = 1 the levels should be 0.5, 1.5, 2.5 and so on: (n + 1/2) sqrt(k).
 Quantum low=-8 high=8
 color=0 : V(x) = k x^2/2
 color=1 : k = 1 {0.2 <= k <= 4}
