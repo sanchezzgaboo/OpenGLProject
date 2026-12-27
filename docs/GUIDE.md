@@ -105,6 +105,15 @@ For the final temperatures of something, such as a processor with its fan, choos
 2. Move `R` and look at the chart of Smith and at the sweep.
 3. With the correct impedance nothing returns to the source, but only at one frequency.
 
+### Motor
+
+1. **Examples**, **Motors**, **NEMA 17 that turns**.
+2. Move the bar of **Time**. The teeth that are yellow pull the rotor, and the coils change their colors with the current.
+3. Choose **Full** in **Steps** and write 270 steps/s: it shakes and loses its steps. With **1/16** it follows.
+4. **Look at**, **By speed** compares the torque with the one that the maker measured.
+
+Everything about it, and what it says about the design of a drive, is in [the page of the motor](MOTOR.md).
+
 ## The same thing in 2D and in 3D
 
 ![The same three things in 2D and in 3D](compare.png)

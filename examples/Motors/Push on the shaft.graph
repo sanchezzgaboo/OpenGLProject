@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The motor holds its place, and something pushes the shaft with 0.3 N m between 20 and 90 ms. It moves until its torque is the same one, and it returns alone.
+# How to check it: its torque is about 0.49 sin(50 a) N m when it is a degrees away, so with 0.3 N m it rests about 0.75 degrees away, and at the beginning it goes to almost the double. Change 0.3 to 0.6, more than the holding torque, and it loses steps.
+Motor speed=0 span=150 torque=1 position=0
+color=0 : M(t) = 0.3 \left\{0.02<t<0.09: 1, 0\right\}

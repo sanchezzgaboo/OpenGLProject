@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# With a sine in one coil and a cosine in the other one, the microsteps are not equal, because of the shape of the teeth and because the iron saturates. The second graph says where the rotor stops, minus where it should. The red shape has no error.
+# How to check it: with a sine the error is 0.15 degrees, which are 1.4 microsteps of 1/16. With the corrected currents it is 0.
+# The panel writes the correction as sines of 4u, 8u and 12u. That is what a drive with a table that you can change needs. The button writes it as A(u) and B(u) in the list. In a real motor the numbers depend on its teeth, so they have to be measured.
+Motor look=3

@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# The shaft is turned by hand while the currents are still. The torque is 0 where the rotor rests, and it grows until the largest one, which is the holding torque of the datasheet. If a load passes it, the rotor jumps four steps.
+# How to check it: the largest value with both coils is 0.49 N m, as in the datasheet. Without current there is a small torque that repeats each 1.8 degrees: the one that you feel when you turn a motor that is not connected.
+Motor look=1

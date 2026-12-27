@@ -141,7 +141,7 @@ UI::Field& UI::field(const Expression& e) {
 }
 
 bool UI::animating() const {
-    return test_.running || dragging_ || pressing_ || (smoky() && simPlaying_ && !simStill_ && !gas_.follow && gas_.view && gas_.view->a) || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && materialNow_ && materialNow_->movie && simPlaying_) || (graph.materials && !graph.mat.moves() && (graph.mat.study == FemProblem::Wave ? graph.mat.show == 0 : graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == FemProblem::Magnetic) && !simStill_ && painting_) || (graph.materials && graph.mat.space && graph.mat.study == FemProblem::Wave && graph.mat.moving && graph.mat.stage == MaterialOptions::Field && !simStill_ && solids_.now()) || (graph.materials && graph.mat.space && solidNow_ && solidNow_->movie && simPlaying_) || (graph.wave && simPlaying_ && !simStill_ && lines_.now()) || (graph.quantum && graph.quant.packet && graph.quant.space == QuantumOptions::Plane && simPlaying_ && !simStill_ && quantum_.now()) || (graph.quantum && quantumMoves_ && !quantumPause_ && !simStill_ && quantum_.now()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
+    return test_.running || dragging_ || pressing_ || (smoky() && simPlaying_ && !simStill_ && !gas_.follow && gas_.view && gas_.view->a) || (graph.magnetic && easing_) || (graph.simulate && simPlaying_ && simulator_.now()) || (graph.antenna && graph.ant.field == 2 && !simStill_ && antennaSheet_) || (graph.materials && materialNow_ && materialNow_->movie && simPlaying_) || (graph.materials && !graph.mat.moves() && (graph.mat.study == FemProblem::Wave ? graph.mat.show == 0 : graph.mat.moving && graph.mat.hertz > 0 && graph.mat.study == FemProblem::Magnetic) && !simStill_ && painting_) || (graph.materials && graph.mat.space && graph.mat.study == FemProblem::Wave && graph.mat.moving && graph.mat.stage == MaterialOptions::Field && !simStill_ && solids_.now()) || (graph.materials && graph.mat.space && solidNow_ && solidNow_->movie && simPlaying_) || (graph.motor && graph.mot.look == MotorOptions::Moving && simPlaying_ && !simStill_ && motors_.now()) || (graph.wave && simPlaying_ && !simStill_ && lines_.now()) || (graph.quantum && graph.quant.packet && graph.quant.space == QuantumOptions::Plane && simPlaying_ && !simStill_ && quantum_.now()) || (graph.quantum && quantumMoves_ && !quantumPause_ && !simStill_ && quantum_.now()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return e.playing; });
 }
 
 bool UI::typing() const { return lastEdit_ >= 0 && ImGui::GetTime() - lastEdit_ < 0.2; }
@@ -162,7 +162,8 @@ void UI::replaceAll(const std::vector<std::string>& texts) {
 void UI::resetView() {
     keepView_ = false;
     fitted_ = 0;                                                    // with equations, all of the solution is shown
-    if (graph.quantum || graph.wave) { fitMaterials_ = true; quantumFit_.clear(); }
+    if (graph.quantum || graph.wave || graph.motor) { fitMaterials_ = true; quantumFit_.clear(); }
+    motorFrom_ = motorTo_ = 0;
     if (graph.is3D) { view3D = View3D{}; if (graph.antenna) view3D.range = graph.ant.range; if (graph.materials) fitMaterials_ = true; }
     else if (graph.materials) { fitMaterials_ = std::any_of(graph.expressions.begin(), graph.expressions.end(), [](const Expression& e) { return !e.blank(); }); view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(8.0 / std::max(std::min(area_.width, area_.height), 200)); }
     else { view2D = View2D{}; view2D.unitsPerPixel = glm::dvec2(20.0 / std::max(std::min(area_.width, area_.height), 200)); }
@@ -170,9 +171,11 @@ void UI::resetView() {
 
 void UI::setMode(int to) {
     if (mode() == to) return;
-    graph.is3D = to != Flat && (to != Materials || graph.mat.space) && to != Cable && (to != Quantum || graph.quant.space == QuantumOptions::Atom);
+    graph.is3D = to != Flat && (to != Materials || graph.mat.space) && to != Cable && to != Motor && (to != Quantum || graph.quant.space == QuantumOptions::Atom);
     graph.quantum = to == Quantum;
     graph.wave = to == Cable;
+    graph.motor = to == Motor;
+    if (to == Motor) { fitMaterials_ = true; motorFrom_ = motorTo_ = 0; }
     if (to == Cable) { fitMaterials_ = true; lineHigh_ = 0; }
     if (to == Quantum) { fitMaterials_ = true; quantumFit_.clear(); }
     graph.magnetic = to == Magnetic;
@@ -200,6 +203,7 @@ UI::Moment UI::moment() const {
     m.mat = graph.mat;
     m.quant = graph.quant;
     m.tl = graph.tl;
+    m.mot = graph.mot;
     m.cutPart = graph.cutPart; m.cutLog = graph.cutLog;
     m.active = activeId_;
     for (const Expression& e : graph.expressions) {                // only what the user edits
@@ -243,6 +247,7 @@ void UI::restore(const Moment& m) {
     if (m.mode == Quantum && (graph.quant.space != m.quant.space || graph.quant.packet != m.quant.packet)) fitMaterials_ = true;
     if (m.mode == Cable && graph.tl.evolves != m.tl.evolves) fitMaterials_ = true;
     graph.tl = m.tl;
+    graph.mot = m.mot;
     graph.quant = m.quant;                                         // before, because an atom is in 3D
     setMode(m.mode);
     graph.field = m.field;
@@ -335,8 +340,9 @@ void UI::frame(double seconds) {
     if (graph.materials) askMaterials(seconds); else { materials_.clear(); painting_ = nullptr; materialNow_ = nullptr; materialMovie_.clear(); materialHigh_ = 0; solids_.clear(); designs_.clear(); solidNow_ = nullptr; looks_.clear(); model_ = nullptr; modelLook_.clear(); solidScale_ = {}; }
     makeCloud();
     if (graph.wave) askLine(seconds); else { lines_.clear(); lineHigh_ = 0; }
+    if (graph.motor) askMotor(seconds); else motors_.clear();
     if (graph.quantum) askQuantum(seconds); else { quantum_.clear(); quantumPainting_ = nullptr; quantumBlock_ = nullptr; quantumFit_.clear(); }
-    graph.is3D ? labels3D() : labels2D();
+    if (graph.is3D) labels3D(); else if (!graph.motor) labels2D();
     if (settings.mesh && graph.magnetic && solver_.now() && solver_.now()->field) meshNodes(solver_.now()->field->nodes());
     if (settings.mesh && graph.antenna && antennas_.now()) meshNodes(antennas_.now()->nodes);
     if (graph.antenna) antennaLabels();
@@ -344,6 +350,7 @@ void UI::frame(double seconds) {
     gasProgress(); gasCard(); busyNote();
     if (graph.quantum) quantumLabels();
     if (graph.wave) drawLine();
+    if (graph.motor) drawMotor();
     if (graph.magnetic) fieldLabels();
     if (graph.magnetic || graph.materials) drawCuts(); else drawingCut_ = 0;
     if (graph.simulate) drawSimulation();
@@ -607,7 +614,7 @@ void UI::scaleAxes(glm::dvec2 mouse) {
 void UI::mouse() {
     const ImGuiIO& io = ImGui::GetIO();
     const bool inside = !io.WantCaptureMouse && io.MousePos.x >= area_.x;
-    if (moveParts()) { dragging_ = false; return; }
+    if (moveParts() || (graph.motor && motorMouse())) { dragging_ = false; return; }
     // A point of the list moves instead of the graph
     if (inside && !graph.is3D && !io.KeyShift && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         double distance = 14 * scale_;
@@ -1000,7 +1007,7 @@ JobPtr UI::jobOf(const Expression& e) const {
 }
 
 bool UI::waiting() const {
-    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (materials_.job() || solids_.job() || designs_.job())) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
+    return (graph.magnetic && solver_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (materials_.job() || solids_.job() || designs_.job())) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()) || (graph.motor && motors_.job()) || std::any_of(graph.expressions.begin(), graph.expressions.end(), [&](const Expression& e) { return jobOf(e) != nullptr; });
 }
 
 void UI::labels3D() {

@@ -25,6 +25,7 @@ Windows can show the message "Windows protected your PC", because the installer 
 | [Windows](docs/WINDOWS.md) | Install, uninstall, and what to do if it does not open |
 | [Limits and sums](docs/LIMITS.md) | How they are calculated, the tests of convergence, and the papers that were read |
 | [Things that move](docs/MECHANICS.md) | Movements from their energies: Lagrangians, Hamiltonians, restrictions, and how they are calculated |
+| [Stepper motor](docs/MOTOR.md) | A NEMA 17 with its drive: how it moves, which current it needs, what was compared with its maker, and what is only estimated |
 | [Films of smoke](docs/GAS.md), [final state of the air](docs/FLOW.md), [finite elements](docs/FEM.md) | How the simulations work, what they were compared with, and their limits |
 | [Road](docs/ROADMAP.md) | What is done and what is missing |
 
@@ -368,6 +369,14 @@ Write a Lagrangian or a Hamiltonian, and the program finds the equations, what d
 | `L = 1/2 u_t^2 - 1/2 c^2 u_x^2` | Something with a value in each place, such as a string |
 
 The steps come from the same principle as the equations, so the energy does not go away with the time: in the examples it changes about 1e-13. [How it is calculated and compared](docs/MECHANICS.md).
+
+### A NEMA 17 motor and its drive
+
+![A NEMA 17 that turns with its drive](docs/motor.png)
+
+**Simulate**, **Motor** has the motor of a 3D printer with the numbers of its datasheet. It answers how the rotor moves with the current that you give it: the error of each microstep, the shaking, the torque, the heat, and when it loses steps. The drive can be perfect, a chopper with slow, mixed or fast decay, or only a voltage. The currents can be your own functions, `A(u)` and `B(u)`.
+
+The field between the teeth comes from finite elements, and the turns and the magnet are found from the inductance and the holding torque. The torque at each speed was not fitted, and from 2000 to 8000 steps/s it is within 11 % of the one that Trinamic measured. [How it works, how it was compared, and what it says about a drive](docs/MOTOR.md).
 
 ### Buck converter: formula, equations and SPICE
 

@@ -214,7 +214,7 @@ void Graph::wait() {
 
 void Graph::analyze() {
     if (quantum) is3D = quant.space == QuantumOptions::Atom;
-    if (wave) is3D = false;
+    if (wave || motor) is3D = false;
     if (materials) is3D = mat.space;
     if (!simulate) { request = nullptr; analyzeLines(); return; }
     // The equations decide if the drawing has 3D, which changes the other lines
@@ -1095,6 +1095,7 @@ void Graph::applyStyles() {
         ant.offset = number(ant.at, 0, -1e9f, 1e9f);
     }
     if (wave) analyzeLine([&](const std::string& text) { return (double)numberExactly(text); });
+    if (motor) analyzeMotor([&](const std::string& text) { return (double)numberExactly(text); });
     if (quantum) analyzeQuantum([&](const std::string& text) { return (double)numberExactly(text); });
     for (Expression& e : expressions) e.piece = nullptr;
     analyzeCuts(numberExactly);
@@ -1376,7 +1377,7 @@ bool Graph::save(const std::string& path) const {
 void Graph::write(std::ostream& file, Written what) const {
     file << "OpenGLGrapher 3\n";
     if (what == Everything) { std::istringstream in(notes); for (std::string line; std::getline(in, line);) file << "# " << line << '\n'; }
-    file << (wave ? "Line " + tl.text() : quantum ? "Quantum " + quant.text() : simulate ? "Equations " + sim.text() : materials ? "Materials " + mat.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D");
+    file << (motor ? "Motor " + mot.text() : wave ? "Line " + tl.text() : quantum ? "Quantum " + quant.text() : simulate ? "Equations " + sim.text() : materials ? "Materials " + mat.text() : antenna ? "Antenna " + ant.text() : magnetic ? "Magnetic " + field.text() : is3D ? "3D" : "2D");
     if (cutPart) file << " cutpart=" << cutPart;
     if (cutLog) file << " cutlog=1";
     if (what == Everything && !view.empty()) file << " view=" << view;
@@ -1464,6 +1465,8 @@ bool Graph::read(std::istream& file) {
     quant = QuantumOptions{};
     wave = line.rfind("Line", 0) == 0;
     tl = LineOptions{};
+    motor = line.rfind("Motor", 0) == 0;
+    mot = MotorOptions{};
     is3D = magnetic || antenna || line.rfind("3D", 0) == 0;
     simulate = line.rfind("Equations", 0) == 0;
     field = FieldOptions{};
@@ -1475,6 +1478,7 @@ bool Graph::read(std::istream& file) {
             if (word.rfind("view=", 0) == 0) view = word.substr(5);
             else if (word.rfind("cutpart=", 0) == 0) cutPart = std::clamp(std::atoi(word.c_str() + 8), 0, 3);
             else if (word.rfind("cutlog=", 0) == 0) cutLog = word[7] == '1';
+            else if (motor) mot.set(word.substr(0, equal), word.substr(equal + 1));
             else if (wave) tl.set(word.substr(0, equal), word.substr(equal + 1));
             else if (quantum) quant.set(word.substr(0, equal), word.substr(equal + 1));
             else if (materials) mat.set(word.substr(0, equal), word.substr(equal + 1));

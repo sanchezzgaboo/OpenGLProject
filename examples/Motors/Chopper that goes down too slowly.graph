@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The drive connects the coil until its current arrives, and then it rests for 20 us. With slow decay the current goes down too slowly while it rests, so the real current does not follow the gray one when it returns to 0.
+# How to check it: choose Mixed or Fast in Decay, and the currents are sines again. The heat of the coils goes from 11.3 W to 9.8 and 9.3 W.
+# Move the wheel of the mouse over the voltage to see each pulse: 24 V, then 0 V, and with fast decay -24 V.
+Motor speed=600 travel=30 ramp=20000 decay=0 voltage=1 position=0

@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# It has to give two turns at 4000 steps/s, which are 1200 rpm. It cannot start so fast, so its speed grows with a ramp and goes down in the same way.
+# How to check it: with the ramp it arrives, and the error is less than 2.5 degrees. Erase the ramp, and the panel says that it lost the 400 steps: the rotor only trembles.
+# r is in steps/s for each second. With 20000 it needs 0.2 s to arrive to its speed.
+Motor speed=4000 travel=400 ramp=r decay=2 speeds=1
+color=4 : r = 40000 {10000 <= r <= 200000}

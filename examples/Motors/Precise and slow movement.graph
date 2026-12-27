@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# Four full steps, slowly, with the corrected currents of the example Currents that stop it exactly.
+# How to check it: the usual error is 0.021 degrees. Choose Sine in Currents, and it is 0.087: four times more, with the same motor and the same drive.
+Motor speed=40 travel=4 shape=1

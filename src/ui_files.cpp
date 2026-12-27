@@ -369,11 +369,11 @@ void UI::menus() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
-        static const char* const modes[] = {"2D graph", "3D graph", "Magnetic field of wires", "Equations in time", "Antennas", "Materials (finite elements)", "Quantum particle", "Transmission line"};
-        for (const int m : {Flat, Space, Equations, Magnetic, Antennas, Materials, Quantum, Cable}) {
+        static const char* const modes[] = {"2D graph", "3D graph", "Magnetic field of wires", "Equations in time", "Antennas", "Materials (finite elements)", "Quantum particle", "Transmission line", "Stepper motor"};
+        for (const int m : {Flat, Space, Equations, Magnetic, Antennas, Materials, Quantum, Cable, Motor}) {
             static const char* const about[] = {"Curves, regions, points and equations with x and y", "Surfaces z = f(x, y), equations with x, y and z, curves and vectors in space", "The magnetic field of wires, loops and coils with currents, in 2D and in 3D",
                 "Something that changes with time: springs, circuits, heat, waves, or your own equations", "Wires with a radio frequency: impedance, gain and field", "Pieces of a material in 2D and 3D: magnets, transformers, heat, waves in glass, wind and smoke",
-                "The levels of a potential, atoms, and packets that cross barriers", "Pulses and waves in a cable, with its load and its echoes"};
+                "The levels of a potential, atoms, and packets that cross barriers", "Pulses and waves in a cable, with its load and its echoes", "A NEMA 17 with its drive: its currents, its torque, its movement and the steps that it loses"};
             if (ImGui::MenuItem(modes[m], nullptr, mode() == m)) setMode(m);
             tooltip(about[m]);
         }
@@ -608,7 +608,7 @@ void UI::helpWindow() {
         Rows functions;
         for (const FunctionHelp& h : functionHelps()) functions.push_back({h.example, h.text});
         all.push_back({"Every function", functions});
-        for (const auto& [panel, name] : {std::pair<const char*, const char*>{"Materials", "Options: Materials"}, {"Smoke film", "Options: Films of smoke"}, {"Wires", "Options: Wires"}, {"Antennas", "Options: Antennas"}, {"Equations", "Options: Equations"}, {"Quantum", "Options: Quantum"}, {"Lines", "Options: Lines"}}) {
+        for (const auto& [panel, name] : {std::pair<const char*, const char*>{"Materials", "Options: Materials"}, {"Smoke film", "Options: Films of smoke"}, {"Wires", "Options: Wires"}, {"Antennas", "Options: Antennas"}, {"Equations", "Options: Equations"}, {"Quantum", "Options: Quantum"}, {"Lines", "Options: Lines"}, {"Motor", "Options: Motor"}}) {
             Rows rows;
             for (const RowHelp& h : rowHelps()) if (!std::strcmp(h.panel, panel)) rows.push_back({h.row, h.text});
             all.push_back({name, rows});

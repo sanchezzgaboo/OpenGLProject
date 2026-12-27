@@ -279,6 +279,15 @@ int main(int argc, char** argv) {
         check("ring, from the flux", s->parts[0].linkage.real(), 2 * s->energy, 1e-6);
     }
     {
+        // Two round magnets with a piece of air that touches both. It must not join them. Outside of each one its field is the one of a dipole
+        FemProblem p; p.parts = {FemPart{}, iron(1), iron(1)}; p.parts[1].material.remanence = {1, 0}; p.parts[2].material.remanence = {0, 1.2};
+        auto s = solve("two magnets and a piece of air", p, {box(-1.5, 4.5, -1.5, 1.5), disk(0, 0, 1), disk(3, 0, 1)});
+        const double turn = -1.2 / 2 / 9 * PI / MU0;
+        check("torque of a magnet that touches a piece of air", s->parts[1].torque, turn, std::fabs(turn) * 0.004);
+        check("the two magnets are not joined", s->parts[1].body != s->parts[2].body && s->parts[1].alone);
+        check("the air has no force", s->parts[0].force.x == 0 && s->parts[0].torque == 0);
+    }
+    {
         // Two rings: force from the mutual inductance (Maxwell), with a derivative
         const auto M = [](double a, double b, double d) {
             const double k2 = 4 * a * b / ((a + b) * (a + b) + d * d), k = std::sqrt(k2);

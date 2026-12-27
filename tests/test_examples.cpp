@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
         Graph g;
         check(g.load(entry.path().u8string()), name + " opens");
         check(!g.notes.empty(), name + " has notes");
-        check(!g.expressions.empty(), name + " has lines");
+        check(g.motor || (!g.expressions.empty()), name + " has lines");
         if (g.mat.study == FemProblem::Gas || g.mat.study == FemProblem::Air) check(g.notes.find("\nHow to check: ") != std::string::npos, name + " says how to check it");
         g.analyze();
         g.wait();
@@ -91,6 +91,12 @@ int main(int argc, char** argv) {
             solveLine(g.cable(), [&](LinePicture p) { last = std::move(p); });
             check(last.error.empty() && g.lineError().empty() && (last.volts.size() > 1 || last.frames.size() > 1), name + " has waves: " + last.error + g.lineError());
         }
+        if (g.motor) {
+            MotorPicture last;
+            solveMotor(g.machine(), [&](MotorPicture p) { last = std::move(p); });
+            check(last.error.empty() && g.motorError().empty() && (last.curves.size() > 1 || (last.finished && last.samples.size() > 1000)), name + " has a motor: " + last.error + g.motorError());
+            if (!last.samples.empty()) check((last.lost != 0) == (name.find("shake") != std::string::npos), name + " loses its steps only if it says it: " + std::to_string(last.lost));
+        }
         if (g.simulate) check(g.request != nullptr, name + " has equations");
         // The same after writing it and reading it
         const std::string before = text(g);
@@ -103,7 +109,7 @@ int main(int argc, char** argv) {
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
     check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Motors", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
     // The examples of the tooltips of the functions can be written as they are. With some topics alone they are not repeated
     if (files == 0 || files > 100) for (const FunctionHelp& h : functionHelps()) {

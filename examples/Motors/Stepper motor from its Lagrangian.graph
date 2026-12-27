@@ -1,0 +1,14 @@
+OpenGLGrapher 3
+# The same motor without its teeth: only the energy of the rotor, the one of two coils, and the one of the magnet seen by the coils. x is the position in full steps, and q and p are the charges that crossed the coils, so q' and p' are their currents. The equations of the motor and of the drive appear alone.
+# How to check it: after 0.1 s it should be at 15 steps, and x is 14.63. In the mode Motor, with drive Voltage, 7 V, 150 steps/s, Smooth and friction 0, the rotor is also about 0.37 steps behind. There the field comes from finite elements.
+# J, H and f are the inertia, the inductance and the flux of the magnet of the QSH4218-51-10-049. R is the resistance, V the voltage, and w its frequency.
+Equations plane=0 time=0.1
+color=1 at_x=0 at_x_t=0 at_q=0 at_q_t=1.4 at_p=0 at_p_t=0 : L = \frac{J}{2}(\frac{\pi}{100})^{2} x'^{2} + \frac{H}{2}(q'^{2} + p'^{2}) + f(q' \cos(\frac{\pi}{2} x) + p' \sin(\frac{\pi}{2} x))
+color=2 : Q_{q} = V \cos(w t) - R q'
+color=3 : Q_{p} = V \sin(w t) - R p'
+color=4 : J = 0.0000068
+color=4 : H = 0.008
+color=4 : f = 0.00704
+color=4 : R = 5
+color=4 : V = 7
+color=4 : w = 75 \pi

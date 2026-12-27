@@ -49,7 +49,8 @@ void UI::optionsWindow() {
     if (seen) {
         const float width = std::max(ImGui::GetContentRegionAvail().x, 200 * scale_);
         simulationSwitch(width);
-        if (graph.wave) linePanel(width);
+        if (graph.motor) motorPanel(width);
+        else if (graph.wave) linePanel(width);
         else if (graph.quantum) quantumPanel(width);
         else if (graph.materials) materialsPanel(width);
         else if (graph.antenna) antennaPanel(width);

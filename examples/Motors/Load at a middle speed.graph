@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# At 3000 steps/s, 900 rpm, a load of 0.1 N m arrives after 0.2 s. The curve of the torque says that 24 V are enough for the double of it, but the rotor starts to swing more and more until it loses the steps. It is the resonance of the middle speeds: the back voltage of the magnet pushes the swing instead of stopping it.
+# How to check it: with v = 40 it follows, with an error of 2.2 degrees at most. With 24 it loses hundreds of steps, and the weight turns it to the other side.
+# This is what a drive that measures the position, or the phase of the current, has to correct.
+Motor speed=3000 ramp=20000 span=400 volts=v decay=2 speeds=1
+color=0 : M(t) = 0.1 \left\{t<0.2: 0, 1\right\}
+color=4 : v = 40 {24 <= v <= 48}

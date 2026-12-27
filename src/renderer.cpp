@@ -773,12 +773,13 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
     set(grid_, "u_step", glm::vec2(step));
     set(grid_, "u_minorStep", glm::vec2(minorStep));
     set(grid_, "u_scale", scale);
-    set(grid_, "u_show", glm::vec3(settings.minorGrid, settings.majorGrid, settings.axes));
+    set(grid_, "u_show", graph.motor ? glm::vec3(0) : glm::vec3(settings.minorGrid, settings.majorGrid, settings.axes));
     set(grid_, "u_background", t.background());
     set(grid_, "u_minorColor", t.minorGrid());
     set(grid_, "u_majorColor", t.majorGrid());
     set(grid_, "u_axisColor", t.axis());
     GLCall(glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+    if (graph.motor) return;                         // all its drawing is of the interface
     if (painting) drawPainting(view, v, scale, settings, t);
     if (gas && gas->c[2] == 1) drawGas(view, v);
     glBindVertexArray(quadVao_);

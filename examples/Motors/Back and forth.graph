@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The wanted angle is written as theta(t), in degrees of the shaft. Write any other movement.
+# How to check it: it goes 45 degrees to each side five times each second, and the usual error is 0.25 degrees. The error is larger where it changes its side, because there the torque is larger.
+Motor micro=0 span=400 torque=1
+color=0 : \theta(t) = 45 \sin(2 \pi 5 t)

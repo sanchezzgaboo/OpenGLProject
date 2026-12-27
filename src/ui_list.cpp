@@ -442,7 +442,7 @@ void UI::solutionRow(const Expression& e, const std::string& latex, const char* 
 
 std::string UI::suggestion(const Expression& e, int index) const {
     if (index != 0 || graph.expressions.size() != 1 || !e.blank()) return "";
-    return graph.wave ? (graph.tl.evolves ? "V(t) = \\left\\{t<2:1,0\\right\\}" : "Z(x) = 50") : graph.quantum ? (graph.quant.space == QuantumOptions::Atom ? "V(r) = -\\frac{1}{r}" : graph.quant.space == QuantumOptions::Plane ? "V(x, y) = \\frac{x^2+y^2}{2}" : "V(x) = \\frac{x^2}{2}") : graph.materials ? "1<x<3\\left\\{0<y<2\\right\\}" : graph.simulate ? "u_t = 0.1u_{xx}" : graph.antenna ? "(0, 0, t)" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2";
+    return graph.motor ? "A(u) = \\cos(u)" : graph.wave ? (graph.tl.evolves ? "V(t) = \\left\\{t<2:1,0\\right\\}" : "Z(x) = 50") : graph.quantum ? (graph.quant.space == QuantumOptions::Atom ? "V(r) = -\\frac{1}{r}" : graph.quant.space == QuantumOptions::Plane ? "V(x, y) = \\frac{x^2+y^2}{2}" : "V(x) = \\frac{x^2}{2}") : graph.materials ? "1<x<3\\left\\{0<y<2\\right\\}" : graph.simulate ? "u_t = 0.1u_{xx}" : graph.antenna ? "(0, 0, t)" : graph.magnetic ? "(cos(t), sin(t), 0)" : graph.is3D ? "z = sin(x) + cos(y)" : "y = x^2";
 }
 
 bool UI::row(int index, float width) {

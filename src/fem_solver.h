@@ -580,13 +580,17 @@ template <class T> struct Solver {
         std::iota(root.begin(), root.end(), 0);
         const std::function<int(int)> find = [&](int a) { return root[a] == a ? a : root[a] = find(root[a]); };
         std::vector<int> owner(points.size(), -1);
-        for (const auto& t : mesh.triangles) if (t.region >= 0) for (const int v : t.v) { if (owner[v] >= 0 && find(owner[v]) != find(t.region)) root[find(owner[v])] = find(t.region); owner[v] = t.region; }
+        // A piece of air between two others is only air: it does not join them
+        std::vector<char> nothing(parts);
+        for (int r = 0; r < parts; r++) { const FemPart& q = p.parts[r]; nothing[r] = !q.solid && !q.driven && !q.metal && !q.floating && q.amperes == 0 && (electric ? q.material.epsilon == 1 && q.charge == 0 : q.material.mu == 1 && q.material.saturation == 0 && q.material.remanence == dvec2(0)); }
+        const auto air = [&](int region) { return region < 0 || nothing[region]; };
+        for (const auto& t : mesh.triangles) if (!air(t.region)) for (const int v : t.v) { if (owner[v] >= 0 && find(owner[v]) != find(t.region)) root[find(owner[v])] = find(t.region); owner[v] = t.region; }
         for (int r = 0; r < parts; r++) { out.parts[r].body = find(r); }
         for (int r = 0; r < parts; r++) for (int s = 0; s < r; s++) if (!mesh.empty[r] && !mesh.empty[s] && find(r) == find(s)) out.parts[r].alone = out.parts[s].alone = false;
         std::vector<dvec2> force(parts, dvec2(0));
         std::vector<double> torque(parts, 0);
         const double c = (electric ? EPS0 : 1 / MU0) * (omega > 0 ? 0.5 : 1);
-        for (size_t t = 0; t < mesh.triangles.size(); t++) if (mesh.triangles[t].region < 0) {
+        for (size_t t = 0; t < mesh.triangles.size(); t++) if (air(mesh.triangles[t].region)) {
             std::set<int> bodies;
             for (const int v : mesh.triangles[t].v) if (owner[v] >= 0) bodies.insert(find(owner[v]));
             for (const int body : bodies) for (int k = 0; k < 7; k++) {
@@ -601,7 +605,7 @@ template <class T> struct Solver {
                 torque[body] += s.p.x * one.y - s.p.y * one.x;
             }
         }
-        for (int r = 0; r < parts; r++) { out.parts[r].force = axial ? dvec2(0, force[find(r)].y) : force[find(r)]; out.parts[r].torque = axial ? 0 : torque[find(r)]; }
+        for (int r = 0; r < parts; r++) if (!nothing[r]) { out.parts[r].force = axial ? dvec2(0, force[find(r)].y) : force[find(r)]; out.parts[r].torque = axial ? 0 : torque[find(r)]; }
     }
 };
 

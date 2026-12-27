@@ -82,7 +82,7 @@ Here each step comes from the same principle as the equations. The action, the s
 
 ## Where the ideas come from
 
-- J. E. Marsden and M. West, [Discrete mechanics and variational integrators](https://resolver.caltech.edu/CaltechAUTHORS:20100910-151730942), Acta Numerica (2001).
+- J. E. Marsden and M. West, [Discrete mechanics and variational integrators](https://lagrange.mechse.illinois.edu/pubs/MaWe2001/), Acta Numerica (2001).
 - M. West, [Variational integrators](https://thesis.library.caltech.edu/2492/1/west_thesis.pdf), thesis (2004). Forces, friction and restrictions.
 - W. Kahan and R.-C. Li, Composition constants for raising the orders of unconventional schemes for ordinary differential equations, Mathematics of Computation (1997).
 - M. Leok and T. Shingel, [General techniques for constructing variational integrators](https://arxiv.org/pdf/1102.2685) (2011).

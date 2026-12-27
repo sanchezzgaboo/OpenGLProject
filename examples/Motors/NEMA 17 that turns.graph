@@ -1,0 +1,5 @@
+OpenGLGrapher 3
+# The motor of a 3D printer, with the drive of an A4988. The numbers are the ones of the datasheet of a Trinamic QSH4218-51-10-049. The teeth are yellow where the field is strong: follow them and you see how the coils pull the rotor, a tooth at a time.
+# How to check it: 200 full steps are one turn, so at 200 steps/s it turns 36 degrees in 0.1 s, and each coil has 50 Hz. The panel says 60 rpm and an error of about 0.24 degrees.
+# Move the wheel of the mouse over the graphs to see less time, and point at another pole to see the field between its teeth. The colors of the coils say if the current comes to you, a point, or goes away, a cross.
+Motor speed=200 torque=1

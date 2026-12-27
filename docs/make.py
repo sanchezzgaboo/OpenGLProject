@@ -51,6 +51,7 @@ PANELS = {
     "Equations": "Simulate, Equations: what changes with time, from a formula for its derivative.",
     "Quantum": "Simulate, Quantum: one particle in a potential.",
     "Lines": "Simulate, Lines: a cable or a track, with a source and a load.",
+    "Motor": "Simulate, Motor: a stepper motor with its drive. How it works is in [the page of the motor](MOTOR.md).",
 }
 
 
@@ -83,7 +84,7 @@ def functions_page(functions):
 
 CHECK = "How to check:"
 # Where each topic is explained
-MORE = {"Smoke": "[the film](GAS.md) and [the final state](FLOW.md)", "Magnetic materials": "[the method and its tests](FEM.md)", "Electric fields": "[the method and its tests](FEM.md)", "Induced currents": "[the method and its tests](FEM.md)", "Electromagnetic waves": "[the method and its tests](FEM.md)"}
+MORE = {"Motors": "[the motor and its drive](MOTOR.md)", "Smoke": "[the film](GAS.md) and [the final state](FLOW.md)", "Magnetic materials": "[the method and its tests](FEM.md)", "Electric fields": "[the method and its tests](FEM.md)", "Induced currents": "[the method and its tests](FEM.md)", "Electromagnetic waves": "[the method and its tests](FEM.md)"}
 
 
 def example_files():

@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# The curve that decides if a motor is enough for a machine. The red points are the ones that Trinamic measured in this motor, with 24 V and 1 A. Nothing was fitted to them: the calculation only knows the inductance, the resistance, the holding torque and the inertia.
+# How to check it: from 2000 to 8000 steps/s the difference with the points is less than about 10 %. At low speed the calculated torque is 14 to 19 % larger.
+# With more voltage the current has time to change also at high speed. Move V: with 48 V the corner goes to about the double of the speed.
+Motor look=2 volts=V
+color=4 : V = 24 {12 <= V <= 48}

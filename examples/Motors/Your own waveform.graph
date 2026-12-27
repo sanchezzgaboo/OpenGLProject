@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# A(u) and B(u) are the currents of both coils, as a part of the peak. u turns 90 degrees for each full step. Here they have a third harmonic, and c is its size.
+# How to check it: with c = 0 it is a sine, and the usual error at 200 steps/s is 0.24 degrees. With c = 0.05 it is 0.14, and with 0.15 it grows again. Try another speed, because the best c changes.
+Motor speed=200 shape=2
+color=0 : A(u) = \cos(u) - c \cos(3 u)
+color=2 : B(u) = \sin(u) + c \sin(3 u)
+color=4 : c = 0.05 {-0.2 <= c <= 0.2}

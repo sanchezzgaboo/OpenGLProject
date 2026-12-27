@@ -266,18 +266,18 @@ void UI::makeBlock(const Simulation& s) {
 
 // The parts that need time, or a field in the space
 void UI::simulationSwitch(float width) {
-    const float pad = 10 * scale_, wide = (width - 2 * pad - 4 * scale_) / 3;
+    const float pad = 10 * scale_, third = (width - 2 * pad - 4 * scale_) / 3, fourth = (width - 2 * pad - 6 * scale_) / 4;
     ImGui::SetCursorPos({pad, ImGui::GetCursorPosY() + 4 * scale_});
     ImGui::PushID("parts");
-    for (const int m : {Equations, Magnetic, Antennas, Materials, Quantum, Cable}) {
+    for (const int m : {Equations, Magnetic, Antennas, Motor, Materials, Quantum, Cable}) {
         if (m == Materials) ImGui::SetCursorPosX(pad);
         else if (m != Equations) ImGui::SameLine(0, 2 * scale_);
         const bool selected = mode() == m;
         const ImVec4 accent = vec(theme_.palette[settings.accent], 0.45f);
         if (selected) { ImGui::PushStyleColor(ImGuiCol_Button, accent); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent); }
-        if (ImGui::Button(m == Cable ? "Lines" : m == Quantum ? "Quantum" : m == Materials ? "Materials" : m == Antennas ? "Antennas" : m == Magnetic ? "Wires" : "Equations", {wide, 0})) setMode(m);
+        if (ImGui::Button(m == Motor ? "Motor" : m == Cable ? "Lines" : m == Quantum ? "Quantum" : m == Materials ? "Materials" : m == Antennas ? "Antennas" : m == Magnetic ? "Wires" : "Equations", {m == Equations || m == Magnetic || m == Antennas || m == Motor ? fourth : third, 0})) setMode(m);
         if (selected) ImGui::PopStyleColor(2);
-        tooltip(m == Cable ? "A transmission line: standing waves, pulses that return, and the chart of Smith" : m == Quantum ? "A particle in a potential V: its energies, its functions, atoms, and packets that go through barriers" : m == Materials ? "The regions are pieces of iron, copper, magnets... Magnetic and electric fields and heat, with finite elements" : m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
+        tooltip(m == Motor ? "A stepper motor, such as the NEMA 17 of a printer, with its drive: currents, torque, movement and lost steps" : m == Cable ? "A transmission line: standing waves, pulses that return, and the chart of Smith" : m == Quantum ? "A particle in a potential V: its energies, its functions, atoms, and packets that go through barriers" : m == Materials ? "The regions are pieces of iron, copper, magnets... Magnetic and electric fields and heat, with finite elements" : m == Antennas ? "The curves are wires that radiate: impedance, gain and waves" : m == Magnetic ? "The curves are wires, and the field around them is drawn" : "Ordinary and partial differential equations that evolve in time");
     }
     ImGui::PopID();
 }

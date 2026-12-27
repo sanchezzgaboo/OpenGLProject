@@ -65,13 +65,13 @@ public:
     void frameDone(double milliseconds, double graphics, bool busy);     // work of the processor and of the graphics card. busy: a calculation continues
     bool testing() const { return test_.running; }
     bool waiting() const;                 // some wheel is turning
-    bool searching() const { return (smoky() && ((gas_.reading && !gas_.reading->done()) || (gas_.shaping && !gas_.shaping->done()) || (gas_.measuring && !gas_.measuring->done()) || (calculateNow && gas_.run.busy()))) || points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (solids_.job() || looks_.job() || designs_.job())) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()); }
+    bool searching() const { return (smoky() && ((gas_.reading && !gas_.reading->done()) || (gas_.shaping && !gas_.shaping->done()) || (gas_.measuring && !gas_.measuring->done()) || (calculateNow && gas_.run.busy()))) || points_.searching() || (graph.magnetic && (solver_.job() || easing_)) || (graph.simulate && simulator_.job()) || (graph.antenna && antennas_.job()) || (graph.materials && (solids_.job() || looks_.job() || designs_.job())) || (graph.materials && materials_.job()) || (graph.quantum && quantum_.job()) || (graph.wave && lines_.job()) || (graph.motor && motors_.job()); }
     bool typing() const;                  // the text changed a moment ago
     bool takeSaveRequest();               // true once after a change
     bool takeSettingsRequest();           // the same for the settings
 
-    enum Mode { Flat, Space, Magnetic, Equations, Antennas, Materials, Quantum, Cable };
-    int mode() const { return graph.wave ? Cable : graph.quantum ? Quantum : graph.materials ? Materials : graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
+    enum Mode { Flat, Space, Magnetic, Equations, Antennas, Materials, Quantum, Cable, Motor };
+    int mode() const { return graph.motor ? Motor : graph.wave ? Cable : graph.quantum ? Quantum : graph.materials ? Materials : graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
     void setMode(int mode);
 
     // The files, in ui_files.cpp
@@ -173,7 +173,7 @@ private:
     } sweep_;
     struct Edge { char text[300] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
-    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; QuantumOptions quant; LineOptions tl; int cutPart = 0; bool cutLog = false; int active = 0; std::vector<int> place; };
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; QuantumOptions quant; LineOptions tl; MotorOptions mot; int cutPart = 0; bool cutLog = false; int active = 0; std::vector<int> place; };
     std::vector<Moment> undo_, redo_;
     Moment now_;
     Moment moment() const;
@@ -441,6 +441,19 @@ private:
     void askLine(double seconds);
     void linePanel(float width);
     void drawLine();
+    // A stepper motor, in ui_motor.cpp
+    MotorSolver motors_{solveMotor};
+    struct Teeth { std::mutex mutex; std::map<std::pair<int, int>, std::vector<glm::vec2>> fields; std::string key; JobPtr job; };
+    std::shared_ptr<Teeth> teeth_ = std::make_shared<Teeth>();       // the finite elements that were already drawn
+    double motorFrom_ = 0, motorTo_ = 0;  // seconds that the graphs show. Equal: all of them
+    float motorStrip() const;
+    bool motorMouse();                    // true when the mouse is for the graphs
+    void askMotor(double seconds);
+    void motorPanel(float width);
+    void drawMotor();
+    void drawTeeth(const MotorPicture& p, const MotorNetwork::State& s, double electric, int pole, int wheel, ImVec2 a, ImVec2 b);
+    void motorGraphs(const MotorPicture& p, ImVec2 a, ImVec2 b, std::vector<std::string>& under);
+    void motorCurves(const MotorPicture& p, ImVec2 a, ImVec2 b, std::vector<std::string>& under);
     float legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high, int colors = -1, double from = 0);    // colors: see FieldScale. from: the first one that is there. Returns where the next one goes
     void fieldLabels();                   // the colors, and the field under the mouse
     bool textBox(int id, const char* name, std::string& text, const char* hint, float width, const char* help, bool wrong = false);

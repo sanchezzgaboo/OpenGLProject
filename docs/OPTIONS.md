@@ -10,6 +10,7 @@ The program shows the same texts: leave the mouse for a moment over the name of 
 - [Antennas](#antennas)
 - [Quantum](#quantum)
 - [Equations](#equations)
+- [Motor](#motor)
 - [Lines](#lines)
 
 ## Materials
@@ -129,6 +130,27 @@ Simulate, Equations: what changes with time, from a formula for its derivative.
 | **Points** | How many points there are in each direction. If the result changes with twice as many, there were not enough. |
 | **Show** | How the values of a space of 3 dimensions are seen: all of them, or only a cut. |
 | **Time** | How many seconds are calculated, and how fast they are seen. |
+
+## Motor
+
+Simulate, Motor: a stepper motor with its drive. How it works is in [the page of the motor](MOTOR.md).
+
+| Row | What it is |
+|---|---|
+| **Motor** | Which one: the numbers of its datasheet. With them the turns of its coils and its magnet are found. |
+| **Look at** | The movement in time, or the torque by the angle, the torque by the speed, and the shape of the currents. |
+| **Supply** | Voltage and current of the drive. The current is RMS, as in the datasheets. |
+| **Drive** | What connects the coils: a perfect one, a chopper as the ones that are sold, or only a voltage. |
+| **Decay** | What the chopper does while the current is already enough. It changes the ripple, and how fast the current can go down. |
+| **Steps** | In how many parts each full step of 1.8 degrees is divided. More parts shake less, and do not give more torque. |
+| **Currents** | The shape of the current of each coil while the motor turns. |
+| **Moves** | Its speed, how far it goes, and how fast the speed grows. Or theta(t) in the list, in degrees. |
+| **Until** | The last speed of the curve. |
+| **Load** | What the shaft has to move: a torque against the movement, and the inertia of what turns with it. Or M(t) in the list, in N m. |
+| **Friction** | Of the bearings, always against the movement. |
+| **Time** | How long it is calculated. The bar below chooses the moment of the drawing. |
+| **Graphs** | What is seen below the motor. Move the wheel of the mouse over them to see less time, and click to go to a moment. |
+| **Drawing** | The field between the teeth, from the finite elements, and the wheel of the rotor at the other side of its magnet. |
 
 ## Lines
 

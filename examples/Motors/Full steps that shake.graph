@@ -1,0 +1,4 @@
+OpenGLGrapher 3
+# At 270 full steps/s each step pushes the rotor just when it swings, and it loses all its steps. This is why a printer uses microsteps.
+# How to check it: the panel says that it swings 271 times each second. Choose 1/16 in Steps, and it follows with an error of 0.4 degrees. With Full and 135 steps/s it also follows, but it shakes 2.9 degrees.
+Motor speed=270 micro=1 speeds=1
