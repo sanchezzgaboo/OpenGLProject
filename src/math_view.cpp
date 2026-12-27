@@ -26,7 +26,7 @@ std::string glyph(const MathItem& i) {
         {"\\cdot", "\xC2\xB7"}, {"\\le", "\xE2\x89\xA4"}, {"\\ge", "\xE2\x89\xA5"}, {"-", "\xE2\x88\x92"}, {"\\ ", " "},
         {"sum", "\xE2\x88\x91"}, {"prod", "\xE2\x88\x8F"}, {"int", "\xE2\x88\xAB"},
         {"iint", "\xE2\x88\xAC"}, {"iiint", "\xE2\x88\xAD"}, {"oint", "\xE2\x88\xAE"}, {"oiint", "\xE2\x88\xAF"},
-        {"\\nabla", "\xE2\x88\x87"}, {"\\partial", "\xE2\x88\x82"}, {"\\times", "\xC3\x97"}, {"\\approx", "\xE2\x89\x88"},
+        {"\\nabla", "\xE2\x88\x87"}, {"\\partial", "\xE2\x88\x82"}, {"\\times", "\xC3\x97"}, {"\\approx", "\xE2\x89\x88"}, {"\\to", "\xE2\x86\x92"},
     };
     for (const auto& [name, text] : table) if (i.text == name) return text;
     return i.text;
@@ -49,9 +49,9 @@ float signSpace(const MathBlock& b, int i) {
     return item.text == "\\cdot" ? 0.1f : item.text == "\\times" ? 0.12f : 0.17f;
 }
 
-bool isTall(const std::string& name) { return name != "stem"; }
+bool isTall(const std::string& name) { return name != "stem" && name != "lim"; }
 bool isInt(const std::string& name) { return name.size() >= 3 && name.compare(name.size() - 3, 3, "int") == 0; }
-float bigSize(const std::string& name) { return isInt(name) ? 1.75f : name == "stem" ? 1.0f : 1.45f; }
+float bigSize(const std::string& name) { return isInt(name) ? 1.75f : name == "stem" || name == "lim" ? 1.0f : 1.45f; }
 
 // Of a matrix
 struct Grid { std::vector<float> widths, ascents, descents; };
@@ -130,8 +130,9 @@ void MathView::measure(MathBlock& b, float size) const {
                 item.ascent = AXIS * size + half + second->ascent * 0.6f + second->descent;
                 item.descent = -AXIS * size + half + first->ascent * 0.4f + first->descent;
             } else {
-                item.width = std::max({symbol, first->width, second->width}) + 0.24f * size;
-                item.ascent = AXIS * size + half + 0.06f * size + second->ascent + second->descent;
+                const bool below = item.text == "lim";                       // with nothing above
+                item.width = std::max({symbol, first->width, below ? 0 : second->width}) + 0.24f * size;
+                item.ascent = AXIS * size + half + (below ? 0 : 0.06f * size + second->ascent + second->descent);
                 item.descent = -AXIS * size + half + 0.06f * size + first->ascent + first->descent;
             }
             break;
@@ -227,7 +228,7 @@ void MathView::paint(ImDrawList* list, const MathBlock& b, ImVec2 o, float alpha
         return ImGui::GetColorU32(ImVec4(c.r, c.g, c.b, alpha));
     };
     const float y = o.y + b.y, axis = y - AXIS * size;
-    const bool above = b.parent && b.parent->type == Type::Big && b.parent->text != "int" && isInt(b.parent->text) && b.parent->parts[1].get() == &b;    // of an integral over a region
+    const bool above = b.parent && b.parent->type == Type::Big && b.parent->text != "int" && (isInt(b.parent->text) || b.parent->text == "lim") && b.parent->parts[1].get() == &b;    // of an integral over a region, or a limit
     if (b.items.empty() && b.parent && !above && (limits || b.parent->text != "int")) {         // a place to fill
         const glm::vec3 c = theme->dimText;
         list->AddRect({o.x + b.x + 1, y - b.ascent * 0.95f}, {o.x + b.x + b.width - 1, y + b.descent * 0.4f},

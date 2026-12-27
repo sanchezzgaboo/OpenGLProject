@@ -23,7 +23,7 @@ struct MathItem {
         Fraction,   // parts: numerator, denominator
         Root,       // order (or null), content
         Script,     // subscript, superscript (one can be null)
-        Big,        // first value, last value; text is sum, prod, stem, int, iint, iiint, oint or oiint
+        Big,        // first value, last value; text is sum, prod, stem, int, iint, iiint, oint, oiint or lim, which only has the first one
         Bracket,    // content; text is ( or |
         Matrix      // cells, row by row
     };
@@ -85,6 +85,7 @@ private:
     void digit(char c);
     void openBracket(char c);
     void closeBracket(char c);
+    bool leaveLimit();
     bool matrixKey(char c);                    // , ; and ] inside of a matrix
     void fraction();
     void script(int part);

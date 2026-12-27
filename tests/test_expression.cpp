@@ -297,7 +297,7 @@ static void testComplexAndSums() {
     expect(last({"x_{12} = 4", "\\omega_{0} = 3", "x_{12}\\omega_{0}"}).re == 12, "long subscripts and greek letters");
     for (const char* t : {"\\frac{1}{ }", "\\sum_{n=}^{ }", "\\sqrt{ }", "x^{ }", "\\frac{1}", "[1,2"}) rejected(t);
 
-    for (const char* t : {"sum", "sum(n)", "sum_(n=1)", "sum_(n=1)^3", "sum_(2=1)^3 n", "sum_1^3 n", "int_0^1 t^2", "int_0^1", "stem", "sum(n=1,3,n", "sum_(e=1)^3 e", "sum_(n=1)^\xE2\x88\x9E n"})
+    for (const char* t : {"sum", "sum(n)", "sum_(n=1)", "sum_(n=1)^3", "sum_(2=1)^3 n", "sum_1^3 n", "int_0^1 t^2", "int_0^1", "stem", "sum(n=1,3,n", "sum_(e=1)^3 e", "sum_(n=\xE2\x88\x9E)"})
         rejected(t);
 
     // Fourier coefficients of a square wave: 2/(i pi n) for odd n, and zero for even n

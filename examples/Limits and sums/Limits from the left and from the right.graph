@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# A function that jumps at x = 1, and a line for each kind of limit. The side is a sign after the place.
+# How to check it: at x = 1 the curve comes from the left at 2 and from the right at 3, and these are the two answers. The limit from both sides does not exist, so its line says both numbers. At x = 0 both sides agree.
+2D view=0.5,2,2.5,1
+color=0 : f(x) = {x < 1: x^2 + 1, 4 - x}
+color=1 : L = lim_(x->1^-) f(x)
+color=2 : R = lim_(x->1^+) f(x)
+color=1 : (1, L)
+color=2 : (1, R)
+color=3 : lim_(x->1) f(x)
+color=4 : lim_(x->0) f(x)

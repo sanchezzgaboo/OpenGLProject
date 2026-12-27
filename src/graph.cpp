@@ -240,11 +240,13 @@ void Graph::analyzeLines() {
         if (!e.isPart() && !e.isCut() && functionHeader(e.text, name, params, options)) names.insert(name);
     }
 
-    options.deltaIsLetter = std::any_of(expressions.begin(), expressions.end(), [](const Expression& e) {
+    const auto isLetter = [&](std::initializer_list<const char*> ways) { return std::any_of(expressions.begin(), expressions.end(), [&](const Expression& e) {
         size_t i = e.text.find_first_not_of(" \t");
-        for (const char* name : {"\\delta", "delta", "\xCE\xB4"}) if (i != std::string::npos && e.text.compare(i, std::strlen(name), name) == 0) { i = e.text.find_first_not_of(" \t", i + std::strlen(name)); return i != std::string::npos && e.text[i] == '='; }
+        for (const char* name : ways) if (i != std::string::npos && e.text.compare(i, std::strlen(name), name) == 0) { i = e.text.find_first_not_of(" \t", i + std::strlen(name)); return i != std::string::npos && e.text[i] == '='; }
         return false;
-    });
+    }); };
+    options.deltaIsLetter = isLetter({"\\delta", "delta", "\xCE\xB4"});
+    options.zetaIsLetter = isLetter({"\\zeta", "zeta", "\xCE\xB6"});
 
     // 2. Syntax
     std::map<size_t, std::pair<NodePtr, NodePtr>> limits;   // of the sliders, when they are in the text
@@ -462,11 +464,13 @@ void Graph::analyzeLines() {
     // Their formulas can depend on the sign of the sliders
     const Functions written = functions;
     std::vector<bool> calculus(expressions.size());
+    bool sums = false;                                      // some of them can have a shorter formula
     for (size_t i = 0; i < expressions.size(); i++) {
         if (expressions[i].kind != Kind::Empty && !expressions[i].job && statements[i].lhs && (expressions[i].error.empty() || !expressions[i].missing.empty()))
             for (const NodePtr* side : sidesOf(statements[i])) calculus[i] = calculus[i] || hasCalculus(*side, written);
+        if (options.exact && expressions[i].kind != Kind::Empty && !expressions[i].job && statements[i].lhs && expressions[i].error.empty()) for (const NodePtr* side : sidesOf(statements[i])) sums = sums || (!calculus[i] && hasLongSum(*side));
     }
-    if (std::count(calculus.begin(), calculus.end(), true)) {
+    if (sums || std::count(calculus.begin(), calculus.end(), true)) {
         Values known;
         for (bool more = true; more;) {
             more = false;
@@ -482,9 +486,16 @@ void Graph::analyzeLines() {
             Expression& e = expressions[i];
             Statement& s = statements[i];
             if (!calculus[i] || !e.error.empty() || s.params.empty() == definitions) continue;
+            s.solved = true;
             try {
-                for (NodePtr* side : sidesOf(s))
-                    *side = solve("replace ", *side, known, written, [node = *side, known, written](Result& r) { r.node = withoutCalculus(node, written, known, r.assumptions); })->node;
+                for (NodePtr* side : sidesOf(s)) {
+                    const auto r = solve("replace ", *side, known, written, [node = *side, known, written](Result& r) {
+                        try { r.node = withoutCalculus(node, written, known, r.assumptions); }
+                        catch (const NoValue& none) { if (hasCalculus(node, {}) && !isWholeAnswer(node)) throw; r.note = none.what(); r.node = makeNode(Node::Type::Number, "", {}, 0, std::nan("")); }
+                    });
+                    *side = r->node;
+                    if (!r->note.empty()) { e.note = r->note; s.none = true; }
+                }
                 if (definitions && s.point.empty()) functions[s.defines].body = s.lhs;
             } catch (const ExpressionError& error) { e.error = error.what(); e.unsolved = true; }
             catch (const Loading& l) { e.job = pending = l.job; e.kind = Kind::Loading; }
@@ -511,14 +522,16 @@ void Graph::analyzeLines() {
         if (options.exact) for (size_t i = 0; i < expressions.size(); i++) {
             Expression& e = expressions[i];
             const Statement& s = before[i];
-            if (!calculus[i] || !s.point.empty() || (!e.error.empty() && e.missing.empty())) continue;
+            if (statements[i].none || (!calculus[i] && !(sums && s.lhs)) || !s.point.empty() || (!e.error.empty() && e.missing.empty())) continue;
             const NodePtr node = s.relation.empty() || !s.defines.empty() ? s.lhs : s.lhs->type == Node::Type::Variable && (COORDINATES.count(s.lhs->name) || polar(s.lhs->name)) ? s.rhs : nullptr;
-            if (!node || !hasCalculus(node, written) || e.kind == Kind::Color || !e.solution.empty() || (node->type == Node::Type::Loop && node->op == 'L')) continue;
+            const bool sum = node && !hasCalculus(node, written) && hasLongSum(node);
+            if (!node || (!sum && !hasCalculus(node, written)) || e.kind == Kind::Color || !e.solution.empty() || (node->type == Node::Type::Loop && node->op == 'L')) continue;
             try {
                 const Exact exact = solve("exact ", node, known, written, [node, known, written](Result& r) { r.exact = exactForm(node, written, known, r.assumptions); })->exact;
                 const bool found = exact.found && !exact.partial;
-                e.unsolved = !found && hasCalculus(node, {});     // when it is only in a function, that line already says it
+                e.unsolved = !found && !sum && hasCalculus(node, {});     // when it is only in a function, that line already says it
                 if (found) e.solution = exact.latex + (exact.constant ? "+C" : "");
+                if (e.note.empty()) e.note = exact.note;
             } catch (const ExpressionError&) {} catch (const Loading&) {}
         }
     }
@@ -638,7 +651,7 @@ void Graph::analyzeLines() {
     };
     std::function<void(const NodePtr&)> findLimits = [&](const NodePtr& n) {
         if (!n) return;
-        if (n->type == Node::Type::Loop && n->op != 'S') { count(n->args[0]); count(n->args[1]); }
+        if (n->type == Node::Type::Loop && std::strchr("+*L", n->op)) { count(n->args[0]); count(n->args[1]); }
         for (const NodePtr& a : n->args) findLimits(a);
     };
     for (Statement& s : statements) for (const NodePtr* side : sidesOf(s)) findLimits(*side);
@@ -891,7 +904,7 @@ void Graph::interpret(Expression& e, const Statement& s) {
     }
     if (!s.defines.empty()) {
         if (s.lhs->type == Node::Type::Loop && s.lhs->op == 'L') { e.error = "Write stem without a name"; return; }
-        e.kind = isLiteral(s.lhs) ? Kind::Slider : Kind::Constant;
+        e.kind = isLiteral(s.lhs) && !s.solved ? Kind::Slider : Kind::Constant;
         e.value = constants[s.defines];
         return;
     }

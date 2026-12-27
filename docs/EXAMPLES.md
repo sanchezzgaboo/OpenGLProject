@@ -2,9 +2,9 @@
 
 <!-- Written by docs/make.py. Do not change it here: change the lines with # of the file of the example and run it again -->
 
-There are 236. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
+There are 244. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
 
-[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
+[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Limits and sums](#limits-and-sums) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
 
 ## Antennas
 
@@ -162,6 +162,17 @@ More about it: [the method and its tests](FEM.md).
 - **Poles in the complex plane**. The height is |F(s)|. The two peaks are the poles of a damped oscillation.
 - **Second order system**. d is the damping and w the natural frequency. Below 1 it goes over the final value.
 - **Transform and its inverse**. F(s) is written under its line, and g comes back to f for t > 0.
+
+## Limits and sums
+
+- **A sum that gets close to its value**. The sums of the first N terms of 1/n^2 and of 1/n. The first ones have a ceiling, and the other ones grow as a logarithm. How to check it: the points of S stay under the line pi^2/6. The ones of H follow ln(N) + 0.5772, the constant of Euler: move the mouse over N = 10, where H is 2.929.
+- **Formulas of finite sums**. The end of a sum can be a letter. Then its formula is shown. How to check it: with N = 10 they are 55, 385, 3025, 2047 and 10/11. Change N and the numbers change, but the formulas do not.
+- **Fourier series with all its terms**. The series of a sawtooth and of a square wave, with N terms and with all of them. The exact ones are straight lines. How to check it: with N terms there is a peak of 9 % beside each jump, the phenomenon of Gibbs, which gets thinner but not smaller. In the sum of all the terms it is not there.
+- **Limits from the left and from the right**. A function that jumps at x = 1, and a line for each kind of limit. The side is a sign after the place. How to check it: at x = 1 the curve comes from the left at 2 and from the right at 3, and these are the two answers. The limit from both sides does not exist, so its line says both numbers. At x = 0 both sides agree.
+- **Limits of indeterminate forms**. 0/0, infinity - infinity, 1^infinity and infinity/infinity. Each line has its exact value. How to check it: 1, 1/2, 1/2, e^3, 0 and -1. The last one is a known trap for computers: with x = 40 a calculator already gives 0, because e^(-x) is lost. The program does not use large numbers, it writes the function as a series.
+- **Power series and where they converge**. Series of powers of x. The program finds the function and where it converges: outside of there nothing is drawn. How to check it: x^n gives 1/(1 - x) only between -1 and 1. The one with factorials converges everywhere and is e^x. Move N: the polynomial follows its curve further each time, but never out of the interval.
+- **Sums without an end**. Sums that converge, with their exact value, the test that shows it, and one that does not converge. How to check it: pi^2/6 = 1.6449, ln(2) = 0.6931, pi/4 = 0.7854, e = 2.7183 and 1. The terms of 1/n also go to 0, but its sum is infinite.
+- **The derivative is a limit**. The slope between two points that get closer. Its limit is the derivative, and here it is a new function. How to check it: g is 3x^2 - 3 and it is exactly over the derivative. Move h to 0.01, and the dashed curve gets to the same place.
 
 ## Linear algebra
 

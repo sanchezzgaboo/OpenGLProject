@@ -68,6 +68,9 @@ int main(int argc, char** argv) {
     keys("f_1(x)=2", "f_{1}\\left(x\\right)=2");        keys("x_1/3", "\\frac{x_{1}}{3}");      keys("x_1^2", "x_{1}^{2}");
     keys("sum1}5}n", "\\sum_{n=1}^{5}n");               keys("int0}1}t^2}dt", "\\int_{0}^{1}t^{2}dt");
     keys("sum_(n=1)^10 n^2", "\\sum_{n=1}^{10}n^{2}");  keys("int_0^1 t^2}dt", "\\int_{0}^{1}t^{2}dt");
+    keys("lim_(x->0) sin(x)/x", "\\lim_{x\\to0}\\frac{\\sin\\left(x\\right)}{x}");  keys("lim0 x", "\\lim_{x\\to0}x");
+    keys("lim0^+ 1/x", "\\lim_{x\\to0^{+}}\\frac{1}{x}");    keys("limn->infty 1/n", "\\lim_{n\\to\\infty}\\frac{1}{n}");
+    keys("lim_(h->0^-)|h|/h", "\\lim_{h\\to0^{-}}\\frac{\\left|h\\right|}{h}"); keys("sum_(n=1)^infty 1/n^2", "\\sum_{n=1}^{\\infty}\\frac{1}{n^{2}}");
     keys("e^(j2pi f t)", "e^{\\left(j2\\pi\\ f\\ t\\right)}"); keys("omega0", "\\omega_{0}");    keys("|x^2|", "\\left|x^{2}\\right|");
     keys("re(x)", "\\operatorname{re}\\left(x\\right)"); keys("stem1}5}n", "\\operatorname{stem}_{n=1}^{5}n");
     keys("x + 1", "x+1");                               keys("sin x", "\\sin x");               keys("f(x^2,3)", "f\\left(x^{2},3\\right)");

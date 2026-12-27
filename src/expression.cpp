@@ -1,5 +1,7 @@
 #include "expression.h"
 #include "matrices.h"
+#include "limit.h"
+#include "sums.h"
 #include "tape.h"
 
 #include <algorithm>
@@ -305,6 +307,8 @@ const Builtin BUILTINS[] = {
     // Orthogonal polynomials and Bessel functions: the order goes first. The ones without a GLSL name are done by the processor
     {"legendre", "m_legendre", 2, 2, nullptr}, {"hermite", "m_hermite", 2, 2, nullptr}, {"laguerre", "m_laguerre", 2, 2, nullptr}, {"chebyshev", "m_chebyshev", 2, 2, nullptr},
     {"besselJ", "", 2, 2, nullptr}, {"besselY", "", 2, 2, nullptr}, {"besselI", "", 2, 2, nullptr}, {"besselK", "", 2, 2, nullptr},
+    // Of sums, see sums.h
+    {"zeta", "", 1, 2, REAL { return zetaOf(a, 1); }}, {"harmonic", "", 1, 1, harmonicOf}, {"polylog", "", 2, 2, nullptr},
     // Signals. sinc(x) = sin(pi x)/(pi x), as in signal processing
     {"sinc", "m_sinc", 1, 1, REAL { return a == 0 ? 1 : std::sin(PI * a) / (PI * a); }},
     {"rect", "m_rect", 1, 1, REAL { return std::fabs(a) < 0.5 ? 1 : std::fabs(a) == 0.5 ? 0.5 : a * 0; }},
@@ -326,7 +330,7 @@ const Builtin BUILTINS[] = {
 #undef REAL
 #undef COMPLEX
 
-const char* const LOOPS[] = {"sum", "prod", "int", "stem", "iint", "iiint", "oint", "oiint"};
+const char* const LOOPS[] = {"sum", "prod", "int", "stem", "lim", "iint", "iiint", "oint", "oiint"};
 bool isIntegral(const std::string& name) { return name.size() >= 3 && name.compare(name.size() - 3, 3, "int") == 0; }
 // The ones that also work without a bracket, as in curl F
 const std::set<std::string> FREE_WORDS = {"grad", "div", "curl", "det", "laplacian"};
@@ -340,6 +344,9 @@ const Builtin* findBuiltin(const std::string& name) {
         if (name == b.name) return &b;
     return nullptr;
 }
+
+// zeta is also a letter, as the damping of an oscillator. It is a function only in zeta(2)
+bool wordOfFunction(const std::string& name) { return name != "zeta" && findBuiltin(name); }
 
 NodePtr number(double v) {
     auto n = std::make_shared<Node>();
@@ -387,6 +394,7 @@ void replaceAll(std::string& s, const std::string& from, const std::string& to) 
 std::string normalize(const std::string& text) {
     static const std::pair<const char*, const char*> table[] = {
         {"\\{", "\x01"}, {"\\}", "\x02"},     // conditions, see Parser::conditions
+        {"\\longrightarrow", "\x04"}, {"\\rightarrow", "\x04"}, {"\\to", "\x04"}, {"->", "\x04"},                     // of a limit
         {"\\left|", " abs("}, {"\\right|", ")"}, {"\\left", ""}, {"\\right", ""}, {"\\cdot", "*"}, {"\\times", "\x03"},
         {"\\begin{bmatrix}", "["}, {"\\end{bmatrix}", "]"}, {"\\begin{pmatrix}", "["}, {"\\end{pmatrix}", "]"}, {"\\\\", ";"}, {"&", ","}, {"\\partial", " d"},
         {"\\leq", "<="}, {"\\geq", ">="}, {"\\le", "<="}, {"\\ge", ">="}, {"\\dfrac", " frac"}, {"\\tfrac", " frac"},
@@ -428,7 +436,7 @@ std::string symbolsToLatex(std::string s) {
         {"\xC2\xB2", "^2"}, {"\xC2\xB3", "^3"}, {"\xC2\xB7", "*"}, {"\xE2\x8B\x85", "*"}, {"\xC3\x97", "\\times "}, {"\xC3\xB7", "/"},
         {"\xE2\x88\x92", "-"}, {"\xE2\x89\xA4", "<="}, {"\xE2\x89\xA5", ">="}, {"\xE2\x88\x9A", "\\sqrt "}, {"\xE2\x88\x91", "\\sum "},
         {"\xCE\xA3", "\\sum "}, {"\xE2\x88\x8F", "\\prod "}, {"\xE2\x88\xAB", "\\int "}, {"\xE2\x88\x9E", "\\infty "}, {"\xC2\xB5", "\\mu "}, {"\xCF\x95", "\\phi "},
-        {"\xE2\x88\x87", "\\nabla "}, {"\xE2\x88\x82", "\\partial "}, {"\xE2\x88\xAC", "\\iint "}, {"\xE2\x88\xAD", "\\iiint "}, {"\xE2\x88\xAE", "\\oint "}, {"\xE2\x88\xAF", "\\oiint "},
+        {"\xE2\x88\x87", "\\nabla "}, {"\xE2\x88\x82", "\\partial "}, {"\xE2\x88\xAC", "\\iint "}, {"\xE2\x88\xAD", "\\iiint "}, {"\xE2\x88\xAE", "\\oint "}, {"\xE2\x88\xAF", "\\oiint "}, {"\xE2\x86\x92", "\\to "},
     };
     for (size_t i = 0; i < GREEK_LETTERS.size(); i++) replaceAll(s, letters[i], "\\" + GREEK_LETTERS[i] + " ");
     for (const auto& [from, to] : table) replaceAll(s, from, to);
@@ -437,7 +445,7 @@ std::string symbolsToLatex(std::string s) {
 
 std::vector<std::string> functionNames() {
     std::vector<std::string> names(VECTOR_WORDS);
-    for (const Builtin& b : BUILTINS) names.push_back(b.name);
+    for (const Builtin& b : BUILTINS) if (wordOfFunction(b.name)) names.push_back(b.name);
     return names;
 }
 
@@ -453,7 +461,7 @@ std::string knownWord(const std::string& s, size_t i) {
         best = word;
     };
     // The short ones can also be a product of letters. Nobody multiplies the letters of "fourier"
-    static const std::set<std::string> strict = {"re", "im", "arg", "fact", "Si", "Ci", "Ei"}, powers = {"erf", "erfi", "erfcx"},
+    static const std::set<std::string> strict = {"re", "im", "arg", "fact", "Si", "Ci", "Ei", "zeta", "harmonic", "polylog"}, powers = {"erf", "erfi", "erfcx"},
         whole = {"grad", "div", "curl", "det", "laplacian", "transpose", "eigenvalues", "eigenvectors", "singular", "identity", "jacobian", "hessian", "vector",
                  "lagrange", "extrema", "laplace", "invlaplace", "fourier", "invfourier", "residue"};
     for (const Builtin& b : BUILTINS) test(b.name, strict.count(b.name) ? "({" : powers.count(b.name) ? "({^" : nullptr);
@@ -507,7 +515,7 @@ std::vector<Token> tokenize(const std::string& input) {
         } else if (c == '.' && i + 1 < s.size() && s[i + 1] >= 'x' && s[i + 1] <= 'z') {      // v.x
             t.type = Token::Type::Symbol;
             t.text = s[i++];
-        } else if (std::string("+-*/^(),|=<>_{}[]!:;'\x01\x02\x03").find(c) != std::string::npos) {
+        } else if (std::string("+-*/^(),|=<>_{}[]!:;'\x01\x02\x03\x04").find(c) != std::string::npos) {
             t.type = Token::Type::Symbol;
             t.text = std::string(1, c == '{' ? '(' : c == '}' ? ')' : c == '\x01' ? '{' : c == '\x02' ? '}' : c);
             i++;
@@ -752,7 +760,7 @@ private:
                 std::vector<NodePtr> args = is("(") ? arguments() : std::vector<NodePtr>{power()};
                 return evaluated(make(Node::Type::Operation, t.text == "eig" ? "eigenvalues" : t.text, args));
             }
-            if (findBuiltin(t.text)) return builtinCall(t.text);
+            if (wordOfFunction(t.text) || (t.text == "zeta" && is("(") && !isBound && !functions_.count(t.text) && !options_.zetaIsLetter)) return builtinCall(t.text);
             if (t.text == "delta" && !isBound && !functions_.count(t.text) && !options_.deltaIsLetter) {
                 if (is("(")) return builtinCall("dirac");
                 if (accept("[")) {
@@ -777,7 +785,7 @@ private:
             if (t.text == "pi") return number(PI);
             if (t.text == "e") return number(E);
             if (t.text == "infty" || t.text == "infinity") {
-                if (!infinite_) throw ExpressionError("Infinity can only be a limit of an integral. In a sum use a large number, such as 500");
+                if (!infinite_) throw ExpressionError("Infinity can only be an end of an integral or of a sum, or the place of a limit");
                 return number(INFINITY);
             }
             if (t.text == "j" || (options_.alsoI && t.text == "i")) return make(Node::Type::Imaginary, "", {});
@@ -928,7 +936,7 @@ private:
         else if (tokens_[position - 1].text != "d") return nullptr;
         if (!order(n) || (fraction && !accept(")")) || !(fraction ? accept("(") : accept("/")) || !name("d")) return giveUp();
         const std::string variable = peek().text;
-        if (!name(nullptr) || findBuiltin(variable) || isLoop(variable) || variable == "e" || variable == "pi") return giveUp();
+        if (!name(nullptr) || wordOfFunction(variable) || isLoop(variable) || variable == "e" || variable == "pi") return giveUp();
         if (!order(again) || again != n || (fraction && !accept(")"))) return giveUp();
         if (n < 1 || n > 10 || n != std::floor(n)) throw ExpressionError("The order of a derivative is a number from 1 to 10");
         if (atEnd()) throw ExpressionError("Write a function after the derivative");
@@ -978,7 +986,7 @@ private:
     // Name of the index at this position, which can be any letter except the constants
     std::string index() {
         const Token t = peek();
-        if (t.type != Token::Type::Name || findBuiltin(t.text) || isLoop(t.text) || t.text == "e" || t.text == "pi")
+        if (t.type != Token::Type::Name || wordOfFunction(t.text) || isLoop(t.text) || t.text == "e" || t.text == "pi")
             throw ExpressionError("Write a letter for the index, such as n");
         position++;
         return t.text;
@@ -1011,8 +1019,69 @@ private:
         return 0;
     }
 
+    // lim_(x->0) f    lim_(x->0^+) f    lim_(x->0-) f    lim(x->0, f)
+    NodePtr approach() {
+        const std::string help = "Write below where the letter goes, such as x -> 0, x -> 0^+ or x -> infty, and then the function";
+        const bool below = accept("_");
+        if (!accept("(")) throw ExpressionError(help);
+        const std::string variable = index();
+        if (!accept("\x04") && !accept("=")) throw ExpressionError(help);
+        // The side is a sign at the end: 0^+, 0^{+} or 0+
+        size_t end = position;
+        for (int depth = 0; tokens_[end].type != Token::Type::End; end++) {
+            if (tokens_[end].type != Token::Type::Symbol) continue;
+            if (tokens_[end].text == "(" || tokens_[end].text == "{") depth++;
+            else if ((tokens_[end].text == ")" || tokens_[end].text == "}") && depth-- == 0) break;
+            else if (tokens_[end].text == "," && !depth) break;
+        }
+        const auto symbol = [&](size_t i, const char* s) { return i > position && i < end && tokens_[i].type == Token::Type::Symbol && tokens_[i].text == s; };
+        size_t last = end;
+        if (symbol(end - 1, ")") && symbol(end - 3, "(") && symbol(end - 4, "^") && (symbol(end - 2, "+") || symbol(end - 2, "-"))) last = end - 4;
+        else if (symbol(end - 1, "+") || symbol(end - 1, "-")) last = symbol(end - 2, "^") ? end - 2 : end - 1;
+        const char side = last == end ? 'b' : tokens_[symbol(end - 1, ")") ? end - 2 : end - 1].text == "+" ? 'p' : 'm';
+        if (last != end) { tokens_[last].type = Token::Type::Symbol; tokens_[last].text = "\x05"; }
+        const bool allowed = infinite_;
+        const int saved = absDepth_;
+        absDepth_ = 0;
+        infinite_ = true;
+        const NodePtr place = sum();
+        infinite_ = false;
+        if (position != last) throw ExpressionError(help);
+        position = end;
+        bound.push_back(variable);
+        NodePtr body;
+        if (below) {
+            if (!accept(")")) throw ExpressionError("A closing ) is missing");
+            absDepth_ = saved;
+            body = product();
+            // lim_(x->infty) sqrt(x^2 + x) - x: the last term also has the letter, so it is inside
+            NodePtr all = body;
+            size_t whole = position;
+            try {
+                while (tokens_[position].type == Token::Type::Symbol && (tokens_[position].text == "+" || tokens_[position].text == "-")) {
+                    const char op = tokens_[position++].text[0];
+                    const NodePtr term = product();
+                    all = make(Node::Type::Binary, "", {all, term}, op);
+                    std::set<std::string> names;
+                    collectVariables(term, names);
+                    if (names.count(variable)) { body = all; whole = position; }
+                }
+            } catch (const ExpressionError&) {}
+            position = whole;
+        } else {
+            if (!accept(",")) throw ExpressionError(help);
+            body = sum();
+            if (!accept(")")) throw ExpressionError("A closing ) is missing");
+        }
+        bound.pop_back();
+        absDepth_ = saved;
+        infinite_ = allowed;
+        return make(Node::Type::Transform, variable, {place, number(0), body}, side);
+    }
+
     // sum_(n=1)^N body    sum(n=1, N, body)    int_0^1 body dt    int(t=0, 1, body)
     NodePtr loop(const std::string& name) {
+        if (name == "lim") return approach();
         if (overRegion(name)) return regionIntegral(name);
         const char op = name == "sum" ? '+' : name == "prod" ? '*' : name == "int" ? 'S' : 'L';
         const std::string help = op == 'S' ? "Write the limits, and dt at the end" : "Write a letter with its first value below, such as n = 1, and the last value above";
@@ -1020,7 +1089,7 @@ private:
         const bool allowed = infinite_;
         absDepth_ = 0;
         NodePtr first, last, body;
-        const auto upTo = [&](auto parse) { infinite_ = op == 'S'; const NodePtr n = parse(); infinite_ = false; return n; };
+        const auto upTo = [&](auto parse) { infinite_ = op != 'L'; const NodePtr n = parse(); infinite_ = false; return n; };
         std::string variable;
         auto inside = [&](auto parse) {
             bound.push_back(variable);
@@ -1110,7 +1179,7 @@ private:
             // Like in Desmos, sin 2 pi x and sin 2 * x take everything up to the next function
             auto continues = [&](size_t i) {
                 const Token& t = tokens_[i];
-                return t.type == Token::Type::Number || (t.type == Token::Type::Name && !findBuiltin(t.text) && !isLoop(t.text)) ||
+                return t.type == Token::Type::Number || (t.type == Token::Type::Name && !wordOfFunction(t.text) && !isLoop(t.text)) ||
                        (t.type == Token::Type::Symbol && t.text == "(");
             };
             for (;;) {
@@ -1147,7 +1216,7 @@ bool isReserved(const std::string& name) {
 // Checks the tokens "f ( x , y ) =". Returns the position after "=", or 0.
 size_t readHeader(const std::vector<Token>& t, const MathOptions& options, std::string& name, std::vector<std::string>& params) {
     auto symbol = [&](size_t i, const char* s) { return t[i].type == Token::Type::Symbol && t[i].text == s; };
-    auto isName = [&](size_t i) { return t[i].type == Token::Type::Name && !findBuiltin(t[i].text) && !isLoop(t[i].text) && !isVectorWord(t[i].text) && t[i].text != "nabla"; };
+    auto isName = [&](size_t i) { return t[i].type == Token::Type::Name && !wordOfFunction(t[i].text) && !isLoop(t[i].text) && !isVectorWord(t[i].text) && t[i].text != "nabla"; };
     if (!isName(0) || isReserved(t[0].text) || (options.alsoI && t[0].text == "i") || !symbol(1, "(")) return 0;
     size_t i = 2;
     params.clear();
@@ -1243,7 +1312,7 @@ Statement parseStatement(const std::string& text, const std::set<std::string>& f
         readPoint(parser, s) || (s.lhs = parser.sum());
     } else {
         s.params.clear();
-        const bool named = tokens.size() > 3 && tokens[0].type == Token::Type::Name && !isReserved(tokens[0].text) && !findBuiltin(tokens[0].text) && tokens[1].text == "=";
+        const bool named = tokens.size() > 3 && tokens[0].type == Token::Type::Name && !isReserved(tokens[0].text) && !wordOfFunction(tokens[0].text) && tokens[1].text == "=";
         if (named) parser.position = 2;
         if (readPoint(parser, s)) {
             if (named) s.defines = tokens[0].text;
@@ -1287,6 +1356,7 @@ Statement parseStatement(const std::string& text, const std::set<std::string>& f
     return s;
 }
 
+bool isEndless(const NodePtr& n) { return n->type == Node::Type::Negate ? isEndless(n->args[0]) : n->type == Node::Type::Number && std::isinf(n->value); }
 void collectVariables(const NodePtr& node, std::set<std::string>& variables, const Functions* functions) {
     auto addWithout = [&](const NodePtr& body, const std::vector<std::string>& names) {
         std::set<std::string> inner;
@@ -1723,7 +1793,7 @@ private:
             size_ = before;
             return v;
         }
-        case Node::Type::Loop: return s.op == 'S' ? integral(s, base) : s.op == 'T' ? talbot(s, base) : s.op == 'R' ? residue(s, base) : sum(s, base);
+        case Node::Type::Loop: return s.op == 'S' ? integral(s, base) : s.op == 'T' ? talbot(s, base) : s.op == 'R' ? residue(s, base) : std::strchr("bpm", s.op) ? approach(s, base) : sum(s, base);
         case Node::Type::Compare: {
             const Value a = run(*s.args[0], base), b = run(*s.args[1], base);
             if (s.op == '&') return a.re != 0 && b.re != 0;
@@ -1763,9 +1833,36 @@ private:
         return onlyReal(run(s, base), LIMITS_ERROR);
     }
 
+    // A limit without a formula. See limit.h
+    Value approach(const Step& s, Value* base) {
+        const double place = limit(*s.args[0], base);
+        const auto side = [&](double sign) {
+            return limitNumber([&](double h) { Background::spend(64); base[s.slot] = std::isinf(place) ? (place > 0 ? h : -h) : place + sign * h; return run(*s.args[2], base); }, std::isinf(place));
+        };
+        const NumberLimit a = side(s.op == 'm' ? -1 : 1);
+        if (a.error > 1e-5) return NOT_A_NUMBER;
+        if (s.op != 'b' || std::isinf(place)) return a.value;
+        const NumberLimit b = side(-1);
+        if (b.error > 1e-5) return NOT_A_NUMBER;
+        const double size = std::max(1e-3, std::hypot(a.value.re, a.value.im));
+        return a.value.re == b.value.re || std::hypot(a.value.re - b.value.re, a.value.im - b.value.im) < 1e-4 * size ? a.value : NOT_A_NUMBER;
+    }
+    // One without an end. See sums.h
+    Value endless(const Step& s, Value* base, double first, double last) {
+        const bool product = s.op == '*';
+        const auto from = [&](double start, double step) { const NumberSum r = sumNumber([&](double k) { Background::spend(16); base[s.slot] = start + step * k; return run(*s.args[2], base); }, 0, product); return r.state > 0 && r.error > 1e-5 ? Value(NOT_A_NUMBER) : r.value; };
+        if (std::isinf(first) && std::isinf(last)) {
+            const Value a = from(0, 1), b = from(-1, -1);
+            return arithmetic(s.op, a, b);
+        }
+        return std::isinf(last) ? from(first, 1) : from(last, -1);
+    }
+
     Value sum(const Step& s, Value* base) {
         const double first = std::floor(limit(*s.args[0], base) + 0.5), last = std::floor(limit(*s.args[1], base) + 0.5);
         if (std::isnan(first) || std::isnan(last)) return NOT_A_NUMBER;
+        if ((std::isinf(last) && last > 0 && first < last) || (std::isinf(first) && first < 0 && first < last)) return endless(s, base, first, last);
+        if (std::isinf(first) || std::isinf(last)) return s.op == '+' ? 0 : 1;
         if (last - first >= 1e10) throw ExpressionError("This sum has too many terms");
         if (last - first >= 3000) { Value total; if (longSum(s, base, first, last - first + 1, total)) return total; }
         Value total = s.op == '+' ? 0 : 1;
@@ -2999,6 +3096,7 @@ private:
 
     Code loop(const Node& n, const Locals& locals) {
         if (n.op == 'L') throw ExpressionError(STEM_ERROR);
+        if (std::strchr("bpm", n.op) || (n.op != 'S' && (infinite(n.args[0]) || infinite(n.args[1])))) throw NeedsProcessor("A limit or a sum without an end cannot be calculated by the graphics card when it has no formula");
         if (n.op == 'T' || n.op == 'R') throw NeedsProcessor("An inverse transform without a formula cannot be calculated by the graphics card");
         Code first = infinite(n.args[0]) ? Code{"0.0"} : emit(n.args[0], locals), last = infinite(n.args[1]) ? Code{"0.0"} : emit(n.args[1], locals);
         if (first.type == Full || last.type == Full) throw ExpressionError(LIMITS_ERROR);
@@ -3431,7 +3529,8 @@ double (*builtinOfTwo(const std::string& f))(double, double) {
         {"ellipF", TWO { return incomplete(a, b, false); }}, {"ellipE", TWO { return incomplete(a, b, true); }}, {"ellipPi", completePi},
         {"legendre", legendre}, {"hermite", hermite}, {"laguerre", laguerre}, {"chebyshev", chebyshev},
         {"besselJ", TWO { return bessel('J', a, b); }}, {"besselY", TWO { return bessel('Y', a, b); }},
-        {"besselI", TWO { return bessel('I', a, b); }}, {"besselK", TWO { return bessel('K', a, b); }}};
+        {"besselI", TWO { return bessel('I', a, b); }}, {"besselK", TWO { return bessel('K', a, b); }},
+        {"zeta", zetaOf}, {"polylog", polylogOf}};
 #undef TWO
     const auto it = table.find(f);
     return it == table.end() ? nullptr : it->second;

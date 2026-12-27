@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# The end of a sum can be a letter. Then its formula is shown.
+# How to check it: with N = 10 they are 55, 385, 3025, 2047 and 10/11. Change N and the numbers change, but the formulas do not.
+2D
+color=0 step=1 : N = 10 {1 <= N <= 50}
+color=1 : sum_(n=1)^N n
+color=2 : sum_(n=1)^N n^2
+color=3 : sum_(n=1)^N n^3
+color=4 : sum_(n=0)^N 2^n
+color=5 : sum_(n=1)^N 1/(n(n+1))

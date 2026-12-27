@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# Series of powers of x. The program finds the function and where it converges: outside of there nothing is drawn.
+# How to check it: x^n gives 1/(1 - x) only between -1 and 1. The one with factorials converges everywhere and is e^x. Move N: the polynomial follows its curve further each time, but never out of the interval.
+2D view=0,1.5,3,1
+color=0 : f(x) = sum_(n=0)^infty x^n
+color=1 : g(x) = sum_(n=0)^infty x^n/n!
+color=2 : h(x) = sum_(n=1)^infty (-1)^(n+1) x^n/n
+color=3 step=1 : N = 5 {0 <= N <= 30}
+color=0 dash=2 : y = sum_(n=0)^N x^n

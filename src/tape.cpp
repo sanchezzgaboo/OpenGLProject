@@ -305,7 +305,7 @@ public:
         }
         case Node::Type::Loop: {
             if (n->op == 'S' && n->args.size() > 3) { formulas = true; return compile(n->args[3], names); }
-            if (n->op != '+' && n->op != '*') throw Unsupported{};
+            if ((n->op != '+' && n->op != '*') || isEndless(n->args[0]) || isEndless(n->args[1])) throw Unsupported{};
             const Pair first = compile(n->args[0], names), last = compile(n->args[1], names);
             if (first.im >= 0 || last.im >= 0 || !constant(first.re) || !constant(last.re)) throw Unsupported{};
             const double from = std::floor(code[first.re].value + 0.5), to = std::floor(code[last.re].value + 0.5);

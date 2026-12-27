@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# Sums that converge, with their exact value, the test that shows it, and one that does not converge.
+# How to check it: pi^2/6 = 1.6449, ln(2) = 0.6931, pi/4 = 0.7854, e = 2.7183 and 1. The terms of 1/n also go to 0, but its sum is infinite.
+2D
+color=0 : sum_(n=1)^infty 1/n^2
+color=1 : sum_(n=1)^infty (-1)^(n+1)/n
+color=2 : sum_(n=0)^infty (-1)^n/(2n+1)
+color=3 : sum_(n=0)^infty 1/n!
+color=4 : sum_(n=1)^infty 1/(n(n+1))
+color=5 : sum_(n=1)^infty 1/n
+color=0 : prod_(n=1)^infty (1 - 1/(4n^2))

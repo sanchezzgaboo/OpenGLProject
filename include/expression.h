@@ -41,6 +41,8 @@ struct Node {
 struct ExpressionError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
+// A limit that does not exist, or a sum that does not converge. It is an answer, and not a mistake in the text
+struct NoValue : ExpressionError { using ExpressionError::ExpressionError; };
 
 // Real or complex number. A real calculation without a real result, such as sqrt(-1), gives a complex one
 struct Value {
@@ -54,6 +56,7 @@ struct MathOptions {
     bool exact = true;             // the formula of the integrals and derivatives
     bool formulas = true;          // the integrals are calculated with their formulas, when they are known
     bool deltaIsLetter = false;    // the list has delta = ..., so delta(x) is a product
+    bool zetaIsLetter = false;
     bool alsoI = false;            // j is always the imaginary unit, and with this also i
     bool degrees = false;
     int complexAs = 0;             // what a curve shows of a complex value: 0 re, 1 im, 2 abs, 3 arg
@@ -73,6 +76,8 @@ struct Statement {
     std::string defines;           // name of the function or constant that it defines
     std::vector<std::string> params; // not empty when it defines a function
     std::vector<NodePtr> point;    // of (a, b) or (a, b, c). Then lhs is the first one
+    bool solved = false;           // lhs is the answer of a limit or an integral, and not what was written
+    bool none = false;             // it has no answer
 };
 
 // If the text defines a function, returns true with its name and parameters.
@@ -102,6 +107,7 @@ using Functions = std::map<std::string, UserFunction>;
 
 // Names without a value inside the expression. The index of a sum is not one of them.
 // With functions, it also looks inside the functions that it calls.
+bool isEndless(const NodePtr& n);                      // infty or -infty
 void collectVariables(const NodePtr& node, std::set<std::string>& variables, const Functions* functions = nullptr);
 
 // Throws ExpressionError. Integrals are remembered, because the same ones are needed many times.

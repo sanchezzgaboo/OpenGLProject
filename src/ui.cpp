@@ -113,6 +113,7 @@ std::string UI::number(const Value& v) const {
         return std::string(text);
     };
     if (std::isnan(v.re) || std::isnan(v.im)) return "undefined";
+    if (std::isinf(v.re) && v.im == 0) return v.re > 0 ? "infinity" : "-infinity";
     if (!v.complex) return real(v.re);
     // A rounding error next to a much larger part is not shown
     const double size = std::hypot(v.re, v.im) * 1e-14;
@@ -479,7 +480,7 @@ void UI::functionGroups(bool menus) {
     struct Item { const char* latex; const char* keys; };      // what the button shows, and what it types
     static const std::pair<const char*, std::vector<Item>> groups[] = {
         {"Formulas", {{"\\frac{ }{ }", "/"}, {"x^{ }", "^"}, {"x_{ }", "_"}, {"\\sqrt{ }", "sqrt"}, {"\\sqrt[ ]{ }", "nthroot"}, {"\\left| \\right|", "|"},
-                      {"\\sum_{ }^{ }", "sum"}, {"\\prod_{ }^{ }", "prod"}, {"\\int_{ }^{ }", "int"}, {"\\frac{d}{dx}", "\\frac{d}{dx}"}, {"\\operatorname{stem}", "stem"}, {"\\log_{ }", "log_"}, {"n!", "!"}, {"\\left\\{ \\right\\}", "{"}}},
+                      {"\\sum_{ }^{ }", "sum"}, {"\\prod_{ }^{ }", "prod"}, {"\\lim_{ }", "lim"}, {"\\int_{ }^{ }", "int"}, {"\\frac{d}{dx}", "\\frac{d}{dx}"}, {"\\operatorname{stem}", "stem"}, {"\\log_{ }", "log_"}, {"n!", "!"}, {"\\left\\{ \\right\\}", "{"}}},
         {"Variables and constants", {{"x", "x"}, {"y", "y"}, {"z", "z"}, {"\\pi", "pi"}, {"e", "e"}, {"j", "j"},
                       {"\\theta", "theta"}, {"\\omega", "omega"}, {"\\phi", "phi"}, {"\\rho", "rho"}, {"\\infty", "infty"}, {"\\tau", "tau"}, {"\\alpha", "alpha"}, {"\\beta", "beta"}}},
         {"Complex numbers", {{"\\operatorname{re}", "re("}, {"\\operatorname{im}", "im("}, {"\\operatorname{abs}", "abs("}, {"\\arg", "arg("}, {"\\operatorname{conj}", "conj("}}},
@@ -489,7 +490,8 @@ void UI::functionGroups(bool menus) {
                       {"\\operatorname{sign}", "sign("}, {"\\operatorname{mod}", "mod("}, {"\\min", "min("}, {"\\max", "max("}, {"\\operatorname{erf}", "erf("}, {"\\operatorname{Si}", "Si("}, {"\\operatorname{Ci}", "Ci("}, {"\\operatorname{Ei}", "Ei("},
                       {"\\operatorname{sinc}", "sinc("}, {"\\operatorname{rect}", "rect("}, {"\\operatorname{step}", "step("}, {"\\delta\\left(t\\right)", "delta("}, {"\\delta\\left[n\\right]", "delta["}}},
         {"Special functions, with their order first", {{"\\operatorname{legendre}", "legendre("}, {"\\operatorname{hermite}", "hermite("}, {"\\operatorname{laguerre}", "laguerre("}, {"\\operatorname{chebyshev}", "chebyshev("},
-                      {"\\operatorname{besselJ}", "besselJ("}, {"\\operatorname{besselY}", "besselY("}, {"\\operatorname{besselI}", "besselI("}, {"\\operatorname{besselK}", "besselK("}}},
+                      {"\\operatorname{besselJ}", "besselJ("}, {"\\operatorname{besselY}", "besselY("}, {"\\operatorname{besselI}", "besselI("}, {"\\operatorname{besselK}", "besselK("},
+                      {"\\zeta\\left(s\\right)", "zeta("}, {"\\operatorname{harmonic}", "harmonic("}, {"\\operatorname{polylog}", "polylog("}}},
         {"Vectors and matrices", {{"\\begin{bmatrix} & \\\\ & \\end{bmatrix}", "["}, {"\\operatorname{dot}", "dot("}, {"\\operatorname{cross}", "cross("}, {"\\operatorname{norm}", "norm("}, {"\\operatorname{unit}", "unit("},
                       {"\\det", "det("}, {"\\operatorname{inv}", "inv("}, {"\\operatorname{trace}", "trace("}, {"\\operatorname{rank}", "rank("}, {"\\operatorname{rref}", "rref("}, {"\\operatorname{solve}", "solve("},
                       {"\\operatorname{expm}", "expm("}}},

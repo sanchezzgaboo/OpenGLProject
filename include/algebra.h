@@ -72,6 +72,8 @@ public:
     Values values;                                     // of the sliders
     std::set<std::string> fixed;                      // the answer is only for the values that these names have
     std::map<Ex, int> assumed;                         // signs that were used, so the answer is only for them
+    std::vector<std::string> notes;                    // why a sum converges, for the user
+    bool closed = false;                               // look for the formula of the sums whose ends are letters or far away
 
 private:
     std::deque<Term> terms_;
@@ -83,7 +85,9 @@ Ex num(Rational v);
 Ex symbol(const std::string& name);
 Ex constantPi();
 Ex constantE();
-Ex infinity();                                         // only a limit of an integral
+Ex namedConstant(const std::string& name);             // pi, e, infty or gamma, the one of Euler
+Ex infinity();                                         // only an end of an integral or of a sum, or a whole answer
+bool isEndless(Ex e);                                  // infinity, or its negative
 Ex unitJ();
 Ex undefined();
 Ex add(std::vector<Ex> terms);
@@ -121,6 +125,7 @@ NodePtr toNode(Ex e);
 // functions are replaced by their definition. solve receives the integrals, and can return null
 using Solver = std::function<Ex(Ex body, const std::string& name, Ex first, Ex last)>;
 Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve);
-bool onlyNumbers(Ex e);                                // it has something that has no formula, see transforms.h
+bool onlyNumbers(Ex e);                                // it has something that has no formula, see transforms.h and limit.h
+void explain(const std::string& note);                 // once
 
 #endif // ALGEBRA_H

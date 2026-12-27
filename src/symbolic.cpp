@@ -2169,12 +2169,25 @@ Ex integralOf(Ex body, const std::string& x, Ex first, Ex last) {
 }
 void partsOf(Ex e, Ex& real, Ex& imaginary) { sides(e, real, imaginary); }
 
+std::vector<std::vector<Rational>> rationalFactors(const std::vector<Rational>& p) { return factors(p); }
+
 // ------------------------------------------------------------------ What the program uses
+
+static bool isLimit(const NodePtr& n) { return (n->type == Node::Type::Transform || n->type == Node::Type::Loop) && n->op && std::strchr("bpm", n->op); }
+static bool isSeries(const NodePtr& n) { return n->type == Node::Type::Loop && (n->op == '+' || n->op == '*') && (isEndless(n->args[0]) || isEndless(n->args[1])); }
+bool isWholeAnswer(const NodePtr& n) { return isLimit(n) || isSeries(n); }
+bool hasLongSum(const NodePtr& n) {
+    if (n->type == Node::Type::Loop && (n->op == '+' || n->op == '*') && !isSeries(n)) {
+        const bool numbers = n->args[0]->type == Node::Type::Number && n->args[1]->type == Node::Type::Number;
+        return !numbers || n->args[1]->value - n->args[0]->value >= 12;
+    }
+    return std::any_of(n->args.begin(), n->args.end(), hasLongSum);
+}
 
 bool hasCalculus(const NodePtr& node, const Functions& functions) {
     std::set<std::string> seen;
     std::function<bool(const NodePtr&)> look = [&](const NodePtr& n) {
-        if (n->type == Node::Type::Derivative || n->type == Node::Type::Antiderivative || n->type == Node::Type::Transform || (n->type == Node::Type::Loop && n->op == 'S')) return true;
+        if (n->type == Node::Type::Derivative || n->type == Node::Type::Antiderivative || n->type == Node::Type::Transform || (n->type == Node::Type::Loop && n->op == 'S') || isLimit(n) || isSeries(n)) return true;
         if (n->type == Node::Type::UserCall && seen.insert(n->name).second)
             if (const auto f = functions.find(n->name); f != functions.end() && f->second.body && look(f->second.body)) return true;
         return std::any_of(n->args.begin(), n->args.end(), look);
@@ -2307,7 +2320,7 @@ static Ex shortest(Ex e) {
 
 // 1/n in a sum that includes n = 0. The integral of that term has another formula, so this one would be wrong
 static bool singularTerm(const NodePtr& n, const Values& known) {
-    if (n->type == Node::Type::Loop && (n->op == '+' || n->op == '*')) {
+    if (n->type == Node::Type::Loop && (n->op == '+' || n->op == '*') && !isSeries(n)) {
         const auto limit = [&](const NodePtr& a, double unknown) {
             try { const Value v = compute(a, known, {}); return std::isfinite(v.re) ? std::clamp(v.re, -20.0, 20.0) : unknown; } catch (const ExpressionError&) { return unknown; }
         };
@@ -2356,6 +2369,8 @@ static Ex solved(Integrator& integrator, Ex body, const std::string& x, Ex first
     return r && s.found ? plus(s.value, r) : r;
 }
 
+static bool hasLoop(Ex e) { return e->form == Form::Loop || std::any_of(e->args.begin(), e->args.end(), hasLoop); }
+
 Exact exactForm(const NodePtr& written, const Functions& functions, const Values& values, Assumptions& assumptions) {
     Exact out;
     NodePtr node = written;
@@ -2369,6 +2384,7 @@ Exact exactForm(const NodePtr& written, const Functions& functions, const Values
     try {
         Algebra algebra;
         algebra.values = values;
+        algebra.closed = true;
         out.constant = node->type == Node::Type::Antiderivative;
         const Ex e = fromNode(node, functions, [&](Ex body, const std::string& x, Ex first, Ex last) -> Ex {
             Integrator integrator(values);
@@ -2381,7 +2397,10 @@ Exact exactForm(const NodePtr& written, const Functions& functions, const Values
         });
         const Ex best = shortest(e);
         remember(algebra, assumptions);
+        for (const std::string& note : algebra.notes) out.note += (out.note.empty() ? "" : ". ") + note;
         if (sizeOf(best) > 900) return out;
+        // A sum that was not found has nothing new to say, and a very long formula does not help
+        if (!hasCalculus(node, functions) && (sizeOf(best) > 60 || hasLoop(best))) return out;
         if (onlyNumbers(best) || singularTerm(toNode(best), values)) { out.partial = true; return out; }
         out.latex = termText(best);
         out.found = true;
@@ -2390,8 +2409,48 @@ Exact exactForm(const NodePtr& written, const Functions& functions, const Values
     return out;
 }
 
+// A formula of a sum without an end, compared with the sum. Where the numbers do not converge they say nothing
+static bool sameSeries(const NodePtr& n, const NodePtr& formula, const Functions& functions, const Values& values) {
+    std::set<std::string> names;
+    collectVariables(n, names, &functions);
+    int good = 0, bad = 0;
+    for (int i = 0; i < 14 && good < 6; i++) {
+        Values v = values;
+        double u = 0.05 + 0.137 * i;
+        for (const std::string& name : names) if (!v.count(name)) { v[name] = (i % 2 ? -1 : 1) * (i < 8 ? u : 3 * u); u = std::fmod(u * 1.618 + 0.21, 2); }
+        try {
+            const Value a = compute(n, v, functions);
+            if (!finite(a)) { if (names.empty() || std::all_of(names.begin(), names.end(), [&](const std::string& name) { return values.count(name) > 0; })) return true; continue; }
+            const Value b = compute(formula, v, functions);
+            // One place alone can be a mistake of the numbers
+            const bool wrong = finite(b) ? distance(a, b) > 2e-5 : !std::isnan(b.re);
+            if (wrong && (++bad > 1 || names.empty())) return false;
+            good += finite(b) && !wrong;
+        } catch (const ExpressionError&) {}
+        if (names.empty()) break;
+    }
+    return !bad || good > 3;
+}
+
 NodePtr withoutCalculus(const NodePtr& node, const Functions& functions, const Values& values, Assumptions& assumptions) {
     std::function<NodePtr(const NodePtr&)> change = [&](const NodePtr& n) -> NodePtr {
+        if (isLimit(n) || isSeries(n)) {
+            try {
+                Algebra algebra;
+                algebra.values = values;
+                const Ex e = fromNode(n, functions, [&](Ex body, const std::string& x, Ex first, Ex last) -> Ex {
+                    Integrator integrator(values);
+                    try { return solved(integrator, body, x, first, last, values); } catch (const AlgebraError&) { return nullptr; }
+                });
+                if (isEndless(e) && n != node) throw ExpressionError(isLimit(n) ? "This limit is infinite, so nothing else can be calculated with it" : "This sum is infinite, so nothing else can be calculated with it");
+                const NodePtr formula = toNode(sizeOf(e) > 900 ? e : shortest(e));
+                if (isLimit(n) || isEndless(e) || sameSeries(n, formula, functions, values)) { remember(algebra, assumptions); return formula; }
+            } catch (const AlgebraError&) {}
+            auto copy = std::make_shared<Node>(*n);       // with numbers
+            copy->type = Node::Type::Loop;
+            for (NodePtr& a : copy->args) a = change(a);
+            return copy;
+        }
         if (n->type == Node::Type::Derivative || n->type == Node::Type::Antiderivative) {
             const bool integral = n->type == Node::Type::Antiderivative;
             try {

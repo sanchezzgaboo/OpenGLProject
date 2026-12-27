@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# The series of a sawtooth and of a square wave, with N terms and with all of them. The exact ones are straight lines.
+# How to check it: with N terms there is a peak of 9 % beside each jump, the phenomenon of Gibbs, which gets thinner but not smaller. In the sum of all the terms it is not there.
+2D view=0,0,7,1
+color=0 : f(x) = sum_(n=1)^infty sin(n x)/n
+color=1 : g(x) = 4/pi sum_(n=0)^infty sin((2n+1) x)/(2n+1)
+color=2 step=1 : N = 8 {1 <= N <= 60}
+color=0 dash=2 : y = sum_(n=1)^N sin(n x)/n
+color=1 dash=2 : y = 4/pi sum_(n=0)^N sin((2n+1) x)/(2n+1)

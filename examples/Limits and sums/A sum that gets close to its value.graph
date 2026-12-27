@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# The sums of the first N terms of 1/n^2 and of 1/n. The first ones have a ceiling, and the other ones grow as a logarithm.
+# How to check it: the points of S stay under the line pi^2/6. The ones of H follow ln(N) + 0.5772, the constant of Euler: move the mouse over N = 10, where H is 2.929.
+2D view=10,2,11,1
+color=0 : S(N) = sum_(n=1)^N 1/n^2
+color=1 : H(N) = sum_(n=1)^N 1/n
+color=0 : stem_(N=1)^20 S(N)
+color=1 : stem_(N=1)^20 H(N)
+color=0 dash=2 : y = sum_(n=1)^infty 1/n^2
+color=1 dash=2 : y = ln(x) + lim_(m->infty) harmonic(m) - ln(m) {x > 0.5}

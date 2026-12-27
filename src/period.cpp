@@ -63,7 +63,7 @@ public:
             return r;
         }
         case Node::Type::Loop: {
-            if (n->op == 'S' || n->op == 'T' || n->op == 'R') {   // the integral of sin(x t) is not periodic
+            if (!std::strchr("+*", n->op) || isEndless(n->args[0]) || isEndless(n->args[1])) {   // the integral of sin(x t) is not periodic
                 std::set<std::string> names;
                 collectVariables(n, names, &functions_);
                 for (const auto& [name, shape] : shapes) if (names.count(name)) throw Unknown{};

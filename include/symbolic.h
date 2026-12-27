@@ -10,6 +10,7 @@ struct Exact {
     std::string latex;
     bool partial = false;      // some integral stays as it is
     bool constant = false;     // "+ C" belongs after it
+    std::string note;          // why a sum converges, or why a limit is this one
 };
 
 // 1/(x^2 + a) has a different integral when a < 0, so the values of the sliders are used to know the signs.
@@ -17,7 +18,9 @@ struct Exact {
 using Assumptions = std::vector<std::pair<NodePtr, int>>;
 bool holds(const Assumptions& assumptions, const Values& values);
 
-bool hasCalculus(const NodePtr& node, const Functions& functions);     // an integral or a derivative
+bool hasCalculus(const NodePtr& node, const Functions& functions);     // an integral, a derivative, a limit or a sum without an end
+bool isWholeAnswer(const NodePtr& node);                               // it is only a limit or a sum without an end
+bool hasLongSum(const NodePtr& node);                                  // one with an end that could have a shorter formula
 // All the derivatives and the integrals of an expression, without them. Throws only what Background does
 Exact exactForm(const NodePtr& node, const Functions& functions, const Values& values, Assumptions& assumptions);
 // The derivatives and the integrals without limits, as normal expressions. The other nodes do not change.

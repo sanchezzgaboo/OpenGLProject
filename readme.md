@@ -23,6 +23,7 @@ Windows can show the message "Windows protected your PC", because the installer 
 | [Options](docs/OPTIONS.md) | Every option of the simulations |
 | [Examples](docs/EXAMPLES.md) | What each example shows, and the numbers that you should find in it |
 | [Windows](docs/WINDOWS.md) | Install, uninstall, and what to do if it does not open |
+| [Limits and sums](docs/LIMITS.md) | How they are calculated, the tests of convergence, and the papers that were read |
 | [Films of smoke](docs/GAS.md), [final state of the air](docs/FLOW.md), [finite elements](docs/FEM.md) | How the simulations work, what they were compared with, and their limits |
 | [Road](docs/ROADMAP.md) | What is done and what is missing |
 
@@ -43,6 +44,8 @@ The program has the same help inside: leave the mouse over any name or button to
 | `z = sin(x) + cos(y)` | A surface, in 3D |
 | `x^2 + y^2 + z^2 = 9` | Any equation with x, y and z, in 3D |
 | `y = sum_(n=1)^N sin(n x)/n` | A sum. `prod_(n=1)^N` is a product |
+| `lim_(x->0) sin(x)/x`, `lim_(x->0^+) 1/x` | Limits, from both sides, from the right or from the left (`0^-`) |
+| `sum_(n=1)^infty 1/n^2` | A sum without an end: if it converges, why, and its exact value |
 | `y = int_0^x sin(t^2) dt` | An integral |
 | `int x cos(x) dx`, `int_0^t x dx` | Integrals with their formula. The first one has no limits |
 | `d/dx sin(x^2)`, `d^2/dx^2 x^5`, `f'(x)` | Derivatives, with their formula |
@@ -55,6 +58,7 @@ The program has the same help inside: leave the mouse over any name or button to
 | `ellipK(k)`, `ellipE(k)`, `ellipPi(n, k)`, `ellipF(phi, k)`, `ellipE(phi, k)` | Elliptic integrals. `k` is the modulus, not `m = k^2` |
 | `legendre(n, x)`, `hermite(n, x)`, `laguerre(n, x)`, `chebyshev(n, x)` | Polynomials |
 | `besselJ(n, x)`, `besselY(n, x)`, `besselI(n, x)`, `besselK(n, x)` | Bessel functions |
+| `zeta(s)`, `harmonic(x)`, `polylog(s, x)` | Functions that appear in the values of sums |
 | `erf(x)`, `sinc(x)`, `rect(x)`, `step(x)` | The error function, sin(πx)/(πx), a pulse of width 1 and the unit step |
 | `w = 3 + 4j` | A complex number, with its magnitude and argument |
 | `abs(w)`, `arg(w)`, `re(w)`, `im(w)`, `conj(w)` | Parts of a complex number |
@@ -201,6 +205,22 @@ A graph needs the value of an integral at thousands of places. For each integral
 - Without a formula: the integral of Fresnel and the power of a dipole antenna.
 
 To repeat it: `cmake --build build --config Release --target benchmarks`, and then run `benchmarks`.
+
+## Limits and sums
+
+| Example | Result |
+|---|---|
+| `lim_(x->0) (1 - cos(x))/x^2` | 1/2 |
+| `lim_(x->1^-) f(x)`, `lim_(x->1^+) f(x)` | From the left and from the right |
+| `lim_(x->0) 1/x` | From the left it goes to -infinity and from the right to infinity, so it has no limit |
+| `lim_(h->0) (sin(x+h) - sin(x))/h` | `cos(x)`, as a curve |
+| `sum_(n=1)^infty (-1)^(n+1)/n` | `ln(2)`. It converges by the test of Leibniz |
+| `sum_(n=1)^infty 1/n` | infinity: it does not converge, and it says why |
+| `sum_(n=0)^infty x^n/n!` | `e^x` |
+| `sum_(n=1)^infty sin(n x)/n` | The exact sawtooth |
+| `sum_(n=1)^N n^2` | `N (N + 1)(2N + 1)/6` |
+
+[How they are calculated](docs/LIMITS.md): the algorithms of Gruntz and Gosper, the tests of convergence, and what they cannot do. The examples are in Examples, Limits and sums.
 
 ## Transforms and residues
 

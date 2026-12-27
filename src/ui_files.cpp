@@ -590,7 +590,8 @@ void UI::helpWindow() {
             {"/  ^  _", "Fraction, exponent, subscript"}, {"sqrt  sum  prod  int  pi", "Change into their symbols"},
             {"Right or Tab", "Leave a fraction, exponent or root"}, {"Up and Down", "Move between the parts"},
             {"sum, then 1, Right, 9, Right", "A sum from n = 1 to 9"}, {"int, 0, Right, 1, Right, t dt", "An integral"},
-            {"d/dx, Right, sin(x)", "A derivative. Also f'(x)"}, {"int x dx", "An integral without limits"}, {"delta(t), delta[n]", "The delta of Dirac, and the discrete one"}, {"infty", "Infinity, for the limits of an integral"},
+            {"d/dx, Right, sin(x)", "A derivative. Also f'(x)"}, {"int x dx", "An integral without limits"}, {"delta(t), delta[n]", "The delta of Dirac, and the discrete one"}, {"infty", "Infinity, for integrals, sums and limits"},
+            {"lim, 0, Space, sin(x)/x", "A limit. Also lim_(x->0^+) from the right and lim_(x->0^-) from the left"}, {"sum_(n=1)^infty 1/n^2", "It says if it converges, why, and its exact value"},
             {"stem", "Like sum, but draws each value"}}},
         {"Complex numbers", {
             {"j", "Imaginary unit: sqrt(-1) = j"}, {"w = 3 + 4j", "A complex number"}, {"|w|, arg(w), re(w), im(w)", "Its parts"}}},

@@ -15,7 +15,7 @@ bool isDigit(char c) { return c >= '0' && c <= '9'; }
 // Names that LaTeX has. The others need \operatorname
 const std::vector<std::string> LATEX_WORDS = {"sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
                                               "exp", "ln", "log", "min", "max", "arg"};
-const std::vector<std::string> BIG = {"sum", "prod", "int", "stem", "iint", "iiint", "oint", "oiint"};
+const std::vector<std::string> BIG = {"sum", "prod", "int", "stem", "lim", "iint", "iiint", "oint", "oiint"};
 // asin(x) is arcsin(x) in a text, but in the editor it is a sin(x), as in Desmos
 const std::vector<std::string> SHORT = {"asin", "acos", "atan", "asinh", "acosh", "atanh"};
 
@@ -104,7 +104,7 @@ std::string write(const MathBlock& b, int first, int last) {
             if (item.parts[1]) add(out, "^" + braces(*item.parts[1]));
             break;
         case Type::Big:
-            add(out, (item.text == "stem" ? "\\operatorname{stem}" : "\\" + item.text) + "_" + braces(*item.parts[0]) + "^" + braces(*item.parts[1]));
+            add(out, (item.text == "stem" ? "\\operatorname{stem}" : "\\" + item.text) + "_" + braces(*item.parts[0]) + (item.text == "lim" ? "" : "^" + braces(*item.parts[1])));
             break;
         case Type::Matrix:
             add(out, "\\begin{bmatrix}");
@@ -268,6 +268,7 @@ private:
                 if (c == ')' && --depth == 0) break;
                 if (c == ',' && depth == 1) values.emplace_back(); else values.back() += c;
             }
+            if (name == "lim" && values.size() == 2) values.insert(values.begin() + 1, "");     // lim(x -> 0, f)
             if (values.size() == 4) { values[0] += "=" + values[1]; values.erase(values.begin() + 1); }
             if (values.size() != 3) return;
             i = std::min(end + 1, s.size());
@@ -277,7 +278,7 @@ private:
             Reader(values[2]).block(part(*body, 0));
             return;
         }
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < (name == "lim" ? 1 : 2); k++) {
             spaces();
             const bool upper = at("^");
             if (!upper && !at("_")) return;
@@ -325,6 +326,7 @@ private:
             else if (name == "cdot" || name == "times") append(out, make(Type::Symbol, "\\" + name));
             else if (name == "le" || name == "leq") append(out, make(Type::Symbol, "\\le"));
             else if (name == "ge" || name == "geq") append(out, make(Type::Symbol, "\\ge"));
+            else if (name == "to" || name == "rightarrow") append(out, make(Type::Symbol, "\\to"));
             else if (name == "dfrac" || name == "tfrac") word(out, "frac");
             else word(out, name);
         } else if (isLetter(c)) {
@@ -339,6 +341,7 @@ private:
             else if (c == '{' && isCondition()) bracket(out, c, false);
             else if (c == '{') { block(out, "}"); accept("}"); }
             else if (c == '*') append(out, make(Type::Symbol, "\\cdot"));
+            else if (c == '-' && accept(">")) append(out, make(Type::Symbol, "\\to"));
             else if ((c == '<' || c == '>') && accept("=")) append(out, make(Type::Symbol, c == '<' ? "\\le" : "\\ge"));
             else append(out, make(Type::Symbol, std::string(1, c)));
         }
@@ -347,11 +350,13 @@ private:
 
 } // namespace
 
+// A limit has nothing above, and an integral over a region neither
+bool onlyBelow(const MathItem& i) { return i.type == Type::Big && (i.text == "lim" || (isIntegralSign(i) && i.text != "int" && (!i.parts[1] || i.parts[1]->items.empty()))); }
 bool isIntegralSign(const MathItem& i) { return i.type == Type::Big && i.text.size() >= 3 && i.text.compare(i.text.size() - 3, 3, "int") == 0; }
 
 bool isOperator(const MathItem& i) {
     if (i.type != Type::Symbol) return false;
-    return i.text == "\\cdot" || i.text == "\\times" || i.text == "\\le" || i.text == "\\ge" || (i.text.size() == 1 && std::strchr("+-=<>,:", i.text[0]));
+    return i.text == "\\cdot" || i.text == "\\times" || i.text == "\\to" || i.text == "\\le" || i.text == "\\ge" || (i.text.size() == 1 && std::strchr("+-=<>,:", i.text[0]));
 }
 
 void MathField::set(const std::string& text) {
@@ -425,9 +430,7 @@ void MathField::right(bool select) {
     } else if (const int k = cellOf(*c.block); k >= 0 && k + 1 < (int)c.block->parent->cells.size()) c = {c.block->parent->cells[k + 1].get(), 0};
     else if (MathItem* parent = c.block->parent) {
         // The first value of a sum is followed by the last one. The rest go out, like in Desmos
-        // An integral over a region has nothing above
-        const bool region = isIntegralSign(*parent) && parent->text != "int" && !size(*parent->parts[1]);
-        const bool more = !region && (parent->type == Type::Big || parent->type == Type::Root) && parent->parts[0].get() == c.block;
+        const bool more = !onlyBelow(*parent) && (parent->type == Type::Big || parent->type == Type::Root) && parent->parts[0].get() == c.block;
         if (parent->type == Type::Bracket) parent->open = false;
         c = more ? MathCursor{parent->parts[1].get(), 0} : MathCursor{parent->block, position(*parent) + 1};
     }
@@ -443,7 +446,7 @@ void MathField::left(bool select) {
         const int preferred = previous.type == Type::Fraction || previous.type == Type::Bracket ? 0 : 1;
         MathBlock* inside = previous.parts[preferred] ? previous.parts[preferred].get() : previous.parts[1 - preferred].get();
         if (previous.type == Type::Matrix) inside = previous.cells.back().get();
-        if (inside && isIntegralSign(previous) && previous.text != "int" && !size(*previous.parts[1])) inside = previous.parts[0].get();
+        if (inside && onlyBelow(previous)) inside = previous.parts[0].get();
         c = inside && !select ? MathCursor{inside, size(*inside)} : MathCursor{c.block, c.at - 1};
     } else if (const int k = cellOf(*c.block); k > 0) c = {c.block->parent->cells[k - 1].get(), size(*c.block->parent->cells[k - 1])};
     else if (MathItem* parent = c.block->parent) {
@@ -458,6 +461,7 @@ bool MathField::vertical(int direction) {
     auto target = [&](const MathItem& i) -> MathBlock* {
         const bool two = i.type == Type::Fraction || i.type == Type::Script || i.type == Type::Big;
         const int up = i.type == Type::Fraction ? 0 : 1;
+        if (i.text == "lim" && i.type == Type::Big && direction < 0) return nullptr;
         return two ? i.parts[direction < 0 ? up : 1 - up].get() : nullptr;
     };
     if (cursor_.at < size(*cursor_.block))
@@ -595,12 +599,19 @@ void MathField::key(char c) {
     else if (c == ' ') {
         // After the last value of a sum, a space goes to what is added
         if (isPart(*cursor_.block, Type::Big, 1) && size(*cursor_.block)) { right(); return; }
+        if (leaveLimit()) return;
         const MathItem* i = before();
         if (i && !isOperator(*i) && i->type != Type::Word && i->type != Type::Big && i->text != "\\ ") symbol("\\ ");
     } else if (std::strchr("+-*=<>,:", c)) {
         leaveScripts(true);
         while (before() && before()->text == "\\ ") { cursor_.at--; cursor_.block->items.erase(cursor_.block->items.begin() + cursor_.at); }
         if (c == '=' && before() && (before()->text == "<" || before()->text == ">")) before()->text = before()->text == "<" ? "\\le" : "\\ge";
+        else if (c == '>' && before() && before()->text == "-") {
+            before()->text = "\\to";
+            // The place already has "x ->" and somebody writes all of it again
+            MathBlock& b = *cursor_.block;
+            for (int i = 0; i + 1 < cursor_.at; i++) if (b.items[i]->text == "\\to") { b.items.erase(b.items.begin(), b.items.begin() + i + 1); cursor_.at -= i + 1; break; }
+        }
         else symbol(c == '*' ? "\\cdot" : std::string(1, c));
     } else if (c > ' ' && c < 127 && !std::strchr("\\{}$%&#~", c)) symbol(std::string(1, c));
 }
@@ -641,7 +652,7 @@ void MathField::letter(char c) {
 bool MathField::command() {
     std::string letters;
     for (int i = cursor_.at - 1; i >= 0 && isLetterItem(*cursor_.block->items[i]); i--) letters.insert(0, cursor_.block->items[i]->text);
-    static const std::vector<std::string> others = {"sqrt", "cbrt", "nthroot", "sum", "prod", "int", "stem", "infty", "infinity", "iint", "iiint", "oint", "oiint", "nabla", "partial", "times"};
+    static const std::vector<std::string> others = {"sqrt", "cbrt", "nthroot", "sum", "prod", "int", "stem", "lim", "infty", "infinity", "iint", "iiint", "oint", "oiint", "nabla", "partial", "times"};
     std::string name;
     for (const auto* list : {&GREEK_LETTERS, &others})
         for (const std::string& word : *list)
@@ -657,7 +668,8 @@ bool MathField::command() {
         cursor_ = {root->parts[name == "nthroot" ? 0 : 1].get(), 0};
     } else if (contains(BIG, name)) {
         MathItem* big = put(makeBig(name));
-        if (!isIntegralSign(*big)) for (const char* t : {"n", "="}) append(*big->parts[0], make(Type::Symbol, t));
+        if (name == "lim") for (const char* t : {"x", "\\to"}) append(*big->parts[0], make(Type::Symbol, t));
+        else if (!isIntegralSign(*big)) for (const char* t : {"n", "="}) append(*big->parts[0], make(Type::Symbol, t));
         cursor_ = {big->parts[0].get(), size(*big->parts[0])};
     } else symbol(name == "infinity" ? "\\infty" : "\\" + name);
     return true;
@@ -752,12 +764,23 @@ void MathField::openBracket(char c) {
     cursor_ = {&inside, 0};
 }
 
+// After the place of a limit comes its function
+bool MathField::leaveLimit() {
+    for (MathBlock* b = cursor_.block; b->parent; b = b->parent->block)
+        if (isPart(*b, Type::Big, 0) && b->parent->text == "lim") {
+            if (size(*b) < 3) return false;
+            cursor_ = {b->parent->block, position(*b->parent) + 1};
+            return true;
+        }
+    return false;
+}
+
 void MathField::closeBracket(char c) {
     const std::string text = c == ')' ? "(" : c == '}' ? "{" : "|";
     int at = cursor_.at;                                       // what stays inside, in each block
     for (MathBlock* b = cursor_.block; b->parent; at = position(*b->parent) + 1, b = b->parent->block) {
         MathItem& bracket = *b->parent;
-        if (isPart(*b, Type::Big, 0) && bracket.open) { bracket.open = false; return; }
+        if (isPart(*b, Type::Big, 0) && bracket.open) { bracket.open = false; leaveLimit(); return; }
         if (bracket.type != Type::Bracket || bracket.text != text || !bracket.open) continue;
         bracket.open = false;
         const int after = position(bracket) + 1;
@@ -766,7 +789,7 @@ void MathField::closeBracket(char c) {
         return;
     }
     for (MathBlock* b = cursor_.block; b->parent; b = b->parent->block) {
-        if (isPart(*b, Type::Big, 0) || isPart(*b, Type::Big, 1)) return;
+        if (leaveLimit() || isPart(*b, Type::Big, 0) || isPart(*b, Type::Big, 1)) return;
         if (b->parent->type == Type::Bracket && b->parent->text == text) { cursor_ = {b->parent->block, position(*b->parent) + 1}; return; }
     }
     if (before() && before()->type == Type::Bracket && before()->text == text) return;
@@ -794,7 +817,9 @@ void MathField::fraction() {
 
 void MathField::script(int upper) {
     // sum_(n=1)^10 also works: the cursor is already in the first value
-    if (isPart(*cursor_.block, Type::Big, 0)) {
+    const bool below = isPart(*cursor_.block, Type::Big, 0), place = below && cursor_.block->parent->text == "lim";
+    if (place && !upper && size(*cursor_.block) == 2 && cursor_.block->items[1]->text == "\\to") { cursor_.block->items.clear(); cursor_.at = 0; return; }
+    if (below && !place) {                                     // in a limit, 0^+ is the side
         MathItem& big = *cursor_.block->parent;
         if (upper && !size(*big.parts[1])) cursor_ = {big.parts[1].get(), 0};
         if (upper || cursor_.at == size(*cursor_.block)) {

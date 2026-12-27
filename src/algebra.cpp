@@ -2,6 +2,8 @@
 #include "transforms.h"
 #include "impulses.h"
 #include "background.h"
+#include "limit.h"
+#include "sums.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +30,7 @@ thread_local bool impulsive = false;                   // see differentiateJumps
 uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 0x9E3779B97F4A7C15ull ^ (h >> 29); }
 
 const Rational ONE = 1, HALF(1, 2);
+const double EULER_GAMMA = 0.57721566490153286061;
 
 } // namespace
 
@@ -79,9 +82,11 @@ static Ex make(Form form, std::vector<Ex> args, const std::string& name = "", ch
 }
 Ex num(Rational v) { Term t; t.number = v; return current->intern(std::move(t)); }
 Ex symbol(const std::string& name) { return make(Form::Symbol, {}, name); }
+Ex namedConstant(const std::string& name) { return make(Form::Constant, {}, name); }
 Ex constantPi() { return make(Form::Constant, {}, "pi"); }
 Ex constantE() { return make(Form::Constant, {}, "e"); }
 Ex infinity() { return make(Form::Constant, {}, "infty"); }
+bool isEndless(Ex e) { return e == infinity() || e == negative(infinity()); }
 Ex unitJ() { return make(Form::Unit, {}); }
 Ex undefined() { return make(Form::Undefined, {}); }
 Ex loopOf(char op, const std::string& name, Ex first, Ex last, Ex body) {
@@ -479,6 +484,9 @@ Ex call(std::string f, std::vector<Ex> args) {
         }
     }
     if (args.size() == 2 && a->is(0) && (f == "ellipF" || f == "ellipE")) return a;
+    if (f == "zeta") { const Ex r = exactZeta(a, args.size() == 2 ? args[1] : nullptr); if (r) return r; if (args.size() == 2 && args[1]->is(1)) args.pop_back(); return make(Form::Call, args, f); }
+    if (f == "harmonic") { const Ex r = exactHarmonic(a); return r ? r : make(Form::Call, args, f); }
+    if (f == "polylog") { const Ex r = exactPolylog(a, args[1]); return r ? r : make(Form::Call, args, f); }
     if (args.size() == 2) return make(Form::Call, args, f);
     if (f == "dirac" || f == "kronecker") {
         if (!a->unit && a->isNumber() && (!a->is(0) || f == "kronecker")) return num(a->is(0));
@@ -714,6 +722,7 @@ static Ex derivativeOf(Ex e, const std::string& x) {
             return plus(loopOf('T', e->name, a, b, mul({s, body, d(a)})), loopOf('T', e->name, a, b, d(body)));
         }
         if (e->op == 'R') { if (has(a, x)) throw AlgebraError("residue"); return loopOf('R', e->name, a, b, d(body)); }
+        if (std::strchr("bpm", e->op)) throw ExpressionError("The derivative of a limit without a formula is not available");
         if (has(a, x) || has(b, x)) throw ExpressionError("The limits of a sum cannot depend on the variable of the derivative");
         if (e->op == '+') return loopOf('+', e->name, a, b, d(body));
         return times(e, loopOf('+', e->name, a, b, over(d(body), body)));
@@ -769,6 +778,10 @@ static Ex derivativeOf(Ex e, const std::string& x) {
     }
     if ((f == "ellipF" || f == "ellipE") && !has(v, x))
         return inner(power(minus(one, times(power(v, num(2)), power(call("sin", {u}), num(2)))), num(f == "ellipE" ? HALF : -HALF)));
+    if (f == "fact") return inner(times(e, minus(call("harmonic", {u}), namedConstant("gamma"))));
+    if (f == "harmonic") return inner(call("zeta", {num(2), plus(u, one)}));
+    if (f == "zeta" && v && !has(u, x)) return mul({num(-1), u, call("zeta", {plus(u, one), v}), d(v)});
+    if (f == "polylog" && !has(u, x)) return times(over(call("polylog", {minus(u, one), v}), v), d(v));
     if (v && !has(u, x)) {                             // of functions with an order
         const Ex n = u, s = d(v), less = minus(n, num(1)), more = plus(n, num(1));
         const auto g = [&](Ex order) { return call(f, {order, v}); };
@@ -839,7 +852,7 @@ NodePtr toNode(Ex e) {
     auto binary = [&](char op, NodePtr a, NodePtr b) { return node(Node::Type::Binary, op, {a, b}); };
     switch (e->form) {
     case Form::Number: return number(e->number.value());
-    case Form::Constant: return number(e->name == "infty" ? INFINITY : e->name == "e" ? 2.71828182845904523536 : 3.14159265358979323846);
+    case Form::Constant: return number(e->name == "infty" ? INFINITY : e->name == "e" ? 2.71828182845904523536 : e->name == "gamma" ? EULER_GAMMA : 3.14159265358979323846);
     case Form::Unit: return node(Node::Type::Imaginary, 0, {});
     case Form::Undefined: return number(std::numeric_limits<double>::quiet_NaN());
     case Form::Symbol: return node(Node::Type::Variable, 0, {}, e->name);
@@ -875,12 +888,15 @@ NodePtr toNode(Ex e) {
     }
 }
 
+void explain(const std::string& note) { if (!note.empty() && std::find(current->notes.begin(), current->notes.end(), note) == current->notes.end()) current->notes.push_back(note); }
+
 // The fraction that was written, such as 0.25. Other numbers have no exact value
 static Ex exactNumber(double v) {
     if (std::isnan(v)) return undefined();
     if (std::isinf(v)) return v > 0 ? infinity() : negative(infinity());
     if (v == 3.14159265358979323846) return constantPi();
     if (v == 2.71828182845904523536) return constantE();
+    if (v == EULER_GAMMA) return namedConstant("gamma");
     if (v == 3.14159265358979323846 / 180) return over(constantPi(), num(180));
     if (v == 180 / 3.14159265358979323846) return over(num(180), constantPi());
     for (int64_t d = 1; d <= 1000000000; d *= 10) {
@@ -901,7 +917,7 @@ static Ex exactNumber(double v) {
     throw AlgebraError("number without an exact value");
 }
 
-bool onlyNumbers(Ex e) { return (e->form == Form::Loop && (e->op == 'S' || e->op == 'T' || e->op == 'R')) || std::any_of(e->args.begin(), e->args.end(), onlyNumbers); }
+bool onlyNumbers(Ex e) { return (e->form == Form::Loop && (std::strchr("STRbpm", e->op) || isEndless(e->args[0]) || isEndless(e->args[1]))) || std::any_of(e->args.begin(), e->args.end(), onlyNumbers); }
 
 static bool hasIntegral(const NodePtr& n) {
     return n->type == Node::Type::Transform || (n->type == Node::Type::Loop && n->op == 'S') || n->type == Node::Type::Antiderivative || n->type == Node::Type::UserCall || std::any_of(n->args.begin(), n->args.end(), hasIntegral);
@@ -921,15 +937,53 @@ static Ex withIndex(Ex e, Ex n) {
     return rebuild(e, [&](Ex a) { return withIndex(a, n); });
 }
 
+// A limit, or a sum without an end. top: it is the whole answer, so it can be infinite
+static Ex reached(Ex value, bool top, const std::string& why, const char* what) {
+    if (!isEndless(value)) return value;
+    if (!top) throw ExpressionError(std::string(what) + " is infinite, so nothing else can be calculated with it" + (why.empty() ? "" : ". " + why));
+    return value;
+}
+// lim (f {a > 0}) is (lim f) {a > 0}
+static Ex conditionWithout(Ex e, const std::string& x) {
+    if (e->form == Form::Loop) return nullptr;
+    if (e->form == Form::Choose && !has(e->args[0], x)) return e;
+    for (Ex a : e->args) if (const Ex r = conditionWithout(a, x)) return r;
+    return nullptr;
+}
+static Ex limitIn(char op, Ex body, const std::string& x, Ex place, bool top) {
+    if (const Ex c = conditionWithout(body, x)) {
+        const auto with = [&](Ex v) -> Ex { const Ex b = substitute(body, c, v); return v->form == Form::Undefined || b->form == Form::Undefined ? undefined() : limitIn(op, b, x, place, top); };
+        return choose(c->args[0], with(c->args[1]), with(c->args[2]));
+    }
+    const Limit r = limitOf(body, x, place, op == 'p' ? Side::Right : op == 'm' ? Side::Left : Side::Both);
+    if (r.none) throw NoValue(r.why.empty() ? "This limit does not exist" : r.why);
+    if (!r.value) return loopOf(op, x, place, num(0), body);
+    if (top) explain(r.why);
+    return reached(r.value, top, r.why, "This limit");
+}
+static Ex seriesIn(char op, Ex body, const std::string& n, Ex first, Ex last, bool top) {
+    const char* what = op == '+' ? "This sum" : "This product";
+    const Series s = seriesOf(op, body, n, first, last);
+    if (s.converges < 0) {
+        if (top && s.value && isEndless(s.value)) { explain(s.why); return s.value; }
+        throw NoValue(s.why.empty() ? std::string(what) + " does not converge" : s.why);
+    }
+    if (top) explain(s.why);
+    if (s.converges > 0 && s.value && !onlyNumbers(s.value)) return s.condition ? choose(s.condition, reached(s.value, top, s.why, what), undefined()) : reached(s.value, top, s.why, what);
+    const Ex r = loopOf(op, n, first, last, body);
+    return s.condition ? choose(s.condition, r, undefined()) : r;
+}
+
 Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve) {
     int depth = 0;
+    const Node* whole = node.get();                    // the piece that is all the answer
     std::function<Ex(const NodePtr&, const std::map<std::string, Ex>&)> go = [&](const NodePtr& n, const std::map<std::string, Ex>& names) -> Ex {
         auto at = [&](int i) { return go(n->args[i], names); };
         switch (n->type) {
         case Node::Type::Number: return exactNumber(n->value);
         case Node::Type::Imaginary: return unitJ();
         case Node::Type::Variable: { const auto it = names.find(n->name); return it != names.end() ? it->second : symbol(n->name); }
-        case Node::Type::Negate: return negative(at(0));
+        case Node::Type::Negate: if (whole == n.get()) whole = n->args[0].get(); return negative(at(0));
         case Node::Type::Binary: {
             const Ex a = at(0), b = at(1);
             switch (n->op) {
@@ -947,6 +1001,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
             std::map<std::string, Ex> inner;
             for (size_t i = 0; i < n->args.size(); i++) inner[f->second.params[i]] = at((int)i);
             depth++;
+            if (whole == n.get()) whole = f->second.body.get();
             const Ex r = go(f->second.body, inner);
             depth--;
             return r;
@@ -998,6 +1053,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
                     return loopOf('S', "theta'", num(0), times(num(2), constantPi()), mul({go(n->args[2], inner), unitJ(), turn}));
                 }
             }
+            if (std::strchr("bpm", n->op) && n->op) return limitIn(n->op, body, index, first, n.get() == whole);
             if (n->type == Node::Type::Transform) return transformOf(n->op, body, index, first, last);
             if (indefinite || n->op == 'S') {
                 Ex r = solve ? solve(body, index, first, last) : nullptr;
@@ -1005,6 +1061,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
                 if (r) return r;
                 if (indefinite) throw AlgebraError("no antiderivative");
             }
+            if ((n->op == '+' || n->op == '*') && (isEndless(first) || isEndless(last))) return seriesIn(n->op, withIndex(body, symbol(index)), index, first, last, n.get() == whole);
             // An answer that has a division by 0 for some index is not valid there
             if (n->op == 'T' || n->op == 'R') return loopOf(n->op, index, first, last, body);
             if (n->op != 'S' && first->isNumber() && first->number.integer() && solve && hasIntegral(n->args[2])) for (int64_t k = 0; k < 8; k++) substitute(body, symbol(index), num(first->number + Rational(k)));
@@ -1013,6 +1070,7 @@ Ex fromNode(const NodePtr& node, const Functions& functions, const Solver& solve
                 for (int64_t k = first->number.n; k <= last->number.n; k++) parts.push_back(substitute(body, symbol(index), num(k)));
                 return n->op == '+' ? add(parts) : mul(parts);
             }
+            if (current->closed && (n->op == '+' || n->op == '*')) if (const Ex r = closedSum(n->op, withIndex(body, symbol(index)), index, first, last)) return r;
             return loopOf(n->op, index, first, last, n->op != 'S' && first->isNumber() && first->number.integer() ? withIndex(body, symbol(index)) : body);
         }
         }
@@ -1103,7 +1161,7 @@ std::string write(Ex e) {
             if (!text.empty()) return text;
         }
         return (e->number.n < 0 ? "-" : "") + ("\\frac{" + std::to_string(std::abs(e->number.n))) + "}{" + std::to_string(e->number.d) + "}";
-    case Form::Constant: return e->name == "pi" ? "\\pi" : e->name == "infty" ? "\\infty" : "e";
+    case Form::Constant: return e->name == "e" ? "e" : "\\" + e->name;
     case Form::Unit: return "j";
     case Form::Undefined: return "undefined";
     case Form::Symbol: return name(e->name);
@@ -1187,6 +1245,7 @@ std::string write(Ex e) {
         if (e->name == "cbrt") return "\\sqrt[3]{" + inside + "}";
         if (e->name == "fact") return (e->args[0]->form == Form::Symbol ? inside : brackets(inside)) + "!";
         if (e->name == "dirac") return "\\delta" + brackets(inside);
+        if (e->name == "zeta") return "\\zeta" + brackets(inside);
         if (e->name == "kronecker") return "\\delta\\begin{bmatrix}" + inside + "\\end{bmatrix}";
         static const std::set<std::string> latex = {"sin", "cos", "tan", "sinh", "cosh", "tanh", "ln", "min", "max", "arg"};
         if (e->name == "asin" || e->name == "acos" || e->name == "atan") return "\\arc" + e->name.substr(1) + brackets(inside);
@@ -1196,6 +1255,7 @@ std::string write(Ex e) {
         const std::string index = name(e->name);
         std::string body = write(e->args[2]);
         if (e->args[2]->form == Form::Sum) body = brackets(body);
+        if (std::strchr("bpm", e->op)) return "\\lim_{" + index + "\\to " + write(e->args[0]) + (e->op == 'p' ? "^{+}" : e->op == 'm' ? "^{-}" : "") + "}" + body;
         if (e->op == 'S') { std::string out = "\\int_{" + write(e->args[0]) + "}^{" + write(e->args[1]) + "}" + body; append(out, "d" + index); return out; }
         return (e->op == '+' ? "\\sum_{" : "\\prod_{") + index + "=" + write(e->args[0]) + "}^{" + write(e->args[1]) + "}" + body;
     }

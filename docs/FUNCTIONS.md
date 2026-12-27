@@ -27,8 +27,9 @@ Write them with the keyboard, or click them in **Functions** or in the menu **In
 | `sqrt` | Square root | `sqrt(1 - x^2)` |
 | `nthroot` | Root of any order. The order is the first box | `nthroot(x, 3)` |
 | `\|` | Absolute value of a number, or size of a vector | `\|sin(x)\|` |
-| `sum` | Adds a term for each whole number between two limits. Fill the lower one, press Right, and then the upper one | `sum_(n=1)^9 sin(n x)/n` |
-| `prod` | Multiplies a term for each whole number between two limits | `prod_(n=1)^5 (1 - x^2/n^2)` |
+| `sum` | Adds a term for each whole number between two limits. Fill the lower one, press Right, and then the upper one. With infty above it says whether it converges, why, and its exact value | `sum_(n=1)^infty 1/n^2` |
+| `prod` | Multiplies a term for each whole number between two limits. The upper one can be infty | `prod_(n=1)^5 (1 - x^2/n^2)` |
+| `lim` | Limit: the value that a function gets close to. Write below where the letter goes: 0, a, infty, 0^+ from the right or 0^- from the left. Without a sign, both sides have to agree | `lim_(x->0) sin(x)/x` |
 | `int` | Integral. With limits it is a number or a function of its limits, and without them it is the antiderivative | `int_0^x e^(-t^2) dt` |
 | `d/dx` | Derivative of what is at its right. f'(x) also works | `d/dx sin(x)` |
 | `stem` | Like a sum, but it draws the value of each term as a line with a ball | `stem_(n=0)^20 0.8^n` |
@@ -50,7 +51,7 @@ Write them with the keyboard, or click them in **Functions** or in the menu **In
 | `omega` | A letter for angular frequencies. It has no value until you write one | `omega = 2 pi 50` |
 | `phi` | In 3D, the angle from the z axis. In other lines it is a usual letter | `rho = 2 + cos(3 phi)` |
 | `rho` | In 3D, the distance to the origin | `rho = 2` |
-| `infty` | Infinity, for the limits of integrals and sums | `int_0^infty e^(-x) dx` |
+| `infty` | Infinity, for the ends of integrals and sums, and for limits | `int_0^infty e^(-x) dx` |
 | `tau` | A letter for a slider or for the variable of an integral | `int_0^t f(tau) d tau` |
 | `alpha` | A letter for a slider or a variable | `alpha = 0.5` |
 | `beta` | A letter for a slider or a variable | `beta = 2` |
@@ -110,6 +111,9 @@ Write them with the keyboard, or click them in **Functions** or in the menu **In
 | `besselJ( )` | Function of Bessel of the first kind, as in a round drum. First its order | `besselJ(0, x)` |
 | `besselY( )` | Function of Bessel of the second kind, that has no end at 0 | `besselY(0, x)` |
 | `besselI( )` | Modified function of Bessel, that grows | `besselI(0, x)` |
+| `zeta( )` | zeta(s) is the sum of 1/n^s from n = 1, and zeta(s, a) the one of 1/(n + a)^s from n = 0 | `zeta(2)` |
+| `harmonic( )` | harmonic(n) = 1 + 1/2 + ... + 1/n, and the curve that joins those values | `harmonic(x)` |
+| `polylog( )` | polylog(s, x) is the sum of x^n/n^s from n = 1 | `polylog(2, x)` |
 | `besselK( )` | Modified function of Bessel, that decreases | `besselK(0, x)` |
 
 ## Vectors and matrices

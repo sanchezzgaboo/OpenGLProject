@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# The slope between two points that get closer. Its limit is the derivative, and here it is a new function.
+# How to check it: g is 3x^2 - 3 and it is exactly over the derivative. Move h to 0.01, and the dashed curve gets to the same place.
+2D view=0,0,3,1
+color=0 : f(x) = x^3 - 3x
+color=1 : g(x) = lim_(h->0) (f(x + h) - f(x))/h
+color=2 step=0.01 : h_1 = 1 {0.01 <= h_1 <= 2}
+color=2 dash=2 : y = (f(x + h_1) - f(x))/h_1
+color=3 : d/dx f(x)
