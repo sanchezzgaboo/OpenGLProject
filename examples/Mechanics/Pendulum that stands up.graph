@@ -1,0 +1,10 @@
+OpenGLGrapher 3
+# When the support of a pendulum goes up and down very fast, the pendulum stays up (Kapitza, 1951). A is how much the support moves, and w how fast.
+# How to check it: it stays up only when A w is larger than the root of 2 g l. With l = 0.5 that is 3.13 m/s. Move w below 80 and it falls.
+Equations plane=1 rods=1 time=5
+color=0 at_theta=2.9 : L = \frac{1}{2} l^{2} \theta'^{2} + A w l sin(w t) \theta' sin(\theta) + g l cos(\theta)
+color=1 : (l sin(\theta), -l cos(\theta))
+color=2 : A = 0.04 {0 <= A <= 0.1}
+color=3 : w = 200 {20 <= w <= 300}
+color=4 : l = 0.5
+color=4 : g = 9.77

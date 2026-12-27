@@ -103,6 +103,9 @@ struct Expression {
     std::vector<std::pair<double, double>> impulses;   // of a curve: place and area of its deltas, drawn as arrows
     // Its style, with the values of the other lines
     int order = 0;                       // of an equation, in time
+    std::vector<std::string> coordinates, speeds;    // of a line with L or H: the unknowns that are inside of it, and their derivatives or momenta
+    std::vector<std::string> laws, kept;             // LaTeX of its equations, and of what does not change with time
+    bool restricts = false;              // an equation without derivatives that the movement respects
     std::complex<double> volts = 1;      // of an antenna, or NAN. Its text is also current, and with probe it has no source
     double feed = -1;                    // place of its source. See AntennaWire
     // What is written about these two is also in start: "part" or "cut", its sizes and its places

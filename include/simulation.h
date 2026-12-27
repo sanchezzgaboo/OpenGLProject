@@ -3,6 +3,7 @@
 
 #include "background.h"
 #include "expression.h"
+#include "mechanics.h"
 
 #include <atomic>
 #include <memory>
@@ -42,10 +43,13 @@ struct SimulationRequest {
         NodePtr right;                           // u_t = right
         std::vector<NodePtr> start;              // u, u_t... at t = 0, as functions of the place
         Side sides[2];                           // left and right. With more dimensions the first one is for all the sides
+        int part = 0;                            // of its first series, when a line has several unknowns
     };
-    struct Measure { std::string name; int id = 0; std::vector<NodePtr> parts; };   // calculated from the unknowns. With 2 or 3 parts it is a point
+    // Calculated from the unknowns. With 2 or 3 parts it is a point. restriction: it is the multiplier of that one, and it has no formula
+    struct Measure { std::string name; int id = 0; std::vector<NodePtr> parts; int restriction = -1; };
     std::vector<Equation> equations;
     std::vector<Measure> measures;
+    std::shared_ptr<const Mechanics> mechanics;  // the equations have no right side, because they are inside of L or H. See mechanics.h
     int dimensions = 0;                          // of the space. 0: ordinary equations
     double low = 0, high = 1, seconds = 10;
     int points = 0;                              // 0: automatic
@@ -84,6 +88,8 @@ public:
     long steps() const { return steps_; }
     long evaluations() const { return evaluations_; }
     const std::vector<double>& last() const { return last_; }     // unknowns at the end, with all their digits
+    double energy(int frame) const { return energies_.empty() ? NAN : energies_[frame]; }      // of a system with L or H, of a frame that is ready
+    bool moved() const { return moved_; }        // the start did not respect the restrictions, and it is another one
 
 private:
     std::vector<std::vector<float>> frames_;
@@ -93,7 +99,8 @@ private:
     std::string error_;
     const char* method_ = "";
     long steps_ = 0, evaluations_ = 0;
-    std::vector<double> last_;
+    std::vector<double> last_, energies_;
+    bool moved_ = false;
     friend class Evolution;
 };
 

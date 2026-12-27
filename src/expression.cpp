@@ -426,12 +426,12 @@ std::string normalize(const std::string& text) {
 } // namespace
 
 const std::vector<std::string> GREEK_LETTERS = {"pi", "theta", "alpha", "beta", "gamma", "delta", "epsilon", "lambda",
-                                                "mu", "rho", "sigma", "tau", "phi", "omega", "Delta", "Omega", "zeta"};
+                                                "mu", "rho", "sigma", "tau", "phi", "omega", "Delta", "Omega", "zeta", "psi", "kappa"};
 
 // Characters that people paste from other programs
 std::string symbolsToLatex(std::string s) {
     static const char* const letters[] = {"\xCF\x80", "\xCE\xB8", "\xCE\xB1", "\xCE\xB2", "\xCE\xB3", "\xCE\xB4", "\xCE\xB5", "\xCE\xBB",
-                                          "\xCE\xBC", "\xCF\x81", "\xCF\x83", "\xCF\x84", "\xCF\x86", "\xCF\x89", "\xCE\x94", "\xCE\xA9", "\xCE\xB6"};
+                                          "\xCE\xBC", "\xCF\x81", "\xCF\x83", "\xCF\x84", "\xCF\x86", "\xCF\x89", "\xCE\x94", "\xCE\xA9", "\xCE\xB6", "\xCF\x88", "\xCE\xBA"};
     static const std::pair<const char*, const char*> table[] = {
         {"\xC2\xB2", "^2"}, {"\xC2\xB3", "^3"}, {"\xC2\xB7", "*"}, {"\xE2\x8B\x85", "*"}, {"\xC3\x97", "\\times "}, {"\xC3\xB7", "/"},
         {"\xE2\x88\x92", "-"}, {"\xE2\x89\xA4", "<="}, {"\xE2\x89\xA5", ">="}, {"\xE2\x88\x9A", "\\sqrt "}, {"\xE2\x88\x91", "\\sum "},

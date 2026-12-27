@@ -643,6 +643,18 @@ bool UI::row(int index, float width) {
         ImGui::SetCursorPosX(side);
         ImGui::Dummy({1, 3 * scale_});
     }
+    if (!e.laws.empty()) {
+        const auto small = [&](const char* text, const char* help) { ImGui::SetCursorPosX(side + 9 * scale_); ImGui::TextDisabled("%s", text); tooltip(help); };
+        small("Its equations", "They come from the line above, with the equations of Euler and Lagrange, or the ones of Hamilton. Nothing else has to be written.\nThe letter \xCE\xBB is the force that a restriction needs");
+        for (size_t i = 0; i < e.laws.size(); i++) if (!e.laws[i].empty()) { ImGui::SetCursorPosX(side + 9 * scale_); solutionRow(e, e.laws[i], "", 100 + (int)i, width - side - 24 * scale_); }
+        const bool energy = std::find(e.kept.begin(), e.kept.end(), "E") != e.kept.end();
+        if (e.kept.size() > (energy ? 1u : 0u)) {
+            small(energy ? "Do not change: the energy, and" : "Does not change", "Something that is not in the formula, such as the place along x or the angle, has a momentum that is always the same (theorem of Noether)");
+            for (size_t i = 0; i < e.kept.size(); i++) if (e.kept[i] != "E") { ImGui::SetCursorPosX(side + 9 * scale_); solutionRow(e, e.kept[i], "", 140 + (int)i, width - side - 24 * scale_); }
+        } else if (energy) small("The energy does not change", "Nothing in the formula depends on the time, there is no friction, and nothing pushes from outside");
+        ImGui::SetCursorPosX(side);
+        ImGui::Dummy({1, 3 * scale_});
+    }
     if (e.kind == Kind::Slider) {
         sliderRow(e, side, width - side - 12 * scale_);
     } else if (e.kind == Kind::Constant) {

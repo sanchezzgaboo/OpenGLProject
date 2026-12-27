@@ -1,0 +1,8 @@
+OpenGLGrapher 3
+# A bead slides along a wire with the shape of a parabola. The shape is only one more line: the restriction y = x^2.
+# How to check it: the point never leaves the parabola, and the bead arrives to the same height at both sides. Write another shape, such as y = x^4 - x^2, and the equations change by themselves.
+Equations plane=1 time=10
+color=0 at_x=1.2 at_y=1.44 : L = \frac{1}{2}(x'^{2} + y'^{2}) - g y
+color=5 visible=0 : y = x^{2}
+color=1 : (x, y)
+color=4 : g = 9.77 {1 <= g <= 25}

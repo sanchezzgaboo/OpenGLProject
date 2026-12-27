@@ -124,6 +124,7 @@ Simulate, Equations: what changes with time, from a formula for its derivative.
 | Row | What it is |
 |---|---|
 | **View** | Each unknown against the time, or one against another one in a plane. |
+| **Energy** | The energy of the movement, and how much it changed by the errors of the calculation. With forces or friction it also changes for real. |
 | **Space** | The dimensions of an equation such as u_t = u_xx, and the limits of its space. |
 | **Points** | How many points there are in each direction. If the result changes with twice as many, there were not enough. |
 | **Show** | How the values of a space of 3 dimensions are seen: all of them, or only a cut. |

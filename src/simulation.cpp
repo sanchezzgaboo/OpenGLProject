@@ -55,7 +55,8 @@ void SimulationRequest::makeKey() {
         for (const NodePtr& n : e.start) put(n);
         for (const Side& s : e.sides) { out << ' ' << s.edge; put(s.value); }
     }
-    for (const Measure& m : measures) { out << "\n" << m.id << ' ' << m.name; for (const NodePtr& n : m.parts) put(n); }
+    for (const Measure& m : measures) { out << "\n" << m.id << ' ' << m.name << ' ' << m.restriction; for (const NodePtr& n : m.parts) put(n); }
+    if (mechanics) out << "\n" << mechanics->content(constants, functions);
     key = out.str();
 }
 
@@ -85,6 +86,7 @@ private:
     std::vector<std::array<double, 2>> slope_;
     State work_;
     double smooth_ = 0;                          // see smooth()
+    std::unique_ptr<Motion> motion_;
 
     std::shared_ptr<const Tape> compile(const NodePtr& node, const std::vector<std::string>& inputs) const;
     void calculate(const Tape& tape, const std::vector<const double*>& inputs, size_t count, double* out) const;
@@ -98,6 +100,7 @@ private:
     size_t total() const { return blocks_ * cells_; }
     double errorOf(const State& e, const State& a, const State& b, const State& f, double h, double tolerance) const;
     void explicitSteps(State& y);
+    void motionSteps(State& y);
     void stabilizedSteps(State& y, double radius);
     double radius(double t, const State& y, const State& f, bool* parabolic);
 };
@@ -119,8 +122,8 @@ Evolution::Evolution(Simulation& s) : s_(s), r_(s.request), size_(s.size), dims_
     }
     // The derivatives that the formulas use
     std::set<std::string> used;
-    for (const auto& e : r_.equations) collectVariables(e.right, used, &r_.functions);
-    for (const auto& m : r_.measures) for (const NodePtr& p : m.parts) collectVariables(p, used, &r_.functions);
+    for (const auto& e : r_.equations) if (e.right) collectVariables(e.right, used, &r_.functions);
+    for (const auto& m : r_.measures) for (const NodePtr& p : m.parts) if (p) collectVariables(p, used, &r_.functions);
     for (const std::string& name : used) for (size_t i = 0; i < r_.equations.size(); i++) {
         const auto& e = r_.equations[i];
         if (name.rfind(e.name, 0) != 0) continue;
@@ -138,8 +141,8 @@ Evolution::Evolution(Simulation& s) : s_(s), r_(s.request), size_(s.size), dims_
         break;
     }
     for (const Wanted& w : wanted_) names_.push_back(w.name);
-    for (const auto& e : r_.equations) right_.push_back(compile(e.right, names_));
-    for (const auto& m : r_.measures) for (const NodePtr& p : m.parts) measures_.push_back(compile(p, names_));
+    for (const auto& e : r_.equations) right_.push_back(e.right ? compile(e.right, names_) : nullptr);
+    for (const auto& m : r_.measures) for (const NodePtr& p : m.parts) measures_.push_back(p ? compile(p, names_) : nullptr);
 
     for (int a = 0; a < 3; a++) {
         coordinates_[a].assign(cells_, 0);
@@ -316,8 +319,17 @@ void Evolution::store(int frame, double t, State& y) {
     if (!measures_.empty()) {
         derivatives(y);
         const auto in = inputs(t, y);
+        std::vector<double> multipliers;
+        std::vector<int> restrictions;
+        if (motion_ && !r_.mechanics->restrictions.empty()) {
+            State q, v;
+            for (size_t b = 0; b < blocks_; b += 2) { q.push_back(y[b]); v.push_back(y[b + 1]); }
+            multipliers = motion_->multipliers(t, q, v);
+        }
+        for (const auto& m : r_.measures) for (size_t p = 0; p < m.parts.size(); p++) restrictions.push_back(m.restriction);
         for (size_t m = 0; m < measures_.size(); m++) {
-            calculate(*measures_[m], in, cells_, work_.data());
+            if (measures_[m]) calculate(*measures_[m], in, cells_, work_.data());
+            else work_[0] = restrictions[m] >= 0 && restrictions[m] < (int)multipliers.size() ? multipliers[restrictions[m]] : NAN;
             std::transform(work_.begin(), work_.end(), f.begin() + (blocks_ + m) * cells_, [](double v) { return (float)v; });
         }
     }
@@ -396,6 +408,30 @@ void Evolution::explicitSteps(State& y) {
             if (h < 1e-13 * all) throw stopped(t, false);
         }
         store(frame, end, y);
+    }
+}
+
+// The movement of L or H. The unknowns are in pairs: a coordinate, and its speed or its momentum
+void Evolution::motionSteps(State& y) {
+    const Mechanics& m = *r_.mechanics;
+    s_.method_ = m.hamiltonian ? "Symplectic, order 6" : "Variational, order 6";
+    State q, v;
+    const auto put = [&] { for (size_t i = 0; i < q.size(); i++) { y[2 * i] = q[i]; y[2 * i + 1] = v[i]; } };
+    for (size_t b = 0; b < blocks_; b += 2) { q.push_back(y[b]); v.push_back(y[b + 1]); }
+    motion_ = std::make_unique<Motion>(m, r_.constants, r_.functions);
+    s_.moved_ = motion_->begin(0, q, v);
+    put();
+    s_.energies_.resize(s_.count);
+    s_.energies_[0] = motion_->energy(0, q, v);
+    if (!std::isfinite(s_.energies_[0])) throw stopped(0, true);
+    store(0, 0, y);
+    for (int frame = 1; frame < s_.count; frame++) {
+        if (frame % 16 == 0) Background::spend(1000);
+        motion_->advance(s_.time(frame - 1), s_.time(frame), q, v);
+        put();
+        s_.energies_[frame] = motion_->energy(s_.time(frame), q, v);
+        s_.steps_ = motion_->steps; s_.evaluations_ = motion_->evaluations;
+        store(frame, s_.time(frame), y);
     }
 }
 
@@ -496,6 +532,7 @@ void Evolution::run() {
         if (node) calculate(*compile(node, {"x", "y", "z"}), places, cells_, y.data() + (first_[i] + k) * cells_);
     }
     for (const double v : y) if (!std::isfinite(v)) throw ExpressionError("The value at the start is not a real number in some place");
+    if (r_.mechanics) { motionSteps(y); s_.last_ = y; return; }
     store(0, 0, y);
     State f(total());
     State copy = y;
@@ -520,7 +557,7 @@ Simulation::Simulation(SimulationRequest r) : request(std::move(r)) {
     count = frames[d];
     const bool loop = d && std::any_of(request.equations.begin(), request.equations.end(), [](const auto& e) { return e.sides[0].edge == SimulationRequest::Loop; });
     step = d ? (request.high - request.low) / (loop ? size : size - 1) : 0;
-    for (const auto& e : request.equations) for (int k = 0; k < e.order; k++) series.push_back({e.name + std::string(k, '\''), e.id, k, true});
+    for (const auto& e : request.equations) for (int k = 0; k < e.order; k++) series.push_back({e.name + std::string(k, '\''), e.id, e.part + k, true});
     for (const auto& m : request.measures) for (size_t k = 0; k < m.parts.size(); k++) series.push_back({m.name, m.id, (int)k, false});
     frames_.resize(count);
     limits_.resize(count);

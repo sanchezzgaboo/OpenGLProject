@@ -275,6 +275,8 @@ private:
     int simShown_ = 0;                    // series with colors
     int seriesOf(const Simulation& s, const Expression& e, int part) const;    // or -1
     std::pair<int, int> phase(const Simulation& s) const;
+    struct Curve { int series; glm::vec3 color; std::string name; };         // name: only when a line has several
+    std::vector<Curve> curvesOf(const Simulation& s, const Expression& e) const;
     void askEquations(double seconds);
     void fitView(const Simulation& s);
     void makeSheet(const Simulation& s);

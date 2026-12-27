@@ -1,0 +1,7 @@
+OpenGLGrapher 3
+# Something with a value in each place also has a Lagrangian: the one of each metre. A string that also resists bending, as the ones of a piano.
+# How to check it: with b = 0 the equation under L is the one of the waves, and the hill divides in two that keep their shape. With b larger the short waves go first, and the hill breaks in ripples.
+Equations time=4 points=301
+color=0 at_u=e^(-200(x-0.5)^2) : L = \frac{1}{2} u_{t}^{2} - \frac{c^{2}}{2} u_{x}^{2} - \frac{b}{2} u_{xx}^{2}
+color=2 : c = 0.5 {0 <= c <= 1}
+color=4 : b = 0.00005 {0 <= b <= 0.0005}

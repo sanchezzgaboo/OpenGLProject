@@ -12,6 +12,7 @@ Write them with the keyboard, or click them in **Functions** or in the menu **In
 - [Vectors and matrices](#vectors-and-matrices)
 - [Transforms and residues](#transforms-and-residues)
 - [Several variables](#several-variables)
+- [Movement](#movement)
 - [Longer names](#longer-names)
 - [Colors](#colors)
 - [Elliptic integrals](#elliptic-integrals)
@@ -158,6 +159,16 @@ Write them with the keyboard, or click them in **Functions** or in the menu **In
 | `iiint` | Triple integral in a volume | `iiint_(x^2+y^2+z^2<4) x^2 dV` |
 | `oint` | Line integral along a closed curve | `oint_C F * dr` |
 | `oiint` | Flux of a field out of a closed surface | `oiint_S F * dS` |
+
+## Movement
+
+| Write | What it does | Example |
+|---|---|---|
+| `L = T - U` | The Lagrangian, in Simulate, Equations: the energy of the movement minus the one of the places. The program writes the equations of the letters that have a ', and calculates the movement | `L = 1/2 m x'^2 - 1/2 k x^2` |
+| `H = ` | The Hamiltonian: the energy with the momenta p, p_x, p_1... instead of the speeds | `H = p^2/2 - cos(theta)` |
+| `Q_x = ` | A force over the coordinate x that is not in L, such as a motor | `Q_x = 2 cos(3t)` |
+| `D = ` | Friction, as half of the power that is lost | `D = 1/2 b x'^2` |
+| `x^2 + y^2 = l^2` | With a Lagrangian, an equation without speeds is a restriction, as a rod or a wire. Its line shows the force that it needs | `sqrt(x^2 + y^2) = 1` |
 
 ## Longer names
 

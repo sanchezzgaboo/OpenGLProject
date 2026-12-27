@@ -1,6 +1,7 @@
 // The lines of the list as equations that evolve in time. See simulation.h
 #include "graph.h"
 #include "series.h"
+#include "symbolic.h"
 
 #include <algorithm>
 #include <cmath>
@@ -63,6 +64,14 @@ static bool equation(const std::string& text, std::string& name, int& order, std
     return right.find_first_not_of(" ") != std::string::npos;
 }
 
+// The equation of a field, to read it
+static std::string fieldLaw(const std::string& field, const NodePtr& right) {
+    const std::string text = latexOf(right, {});
+    if (text.empty()) return "";
+    const auto write = [](const std::string& name) { const size_t under = name.find('_'); return under == std::string::npos ? name : name.substr(0, under) + "_{" + name.substr(under + 1) + "}"; };
+    return write(derivativeName(field, "tt")) + "=" + text;
+}
+
 // The names of a derivative in space: 0 when it is not one, and if not the dimensions that it needs
 static int inSpace(const std::string& name, const std::set<std::string>& unknowns) {
     for (const std::string& u : unknowns) {
@@ -74,6 +83,75 @@ static int inSpace(const std::string& name, const std::set<std::string>& unknown
         return *std::max_element(rest.begin(), rest.end()) - 'x' + 1;
     }
     return 0;
+}
+
+// The line with the Lagrangian L, that has speeds, or the Hamiltonian H, that has momenta, and what moves in it
+struct Moving { int line = -1; bool hamiltonian = false; std::vector<std::string> q, v; };
+static Moving findEnergy(const std::vector<std::string>& texts, const std::set<std::string>& unknowns, const std::set<std::string>& functionNames, const MathOptions& options) {
+    std::map<std::string, std::pair<int, NodePtr>> defined;
+    for (size_t i = 0; i < texts.size(); i++) try {
+        if (texts[i].find('=') == std::string::npos) continue;
+        const Statement s = parseStatement(texts[i], functionNames, options);
+        if (!s.defines.empty() && s.params.empty() && s.point.empty()) defined.emplace(s.defines, std::pair<int, NodePtr>{(int)i, s.lhs});
+    } catch (const ExpressionError&) {}
+    for (const char* letter : {"L", "H"}) {
+        const auto found = defined.find(letter);
+        if (found == defined.end()) continue;
+        // All that is inside, also through other lines, such as T and U in L = T - U
+        std::set<std::string> seen = {letter}, names;
+        std::vector<NodePtr> left = {found->second.second};
+        while (!left.empty()) {
+            std::set<std::string> used;
+            collectVariables(left.back(), used);
+            left.pop_back();
+            for (const std::string& n : used) if (seen.insert(n).second) { if (const auto d = defined.find(n); d != defined.end()) left.push_back(d->second.second); else names.insert(n); }
+        }
+        Moving m;
+        m.line = found->second.first;
+        m.hamiltonian = *letter == 'H';
+        if (!m.hamiltonian) {
+            for (const std::string& n : names) if (const size_t under = n.find('_'); under != std::string::npos && n.back() == 't') {
+                std::string q = n.substr(0, n.find_last_not_of('t') + 1);
+                if (!q.empty() && q.back() == '_') q.pop_back();
+                if (q.empty() || q == "t" || std::find(m.q.begin(), m.q.end(), q) != m.q.end()) continue;
+                m.q.push_back(q);
+                m.v.push_back(derivativeName(q, "t"));
+            }
+            // u_{tx} is of the field u, and not another one
+            for (size_t i = 0; i < m.q.size();) {
+                const std::string q = m.q[i];
+                const bool part = std::any_of(m.q.begin(), m.q.end(), [&](const std::string& o) { return o != q && q.rfind(derivativeName(o, "t"), 0) == 0; });
+                if (part) { m.q.erase(m.q.begin() + i); m.v.erase(m.v.begin() + i); } else i++;
+            }
+        } else for (const std::string& p : names) if (p == "p" || p.rfind("p_", 0) == 0) {
+            const auto free = [&](const std::string& n) { return names.count(n) && n != "t" && n != "p" && n.rfind("p_", 0) != 0; };
+            const std::string sub = p == "p" ? "" : p.substr(2);
+            std::vector<std::string> options;
+            if (sub.empty()) {
+                options = {"q", "x", "theta", "phi", "r"};
+                std::vector<std::string> rest;
+                for (const std::string& n : names) if (free(n)) rest.push_back(n);
+                if (rest.size() == 1) options.push_back(rest[0]);
+            } else options = {sub, "q_" + sub, "x_" + sub, "theta_" + sub, "r_" + sub};
+            std::string q = sub.empty() ? "q" : std::isdigit((unsigned char)sub[0]) ? "q_" + sub : sub;       // H does not depend on it
+            for (const std::string& o : options) if (free(o)) { q = o; break; }
+            m.q.push_back(q);
+            m.v.push_back(p);
+        }
+        if (m.q.empty() || std::any_of(m.q.begin(), m.q.end(), [&](const std::string& q) { return unknowns.count(q) > 0; })) continue;    // it is only a value of other equations
+        return m;
+    }
+    return {};
+}
+
+// The equations of the last systems, because a slider does not change them
+static const MotionLaws& rememberedLaws(const Mechanics& m, const Functions& functions) {
+    static std::map<std::string, MotionLaws> known;
+    const std::string key = m.content({}, functions);
+    const auto found = known.find(key);
+    if (found != known.end()) return found->second;
+    if (known.size() > 60) known.clear();
+    return known[key] = lawsOf(m, functions);
 }
 
 void Graph::analyzeEquations() {
@@ -91,6 +169,13 @@ void Graph::analyzeEquations() {
         std::vector<std::string> params;
         if (std::string name; functionHeader(expressions[i].text, name, params, options)) functionNames.insert(name);
     }
+    const Moving moving = findEnergy(texts, unknowns, functionNames, options);
+    for (const std::string& q : moving.q) unknowns.insert(q);
+    if (moving.hamiltonian) for (const std::string& p : moving.v) unknowns.insert(p);
+    enum Role : char { None, Energy, Force, Friction, Restriction };
+    std::vector<char> role(count, None);
+    std::vector<int> pushes(count, -1);                              // of a Force: number of its coordinate
+    if (moving.line >= 0) role[moving.line] = Energy;
     int dimensions = std::clamp(sim.dimensions, 1, 3);
     for (size_t i = 0; i < count; i++) {
         texts[i] = plain(expressions[i].text, unknowns.empty() ? std::set<std::string>{" "} : unknowns, dimensions);
@@ -110,10 +195,31 @@ void Graph::analyzeEquations() {
     std::vector<Statement> statements(count);
     std::vector<std::string> errors(count);
     std::vector<char> measure(count, 0);
+    if (moving.line >= 0) for (size_t i = 0; i < count; i++) {
+        if (found[i].order || expressions[i].text.find_first_not_of(' ') == std::string::npos) continue;
+        try {
+            const Statement s = parseStatement(texts[i], functionNames, options);
+            if (role[i] == Energy) { statements[i] = s; continue; }
+            if (!s.params.empty() || !s.point.empty()) continue;
+            for (size_t k = 0; k < moving.q.size(); k++) {
+                std::string sub = moving.q[k];
+                sub.erase(std::remove(sub.begin(), sub.end(), '_'), sub.end());
+                if (s.defines == "Q_" + sub || (s.defines == "Q" && moving.q.size() == 1)) { role[i] = Force; pushes[i] = (int)k; }
+            }
+            std::set<std::string> used;
+            collectVariables(s.lhs, used);
+            if (s.rhs) collectVariables(s.rhs, used);
+            const bool some = std::any_of(used.begin(), used.end(), [&](const std::string& n) { return std::find(moving.q.begin(), moving.q.end(), n) != moving.q.end(); });
+            const bool speed = std::any_of(used.begin(), used.end(), [&](const std::string& n) { return std::any_of(moving.v.begin(), moving.v.end(), [&](const std::string& v) { return n.rfind(v, 0) == 0; }); });      // also u_{tx}
+            if (s.defines == "D" && speed && !moving.hamiltonian) role[i] = Friction;
+            else if (s.relation == "=" && (unknowns.count(s.defines) || (s.defines.empty() && some))) role[i] = Restriction;
+            if (role[i]) statements[i] = s;
+        } catch (const ExpressionError&) {}
+    }
     if (!unknowns.empty()) for (bool more = true; more;) {
         more = false;
         for (size_t i = 0; i < count; i++) {
-            if (found[i].order || measure[i] || expressions[i].text.find_first_not_of(' ') == std::string::npos) continue;
+            if (found[i].order || measure[i] || role[i] || expressions[i].text.find_first_not_of(' ') == std::string::npos) continue;
             try {
                 const Statement s = parseStatement(texts[i], functionNames, options);
                 if (!s.params.empty() || (!s.relation.empty() && s.defines.empty())) continue;
@@ -130,10 +236,10 @@ void Graph::analyzeEquations() {
     }
 
     std::vector<std::string> written(count);
-    for (size_t i = 0; i < count; i++) if (found[i].order || measure[i]) written[i].swap(expressions[i].text);
-    for (Expression& e : expressions) e.order = 0;
+    for (size_t i = 0; i < count; i++) if (found[i].order || measure[i] || role[i]) written[i].swap(expressions[i].text);
+    for (Expression& e : expressions) { e.order = 0; e.restricts = false; for (auto* list : {&e.coordinates, &e.speeds, &e.laws, &e.kept}) list->clear(); }
     analyzeLines();
-    for (size_t i = 0; i < count; i++) if (found[i].order || measure[i]) expressions[i].text.swap(written[i]);
+    for (size_t i = 0; i < count; i++) if (found[i].order || measure[i] || role[i]) expressions[i].text.swap(written[i]);
     if (unknowns.empty()) { is3D = false; return; }
 
     // The formulas, where the measures are replaced by what they are
@@ -175,7 +281,34 @@ void Graph::analyzeEquations() {
             for (const std::string& n : used) space = std::max(space, inSpace(n, unknowns));
         } catch (const ExpressionError& error) { fail(e, error.what()); }
     }
+    // The system of L or H. Its equations are found here when it is a field, and if not when it moves
+    auto system = std::make_shared<Mechanics>();
+    std::vector<NodePtr> pieces(count);
+    if (moving.line >= 0) {
+        system->hamiltonian = moving.hamiltonian;
+        system->q = moving.q; system->v = moving.v;
+        system->force.resize(moving.q.size());
+        for (size_t i = 0; i < count; i++) if (role[i]) {
+            Expression& e = expressions[i];
+            const Statement& s = statements[i];
+            e.name = s.defines;
+            try {
+                NodePtr n = open(s.lhs);
+                if (role[i] == Restriction) {
+                    // y = x^2 says the value of y
+                    n = makeNode(Node::Type::Binary, "", {s.rhs ? open(s.rhs) : makeNode(Node::Type::Variable, s.defines, {}), n}, '-');
+                    e.name.clear();
+                    e.restricts = true;
+                }
+                pieces[i] = n;
+                std::set<std::string> used;
+                collectVariables(n, used, &functions);
+                for (const std::string& u : used) space = std::max(space, inSpace(u, unknowns));
+            } catch (const ExpressionError& error) { fail(e, error.what()); }
+        }
+    }
     r->dimensions = space ? std::max(space, dimensions) : 0;
+    if (space) for (const std::string& q : moving.q) if (COORDINATES.count(q)) fail(expressions[moving.line], q + " is a place here, so it cannot move");
     if (space) for (const auto& [name, i] : equations) if (COORDINATES.count(name)) fail(expressions[i], name + " is a place here, so it cannot have an equation");
     const auto number = [&](const std::string& text, double otherwise) {
         if (text.find_first_not_of(' ') == std::string::npos) return otherwise;
@@ -194,6 +327,7 @@ void Graph::analyzeEquations() {
     std::set<std::string> valid = {"t"};
     for (int a = 0; a < r->dimensions; a++) valid.insert(std::string(1, "xyz"[a]));
     for (const auto& [name, i] : equations) for (int k = 0; k < found[i].order; k++) valid.insert(name + (k ? (name.find('_') == std::string::npos ? "_" : "") + std::string(k, 't') : ""));
+    for (size_t k = 0; k < moving.q.size(); k++) { valid.insert(moving.q[k]); valid.insert(moving.v[k]); }
     const auto check = [&](Expression& e, const NodePtr& n, bool start) {
         std::set<std::string> used;
         collectVariables(n, used, &functions);
@@ -212,7 +346,64 @@ void Graph::analyzeEquations() {
         if (!s.relation.empty() || !s.point.empty()) throw ExpressionError("Write only a formula in the boxes");
         return s.lhs;
     };
-    for (size_t i = 0; i < count; i++) if ((found[i].order || measure[i]) && expressions[i].error.empty()) {
+    // The parts of L or H, before the line that has them
+    if (moving.line >= 0) {
+        for (size_t i = 0; i < count; i++) if (role[i] && expressions[i].error.empty()) {
+            Expression& e = expressions[i];
+            try {
+                check(e, pieces[i], false);
+                if (role[i] == Restriction) {
+                    if (space) throw ExpressionError("What has a value in each place cannot have restrictions here");
+                    if (moving.hamiltonian) throw ExpressionError("The restrictions need a Lagrangian, L, and not H");
+                    std::set<std::string> used;
+                    collectVariables(pieces[i], used, &functions);
+                    if (std::any_of(moving.v.begin(), moving.v.end(), [&](const std::string& v) { return used.count(v) > 0; })) throw ExpressionError("A restriction can only use the places, and not the speeds");
+                    r->measures.push_back({"\xCE\xBB", e.id, {nullptr}, (int)system->restrictions.size()});
+                    system->restrictions.push_back(pieces[i]);
+                    system->owners.push_back(e.id);
+                } else if (role[i] != Energy) {
+                    if (role[i] == Force) system->force[pushes[i]] = pieces[i]; else system->friction = pieces[i];
+                    r->measures.push_back({e.name, e.id, {pieces[i]}});
+                }
+                if (role[i] != Energy) e.kind = Kind::Measure;
+            } catch (const ExpressionError& error) { fail(e, error.what()); }
+        }
+        system->energy = pieces[moving.line];
+    }
+    std::vector<NodePtr> fields;
+    if (moving.line >= 0 && good) {
+        Expression& e = expressions[moving.line];
+        e.coordinates = moving.q; e.speeds = moving.v;
+        try {
+            if (space) {
+                static std::map<std::string, std::vector<NodePtr>> known;
+                const std::string key = system->content({}, functions) + std::to_string(r->dimensions);
+                if (known.size() > 60) known.clear();
+                const auto before = known.find(key);
+                fields = before != known.end() ? before->second : known[key] = fieldEquations(system->energy, system->q, system->force, system->friction, r->dimensions, functions);
+                for (size_t k = 0; k < fields.size(); k++) e.laws.push_back(fieldLaw(system->q[k], fields[k]));
+            } else {
+                const MotionLaws& laws = rememberedLaws(*system, functions);
+                e.laws = laws.equations;
+                e.kept = laws.kept;
+                r->mechanics = system;
+            }
+        } catch (const ExpressionError& error) { fail(e, error.what()); }
+    }
+    // One for each equation, or for each coordinate of L and H
+    struct Unknown { size_t line; std::string name; int order, part; NodePtr right; std::vector<std::string> boxes; };
+    std::vector<Unknown> all;
+    for (size_t i = 0; i < count; i++) {
+        if (measure[i]) all.push_back({i, "", 0, 0, nullptr, {}});
+        else if (found[i].order) all.push_back({i, found[i].name, found[i].order, 0, right[i], {"start0", "start1", "start2", "start3"}});
+        else if (role[i] == Energy) for (size_t k = 0; k < moving.q.size(); k++) {
+            const std::string &q = moving.q[k], &v = moving.v[k];
+            const int part = 2 * (int)k;
+            if (moving.hamiltonian) { all.push_back({i, q, 1, part, nullptr, {q}}); all.push_back({i, v, 1, part + 1, nullptr, {v}}); }
+            else all.push_back({i, q, 2, part, k < fields.size() ? fields[k] : nullptr, {q, v}});
+        }
+    }
+    for (const Unknown& unknown : all) if (const size_t i = unknown.line; expressions[i].error.empty()) {
         Expression& e = expressions[i];
         try {
             if (measure[i]) {
@@ -222,13 +413,13 @@ void Graph::analyzeEquations() {
                 r->measures.push_back({e.name, e.id, statements[i].point});
                 continue;
             }
-            check(e, right[i], false);
+            if (unknown.right) check(e, unknown.right, false);
             R::Equation q;
-            q.name = found[i].name; q.id = e.id; q.order = e.order = found[i].order; q.right = right[i];
+            q.name = unknown.name; q.id = e.id; q.order = e.order = unknown.order; q.right = unknown.right; q.part = unknown.part;
             for (int k = 0; k < q.order; k++) {
-                NodePtr n = formula(e, e.start["start" + std::to_string(k)]);
+                NodePtr n = formula(e, e.start[unknown.boxes[k]]);
                 if (n) check(e, n, true);
-                else if (!k) {
+                else if (!k && !(moving.hamiltonian && unknown.part % 2)) {
                     // Something that moves: 1, or a hill in the middle
                     std::string hill = "1";
                     char text[100];

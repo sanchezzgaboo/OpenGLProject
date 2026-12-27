@@ -2,7 +2,7 @@
 
 <!-- Written by docs/make.py. Do not change it here: change the lines with # of the file of the example and run it again -->
 
-There are 244. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
+There are 251. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
 
 [Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Limits and sums](#limits-and-sums) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
 
@@ -242,13 +242,20 @@ More about it: [the method and its tests](FEM.md).
 
 ## Mechanics
 
+- **Bead on a wire**. A bead slides along a wire with the shape of a parabola. The shape is only one more line: the restriction y = x^2. How to check it: the point never leaves the parabola, and the bead arrives to the same height at both sides. Write another shape, such as y = x^4 - x^2, and the equations change by themselves.
 - **Damped oscillation**. Its decay is a and its frequency is b.
 - **Double pendulum**. A small change of the start gives another movement.
+- **Double pendulum from its energies**. The equations of the double pendulum need a page of algebra. Here only the energies are written, with the place of each ball, and the rods are two restrictions. How to check it: the energy does not change, and the lengths of the rods either. Compare it with the example Double pendulum, that has the long equations: with the same start the movement is the same one. Lambda is what each rod pulls, in newtons. Show those lines and choose Against time to see it.
+- **Orbit from the Hamiltonian**. A planet, from its Hamiltonian: the energy written with the momenta. Each momentum has its own equation, and they are shown under H. How to check it: the orbit closes on itself turn after turn, and J, how much it turns, is a horizontal line when it is seen against time. With the usual methods the orbit gets slowly smaller or larger.
 - **Orbit of a planet**. v is the speed at the start, through the second value of y. With 1 it is a circle.
 - **Oscillator with a force**. Near w = 2 the force and the oscillator go together: resonance.
 - **Pendulum**. With a large angle, and with friction b.
+- **Pendulum from its energies**. Only the energies are written: T, of the movement, and U, of the height. The program finds the equation of the pendulum by itself, with the equation of Euler and Lagrange. How to check it: the line of L shows theta'' = -g sin(theta)/l, the same one as in the example Pendulum, and the mass is not in it. The error of the energy stays near 1e-13.
+- **Pendulum that stands up**. When the support of a pendulum goes up and down very fast, the pendulum stays up (Kapitza, 1951). A is how much the support moves, and w how fast. How to check it: it stays up only when A w is larger than the root of 2 g l. With l = 0.5 that is 3.13 m/s. Move w below 80 and it falls.
 - **Period of a pendulum**. It is 2 pi only for small angles.
 - **Projectile with air**. The dashed curve has no air. b is the friction.
+- **Spinning top**. A top that spins and does not fall. theta is how much it leans, phi goes around the vertical, and psi is its spin. The curve is the point of its axis. How to check it: phi and psi are not in L, only their speeds, so two momenta never change, and they are shown under L. With less spin it leans more, and near 25 it falls almost flat.
+- **String and beam from their energies**. Something with a value in each place also has a Lagrangian: the one of each metre. A string that also resists bending, as the ones of a piano. How to check it: with b = 0 the equation under L is the one of the waves, and the hill divides in two that keep their shape. With b larger the short waves go first, and the hill breaks in ripples.
 - **Two joined springs**. The energy goes from one mass to the other one and comes back.
 
 ## Optics

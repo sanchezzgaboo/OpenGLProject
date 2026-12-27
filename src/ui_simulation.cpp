@@ -59,6 +59,25 @@ int UI::seriesOf(const Simulation& s, const Expression& e, int part) const {
     return -1;
 }
 
+// x_1 as it is read, with its Greek letter
+static std::string niceName(const std::string& whole) {
+    std::string name = whole.substr(0, whole.find('_'));
+    static const std::pair<const char*, const char*> letters[] = {{"theta", "\xCE\xB8"}, {"phi", "\xCF\x86"}, {"alpha", "\xCE\xB1"}, {"beta", "\xCE\xB2"}, {"omega", "\xCF\x89"}, {"rho", "\xCF\x81"}, {"lambda", "\xCE\xBB"}, {"psi", "\xCF\x88"}, {"gamma", "\xCE\xB3"}};
+    const std::string low = whole.size() > name.size() ? whole.substr(name.size() + 1) : "";
+    for (const auto& [word, letter] : letters) if (name == word) { name = letter; break; }
+    return name + low;
+}
+
+// What a line draws against the time or the place. The one of L or H has all its coordinates, each one with its color
+std::vector<UI::Curve> UI::curvesOf(const Simulation& s, const Expression& e) const {
+    std::vector<Curve> all;
+    if (!e.visible) return all;
+    if (e.coordinates.empty()) { if (const int i = seriesOf(s, e, 0); i >= 0 && !(e.kind == Kind::Measure && seriesOf(s, e, 1) >= 0)) all.push_back({i, colorOf(e, theme_), ""}); return all; }
+    for (size_t k = 0; k < e.coordinates.size(); k++) if (const int i = seriesOf(s, e, 2 * (int)k); i >= 0)
+        all.push_back({i, k ? theme_.palette[(e.color + k) % std::size(theme_.palette)] : colorOf(e, theme_), e.coordinates.size() > 1 ? niceName(e.coordinates[k]) : ""});
+    return all;
+}
+
 // Play, back to the start and the time
 void UI::timeBar(double total, float width) {
     const float pad = 10 * scale_, gap = 6 * scale_;
@@ -148,7 +167,7 @@ void UI::fitView(const Simulation& s) {
     } else {
         include(0, r.dimensions ? std::pair<double, double>{r.low, r.high} : std::pair<double, double>{0, r.seconds});
         for (const Expression& e : graph.expressions) if (e.visible) if (const int i = seriesOf(s, e, 0); i >= 0 && seriesOf(s, e, 1) < 0) include(1, s.limits(i));
-        for (const auto& q : r.equations) for (const Expression& e : graph.expressions) if (e.id == q.id && e.visible) include(1, s.limits(seriesOf(s, e, 0)));
+        for (const auto& q : r.equations) for (const Expression& e : graph.expressions) if (e.id == q.id && e.visible && q.part % 2 == 0) include(1, s.limits(seriesOf(s, e, q.part)));
     }
     if (graph.is3D) {
         double most = 0;
@@ -173,7 +192,8 @@ void UI::fitView(const Simulation& s) {
 std::pair<int, int> UI::phase(const Simulation& s) const {
     std::vector<int> all;
     for (const Expression& e : graph.expressions) if (e.visible) if (const int i = seriesOf(s, e, 0); i >= 0 && seriesOf(s, e, 1) < 0) all.push_back(i);
-    for (const Expression& e : graph.expressions) if (e.visible && e.kind == Kind::Evolution && e.order > 1) {
+    for (const Expression& e : graph.expressions) if (e.visible && e.coordinates.size() > 1) if (const int a = seriesOf(s, e, 0), b = seriesOf(s, e, 2); a >= 0 && b >= 0) return {a, b};      // its path
+    for (const Expression& e : graph.expressions) if (e.visible && e.kind == Kind::Evolution && (e.order > 1 || !e.coordinates.empty())) {
         const int i = seriesOf(s, e, 0);
         if (i >= 0 && (all.size() < 2 || s.request.equations.size() == 1)) return {i, i + 1};
     }
@@ -287,7 +307,7 @@ void UI::simulationPanel(float width) {
     if (dimensions < 0) {
         ImGui::SetCursorPosX(pad);
         ImGui::PushTextWrapPos(width - pad);
-        ImGui::TextDisabled("Write an equation with a derivative in time, such as x'' = -4x, u_t = 0.1 u_xx or u_tt = u_xx. There are more in Examples.");
+        ImGui::TextDisabled("Write an equation with a derivative in time, such as x'' = -4x, u_t = 0.1 u_xx or u_tt = u_xx. Or only the energies of something that moves, as a Lagrangian: L = x'^2/2 - 2x^2. There are more in Examples.");
         ImGui::PopTextWrapPos();
         ImGui::PopStyleVar();
         ImGui::Separator();
@@ -357,7 +377,9 @@ void UI::simulationPanel(float width) {
         if (!s->error().empty()) { ImGui::PushStyleColor(ImGuiCol_Text, vec(theme_.error)); ImGui::TextUnformatted(s->error().c_str()); ImGui::PopStyleColor(); }
         else if (settings.mesh && s->request.dimensions) ImGui::TextDisabled("%s: %ld steps, %d points", s->method(), s->steps(), (int)s->cells);
         else ImGui::TextDisabled("%s: %ld steps", s->method(), s->steps());
-        tooltip("The method is chosen by itself. Runge-Kutta-Chebyshev is for heat and other things that fade,\nwhere the usual methods need very small steps. Dormand-Prince is for the others.\nBoth change their steps to keep the error small");
+        if (s->request.mechanics) tooltip("The steps come from the same principle as the equations: the sum of L is stationary. So the energy\ndoes not go away little by little, as it does with the usual methods. The steps are shorter where the error needs it");
+        else tooltip("The method is chosen by itself. Runge-Kutta-Chebyshev is for heat and other things that fade,\nwhere the usual methods need very small steps. Dormand-Prince is for the others.\nBoth change their steps to keep the error small");
+        if (s->error().empty() && s->moved()) ImGui::SetCursorPosX(pad), ImGui::TextDisabled("The start did not respect the restrictions, so it is the nearest place that does");
     } else ImGui::TextDisabled("Calculating...");
     ImGui::PopTextWrapPos();
     ImGui::PopStyleVar();
@@ -372,19 +394,24 @@ void UI::equationRow(Expression& e, float width) {
     const int dimensions = graph.request ? graph.request->dimensions : s ? s->request.dimensions : 0;
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8 * scale_, 4 * scale_});
     const auto text = [&](const std::string& t) { ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(t.c_str()); };
-    std::string name = e.name.substr(0, e.name.find('_')), low = e.name.size() > name.size() ? e.name.substr(name.size() + 1) : "";
-    static const std::pair<const char*, const char*> letters[] = {{"theta", "\xCE\xB8"}, {"phi", "\xCF\x86"}, {"alpha", "\xCE\xB1"}, {"beta", "\xCE\xB2"}, {"omega", "\xCF\x89"}, {"rho", "\xCF\x81"}, {"lambda", "\xCE\xBB"}};
-    for (const auto& [word, letter] : letters) if (name == word) name = letter;
-    name += low;
-    // In one line when they fit
-    const float each = e.order == 2 && !dimensions ? width / 2 : width;
-    for (int k = 0; k < e.order; k++) {
-        if (k && each == width / 2) ImGui::SameLine(left + each); else ImGui::SetCursorPosX(left);
+    struct Start { std::string key, name; int kind; };              // kind: 0 the value, 1 a derivative, 2 a momentum
+    std::vector<Start> starts;
+    if (e.coordinates.empty()) for (int k = 0; k < e.order; k++) starts.push_back({"start" + std::to_string(k), niceName(e.name) + std::string(k, '\''), k ? 1 : 0});
+    else for (size_t k = 0; k < e.coordinates.size(); k++) {
+        const bool momentum = e.speeds[k] != derivativeName(e.coordinates[k], "t");
+        starts.push_back({e.coordinates[k], niceName(e.coordinates[k]), 0});
+        starts.push_back({e.speeds[k], momentum ? niceName(e.speeds[k]) : niceName(e.coordinates[k]) + "'", momentum ? 2 : 1});
+    }
+    // Two in each line when they fit
+    const float each = (e.order == 2 || !e.coordinates.empty()) && !dimensions ? width / 2 : width;
+    for (size_t k = 0; k < starts.size(); k++) {
+        if (k % 2 && each == width / 2) ImGui::SameLine(left + each); else ImGui::SetCursorPosX(left);
         const float from = ImGui::GetCursorPosX();
-        text(name + std::string(k, '\'') + (dimensions ? " at t=0:" : "(0) ="));
+        const Start& s0 = starts[k];
+        text(s0.name + (dimensions ? " at t=0:" : "(0) ="));
         ImGui::SameLine(0, gap);
-        textBox(e.id, ("start" + std::to_string(k)).c_str(), e.start["start" + std::to_string(k)], k ? "0" : dimensions ? "a hill in the middle" : "1", std::max(from + each - 2 * gap - ImGui::GetCursorPosX(), 30 * scale_),
-                k ? "Its derivative at the start" : dimensions ? "The value at the start. A number, or a formula with the place, such as sin(pi x)" : "The value at the start");
+        textBox(e.id, s0.key.c_str(), e.start[s0.key], s0.kind ? "0" : dimensions ? "a hill in the middle" : "1", std::max(from + each - 2 * gap - ImGui::GetCursorPosX(), 30 * scale_),
+                s0.kind == 2 ? "Its momentum at the start" : s0.kind ? "Its derivative at the start" : dimensions ? "The value at the start. A number, or a formula with the place, such as sin(pi x)" : "The value at the start");
     }
     if (dimensions) for (int k = 0; k < (dimensions == 1 ? 2 : 1); k++) {
         const std::string side = k ? "right" : "left";
@@ -429,7 +456,30 @@ void UI::simulationRow(const Expression& e) {
             for (int part = 0; seriesOf(*s, e, part) >= 0; part++) text += (part ? ", " : "") + shortText(s->at(simTime_, seriesOf(*s, e, part), 0));
             ImGui::TextDisabled("%s)", text.c_str());
         }
+    } else if (!e.coordinates.empty()) {
+        std::string text;
+        for (size_t k = 0; k < e.coordinates.size(); k++) if (const int c = seriesOf(*s, e, 2 * (int)k); c >= 0) text += (k ? ",  " : "Now ") + niceName(e.coordinates[k]) + " = " + shortText(s->at(simTime_, c, 0));
+        const float left = ImGui::GetCursorPosX();
+        ImGui::PushTextWrapPos(ImGui::GetWindowWidth() - 14 * scale_);
+        ImGui::TextDisabled("%s", text.c_str());
+        const int now = std::min((int)std::lround(simTime_ / s->request.seconds * (s->count - 1)), s->ready() - 1);
+        if (const double first = s->energy(0), energy = s->energy(now); std::isfinite(energy)) {
+            text = std::string(s->request.mechanics && s->request.mechanics->hamiltonian ? "H = " : "Energy ") + shortText(energy, 6);
+            // Of a system that keeps it, what changes is the error of the calculation
+            if (std::find(e.kept.begin(), e.kept.end(), "E") != e.kept.end()) {
+                double most = 0, size = std::fabs(first);
+                for (int k = 0; k < s->ready(); k += std::max(1, s->ready() / 500)) { most = std::max(most, std::fabs(s->energy(k) - first)); size = std::max(size, std::fabs(s->energy(k))); }
+                char error[60];
+                std::snprintf(error, sizeof error, ",  with an error of %.1g", most);
+                if (size > 0) text += error;
+            }
+            ImGui::SetCursorPosX(left);
+            ImGui::TextDisabled("%s", text.c_str());
+            tooltip("The energy of the movement, with the values of the formula. When nothing pushes and there is no friction it should not change,\nso what changes is the error of the calculation");
+        }
+        ImGui::PopTextWrapPos();
     } else ImGui::TextDisabled("Now %s", shortText(s->at(simTime_, i, 0), 5).c_str());
+    if (e.restricts) tooltip("The force that keeps the restriction: multiplied by the slope of the restriction it gives the force on each coordinate.\nWhen the restriction is written as a length, such as sqrt(x^2 + y^2) = 1, it is the tension of the rod, in newtons");
     ImGui::Dummy({1, 2 * scale_});
 }
 
@@ -461,43 +511,42 @@ void UI::drawSimulation() {
     glm::dvec2 near(NAN);
     glm::vec3 nearColor(0);
     double distance = 16 * scale_;
-    const auto closest = [&](double x, double y, const Expression& e) {
+    const auto closest = [&](double x, double y, glm::vec3 c) {
         const double d = glm::distance(view2D.toPixel({x, y}, area_), glm::dvec2(io.MousePos.x, io.MousePos.y));
-        if (d < distance) { distance = d; near = {x, y}; nearColor = colorOf(e, t); }
+        if (d < distance) { distance = d; near = {x, y}; nearColor = c; }
     };
 
     if (r.dimensions == 1) {
         for (const double x : {r.low, r.high}) list->AddLine({pixel(x, 0).x, (float)area_.y}, {pixel(x, 0).x, bottomEdge()}, color(t.text, 0.18f), 1.2f * scale_);
         if (settings.mesh) for (int c = 0; c < s->size; c++) { const float x = pixel(s->place(c), 0).x; list->AddLine({x, (float)area_.y}, {x, bottomEdge()}, color(t.text, 0.10f), 1); }
-        for (const Expression& e : graph.expressions) {
-            const int i = e.visible ? seriesOf(*s, e, 0) : -1;
-            if (i < 0) continue;
+        for (const Expression& e : graph.expressions) for (const Curve& curve : curvesOf(*s, e)) {
+            const int i = curve.series;
             std::vector<ImVec2> start, current;
             for (int c = 0; c < s->size; c++) {
                 const double x = s->place(c), y = s->at(simTime_, i, c);
                 start.push_back(std::isfinite(s->frame(0, i)[c]) ? pixel(x, s->frame(0, i)[c]) : ImVec2(NAN, NAN));
                 current.push_back(std::isfinite(y) ? pixel(x, y) : ImVec2(NAN, NAN));
             }
-            line(start, color(colorOf(e, t), 0.28f * e.opacity), 1.4f * scale_, Style::Solid);
-            line(current, color(colorOf(e, t), e.opacity), widthOf(e), e.style.dash);
+            line(start, color(curve.color, 0.28f * e.opacity), 1.4f * scale_, Style::Solid);
+            line(current, color(curve.color, e.opacity), widthOf(e), e.style.dash);
             if (settings.mesh) {
                 const float apart = (float)(s->step / view2D.unitsPerPixel.x), radius = std::clamp(0.32f * apart, 1.0f * scale_, 3.2f * scale_) + (apart > 6 * scale_ ? 0.25f * widthOf(e) : 0);
-                for (const ImVec2& p : current) if (std::isfinite(p.x + p.y) && p.x > area_.x - 10 && p.x < area_.x + area_.width + 10) list->AddCircleFilled(p, radius, color(glm::mix(colorOf(e, t), t.text, 0.65f)), 12);
+                for (const ImVec2& p : current) if (std::isfinite(p.x + p.y) && p.x > area_.x - 10 && p.x < area_.x + area_.width + 10) list->AddCircleFilled(p, radius, color(glm::mix(curve.color, t.text, 0.65f)), 12);
             }
-            if (inside) { const double x = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_).x; const int c = (int)std::lround((x - r.low) / s->step); if (c >= 0 && c < s->size) closest(s->place(c), s->at(simTime_, i, c), e); }
+            if (inside) { const double x = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_).x; const int c = (int)std::lround((x - r.low) / s->step); if (c >= 0 && c < s->size) closest(s->place(c), s->at(simTime_, i, c), curve.color); }
         }
     } else if (r.dimensions == 0 && !graph.sim.plane) {
-        for (const Expression& e : graph.expressions) {
-            const int i = e.visible && seriesOf(*s, e, 1) >= 0 && e.kind == Kind::Measure ? -1 : e.visible ? seriesOf(*s, e, 0) : -1;
-            if (i < 0) continue;
+        for (const Expression& e : graph.expressions) for (const Curve& curve : curvesOf(*s, e)) {
+            const int i = curve.series;
             std::vector<ImVec2> before, after;
             for (int k = 0; k < frames; k++) (k <= now ? before : after).push_back(pixel(s->time(k), s->frame(k, i)[0]));
             const ImVec2 at = pixel(simTime_, s->at(simTime_, i, 0));
             before.push_back(at); after.insert(after.begin(), at);
-            line(after, color(colorOf(e, t), 0.3f * e.opacity), 0.7f * widthOf(e), Style::Solid);
-            line(before, color(colorOf(e, t), e.opacity), widthOf(e), e.style.dash);
-            dot(at, colorOf(e, t), 4.5f * scale_);
-            if (inside) { const double x = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_).x; if (x >= 0 && x <= s->time(frames - 1)) closest(x, s->at(x, i, 0), e); }
+            line(after, color(curve.color, 0.3f * e.opacity), 0.7f * widthOf(e), Style::Solid);
+            line(before, color(curve.color, e.opacity), widthOf(e), e.style.dash);
+            dot(at, curve.color, 4.5f * scale_);
+            if (!curve.name.empty()) list->AddText({at.x + 9 * scale_, at.y - 1.3f * ImGui::GetTextLineHeight()}, color(curve.color), curve.name.c_str());
+            if (inside) { const double x = view2D.toGraph({io.MousePos.x, io.MousePos.y}, area_).x; if (x >= 0 && x <= s->time(frames - 1)) closest(x, s->at(x, i, 0), curve.color); }
         }
     } else if (r.dimensions == 0) {
         const glm::mat4 mvp = view3D.matrix(area_, settings.fieldOfView);

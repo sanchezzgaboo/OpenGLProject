@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# A planet, from its Hamiltonian: the energy written with the momenta. Each momentum has its own equation, and they are shown under H.
+# How to check it: the orbit closes on itself turn after turn, and J, how much it turns, is a horizontal line when it is seen against time. With the usual methods the orbit gets slowly smaller or larger.
+Equations plane=1 time=40
+color=0 at_x=0.4 at_y=0 at_p_x=0 at_p_y=2 : H = \frac{p_{x}^{2} + p_{y}^{2}}{2 m} - \frac{G}{\sqrt{x^{2} + y^{2}}}
+color=1 : (x, y)
+color=3 visible=0 : J = x p_{y} - y p_{x}
+color=2 : m = 1
+color=4 : G = 1 {0.2 <= G <= 2}

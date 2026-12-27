@@ -24,6 +24,7 @@ Windows can show the message "Windows protected your PC", because the installer 
 | [Examples](docs/EXAMPLES.md) | What each example shows, and the numbers that you should find in it |
 | [Windows](docs/WINDOWS.md) | Install, uninstall, and what to do if it does not open |
 | [Limits and sums](docs/LIMITS.md) | How they are calculated, the tests of convergence, and the papers that were read |
+| [Things that move](docs/MECHANICS.md) | Movements from their energies: Lagrangians, Hamiltonians, restrictions, and how they are calculated |
 | [Films of smoke](docs/GAS.md), [final state of the air](docs/FLOW.md), [finite elements](docs/FEM.md) | How the simulations work, what they were compared with, and their limits |
 | [Road](docs/ROADMAP.md) | What is done and what is missing |
 
@@ -352,6 +353,21 @@ The button **Simulate** at the top has three parts: differential equations, the 
 - **Ends**: each one has a fixed **Value**, a fixed **Slope** (0 is an insulated end), or a **Loop**, where the two ends are joined. The values can change with t.
 - **Time**: all the solution is calculated at once in another thread, so the time can go forwards and backwards. A slider of the list calculates it again.
 - **Colors** in 2D and 3D: one scale for all the time. In 2D the height is also the value, or the value by the number that is written over the scale. In 3D the colors fill a cube, see below.
+
+### A movement from its energies
+
+Write a Lagrangian or a Hamiltonian, and the program finds the equations, what does not change, and the movement.
+
+| Example | Result |
+|---|---|
+| `L = 1/2 m x'^2 - 1/2 k x^2` | `x'' = -k x/m`, its movement, and its energy |
+| `T = ...`, `U = ...`, `L = T - U` | The same in parts, as for a double pendulum |
+| `H = p^2/2 - cos(theta)` | With momenta. `p_x` is the one of `x` |
+| `Q_x = 2 cos(3t)`, `D = 1/2 b x'^2` | A force from outside, and friction |
+| `y = x^2`, `sqrt(x^2 + y^2) = 1` | A wire or a rod. The line shows the force that it needs |
+| `L = 1/2 u_t^2 - 1/2 c^2 u_x^2` | Something with a value in each place, such as a string |
+
+The steps come from the same principle as the equations, so the energy does not go away with the time: in the examples it changes about 1e-13. [How it is calculated and compared](docs/MECHANICS.md).
 
 ### Buck converter: formula, equations and SPICE
 
@@ -1109,6 +1125,7 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
 | `src/magnetic.cpp`, `src/magnetic_kernel.cpp`, `src/ui_field.cpp` | Magnetic field of wires, its fast sum, and its part of the interface |
 | `src/antenna.cpp`, `src/ui_antenna.cpp` | Antennas: the method of moments, the integrals of the inductance, and their part of the interface |
 | `src/simulation.cpp`, `src/graph_simulation.cpp`, `src/ui_simulation.cpp` | Equations that evolve in time: the methods, how they are read, and their part of the interface |
+| `src/mechanics.cpp` | Movements from a Lagrangian or a Hamiltonian: their equations, what does not change, and the steps |
 | `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
 | `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
 | `src/regions.cpp` | Tiles and cubes where an equation can be true, and curves far from the origin |

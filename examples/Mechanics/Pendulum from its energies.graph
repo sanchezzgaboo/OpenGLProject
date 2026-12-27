@@ -1,0 +1,11 @@
+OpenGLGrapher 3
+# Only the energies are written: T, of the movement, and U, of the height. The program finds the equation of the pendulum by itself, with the equation of Euler and Lagrange.
+# How to check it: the line of L shows theta'' = -g sin(theta)/l, the same one as in the example Pendulum, and the mass is not in it. The error of the energy stays near 1e-13.
+Equations plane=1 rods=1 time=20
+color=0 at_theta=2.5 : L = T - U
+color=5 visible=0 : T = \frac{1}{2} m l^{2} \theta'^{2}
+color=3 visible=0 : U = -m g l cos(\theta)
+color=1 : (l sin(\theta), -l cos(\theta))
+color=2 : m = 1 {0.1 <= m <= 5}
+color=2 : l = 1 {0.2 <= l <= 2}
+color=4 : g = 9.77 {1 <= g <= 25}
