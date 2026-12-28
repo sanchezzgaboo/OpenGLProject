@@ -2,6 +2,7 @@
 #define VECTORS_H
 
 #include "algebra/answers.h"
+#include "algebra/question.h"
 
 // Vectors, matrices and calculus with several variables. Everything becomes expressions with numbers, one for each
 // component, so the rest of the program (graphics card, tapes, formulas of integrals) does not know about vectors.
@@ -97,6 +98,9 @@ private:
     std::vector<NodePtr> vectorPotential(const std::vector<NodePtr>& field) const;
     bool closed(const Shape_& s);
 };
+
+// For the explanations
+inline Question::Grid gridOf(const Tensor& t) { return {t.rows, t.cols, t.vector, t.cells}; }
 
 // The parameter that only needs half a turn, as the angle from the axis in a sphere: with whole turns in both, every point is
 // there twice. -1 when there is none. parts: of a surface with two parameters

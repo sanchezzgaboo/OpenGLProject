@@ -156,6 +156,15 @@ void Graph::analyze() {
     if (is3D != before) analyzeEquations();
 }
 
+Graph::Asked Graph::asked(const Expression& e) const {
+    Asked out;
+    const size_t i = (size_t)(&e - expressions.data());
+    if (i < written_.size()) out.statement = written_[i];
+    out.definitions = definitions_; out.functions = functions; out.values = constants; out.options = options; out.is3D = is3D;
+    if (e.kind == Kind::Evolution) out.request = request;
+    return out;
+}
+
 void Graph::analyzeLines() {
     version_++;
     for (auto& [key, t] : tasks_) t.used = false;
@@ -327,6 +336,8 @@ void Graph::analyzeLines() {
         }
     }
 
+    written_ = statements;
+    definitions_.clear();
     std::vector<Tensor> tensors(expressions.size());        // the lines whose value is a vector or a matrix
     std::vector<char> forms(expressions.size(), 0);         // see lowerVectors
     lowerVectors(statements, definedBy, points, tensors, forms);

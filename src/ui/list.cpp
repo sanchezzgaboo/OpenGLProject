@@ -401,6 +401,9 @@ void UI::styleMenu(Expression& e, float y) {
         ImGui::TextDisabled("Write C = rgb(86, 101, 179) in the list\nto add your own colors here");
         ImGui::PopFont();
     }
+    ImGui::Separator();
+    if (ImGui::Button("How it is calculated", {full, 0})) { explainLine(e.id); ImGui::CloseCurrentPopup(); }
+    tooltip("Its steps with your numbers, or the method that the program uses for it (Ctrl + H for the line that you are writing)");
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
@@ -619,7 +622,27 @@ bool UI::row(int index, float width) {
     list->AddLine({c.x - arm, c.y + arm}, {c.x + arm, c.y - arm}, color(t.text, cross), 1.5f * scale_);
     tooltip("Delete");
 
-    // Second line: slider, result or error
+    // Second line: slider, result or error. At its right, the button of its steps, beside the first answer
+    const bool explains = canExplain(e) && (!e.solution.empty() || !e.found.empty() || !e.extremes.empty() || e.result || e.unsolved);
+    const float how = explains ? 48 * scale_ : 0;
+    bool offered = false;
+    const auto offer = [&](float y) {
+        if (!explains || offered) return;
+        offered = true;
+        const ImVec2 back = ImGui::GetCursorScreenPos();
+        ImGui::SetCursorScreenPos({start.x + width - how - 14 * scale_, y});
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.82f);
+        ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
+        ImGui::PushStyleColor(ImGuiCol_Text, vec(t.dimText));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {5 * scale_, 2 * scale_});
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1);
+        if (ImGui::Button("Steps##how", {how, 0})) explainLine(e.id);
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(2);
+        ImGui::PopFont();
+        tooltip("How this was found, step by step and with your numbers. Also the method in general, who invented it, and where it is written");
+        ImGui::SetCursorScreenPos(back);
+    };
     ImGui::SetCursorScreenPos({start.x + side, start.y + line});
     // The values of a vector or a matrix are only useful when they do not repeat what is written
     std::string shown = e.solution, values = e.kind == Kind::Matrix || e.kind == Kind::Point ? e.numbers : "";
@@ -627,13 +650,17 @@ bool UI::row(int index, float width) {
     const bool solved = !shown.empty() && !(e.kind == Kind::Constant && !e.value.complex && e.solution == number(e.value));
     if (solved) {
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 6 * scale_);
-        solutionRow(e, shown, "=", 0, width - side - 20 * scale_);
+        const float y = ImGui::GetCursorScreenPos().y;
+        solutionRow(e, shown, "=", 0, width - side - 20 * scale_ - how);
+        offer(y);
         ImGui::SetCursorPosX(side);
         if (e.kind != Kind::Constant && e.kind != Kind::Error) ImGui::Dummy({1, 4 * scale_});
     }
     if (!values.empty()) {
         ImGui::SetCursorPosX(side + 6 * scale_);
-        solutionRow(e, values, solved ? "\\approx " : "=", 1, width - side - 20 * scale_);
+        const float y = ImGui::GetCursorScreenPos().y;
+        solutionRow(e, values, solved ? "\\approx " : "=", 1, width - side - 20 * scale_ - how);
+        offer(y);
         ImGui::SetCursorPosX(side);
         ImGui::Dummy({1, 4 * scale_});
     }
@@ -644,7 +671,8 @@ bool UI::row(int index, float width) {
         const bool local = std::any_of(e.extremes.begin(), e.extremes.end(), [](const auto& f) { return f.local; });
         const float text = (local ? 134 : 100) * scale_, r = 4.5f * scale_;
         ImGui::SetCursorPosX(side + text);
-        solutionRow(e, x.text, "", 2 + 2 * (int)i, width - side - text - 20 * scale_);
+        solutionRow(e, x.text, "", 2 + 2 * (int)i, width - side - text - 20 * scale_ - how);
+        offer(p.y);
         const ImVec2 c = {p.x + r, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) / 2};
         const ImU32 ink = color(colorOf(e, t));
         if (x.type == Extreme::Maximum) list->AddTriangleFilled({c.x, c.y - r}, {c.x + r, c.y + r}, {c.x - r, c.y + r}, ink);
@@ -658,7 +686,8 @@ bool UI::row(int index, float width) {
     for (size_t i = 0; i < e.found.size(); i++) {
         const Row& r = e.found[i];
         ImGui::SetCursorPosX(side + 9 * scale_);
-        const float wide = ImGui::CalcTextSize(r.label.c_str()).x, room = width - side - 24 * scale_;
+        const float wide = ImGui::CalcTextSize(r.label.c_str()).x, room = width - side - 24 * scale_ - how;
+        offer(ImGui::GetCursorScreenPos().y);
         const bool above = r.latex.empty() || wide > 0.4f * room;
         if (!r.label.empty() && above) {
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room);
@@ -670,7 +699,7 @@ bool UI::row(int index, float width) {
             const ImVec2 p = ImGui::GetCursorScreenPos();
             const float left = r.label.empty() || above ? side + 9 * scale_ : side + 9 * scale_ + wide + 10 * scale_;
             ImGui::SetCursorPosX(left);
-            solutionRow(e, r.latex, "", 200 + (int)i, width - left - 20 * scale_);
+            solutionRow(e, r.latex, "", 200 + (int)i, width - left - 20 * scale_ - how);
             if (!r.help.empty()) tooltip(r.help.c_str());
             if (!r.label.empty() && !above) list->AddText({p.x, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y - ImGui::GetTextLineHeight()) / 2}, color(t.dimText), r.label.c_str());
         }
@@ -692,6 +721,7 @@ bool UI::row(int index, float width) {
     if (e.kind == Kind::Slider) {
         sliderRow(e, side, width - side - 12 * scale_);
     } else if (e.kind == Kind::Constant && !e.quantity) {
+        offer(ImGui::GetCursorScreenPos().y);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 9 * scale_);
         ImGui::TextDisabled(solved && (e.value.complex || std::atof(number(e.value).c_str()) != e.value.re) ? "\xE2\x89\x88 %s" : "= %s", number(e.value).c_str());
         if (e.value.complex && settings.polar) {
@@ -767,6 +797,7 @@ bool UI::row(int index, float width) {
         else { ImGui::SetCursorPosX(side + 9 * scale_); simulationRow(e); }
     }
     if (e.unsolved && (e.kind != Kind::Error || !e.missing.empty())) {
+        offer(ImGui::GetCursorScreenPos().y);
         ImGui::SetCursorPosX(side + 9 * scale_);
         ImGui::TextDisabled(e.kind == Kind::Error ? "No formula was found" : "No formula was found. It is calculated with numbers");
         ImGui::Dummy({1, 4 * scale_});

@@ -56,6 +56,7 @@ Tensor Vectors::differential(const Node& n, const Names& names, std::vector<std:
     coordinates = coordinatesOf(t, fields);
     if (saved && saved->empty()) *saved = coordinates;
     const Frame f = frame(coordinates);
+    if (Listening::on()) { Question q; q.what = n.name; q.names = coordinates; q.grids = {gridOf(t)}; q.text = f.curved ? "curved" : ""; Listening::tell(q); }
     const size_t size = coordinates.size();
     const auto d = [&](const NodePtr& c, size_t i) { return slope(c, coordinates[i]); };
     const auto clean = [&](Tensor out) { out = each(out, [&](const NodePtr& c) { return simple(c); }); out.solved = true; if (f.curved && !out.scalar()) { out.basis = coordinates; if (note.empty()) note = "The components follow the directions of the coordinates"; } return out; };

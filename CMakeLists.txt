@@ -50,6 +50,13 @@ add_custom_command(OUTPUT ${FONTS_SOURCE}
             -P ${CMAKE_SOURCE_DIR}/cmake/EmbedFonts.cmake
     DEPENDS ${FONTS} cmake/EmbedFonts.cmake)
 
+set(METHODS_SOURCE ${CMAKE_BINARY_DIR}/generated/methods_embedded.cpp)
+file(GLOB METHODS CONFIGURE_DEPENDS res/methods/*.txt)
+add_custom_command(OUTPUT ${METHODS_SOURCE}
+    COMMAND ${CMAKE_COMMAND} -DOUTPUT=${METHODS_SOURCE} -DFOLDER=${CMAKE_SOURCE_DIR}/res/methods
+            -P ${CMAKE_SOURCE_DIR}/cmake/EmbedMethods.cmake
+    DEPENDS ${METHODS} cmake/EmbedMethods.cmake)
+
 # The code is in layers, one folder for each subject. A folder only uses the ones above it. See docs/ARCHITECTURE.md
 #   calculator   base, language, algebra, numeric, drawing and physics: everything that calculates, without a window
 #   document     document: the list of expressions and what each line means, and figure: the drawings for a document
@@ -94,9 +101,9 @@ if(MSVC)
 endif()
 
 # The program and the tests share the list of expressions, so it is compiled only once
-sources_of(DOCUMENT document figure)
-add_library(document STATIC ${DOCUMENT} ${FONTS_SOURCE})
-set_source_files_properties(${FONTS_SOURCE} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+sources_of(DOCUMENT document figure explain)
+add_library(document STATIC ${DOCUMENT} ${FONTS_SOURCE} ${METHODS_SOURCE})
+set_source_files_properties(${FONTS_SOURCE} ${METHODS_SOURCE} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # Only the reader of fonts of Dear ImGui, which does not need its window
 set_source_files_properties(${SRC}/figure/letters.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/external/imgui)
 target_link_libraries(document PUBLIC calculator)
@@ -123,7 +130,7 @@ target_compile_definitions(OpenGLGrapher PRIVATE GRAPHER_VERSION="${PROJECT_VERS
 # Each one is a program that is only built when it is asked for. "checks" builds all the tests.
 # tests/test_solve.cpp is tests_solve, and only test_expression.cpp has a shorter name, tests
 set(TESTS expression limits solve formulas steps ode digits units fit region3d mechanics vectors magnetic simulation antenna mesh quantum waves line
-    motor bend fem build solid design flow gas smoke air yee examples mathfield figure)
+    motor bend fem build solid design flow gas smoke air yee examples mathfield figure explain)
 add_custom_target(checks)
 foreach(subject ${TESTS})
     set(name tests_${subject})

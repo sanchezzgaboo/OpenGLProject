@@ -364,6 +364,7 @@ void UI::frame(double seconds) {
     notesWindow();
     if (settingsOpen) settingsWindow();
     if (helpOpen) helpWindow();
+    if (howOpen) howWindow();
     performanceWindow();
     questions();
     remember(false);

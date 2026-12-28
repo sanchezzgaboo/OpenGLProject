@@ -287,6 +287,7 @@ static void play(App& window, const std::string& input) {
         } else if (name == "down" || name == "up") io.AddMouseButtonEvent(0, name == "down");
         else if (name == "right") { io.AddMouseButtonEvent(1, true); app.draw(); io.AddMouseButtonEvent(1, false); }
         else if (name == "click") { io.AddMouseButtonEvent(0, true); app.draw(); io.AddMouseButtonEvent(0, false); }
+        else if (name == "wheel") { in >> a; io.AddMouseWheelEvent(0, a); }
         else if (name == "enter") { io.AddKeyEvent(ImGuiKey_Enter, true); app.draw(); io.AddKeyEvent(ImGuiKey_Enter, false); }
         else if (name == "tab") { io.AddKeyEvent(ImGuiKey_Tab, true); app.draw(); io.AddKeyEvent(ImGuiKey_Tab, false); }
         else if (name == "undo" || name == "redo") {

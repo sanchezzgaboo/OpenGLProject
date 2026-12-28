@@ -231,7 +231,21 @@ public:
     std::string view;                    // part of the graph that was visible. The interface writes it and reads it
     static void setProperty(Expression& e, const std::string& name, const std::string& value);   // the ones of the file
 
+    // What the explanations need of a line: see explain/explain.h
+    struct Asked {
+        Statement statement;
+        std::map<std::string, Definition> definitions;    // of all the lines, when some of them have vectors
+        Functions functions;
+        Values values;
+        MathOptions options;
+        bool is3D = false;
+        std::shared_ptr<const SimulationRequest> request; // of an equation in time
+    };
+    Asked asked(const Expression& e) const;
+
 private:
+    std::vector<Statement> written_;     // as they were read, before their operations were done
+    std::map<std::string, Definition> definitions_;
     int nextId_ = 1;
     long version_ = 0;
     double reach_ = 0;                   // power of two, see toGLSL

@@ -1,0 +1,91 @@
+# Numbers, data and drawing
+
+= fit | Least squares and Levenberg-Marquardt
+use: fit(...), a formula through a table of data.
+code: src/numeric/fit.cpp
+idea: No curve goes through all the points of an experiment. The best one is the one with the smallest sum of the squares of what is missing at each point.
+step: Write how far the formula is from each point, and add the squares.
+$ S=\sum _{i=1}^{n}(y_{i}-f(x_{i}))^{2}
+step: For a line, the slopes of S with a and with b are 0. That is a linear system, the normal equations.
+$ \begin{bmatrix}\sum x_{i}^{2}&\sum x_{i}\\\sum x_{i}&n\end{bmatrix}\cdot \begin{bmatrix}a\\b\end{bmatrix}=\begin{bmatrix}\sum x_{i}y_{i}\\\sum y_{i}\end{bmatrix}
+step: A letter that is inside of a function, as b in e^(-b x), has no such system. From a guess, the formula is changed for its tangent, and the linear problem is solved again and again (Gauss-Newton).
+$ (J^{T}J+\lambda D)\cdot d=J^{T}r
+step: The number lambda is of Levenberg and Marquardt. When a step makes things worse it grows, and the step is shorter and goes straight down. When it goes well it decreases, and it is as fast as Newton.
+step: The letters that only multiply are solved exactly each time (Golub and Pereyra), so there are fewer to look for.
+step: The quality is how much of the variation of the data is explained.
+$ R^{2}=1-\frac{S}{\sum (y_{i}-m)^{2}}
+limit: One wrong point pulls a lot, because its distance is squared. A formula with many letters goes through everything and says nothing.
+history: Adrien-Marie Legendre published the least squares in 1805 for the orbits of comets. Gauss published them in 1809 and said that he used them since 1795, and they argued about it. Kenneth Levenberg found the damped steps in 1944, and Donald Marquardt found them again in 1963.
+source: S. M. Stigler, "Gauss and the invention of least squares", Annals of Statistics 9, 465-474, 1981 | https://doi.org/10.1214/aos/1176345451
+source: D. W. Marquardt, "An algorithm for least-squares estimation of nonlinear parameters", SIAM Journal on Applied Mathematics 11, 431-441, 1963 | https://doi.org/10.1137/0111030
+source: D. P. O'Leary and B. W. Rust, "Variable projection for nonlinear least squares problems", 2013 | https://www.cs.umd.edu/users/oleary/software/varpro.pdf
+
+= digits | Many digits
+use: digits(x, n), and the check of a formula against another one.
+code: src/numeric/digits.cpp
+idea: A processor keeps about 16 digits. For more, a number is a list of pieces, as a person does with paper: each piece has 32 bits, and the carry goes to the next one.
+step: Use a method that wins many digits in each step. The number pi comes from two arctangents of small numbers.
+$ \pi =16\arctan \left(\frac{1}{5}\right)-4\arctan \left(\frac{1}{239}\right)
+step: Each arctangent is a series whose terms decrease quickly.
+$ \arctan (x)=x-\frac{x^{3}}{3}+\frac{x^{5}}{5}-...
+step: Roots and divisions use Newton, that doubles the digits in each step.
+$ r\to \frac{1}{2}\left(r+\frac{a}{r}\right)
+step: Everything is calculated twice, the second time with more digits. Only what is equal in both is shown.
+limit: Two numbers that are equal cannot be proved equal in this way: it only says that they agree in all the digits.
+history: John Machin used the formula of the two arctangents at the beginning of the 18th century. With formulas like that one the first computers found thousands of digits. In the 1970s Richard Brent and Eugene Salamin, each one alone, used the arithmetic-geometric mean of Gauss, that doubles the digits of pi in each step.
+source: R. P. Brent, "The Borwein brothers, pi and the AGM", 2018 | https://arxiv.org/abs/1802.07558
+
+= elliptic | Elliptic integrals
+use: The length of an ellipse, the period of a pendulum, the field of a loop: ellipK, ellipE, ellipF, ellipPi.
+code: src/language/builtins.cpp
+idea: These integrals have no formula with simpler functions. But they do not change when their numbers are changed in a certain way, and after a few changes all the numbers are almost equal. Then the integral is trivial.
+step: The complete one of the first kind is a mean of 1 and the other number.
+$ K(k)=\frac{\pi }{2 M(1,\sqrt{1-k^{2}})}
+step: That mean, M, comes from repeating the arithmetic and the geometric mean of both. The good digits double each time.
+$ a\to \frac{a+b}{2},\ \ b\to \sqrt{a b}
+step: The other ones are written with the symmetric integral of Carlson.
+$ R(x,y,z)=\frac{1}{2}\int _{0}^{\infty }\frac{dt}{\sqrt{(t+x)(t+y)(t+z)}}
+step: It is the same with these new numbers, that are 4 times closer to each other. Then a short series ends it.
+$ x\to \frac{x+\lambda }{4},\ \ \lambda =\sqrt{x y}+\sqrt{y z}+\sqrt{z x}
+limit: Only real numbers.
+history: They appeared with the length of the ellipse. Gauss studied the arithmetic-geometric mean since he was very young, and in 1799 he saw that it was related with these integrals and with pi. Lagrange had also found it in the 1780s. Bille Carlson published the method of duplication in 1979 and extended it to complex numbers in 1995.
+source: B. C. Carlson, "Numerical computation of real or complex elliptic integrals", Numerical Algorithms 10, 13-26, 1995 | https://arxiv.org/abs/math/9409227
+source: Digital Library of Mathematical Functions, 19.36 | https://dlmf.nist.gov/19.36
+
+= units | Units and dimensions
+use: Formulas with "mm, "V, "kg, and the error when metres are added to volts.
+code: src/language/units.cpp
+idea: Each quantity is a number and some powers of the seven base units. The powers follow simple rules, so a formula that mixes different things is discovered before it is calculated.
+step: Change each unit for its size in the SI and its powers.
+$ 1mm=0.001m,\ \ 1V=1\frac{kg\cdot m^{2}}{A\cdot s^{3}}
+step: In a product the powers are added, in a power they are multiplied, and in a sum both sides must have the same ones.
+step: The result is written with a unit that is known, such as V, and with a prefix so its number is from 1 to 1000.
+limit: It does not know that a torque and an energy are different things, because both are N m.
+history: Joseph Fourier wrote in 1822 that all the terms of an equation must have the same dimensions. Lord Rayleigh used it to find laws, and Edgar Buckingham gave in 1914 the general theorem, that others had also found before in France and Russia.
+source: Wikipedia, "Buckingham pi theorem" | https://en.wikipedia.org/wiki/Buckingham_pi_theorem
+
+= intervals | Graphs of equations with intervals
+use: Curves and surfaces such as x^2 + y^2 = 9 or sin(x y) = z, and the volume of a solid.
+code: src/drawing/regions.cpp, src/numeric/region3d.cpp, res/shaders/Implicit.shader
+idea: A few samples of a function can miss a thin curve. An interval cannot: it gives limits for all the values of the function in a square. If 0 is not between them, there is nothing of the curve in that square.
+step: Each operation has a rule for intervals.
+$ [a,b]+[c,d]=[a+c,b+d],\ \ [a,b]^{2}=[0,max(a^{2},b^{2})]
+step: Calculate the equation, as F = 0, for the whole screen as one square. If 0 can be there, divide it in 4, and each one again.
+step: In the squares that remain, the graphics card calculates F at each pixel and its neighbours, and draws where the sign changes.
+step: In space the cubes are divided in 8. The ray of each pixel jumps over the empty ones, and the place where it finds the surface is found with false position (Illinois).
+limit: When a letter appears many times the intervals are too wide, and more squares than needed remain. It is slower, but nothing is lost.
+history: Ramon Moore made interval arithmetic a tool of computers, with his book of 1966. Jeff Tupper used it for graphs in his thesis of 1996 in Toronto and in an article of 2001. Matthew Keeter took it to the graphics cards in 2020.
+source: J. Tupper, "Reliable two-dimensional graphing methods for mathematical formulae with two free variables", SIGGRAPH 2001 | https://history.siggraph.org/?p=116900
+source: M. Keeter, "Massively parallel rendering of complex closed-form implicit surfaces", 2020 | https://www.mattkeeter.com/research/mpr/keeter_mpr20.pdf
+
+= streamlines | Lines of a field
+use: The lines of the magnetic field, of the air and of the simulations.
+code: src/physics/fields/magnetic.cpp
+idea: A line that at each place goes in the direction of the field. The difficult part is not to follow it but to choose where the lines start, so that they are at similar distances.
+step: From a seed, follow the direction of the field in both senses, with the steps of Runge-Kutta.
+$ \frac{dr}{ds}=\frac{B(r)}{|B(r)|}
+step: Stop it when it closes, when it leaves the drawing, or when it is too near of another line.
+step: Take new seeds at a certain distance of the lines that are already there, until there is no place for more.
+limit: The number of lines that cross a place does not say how strong the field is, as in some books. The color does.
+history: Bruno Jobard and Wilfrid Lefer published in 1997 how to choose the seeds.
+source: B. Jobard and W. Lefer, "Creating evenly-spaced streamlines of arbitrary density", 1997 | https://doi.org/10.1007/978-3-7091-6876-9_5

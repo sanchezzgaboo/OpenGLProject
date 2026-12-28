@@ -1,7 +1,7 @@
 #ifndef INTEGRALS_H
 #define INTEGRALS_H
 
-#include "algebra/algebra.h"
+#include "algebra/steps.h"
 
 #include <functional>
 #include <unordered_map>
@@ -57,6 +57,7 @@ public:
     const std::vector<Ex>& needed() const { return needed_; }
     bool correct(Ex F, Ex f, const std::string& x);
     bool jumps(Ex F, Ex f, const std::string& x);
+    std::vector<IntegralPiece> pieces;                 // of the last one with limits
 
 private:
     std::string x_;

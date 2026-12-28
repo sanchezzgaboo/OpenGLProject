@@ -1,0 +1,98 @@
+# Equations that change
+
+= characteristic | Linear differential equations
+use: dsolve(...), circuits, springs, and any system with constant numbers.
+code: src/algebra/ode.cpp
+idea: The derivative of e^(r t) is the same function, r times larger. So in a linear equation with constant numbers it leaves only a polynomial of r, and its roots say how the system moves when it is alone.
+step: Try the exponential in the equation without its right side.
+$ a y''+b y'+c y=0,\ \ y=e^{r t}\ \ \to \ \ a r^{2}+b r+c=0
+step: Two real roots are two exponentials. A double one needs also t e^(r t). Two complex ones, a + j w and a - j w, are a wave that grows or dies.
+$ y_{h}=e^{a t}(C_{1}\cos (w t)+C_{2}\sin (w t))
+step: For the right side, try a function of the same family with unknown coefficients: a polynomial for a polynomial, waves for a wave. If it is already an answer without the right side, multiply it by t. That is resonance.
+step: Other right sides use the variation of the constants, and the ones with switches the transform of Laplace.
+step: The answer is the sum of both, and the first values give the constants.
+$ y=y_{h}+y_{p},\ \ y(0),\ y'(0)
+limit: With numbers that change with t there is a formula only in some cases, such as the equations of Euler, Bernoulli and Bessel. For the rest, write the equation in the graph and it is followed with numbers.
+history: Leonhard Euler told Johann Bernoulli in a letter of 1739 how to solve these equations with exponentials, and published it in 1743. Lagrange found the variation of the constants later in that century, for the movement of the planets.
+source: MacTutor, "Leonhard Euler" | https://mathshistory.st-andrews.ac.uk/Biographies/Euler/
+
+= runge-kutta | Runge-Kutta, of Dormand and Prince
+use: Equations in time without a formula, such as a'' = -sin(a), and the ones in space with waves.
+code: src/physics/equations/simulation.cpp
+idea: The slope says where the solution goes now. If the step uses only that slope, it goes out through the tangent. So the slope is measured at some places inside of the step, and all of them are averaged so that their errors cancel.
+step: Write the system with first derivatives only. The speed is one more unknown.
+$ y'=f(t,y)
+step: Calculate the slopes one after the other, each one at a place that uses the ones before.
+$ k_{1}=f(t,y),\ \ k_{2}=f\left(t+\frac{h}{5},\ y+\frac{h}{5}k_{1}\right),...
+step: Join them with their weights. The error of each step is of the order of h^6, and the one of all of them of h^5.
+$ y_{n+1}=y_{n}+h\left(\frac{35}{384}k_{1}+\frac{500}{1113}k_{3}+\frac{125}{192}k_{4}-\frac{2187}{6784}k_{5}+\frac{11}{84}k_{6}\right)
+step: The same slopes with other weights give a result of order 4. The difference between both is the error, and it chooses the next step.
+$ h\to 0.9 h\left(\frac{tolerance}{error}\right)^{\frac{1}{5}}
+step: The last slope is the first one of the next step, so it is not calculated twice.
+limit: When something decays much faster than the rest, the steps have to be very short, or the result explodes. The studies of heat use another method for that reason.
+history: Carl Runge had the idea in 1895, Karl Heun improved it in 1900, and Wilhelm Kutta found in 1901 the method of order 4 that is in all the books. John Butcher gave it an algebra in 1963. John Dormand and Peter Prince published in 1980 the pair of orders 5 and 4 that is used here, which is also the one of ode45 in MATLAB.
+source: J. C. Butcher, "A history of Runge-Kutta methods", Applied Numerical Mathematics 20, 1996 | https://tlakoba.w3.uvm.edu/math337/paper_1996_Butcher_RKhistory.pdf
+source: J. R. Dormand and P. J. Prince, "A family of embedded Runge-Kutta formulae", Journal of Computational and Applied Mathematics 6, 19-26, 1980 | https://doi.org/10.1016/0771-050X(80)90013-3
+
+= differences | Finite differences
+use: Equations with u_x, u_xx, u_t: heat, waves, reactions, in one, two and three dimensions.
+code: src/physics/equations/simulation.cpp
+idea: A computer does not know a function at all its points. It keeps its values on a grid, and there a derivative is a difference between neighbours.
+step: Put points every h, and change the derivatives for differences of the points at both sides.
+$ u_{x}\approx \frac{u_{i+1}-u_{i-1}}{2h},\ \ u_{x x}\approx \frac{u_{i+1}-2u_{i}+u_{i-1}}{h^{2}}
+step: The equation is now a large system of ordinary ones, one for each point, and it is followed in time.
+$ \frac{d u_{i}}{dt}=D\frac{u_{i+1}-2u_{i}+u_{i-1}}{h^{2}}
+step: At the ends, the condition gives the value or the slope that is missing.
+step: The step in time has a limit, because nothing can go more than one point in each step.
+$ \frac{c k}{h}\le 1,\ \ \frac{D k}{h^{2}}\le \frac{1}{2}
+step: With only first derivatives, a small fourth difference removes a saw between next points that is not real.
+limit: The error goes with h^2: half of the distance has 4 times less error, and in 3D needs 8 times more points.
+history: Richard Courant, Kurt Friedrichs and Hans Lewy explained in 1928 when the differences go to the true answer, and the limit of the step has their names. John von Neumann studied how the errors grow in Los Alamos during the war. The fourth difference is of H.-O. Kreiss and J. Oliger, 1973.
+source: Wikipedia, "Courant-Friedrichs-Lewy condition" | https://en.wikipedia.org/wiki/Courant%E2%80%93Friedrichs%E2%80%93Lewy_condition
+source: Wikipedia, "Von Neumann stability analysis" | https://en.wikipedia.org/wiki/Von_Neumann_stability_analysis
+
+= chebyshev | Runge-Kutta-Chebyshev
+use: Heat and diffusion in space, that would need too many steps.
+code: src/physics/equations/simulation.cpp
+idea: In heat, what limits the step is not the error but the stability: the smallest details explode if the step is too long. So more slopes are used in each step, not to have fewer errors but to keep it stable. With s slopes the step can be about s^2 times longer.
+step: Measure how fast the fastest detail decays, the radius of the matrix.
+$ \rho \approx \frac{4D}{h^{2}}
+step: Choose how many slopes a step needs.
+$ k\le \frac{0.65 s^{2}}{\rho }
+step: Each part comes from the last two, with the recurrence of the polynomials of Chebyshev, which are the ones that stay between -1 and 1 during the longest interval.
+$ T_{s}(x)=2x T_{s-1}(x)-T_{s-2}(x)
+limit: It is only for problems that decay without waves. Its order is 2.
+history: P. J. van der Houwen and B. P. Sommeijer found the stable recurrence in Amsterdam in 1980. Sommeijer, L. F. Shampine and J. G. Verwer published in 1998 the program RKC, that also chooses its step.
+source: B. P. Sommeijer, L. F. Shampine and J. G. Verwer, "RKC: an explicit solver for parabolic PDEs", Journal of Computational and Applied Mathematics 88, 315-326, 1998 | https://doi.org/10.1016/S0377-0427(97)00219-7
+
+= lagrangian | The equations of Euler and Lagrange
+use: Mechanics: write L or H, and the program finds the equations.
+code: src/physics/equations/mechanics.cpp
+idea: Of all the ways to go from one place to another, a system takes the one where the action does not change with a small change of the way. So only one function, the kinetic energy less the potential one, has all the movement, in any coordinates.
+step: Choose coordinates q, and write both energies with them.
+$ L=T-V
+step: The action is its integral, and its first change must be 0 with both ends fixed.
+$ S=\int _{t_{1}}^{t_{2}}L(q,q',t)dt
+step: An integration by parts leaves one equation for each coordinate.
+$ \frac{d}{dt}\frac{\partial L}{\partial q'}-\frac{\partial L}{\partial q}=Q
+step: A restriction adds a force with an unknown size, the multiplier.
+$ g(q)=0\ \ \to \ \ +\lambda \frac{\partial g}{\partial q}
+step: If a coordinate is not in L, its momentum is always the same. If the time is not in L, the energy is.
+limit: Friction is not in L, and it is added at the right side.
+history: Euler found the equation in 1744 with a geometric reasoning. Lagrange, who was 19, wrote to him in 1755 with a better way, and his Mecanique analytique of 1788 has mechanics without a single drawing. W. R. Hamilton gave his form in 1834. Emmy Noether proved in 1915 that each symmetry has something that is conserved, and published it in 1918.
+source: MacTutor, "Joseph-Louis Lagrange" | https://mathshistory.st-andrews.ac.uk/Biographies/Lagrange/
+
+= variational | Variational integrator
+use: The movement of the studies of mechanics.
+code: src/physics/equations/mechanics.cpp
+idea: A general method makes a small error of energy in each step, and after a long time the planet falls or escapes. Here the action itself is written with steps, and the movement that makes it stationary is exact for that action. So what a symmetry keeps is also kept by the computer.
+step: The action of a step uses the place and the speed at its middle.
+$ L_{d}(q_{0},q_{1})=h L\left(\frac{q_{0}+q_{1}}{2},\frac{q_{1}-q_{0}}{h}\right)
+step: The sum of all of them does not change with a small change of each place.
+$ \frac{\partial L_{d}(q_{0},q_{1})}{\partial q_{1}}+\frac{\partial L_{d}(q_{1},q_{2})}{\partial q_{1}}=0
+step: That equation gives the next place, with Newton-Raphson.
+step: Nine of these steps with special lengths, some of them backwards, cancel their errors until the order 6.
+limit: The energy is not exact in each moment: it goes up and down a little, but it does not drift away.
+history: Physicists that followed molecules and stars used methods of this family since the 1960s, before their theory. Jerrold Marsden and Matthew West joined everything in a long article of 2001. The lengths of the nine steps are of William Kahan and Ren-Cang Li.
+source: J. E. Marsden and M. West, "Discrete mechanics and variational integrators", Acta Numerica 10, 357-514, 2001 | https://doi.org/10.1017/S096249290100006X
+source: W. Kahan and R.-C. Li, "Composition constants for raising the orders of unconventional schemes for ordinary differential equations", Mathematics of Computation 66, 1997 | https://netlib.org/ode/composition.txt

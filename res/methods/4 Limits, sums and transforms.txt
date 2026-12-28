@@ -1,0 +1,114 @@
+# Limits, sums and transforms
+
+= limit | Limits
+use: lim, from one side or from both.
+code: src/algebra/limit.cpp
+idea: Near the place, only the part of the function that changes most matters. So the function is written as a series there, and its first term is enough.
+step: Move the place to infinity. From the right, x = a + 1/t, and from the left x = a - 1/t.
+step: Look for the part that grows most, such as e^t against t^5, and call 1/w to it, so w goes to 0.
+step: Write all as a series of powers of w, and keep only the first one.
+$ f=c_{0}w^{e_{0}}+c_{1}w^{e_{1}}+...
+step: With e_0 more than 0 the limit is 0, and with less than 0 it is infinite. With e_0 = 0 it is the limit of c_0, which is simpler, so the same is done with it.
+step: From both sides, the two limits must be equal.
+step: By hand, a division 0/0 is often done with the rule of L'Hopital, which gives the same.
+$ \lim _{x\to a}\frac{f(x)}{g(x)}=\lim _{x\to a}\frac{f'(x)}{g'(x)}
+limit: Waves that never stop are treated apart, as an angle that can have any value. When the rules do not reach, the program calculates the function at places that are nearer each time, and extrapolates.
+history: The rule of L'Hopital is of Johann Bernoulli, and it was printed in the first textbook of calculus, by the Marquis de l'Hopital, in 1696. The method of the program is the thesis of Dominik Gruntz in Zurich, in 1996, and it is also the one of Maple and SymPy.
+source: D. Gruntz, "On computing limits in a symbolic manipulation system", ETH Zurich, 1996 | https://doi.org/10.3929/ethz-a-001631582
+
+= extrapolation | Extrapolation: Richardson and Wynn
+use: Limits, sums and integrals without an end, when there is no formula.
+code: src/algebra/limit.cpp, src/algebra/sums_numbers.cpp, src/language/evaluator.cpp
+idea: Numbers that go towards a limit do not arrive in a random way. If their error follows a law, the law can be used to jump to the end.
+step: Richardson: if the error is proportional to a power of the step h, two results are enough to remove it.
+$ A\approx \frac{2^{p}A(h/2)-A(h)}{2^{p}-1}
+step: If the errors decrease as a geometric series, three results are enough (Aitken).
+$ s=s_{n+2}-\frac{(s_{n+2}-s_{n+1})^{2}}{s_{n+2}-2s_{n+1}+s_{n}}
+step: The algorithm epsilon of Wynn does that with many terms and many geometric series at the same time, with a table where each number needs three neighbours.
+$ e_{k+1}^{n}=e_{k-1}^{n+1}+\frac{1}{e_{k}^{n+1}-e_{k}^{n}}
+limit: It gives a number also when there is no limit, so the program tests first if the sum converges, and it compares two results.
+history: Seki Kowa used the rule of three results in Japan before 1700, to calculate pi, and Alexander Aitken found it again in 1926. L. F. Richardson used his in 1911 for differences, and in 1927 called it the deferred approach to the limit. Daniel Shanks studied the general case in 1955, and Peter Wynn found in 1956 the short table that calculates it.
+source: C. Brezinski and M. Redivo-Zaglia, "The genesis and early developments of Aitken's process, Shanks' transformation, the epsilon-algorithm, and related fixed point methods", Numerical Algorithms 80, 2019 | https://doi.org/10.1007/s11075-018-0567-2
+source: Wikipedia, "Richardson extrapolation" | https://en.wikipedia.org/wiki/Richardson_extrapolation
+
+= sum | Sums with a formula
+use: sum(n=1, N, ...) with letters, and the ones without an end.
+code: src/algebra/sums_finite.cpp, src/algebra/sums_endless.cpp
+idea: If each term is the difference between one function at two next places, everything in the middle cancels and only both ends remain. It is the same idea as the one of an integral.
+step: Look for a function T whose difference is the term.
+$ t(n)=T(n+1)-T(n)
+step: Then the sum is only two values.
+$ \sum _{n=a}^{b}t(n)=T(b+1)-T(a)
+step: Gosper: the quotient of two next terms is a fraction of polynomials, and that says which form T must have. What remains is to find the coefficients of a polynomial, or to know that there is none.
+$ r(n)=\frac{t(n+1)}{t(n)}
+step: Without an end, first the tests. The terms must go to 0. If the quotient goes to less than 1, the sum converges, and if it goes to more than 1 it does not. If it is 1, the terms are compared with 1/n^p, which converges with p more than 1.
+step: Then its value: partial fractions, or a series that is already known, as the one of e^x.
+$ \sum _{n=0}^{\infty }\frac{x^{n}}{n!}=e^{x},\ \ \sum _{n=1}^{\infty }\frac{1}{n^{2}}=\frac{\pi ^{2}}{6}
+limit: Many sums do not have a formula. Then the value is found with numbers, and the test says if it exists.
+history: Bill Gosper found his algorithm in 1978, while he was working with one of the first algebra systems. Doron Zeilberger extended it to sums with a letter in 1990 and 1991. The sum of 1/n^2 was a famous problem in Basel, that Euler solved in 1734.
+source: R. W. Gosper, "Decision procedure for indefinite hypergeometric summation", PNAS 75, 40-42, 1978 | https://pmc.ncbi.nlm.nih.gov/articles/PMC411178
+
+= fourier-series | Fourier series
+use: Periodic functions as a sum of waves: the coefficients c(n) with an integral, their sum, and stem(...) to draw them. The examples of the topic Fourier do it.
+code: src/language/evaluator.cpp, src/algebra/sums_endless.cpp
+idea: Any periodic signal is a sum of waves whose frequencies are 1, 2, 3... times its own. To know how much there is of one of them, multiply the signal by it and take the mean: all the other waves give 0.
+step: The frequency comes from the period.
+$ w=\frac{2\pi }{T}
+step: The mean value, and how much there is of each cosine and each sine.
+$ a_{n}=\frac{2}{T}\int _{0}^{T}f(t)\cos (n w t)dt,\ \ b_{n}=\frac{2}{T}\int _{0}^{T}f(t)\sin (n w t)dt
+step: Add all of them.
+$ f(t)=\frac{a_{0}}{2}+\sum _{n=1}^{\infty }(a_{n}\cos (n w t)+b_{n}\sin (n w t))
+step: With complex numbers both are only one coefficient, whose size is the amplitude and whose angle is the phase.
+$ c_{n}=\frac{1}{T}\int _{0}^{T}f(t)e^{-j n w t}dt
+limit: At a jump the sum gives the middle, and near it there is always an excess of about 9 % of the jump, with any number of terms (Gibbs).
+history: Joseph Fourier presented his work about heat to the Institute in Paris on 21 December 1807. Lagrange and others did not accept that any function was a sum of waves. He won a prize in 1811 with the same ideas, and in 1822 he published his book. Dirichlet gave the first proof in 1829.
+source: MacTutor, "Jean Baptiste Joseph Fourier" | https://mathshistory.st-andrews.ac.uk/Biographies/Fourier/
+
+= laplace | Transform of Laplace
+use: laplace(...), invlaplace(...), and the equations in time with switches.
+code: src/algebra/transforms.cpp
+idea: Multiplied by e^(-s t) and integrated, a function of time becomes a function of s. There a derivative is only a product by s, so a differential equation becomes a usual one.
+step: The definition.
+$ F(s)=\int _{0}^{\infty }f(t)e^{-s t}dt
+step: The rules that make it useful: a derivative, a delay, and an exponential that multiplies.
+$ f'(t)\to s F(s)-f(0),\ \ f(t-a)\to e^{-a s}F(s),\ \ e^{-a t}f(t)\to F(s+a)
+step: To go back, divide the fraction in simple ones, one for each root of the lower part. Each of them is in the table.
+$ \frac{1}{s+a}\to e^{-a t},\ \ \frac{w}{s^{2}+w^{2}}\to \sin (w t)
+step: Without a formula, the way back is an integral in the complex plane. The contour of Talbot goes around the poles, where the exponential is very small, so a few tens of points are enough.
+$ f(t)=\frac{1}{2\pi j}\int _{c-j\infty }^{c+j\infty }F(s)e^{s t}ds
+limit: The integral only exists when s is large enough. The inverse with numbers has about 7 good digits, and fewer near a jump.
+history: Euler looked at integrals like this one in 1744, and Laplace used them in 1782 and later for probabilities. Oliver Heaviside solved circuits around 1880 with rules of his own, and T. J. Bromwich and others gave them a proof with this integral. The book of Gustav Doetsch of 1937 gave it the form of today. The contour is of A. Talbot, 1979.
+source: M. A. B. Deakin, "The development of the Laplace transform, 1737-1937. I. Euler to Spitzer", Archive for History of Exact Sciences 25, 1981 | https://doi.org/10.1007/BF01395660
+source: J. A. C. Weideman and L. N. Trefethen, "Parabolic and hyperbolic contours for computing the Bromwich integral", Mathematics of Computation 76, 2007 | https://www.ams.org/mcom/2007-76-259/S0025-5718-07-01945-X/
+
+= fourier-transform | Transform of Fourier
+use: fourier(...), invfourier(...), the spectrum of a signal that does not repeat.
+code: src/algebra/transforms.cpp
+idea: A signal that does not repeat is like one whose period is infinite. Its waves are so close that they are a continuous curve, the spectrum.
+step: Multiply by the wave of each frequency, and integrate.
+$ F(w)=\int _{-\infty }^{\infty }f(t)e^{-j w t}dt
+step: The way back is almost the same integral.
+$ f(t)=\frac{1}{2\pi }\int _{-\infty }^{\infty }F(w)e^{j w t}dw
+step: The table and the rules: a delay only turns the angle, a derivative multiplies by j w, and a product by a wave moves the spectrum.
+$ f(t-a)\to e^{-j w a}F(w),\ \ f'(t)\to j w F(w),\ \ f(t)e^{j b t}\to F(w-b)
+step: A constant or a wave has all its energy at one frequency, so the answer is an impulse, the delta of Dirac.
+$ \cos (b t)\to \pi (\delta (w-b)+\delta (w+b))
+limit: What is short in time is wide in frequency, and nothing can be narrow in both.
+history: Fourier wrote this integral at the end of his work of 1811 for bodies without an end. Paul Dirac introduced his delta around 1927 for quantum mechanics, and Laurent Schwartz made it a part of mathematics in the 1940s with the theory of distributions.
+source: MacTutor, "Jean Baptiste Joseph Fourier" | https://mathshistory.st-andrews.ac.uk/Biographies/Fourier/
+
+= residue | Residues
+use: residue(...), contour(...), and the inverse transforms.
+code: src/algebra/transforms.cpp, src/language/evaluator.cpp
+idea: In the complex plane, the integral around a closed path is 0 when the function has no problems inside. Each pole adds the same always, whatever the path is, and that number is its residue.
+step: The residue is the coefficient of 1/(z - a) in the series of the function at the pole.
+$ f(z)=...+\frac{c_{-1}}{z-a}+c_{0}+c_{1}(z-a)+...
+step: For a simple pole it is a limit, and for one of order m it needs derivatives.
+$ R=\frac{1}{(m-1)!}\lim _{z\to a}\frac{d^{m-1}}{dz^{m-1}}((z-a)^{m}f(z))
+step: The integral is the sum of the residues inside.
+$ \oint _{C}f(z)dz=2\pi j\sum _{k=1}^{n}R_{k}
+step: Without a formula, the program adds the function at equally spaced points of a circle, which here is as good as the best rule.
+limit: With infinitely many poles that go to the point, as in e^(1/z), the limit does not exist, but the coefficient does.
+history: Augustin-Louis Cauchy wrote his theorem in 1825 and gave the residues their name in 1826. He completed the theory in Turin between 1831 and 1833, while he was in exile.
+source: F. Smithies, "Cauchy and the Creation of Complex Function Theory", Cambridge University Press, 1997 | https://doi.org/10.1017/CBO9780511551697
+source: L. N. Trefethen and J. A. C. Weideman, "The exponentially convergent trapezoidal rule", SIAM Review 56, 2014 | https://people.maths.ox.ac.uk/trefethen/sirev56-3_385.pdf

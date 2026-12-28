@@ -1,0 +1,176 @@
+# Magnetism, waves and motors
+
+= biot-savart | The law of Biot and Savart
+use: The study Wires: the field of a coil, a loop or any curve with current.
+code: src/physics/fields/magnetic.cpp, src/physics/fields/magnetic_kernel.cpp
+idea: Each small piece of a wire makes a field around it, that decreases with the square of the distance. The field of a coil is the sum of all its pieces.
+step: Of one piece, with the vector r from it to the place.
+$ dB=\frac{\mu _{0}I}{4\pi }\frac{dl\times r}{|r|^{3}}
+step: The curve is changed for straight segments. The field of a whole segment has an exact formula, where R1 and R2 are the distances to its ends and L its length.
+$ B=\frac{\mu _{0}I}{4\pi }\cdot \frac{2L(R_{1}+R_{2})}{R_{1}R_{2}((R_{1}+R_{2})^{2}-L^{2})}(e\times R_{1})
+step: The ends of the segments are moved a little outside of the curve, so the error decreases with the fourth power of their length.
+step: Inside of the wire the current is spread, and the field goes to 0 at its center.
+limit: It is only for wires in the air. With iron the field changes the material, and finite elements are needed.
+history: Hans Christian Orsted published on 21 July 1820 that a current moves a compass. On 30 October, Jean-Baptiste Biot and Felix Savart presented in Paris how the force changes with the distance, and Laplace found the law of each small piece. The formula of the segment without subtractions that lose digits is of J. D. Hanson and S. P. Hirshman, 2002.
+source: J. D. Hanson and S. P. Hirshman, "Compact expressions for the Biot-Savart fields of a filamentary segment", Physics of Plasmas 9, 2002 | https://doi.org/10.1063/1.1507589
+source: N. McGreivy and others, "Computation of the Biot-Savart line integral with higher-order convergence using straight segments", 2021 | https://arxiv.org/abs/2105.12522
+
+= finite-elements | Finite elements
+use: The pieces of the plane and the parts in 3D: magnets, iron, heat, electric fields and solids that bend.
+code: src/physics/fem/fem.cpp, src/physics/solid/solid.cpp
+idea: The equation is difficult because it must be true at every point. So the space is divided in small triangles, and in each one the solution is a simple polynomial. What is asked is only that the energy of all the triangles together is the least one.
+step: The equation, for example of the magnetic potential A with a current J.
+$ -\nabla \cdot \left(\frac{1}{\mu }\nabla A\right)=J
+step: Multiply it by a test function v and integrate. Now only first derivatives are needed.
+$ \iint \frac{1}{\mu }\nabla A\cdot \nabla v dA=\iint J v dA
+step: Write A with one function for each point, that is 1 there and 0 at the others.
+$ A=\sum _{i=1}^{n}a_{i}N_{i}(x,y)
+step: Each triangle adds a small matrix to a large one, that is almost all zeros.
+$ K_{i j}=\iint \frac{1}{\mu }\nabla N_{i}\cdot \nabla N_{j}dA,\ \ K a=f
+step: Solve the system. With iron that saturates, mu depends on the answer, and it is repeated with Newton-Raphson.
+step: Where the field jumps too much between two triangles the error is large, and those are divided. Then all is solved again.
+limit: The error is largest at sharp corners, where the field is infinite. The outside has no end: at the last circle the field is joined with a sum of the ones that vanish far away.
+history: Alexander Hrennikoff in 1941 and Richard Courant in 1943 had the idea before there were computers for it. Engineers of planes made it a practical method: M. J. Turner, R. W. Clough, H. C. Martin and L. J. Topp in 1956. Clough gave it its name in 1960, and Olgierd Zienkiewicz took it to every other field.
+source: W. K. Liu, S. Li and H. S. Park, "Eighty years of the finite element method: birth, evolution, and future", 2021 | https://arxiv.org/abs/2107.04960
+
+= mesh | Meshes of triangles
+use: The triangles of all the studies in the plane.
+code: src/physics/fem/mesh.cpp
+idea: Of all the ways to join some points with triangles, one has the fattest triangles. And if a triangle is still thin, a new point in the right place repairs it.
+step: Find the borders of the pieces in a grid. Each square that has a border receives one point, at the corner that the border makes there. That is dual contouring.
+step: Join the points with the triangles of Delaunay: no point is inside of the circle of any triangle.
+$ \det \begin{bmatrix}a_{x}&a_{y}&a_{x}^{2}+a_{y}^{2}&1\\b_{x}&b_{y}&b_{x}^{2}+b_{y}^{2}&1\\c_{x}&c_{y}&c_{x}^{2}+c_{y}^{2}&1\\d_{x}&d_{y}&d_{x}^{2}+d_{y}^{2}&1\end{bmatrix}\le 0
+step: A triangle with a small angle receives a point at the center of its circle. A side of a border that would be too near is divided in two first.
+step: Where the solution needs more detail, the triangles are asked to be smaller.
+limit: Two borders with a very small angle between them always have thin triangles there.
+history: Boris Delaunay defined these triangles in 1934, from the regions that Georgy Voronoi had studied in 1908. Adrian Bowyer and David Watson published in 1981, in the same number of a journal, how to add one point. Jim Ruppert found how to repair the thin ones, published in 1995, and L. Paul Chew had a similar way. Dual contouring is of Tao Ju and others, 2002.
+source: J. Ruppert, "A Delaunay refinement algorithm for quality 2-dimensional mesh generation", Journal of Algorithms 18, 1995 | https://doi.org/10.1006/jagm.1995.1021
+source: T. Ju and others, "Dual contouring of Hermite data", SIGGRAPH 2002 | https://www.cs.wustl.edu/~taoju/research/dualContour.pdf
+
+= conjugate-gradients | Large systems: conjugate gradients
+use: The parts in 3D, with hundreds of thousands of unknowns.
+code: src/physics/solid/solid_currents.cpp, src/physics/air/flow.cpp
+idea: Solving K x = f is the same as finding the lowest place of a bowl. Going always straight down zigzags. If each new direction does not spoil what the last ones did, the bottom is found much sooner.
+step: The bowl, whose slope is what is missing in the equation.
+$ \phi (x)=\frac{1}{2}x\cdot K x-f\cdot x,\ \ r=f-K x
+step: Walk along the direction p until the lowest place.
+$ a=\frac{r\cdot r}{p\cdot K p},\ \ x\to x+a p,\ \ r\to r-a K p
+step: The next direction is the new slope and a part of the last one, so both are independent for K.
+$ p\to r+\frac{r_{1}\cdot r_{1}}{r_{0}\cdot r_{0}}p
+step: A simple matrix that is similar to K, its incomplete factors, makes the bowl rounder, and it needs many times fewer steps.
+step: The small systems of the plane are solved in only one time, with the factors of the matrix and an order that keeps the most zeros.
+limit: K has to be symmetric, with a bowl that has a bottom. For the air it is not, and BiCGSTAB is used.
+history: Magnus Hestenes and Eduard Stiefel found it at the same time and published it together in 1952, and Cornelius Lanczos had almost the same. It was forgotten because it was seen as an exact method that lost digits. J. K. Reid showed in 1971 that with large matrices it is excellent if it is stopped early. BiCGSTAB is of H. A. van der Vorst, 1992.
+source: M. R. Hestenes and E. Stiefel, "Methods of conjugate gradients for solving linear systems", Journal of Research of the NBS 49, 409-436, 1952 | https://doi.org/10.6028/jres.049.044
+
+= implicit-steps | Implicit steps in time
+use: Iron, currents and heat that change with time: switches, transformers, a core that warms up.
+code: src/physics/fem/fem_time.cpp, src/physics/solid/solid_time.cpp
+idea: Some parts change in microseconds and others in minutes. If the step uses the slope at its start, it must be as short as the fastest part. If it uses the slope at its end, it is always stable, but the end is not known and each step is a system of equations.
+step: The slope at the end of the step comes from the last three values, with the parabola through them.
+$ \frac{dA}{dt}\approx \frac{3A_{n}-4A_{n-1}+A_{n-2}}{2h}
+step: Put it in the equations of the finite elements.
+$ \left(K+\frac{3}{2h}M\right)A_{n}=f+M\frac{4A_{n-1}-A_{n-2}}{2h}
+step: The first step has only two values, and it uses the line.
+$ \frac{dA}{dt}\approx \frac{A_{1}-A_{0}}{h}
+step: The circuit of each coil is one more equation: its voltage is the one of the resistance and the change of its flux.
+$ v=R i+\frac{d\phi }{dt}
+limit: A wave with only a few steps in each turn becomes smaller than the real one.
+history: C. F. Curtiss and J. O. Hirschfelder used these formulas in 1952 for chemical reactions, and gave the name stiff to these problems. C. William Gear made general programs with them around 1970, and simulators of circuits such as SPICE took them.
+source: C. F. Curtiss and J. O. Hirschfelder, "Integration of stiff equations", PNAS 38, 235-243, 1952 | https://pmc.ncbi.nlm.nih.gov/articles/PMC1063538
+
+= stepper | The stepper motor, from its coenergy
+use: The study Motor: torque, inductance, steps, and the movement with its drive.
+code: src/physics/motor/motor.cpp, src/physics/motor/tooth.cpp
+idea: Two teeth and the air between them can be calculated once, with finite elements. The motor is then a circuit where the flux is the current: the teeth, the poles and the magnet are its branches. All that matters comes from one function, its energy.
+step: Each branch has a flux that depends on its magnetic potential, as a resistance that saturates.
+$ \phi =P(\theta ,F)\cdot F,\ \ \sum \phi =0
+step: The coenergy of all the branches, for the angle of the rotor and both currents.
+$ W(\theta ,i_{a},i_{b})=\sum \int _{0}^{F}\phi dF
+step: The torque is its slope with the angle, and the flux of a coil the one with its current.
+$ T=\frac{\partial W}{\partial \theta },\ \ \lambda _{a}=\frac{\partial W}{\partial i_{a}}
+step: The drive gives a voltage, the current follows it with its delay, and the torque moves the rotor.
+$ v=R i+\frac{d\lambda }{dt},\ \ J \theta ''=T-T_{load}
+step: The turns of the coils and the magnet are not in the sheet of a maker. They are found so that the inductance and the holding torque are the written ones.
+limit: The inside of the motor is a typical one, not the one of a certain maker. The ends of the coils and the losses in the iron are estimates.
+history: The idea of a circuit for the magnetism was found several times between 1855 and 1886, when John and Edward Hopkinson used it to design dynamos. K. M. Feiertag, of General Electric, patented in 1952 the motor with a magnet and teeth, that turned slowly with the electric network. Snowden and Madsen, of Superior Electric, used it in 1961 to move step by step.
+source: Machine Design, "Precision motion evolution: early history of precision motors, 1960s to 1980s" | https://www.machinedesign.com/motors-drives/article/21833273/precision-motion-evolution-early-history-of-precision-motors-1960s-to-1980s
+source: Nidec, "History of the motor" | https://www.nidec.com/en/technology/motor/history/
+
+= core-losses | Losses of a core: Steinmetz
+use: The design of a transformer or an inductor, and its iron with a square voltage.
+code: src/physics/solid/design.cpp
+idea: Turning the magnets inside of the iron costs energy in each cycle. Nobody has a simple theory for it, but the measures follow a power of the frequency and a power of the largest field.
+step: The makers give three numbers for a sine.
+$ P=k f^{a}B^{b}
+step: A converter does not make a sine but a triangle. What matters is how fast the field changes in each moment.
+$ P=\frac{1}{T}\int _{0}^{T}k_{i}\left|\frac{dB}{dt}\right|^{a}(\Delta B)^{b-a}dt
+step: The number k_i makes both the same for a sine.
+$ k_{i}=\frac{k}{(2\pi )^{a-1}\int _{0}^{2\pi }|\cos (x)|^{a}2^{b-a}dx}
+limit: The numbers are valid around the frequency and the temperature of the measures. A constant field that is added makes more losses, and it is not counted.
+history: Charles Proteus Steinmetz found in the 1890s that the losses grow with the power 1.6 of the field, by measuring many irons. The improved formula for any shape was published in 2002 by K. Venkatachalam, C. R. Sullivan, T. Abdallah and H. Tacca.
+source: K. Venkatachalam and others, "Accurate prediction of ferrite core loss with nonsinusoidal waveforms using only Steinmetz parameters", IEEE COMPEL, 2002 | https://doi.org/10.1109/CIPE.2002.1196712
+
+= windings | Currents in the windings: Dowell
+use: The resistance of the coils at high frequency.
+code: src/physics/solid/wire.cpp, src/physics/solid/design.cpp
+idea: An alternating current goes near the surface of the wire, because its own field pushes it there. In a coil it is worse: each layer also has the field of all the layers under it, and that makes currents that only heat.
+step: How deep the current goes.
+$ \delta =\sqrt{\frac{\rho }{\pi f \mu _{0}}}
+step: The thickness of a layer is measured with that depth.
+$ X=\frac{h}{\delta }
+step: Its resistance has two parts: the one of its own current, and the one of the field of the m layers.
+$ \frac{R_{a c}}{R_{d c}}=X\left(\frac{\sinh (2X)+\sin (2X)}{\cosh (2X)-\cos (2X)}+\frac{2(m^{2}-1)}{3}\cdot \frac{\sinh (X)-\sin (X)}{\cosh (X)+\cos (X)}\right)
+step: Here the second part uses the real field of the 3D solution at each layer, instead of a triangle.
+limit: It is exact for sheets. Round wires use a fit of finite elements.
+history: P. L. Dowell published it in 1966, in Copenhagen, for the first transformers of electronics. The coils of the converters of today are still designed with his curves.
+source: P. L. Dowell, "Effects of eddy currents in transformer windings", Proceedings of the IEE 113, 1387-1394, 1966 | https://doi.org/10.1049/piee.1966.0236
+
+= yee | The grid of Yee
+use: Waves in 3D: an antenna near a body, a cavity, a wave that arrives.
+code: src/physics/fields/yee.cpp
+idea: The equations of Maxwell say that each field changes as the other one turns around it. If both are placed one inside of the other, and calculated by turns, each one always has the other all around.
+step: E is at the sides of small cubes, and H at the center of their faces.
+step: First H, with the turn of E.
+$ H\to H-\frac{\Delta t}{\mu }(\nabla \times E)
+step: Half a step later E, with the turn of H.
+$ E\to E+\frac{\Delta t}{\epsilon }(\nabla \times H)
+step: The step in time cannot be longer than what light needs to cross a cube.
+$ c \Delta t\le \frac{1}{\sqrt{\frac{1}{\Delta x^{2}}+\frac{1}{\Delta y^{2}}+\frac{1}{\Delta z^{2}}}}
+step: At the outside, a layer absorbs what arrives without reflecting it (CPML).
+step: When two turns of the wave are equal, the size and the phase at each place are measured.
+limit: A curved surface becomes a stair of cubes, and there must be at least about ten cubes in each wave.
+history: Kane Yee published it in 1966, and it was used little until computers had enough memory. A. Taflove and M. E. Brodwin corrected its limit of the step in 1975, and Taflove gave it in 1980 its usual name, FDTD. The layer is of J. A. Roden and S. D. Gedney, 2000.
+source: K. S. Yee, "Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media", IEEE Transactions on Antennas and Propagation 14, 302-307, 1966 | https://doi.org/10.1109/TAP.1966.1138693
+
+= moments | Method of moments
+use: The study Antenna: currents, impedance and gain of wires.
+code: src/physics/fields/antenna.cpp
+idea: In a wire of metal the field along it must be 0. The current is unknown, but the field of each small piece is known. So the pieces are asked to cancel the field of the source everywhere in the wire.
+step: Write the current as a sum of triangles, one for each node.
+$ I(l)=\sum _{n=1}^{N}I_{n}t_{n}(l)
+step: The field of each one on each other one, with the delay of light.
+$ Z_{m n}=\int \int \left(j w \mu t_{m}\cdot t_{n}+\frac{1}{j w \epsilon }t_{m}' t_{n}'\right)\frac{e^{-j k r}}{4\pi r}dl dl
+step: The voltage of the source is in one node. That is a system with all its numbers different from 0.
+$ Z I=V
+step: The impedance is the voltage divided by the current of that node. The gain comes from adding all the pieces far away.
+limit: The wires must be thin compared with the wave and with their length. The work grows with the cube of the number of pieces.
+history: H. C. Pocklington wrote the equation of a wire in 1897, and Erik Hallen another one in 1938. L. V. Kantorovich and others had the general idea, and Roger Harrington made it the usual tool of the engineers of antennas with an article of 1967 and a book of 1968.
+source: R. F. Harrington, "Matrix methods for field problems", Proceedings of the IEEE 55, 136-149, 1967 | https://doi.org/10.1109/PROC.1967.5433
+
+= line | Transmission lines
+use: The study Line: reflections, impedance, stubs, and pulses in time.
+code: src/physics/fields/line.cpp
+idea: In a long cable the voltage needs time to arrive. What travels is a wave, and where the impedance changes a part of it comes back.
+step: Each metre has an inductance and a capacitance. Together they give the speed and the impedance.
+$ v=\frac{1}{\sqrt{L C}},\ \ Z_{0}=\sqrt{\frac{L}{C}}
+step: At the load, the part that comes back.
+$ \Gamma =\frac{Z_{L}-Z_{0}}{Z_{L}+Z_{0}}
+step: With one frequency, the impedance that is seen at a distance l.
+$ Z=Z_{0}\frac{Z_{L}+j Z_{0}\tan (k l)}{Z_{0}+j Z_{L}\tan (k l)}
+step: In time, the line is divided in cells that a wave crosses in exactly one step. The two waves, one in each direction, are moved one cell each time, and they mix only where the impedance changes.
+step: The chart of Smith draws the plane of Gamma with the circles of constant resistance and reactance.
+limit: The losses are the same for all the frequencies.
+history: Lord Kelvin studied the cable of the Atlantic in 1855, with only resistance and capacitance. Oliver Heaviside added the inductance from 1876, and found how to have no distortion. The method of the two waves comes from the pipes of water, with O. Schnyder and L. Bergeron, and Hermann Dommel took it to the computers of electric networks in 1969. Tosaku Mizuhashi in 1937, and Amiel Volpert and Phillip Smith in 1939, drew the chart, each one alone.
+source: H. W. Dommel, "Digital computer solution of electromagnetic transients in single- and multiphase networks", IEEE Transactions on Power Apparatus and Systems 88, 1969 | https://doi.org/10.1109/TPAS.1969.292459
+source: Wikipedia, "Smith chart" | https://en.wikipedia.org/wiki/Smith_chart

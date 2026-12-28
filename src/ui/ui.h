@@ -7,6 +7,7 @@
 #include "ui/math_view.h"
 #include "ui/monitor.h"
 #include "document/points.h"
+#include "explain/explain.h"
 #include "figure/collect.h"
 #include "render/renderer.h"
 #include "physics/solid/design.h"
@@ -21,6 +22,7 @@
 
 struct ImFont;
 struct ImDrawList;
+struct Method;
 
 // What is drawn of a field in 3D
 struct SolidLook { std::shared_ptr<const SolidSolution> solution; FieldOptions options; double range = 5; long serial = 0; double turn = NAN; SolidSolution::Quantity quantity = SolidSolution::Field; std::string key() const; };
@@ -94,6 +96,10 @@ public:
     struct Picture { std::string key; View2D flat; View3D space; int width = 0, height = 0; float scale = 1; Settings settings; };
     const Picture* pictureWanted() const { return picture_ && !pictureTaken_ ? &*picture_ : nullptr; }      // the part that is not lines: the renderer draws it
     void takePicture(const std::string& key, const std::shared_ptr<const figure::Image>& image) { if (picture_ && picture_->key == key) pictureTaken_ = image; }
+    // How it works, in how_window.cpp: the steps of a line, and the methods
+    bool howOpen = false;
+    void explainLine(int id);
+    void showMethod(const std::string& key);
     void openSession(const std::string& session, const std::string& list);
     void saveSession(const std::string& session, const std::string& list);
     bool takeFilesRequest() { const bool request = filesChanged_; filesChanged_ = false; return request; }
@@ -135,6 +141,27 @@ private:
     std::string figureLatex() const;
     void exportFigure(bool as);
     void saveFigureAs(void* window);
+    // How it works
+    struct How {
+        struct Formula { MathField field; float size = 0, room = 0; };      // size: 0 when it is not read yet
+        int line = 0;                     // whose steps are seen, by its id
+        std::string method;               // or this method, by its key
+        long version = -1;                // of the graph, when the steps were asked
+        double asked = 0;
+        std::shared_ptr<Worked> now, next;
+        JobPtr job;
+        std::map<std::string, Formula> formulas, cells;
+        char search[60] = "";
+        bool top = false;                 // it starts from above
+    } how_;
+    void askSteps();
+    void howWindow();
+    void howLine();
+    void howMethod(const Method& m);
+    void howStep(int number, const std::string& text, const std::vector<std::string>& formulas, const std::vector<std::vector<std::string>>& table);
+    void howFormula(const std::string& latex);
+    void howTable(const std::vector<std::vector<std::string>>& rows);
+    void howTitle(const std::string& text, float size);
     // Performance, in performance.cpp
     static constexpr double TEST_SECONDS = 4;
     struct Frame { double time, milliseconds, graphics; };

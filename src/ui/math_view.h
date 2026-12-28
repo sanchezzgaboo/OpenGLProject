@@ -11,7 +11,7 @@ struct MathView {
     ImFont* italic = nullptr;                  // of the letters
     const Theme* theme = nullptr;
     bool colored = true;
-    bool limits = true;                        // places of the limits of an integral that does not have them
+    bool limits = true;                        // the places that are still empty, such as the limits of an integral. Not in an answer
 
     // Calculates the size and the position of everything. The baseline of the formula is y = 0
     void layout(MathField& field, float size) const;

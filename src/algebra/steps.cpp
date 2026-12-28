@@ -747,13 +747,13 @@ private:
 
 } // namespace
 
-IntegralSteps stepsOf(Ex f, const std::string& x) {
+IntegralSteps stepsOf(Ex f, const std::string& x, int patience) {
     IntegralSteps out;
     std::set<std::string> names;
     collectVariables(toNode(f), names);
     names.insert(x);
     WayPtr w;
-    for (const auto& [deepest, most] : {std::pair<int, int>{3, 60}, {6, 200}, {10, 600}}) if (!w) {      // first the short ways
+    for (const auto& [deepest, most] : {std::pair<int, int>{3, 60}, {6, 200}, {10, 600}}) if (!w && most <= patience) {      // first the short ways
         Teacher teacher;
         teacher.used = names;
         teacher.deepest = deepest; teacher.most = most;

@@ -216,6 +216,7 @@ Tensor Vectors::numeric(const std::string& operation, const Tensor& a, double ex
 
 Tensor Vectors::product(const Tensor& a, const Tensor& b) const {
     if (a.cols != b.rows) throw ExpressionError("The sizes do not match: " + sizeText(a) + " by " + sizeText(b));
+    Listening::tell({"product", {}, {}, {gridOf(a), gridOf(b)}, {}, ""});
     Tensor out;
     out.rows = a.rows; out.cols = b.cols;
     for (int i = 0; i < a.rows; i++) for (int k = 0; k < b.cols; k++) {
@@ -631,6 +632,8 @@ Tensor Vectors::operation(const Node& n, const Names& names) {
     if (n.name == "adjoint" && values[0].scalar()) throw ExpressionError("Only a matrix can have ' alone. A derivative is written f'(x)");
     if (values[0].scalar() && n.name != "identity" && n.name != "norm" && n.name != "inv") throw ExpressionError(n.name + (values.size() > 1 ? " needs vectors or matrices" : " needs a vector or a matrix"));
     if (values[0].scalar() && n.name == "norm") return scalar(fun("abs", values[0].cells[0]));
+    if (Listening::on()) { Question q; q.what = n.name; for (const Tensor& v : values) q.grids.push_back(gridOf(v)); Listening::tell(q); }
+    const Listening::Pause pause;
     return call(n.name, values);
 }
 
@@ -649,6 +652,7 @@ Tensor Vectors::answers(const Node& n, const Names& names) {
         if (a->type == Type::Antiderivative) whole = makeNode(a->type, a->name, {plain(a->args[0])});
         else if (a->type == Type::Loop && a->op == 'S') whole = makeNode(a->type, a->name, {plain(a->args[0]), plain(a->args[1]), plain(a->args[2])}, 'S');
         else whole = plain(a);
+        Listening::tell({"steps", {whole}, {}, {}, {}, ""});
         return tensorOf(*stepsAnswer(whole, functions_, known()));
     }
     if (n.name == "fit") {                             // fit(T, a x + b), and fit(T, f, 3) for the third column
@@ -671,7 +675,9 @@ Tensor Vectors::answers(const Node& n, const Names& names) {
         NodePtr f = n.args[1];
         if (f->type == Type::Compare && f->op == '=') { if (f->args[0]->type != Type::Variable) throw ExpressionError("Write the formula alone, or as y = a x + b"); f = f->args[1]; }
         const int column = n.args.size() == 3 ? (int)at(go(n.args[2], names).cells[0]) : 0;
-        return tensorOf(*fitAnswer(key, table->cells, table->cols, number(f, names, "fit needs a formula whose value is a number"), column, functions_, known()));
+        const NodePtr formula = number(f, names, "fit needs a formula whose value is a number");
+        if (Listening::on()) { Question q; q.what = "fit"; q.nodes = {formula}; q.numbers = {(double)table->cols, (double)column}; q.numbers.insert(q.numbers.end(), table->cells.begin(), table->cells.end()); Listening::tell(q); }
+        return tensorOf(*fitAnswer(key, table->cells, table->cols, formula, column, functions_, known()));
     }
     if (n.name == "digits") {
         if (n.args.empty() || n.args.size() > 2) throw ExpressionError("digits needs a number, and how many digits it must have, such as digits(sqrt(2), 50)");
@@ -689,14 +695,18 @@ Tensor Vectors::answers(const Node& n, const Names& names) {
             depth--;
             return r;
         };
-        return tensorOf(*digitsAnswer(number(rewrite(n.args[0], written), names, "digits needs an expression whose value is a number"), (int)count, functions_, known()));
+        const NodePtr whole = number(rewrite(n.args[0], written), names, "digits needs an expression whose value is a number");
+        Listening::tell({"digits", {whole}, {}, {}, {count}, ""});
+        return tensorOf(*digitsAnswer(whole, (int)count, functions_, known()));
     }
     if (n.name == "limit") {                           // lim_((x,y)->(0,0)) f
         const size_t N = (size_t)n.value;
         std::vector<std::string> letters;
         Nodes places;
         for (size_t i = 0; i < N; i++) { letters.push_back(n.args[i]->name); places.push_back(number(n.args[N + i], names, "The place of a limit has numbers, such as (0, 0)")); }
-        return tensorOf(*limitAnswer(number(n.args.back(), names, "This limit needs a function whose value is a number"), letters, places, functions_, known()));
+        const NodePtr f = number(n.args.back(), names, "This limit needs a function whose value is a number");
+        if (Listening::on()) { Question q; q.what = "limit"; q.nodes = places; q.nodes.push_back(f); q.names = letters; Listening::tell(q); }
+        return tensorOf(*limitAnswer(f, letters, places, functions_, known()));
     }
     if (n.name == "dsolve") {
         std::vector<std::string> functions;
@@ -753,6 +763,12 @@ Tensor Vectors::answers(const Node& n, const Names& names) {
             if (t == "?") t = "t";
         }
         if (std::find(functions.begin(), functions.end(), t) != functions.end()) throw ExpressionError(t + " cannot be the function and the time");
+        if (Listening::on()) {                         // numbers: how many equations, and then the function and the order of each condition
+            Question q;
+            q.what = "dsolve"; q.nodes = zeros; q.names = functions; q.text = t; q.numbers = {(double)zeros.size()};
+            for (const OdeStart& s : starts) { q.numbers.push_back((double)s.function); q.numbers.push_back(s.order); q.nodes.push_back(s.at); q.nodes.push_back(s.value); }
+            Listening::tell(q);
+        }
         return tensorOf(*odeAnswer(zeros, functions, starts, t, functions_, known()));
     }
     if (n.name == "series") {                          // series(f, x = a, n), and also series(f, x, a, n) and series(f, n)
@@ -772,12 +788,15 @@ Tensor Vectors::answers(const Node& n, const Names& names) {
         if (!numbers.empty()) { try { count = compute(numbers[0], known(), functions_).re; } catch (const ExpressionError&) { throw ExpressionError("The last power of a series must be a whole number"); } }
         if (!(count >= -50 && count <= 40) || count != std::floor(count)) throw ExpressionError("The last power of a series must be a whole number until 40");
         if (x.empty()) x = "x";
-        return tensorOf(*seriesAnswer(f, x, at ? at : makeNode(Type::Number, "", {}), (int)count, functions_, known()));
+        if (!at) at = makeNode(Type::Number, "", {});
+        Listening::tell({"series", {f, at}, {x}, {}, {count}, ""});
+        return tensorOf(*seriesAnswer(f, x, at, (int)count, functions_, known()));
     }
     std::vector<std::string> unknowns;
     Nodes given;
     const std::function<NodePtr(const NodePtr&)> plain = [&](const NodePtr& a) { return isComparison(a) ? makeNode(a->type, "", {plain(a->args[0]), plain(a->args[1])}, a->op) : number(a, names, "solve needs equations with numbers. For a matrix write solve(A, b)"); };
     for (const NodePtr& a : n.args) if (a->type == Type::Variable && !given.empty()) unknowns.push_back(a->name); else if (!unknowns.empty()) throw ExpressionError("Write first the equations and then the letters, such as solve(x + y = 3, x - y = 1, x, y)"); else given.push_back(plain(a));
+    Listening::tell({"solve", given, unknowns, {}, {}, ""});
     return tensorOf(*solveAnswer(given, unknowns, functions_, known()));
 }
 Tensor Vectors::tensorOf(const Answer& r) {
@@ -823,6 +842,7 @@ Tensor Vectors::extremes(const Node& n, const Names& names) {
         fields_ = saved;
     } catch (...) { fields_ = saved; throw; }
     for (const std::string& c : coordinates) if (std::find(XYZ.begin(), XYZ.end(), c) == XYZ.end()) throw ExpressionError("The function must use x, y and z");
+    Listening::tell({"lagrange", t.cells, {}, {}, {}, t.restrictions});
     if (std::count(t.restrictions.begin(), t.restrictions.end(), '=') > 3 || t.restrictions.size() > 8) throw ExpressionError("There are too many restrictions");
     t.restrictions += " ";                       // not empty, although there are none
     t.rows = (int)t.cells.size();

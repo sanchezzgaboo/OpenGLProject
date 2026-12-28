@@ -90,12 +90,14 @@ bool Vectors::closed(const Shape_& s) {
 }
 
 NodePtr Vectors::alongCurve(const Shape_& c, const Nodes& field) const {
+    if (Listening::on() && c.names.size() == 1) Listening::tell({"curve", {c.low[0], c.high[0]}, c.names, {{(int)c.parts.size(), 1, true, c.parts}, {(int)field.size(), 1, true, field}}, {}, ""});
     NodePtr s = num(0);
     for (size_t i = 0; i < c.parts.size(); i++) s = add(s, mul(renamedIn(field[i], {XYZ.begin(), XYZ.begin() + c.parts.size()}, c.parts), slope(c.parts[i], c.names[0])));
     return loop(c.names[0], c.low[0], c.high[0], simple(s));
 }
 
 NodePtr Vectors::throughSurface(const Shape_& s, const Nodes& field) const {
+    if (Listening::on()) Listening::tell({"surface", {s.low[0], s.high[0], s.low[1], s.high[1]}, s.names, {{(int)s.parts.size(), 1, true, s.parts}, {(int)field.size(), 1, true, field}}, {}, ""});
     Nodes u, v, f;
     for (const NodePtr& p : s.parts) { u.push_back(slope(p, s.names[0])); v.push_back(slope(p, s.names[1])); }
     for (const NodePtr& c : field) f.push_back(renamedIn(c, XYZ, s.parts));

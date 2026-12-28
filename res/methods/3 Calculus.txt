@@ -1,0 +1,135 @@
+# Calculus
+
+= derivative | Rules of the derivatives
+use: d/dx, f'(x), and all the methods that need a slope.
+code: src/algebra/algebra.cpp, src/algebra/symbolic.cpp
+idea: Every formula is made of a few pieces: sums, products, powers and functions of other functions. There is one rule for each piece, so the derivative of any formula is found by using them from the outside to the inside.
+step: A sum: each part alone. A number that multiplies stays.
+$ (a f+b g)'=a f'+b g'
+step: A product: the slope of the first one by the second, and then the opposite.
+$ (f g)'=f' g+f g'
+step: A division is the product by a power of -1.
+$ \left(\frac{f}{g}\right)'=\frac{f' g-f g'}{g^{2}}
+step: A function of another one, the chain rule: the slope outside by the slope inside.
+$ (f(g(x)))'=f'(g(x))\cdot g'(x)
+step: The slopes of the elementary functions are a short table.
+$ (x^{n})'=n x^{n-1},\ (e^{x})'=e^{x},\ (\ln (x))'=\frac{1}{x},\ (\sin (x))'=\cos (x)
+limit: It is always exact. The formula can be long, and the program shortens it afterwards.
+history: Isaac Newton had the rules in 1666 with his fluxions, but he published them much later. G. W. Leibniz wrote the rule of the product and the sign of the integral in a manuscript of November 1675, and published the rules in 1684, without a proof. The notation d/dx is his. Both of them arrived alone, although their followers argued for years.
+source: MacTutor, "A history of the calculus" | https://mathshistory.st-andrews.ac.uk/HistTopics/The_rise_of_calculus/
+source: MacTutor, "Gottfried Wilhelm von Leibniz" | https://mathshistory.st-andrews.ac.uk/Biographies/Leibniz/
+
+= integral | Integrals by hand
+use: int f dx, steps(int f dx), and the integrals with limits that have a formula.
+code: src/algebra/steps.cpp, src/algebra/integrals.cpp
+idea: An integral is a derivative that has to be undone. There is no rule that always works, so the shape of the function says which one to try: a table, a change of letter, parts, or simple fractions.
+step: Look at the table, and divide a sum in its parts.
+$ \int x^{n}dx=\frac{x^{n+1}}{n+1},\ \ \int \frac{1}{x}dx=\ln |x|
+step: If there is a function and also its derivative, use another letter: the chain rule in the opposite direction.
+$ \int f(g(x)) g'(x)dx=\int f(u)du,\ \ u=g(x)
+step: With a product of two different kinds, use parts: the product rule in the opposite direction.
+$ \int u\cdot v' dx=u v-\int u'\cdot v dx
+step: A fraction of polynomials is a sum of simple fractions, one for each root of the lower part.
+$ \frac{1}{(x-a)(x-b)}=\frac{1}{a-b}\left(\frac{1}{x-a}-\frac{1}{x-b}\right)
+step: With limits, the integral is the difference between both ends. That is the fundamental theorem of calculus.
+$ \int _{a}^{b}f(x)dx=F(b)-F(a)
+limit: Many functions do not have an integral that can be written, such as e^(-x^2) with elementary functions. Then the program uses special functions, as erf, or numbers. Each answer is checked with its derivative.
+history: The rule of parts is in a work of Brook Taylor of 1715. Joseph Liouville studied in the 1830s which integrals cannot be written. The first programs that integrated were SAINT by James Slagle in 1961 and SIN by Joel Moses in 1967, and Robert Risch found a complete method for elementary functions in 1969. The order of the rules here follows the idea of Rubi, by Albert Rich and others.
+source: A. Rich, P. Scheibe and N. Abbasi, "Rule-based integration", Journal of Open Source Software 3, 2018 | https://doi.org/10.21105/joss.01073
+source: M. Bronstein, "Poor Man's Integrator" | https://library.wolfram.com/infocenter/Articles/7387/
+
+= quadrature | Gauss and Kronrod: integrals with numbers
+use: Integrals with limits that do not have a formula, and the areas and volumes of regions.
+code: src/language/evaluator.cpp
+idea: An area can be calculated with the heights at a few places, each one with its weight. If the places are chosen well, instead of evenly spaced, n of them are exact for polynomials up to the degree 2n - 1.
+step: Change the interval to the one from -1 to 1.
+$ x=\frac{a+b}{2}+\frac{b-a}{2}t
+step: Add the heights at the places of Gauss, the roots of the polynomials of Legendre, with their weights.
+$ \int _{a}^{b}f(x)dx\approx \frac{b-a}{2}\sum _{i=1}^{n}w_{i}f(x_{i})
+step: Kronrod added n + 1 places between the ones of Gauss. Both sums use the same heights, and their difference says how large the error is.
+$ E\approx |K_{15}-G_{7}|
+step: Divide in two halves the piece with the largest error, and repeat until the sum of all the errors is small enough.
+step: An end at infinity is changed for a finite one.
+$ x=a+\frac{u}{1-u},\ \ 0\le u<1
+limit: A very narrow peak far from the places can be missed. A wave without an end is added period by period, with the extrapolation of Wynn.
+history: Carl Friedrich Gauss found the places in 1814, and C. G. J. Jacobi related them in 1826 to the polynomials of Legendre. Alexander Kronrod published his places in 1964. The library QUADPACK, of 1983, joined them with pieces that are divided, and its way to measure the error is the one that is used here.
+source: Wikipedia, "Gauss-Kronrod quadrature formula" | https://en.wikipedia.org/wiki/Gauss%E2%80%93Kronrod_quadrature_formula
+
+= double-exponential | The rule of Takahasi and Mori
+use: digits(int ..., n), integrals with tens or hundreds of digits.
+code: src/numeric/digits.cpp
+idea: The simplest rule, equal steps with equal weights, is excellent when the function goes to 0 very quickly at both sides. So the letter is changed for one that makes any integral look like that.
+step: Change x for t, which goes from minus infinity to infinity.
+$ x=\tanh \left(\frac{\pi }{2}\sinh (t)\right)
+step: The weights go to 0 as an exponential of an exponential, also when the function is infinite at one end.
+$ w(t)=\frac{\frac{\pi }{2}\cosh (t)}{\cosh ^{2}\left(\frac{\pi }{2}\sinh (t)\right)}
+step: Add the heights with a step h, and then with half of it until the digits do not change. Each time the number of good digits is almost twice as many.
+$ \int _{-1}^{1}f(x)dx\approx h\sum _{k=-n}^{n}f(x(k h))\cdot w(k h)
+limit: A jump or a peak inside of the interval makes it slow. The integral has to be divided there.
+history: Hidetosi Takahasi and Masatake Mori published it in 1974 in Kyoto, after studying for years which change of letter is the best one. Mori wrote its history in 2005.
+source: H. Takahasi and M. Mori, "Double exponential formulas for numerical integration", Publications of RIMS 9, 721-741, 1974 | https://ems.press/journals/prims/articles/2686
+source: M. Mori, "Discovery of the double exponential transformation and its developments", Publications of RIMS 41, 2005 | https://ems.press/journals/prims/articles/2317
+
+= taylor | The series of Taylor
+use: series(f, x = a, n), and inside of the limits and the special functions.
+code: src/algebra/power_series.cpp, src/algebra/limit.cpp
+idea: A polynomial that has at one place the same value, the same slope, the same curvature and so on as a function, is almost equal to it near there.
+step: Calculate the derivatives at the place a.
+$ f(a),\ f'(a),\ f''(a),...
+step: Each one is the coefficient of a power, divided by its factorial, because the derivative of (x - a)^k gives k! after k times.
+$ f(x)\approx \sum _{k=0}^{n}\frac{f^{(k)}(a)}{k!}(x-a)^{k}
+step: The error is as large as the first term that is missing, with the derivative at some place between a and x.
+$ E=\frac{f^{(n+1)}(c)}{(n+1)!}(x-a)^{n+1}
+limit: Far from a it can be useless, with any number of terms: the one of 1/(1 + x^2) at 0 only works until x = 1, because the function is infinite at x = j.
+history: Madhava, in the south of India, knew the series of the sine, the cosine and the arctangent around 1400. James Gregory had several of them in 1671, and Newton the general form in a manuscript of 1691. Brook Taylor published it in 1715, and Colin Maclaurin used it at 0 in his book of 1742.
+source: Wikipedia, "Taylor series" | https://en.wikipedia.org/wiki/Taylor_series
+
+= gradient | Gradient, divergence and curl
+use: grad, div, curl, laplacian, jacobian, hessian, and the arrows of a field.
+code: src/algebra/vectors_calculus.cpp
+idea: With several letters there is a slope in each direction. The gradient joins them in a vector that points to where the function grows most. For a field of vectors, the divergence says how much comes out of a point, and the curl how much it turns around it.
+step: A partial derivative is the usual one, with the other letters as if they were numbers.
+step: The gradient has all of them.
+$ \nabla f=\left(\frac{\partial f}{\partial x},\ \frac{\partial f}{\partial y},\ \frac{\partial f}{\partial z}\right)
+step: The divergence adds how much each part grows in its own direction.
+$ \nabla \cdot F=\frac{\partial P}{\partial x}+\frac{\partial Q}{\partial y}+\frac{\partial R}{\partial z}
+step: The curl compares each part with the directions of the others.
+$ \nabla \times F=\left(\frac{\partial R}{\partial y}-\frac{\partial Q}{\partial z},\ \frac{\partial P}{\partial z}-\frac{\partial R}{\partial x},\ \frac{\partial Q}{\partial x}-\frac{\partial P}{\partial y}\right)
+limit: These forms are for x, y and z. In other coordinates there are more terms.
+history: W. R. Hamilton used the operator nabla with his quaternions, and P. G. Tait developed it. J. C. Maxwell used it for his equations of electricity. Gibbs and Heaviside, each one alone, left only the vectors around 1880, with the form that is used today.
+source: M. J. Crowe, "A History of Vector Analysis", 1967, and his talk of 2002 | https://sites.math.washington.edu/~morrow/335_19/Crowe-HistoryOfVectorAnalysis.pdf
+
+= theorems | The theorems of Green, Stokes and Gauss
+use: Integrals around a curve or over a closed surface, with \oint and \oiint.
+code: src/algebra/vectors_integrals.cpp
+idea: The fundamental theorem says that an integral only needs the values at both ends. In more dimensions it is the same: what happens inside of a region is seen from its border.
+step: Write the curve or the surface with parameters.
+$ \int _{C}F\cdot dr=\int _{a}^{b}F(r(t))\cdot r'(t)dt
+step: Green, in the plane: the turn around a border is the sum of all the turns inside.
+$ \oint _{C}P dx+Q dy=\iint _{D}\left(\frac{\partial Q}{\partial x}-\frac{\partial P}{\partial y}\right)dA
+step: Stokes, the same for a surface in space.
+$ \oint _{C}F\cdot dr=\iint _{S}(\nabla \times F)\cdot dS
+step: Gauss: what goes out through a closed surface is all what is born inside.
+$ \oiint _{S}F\cdot dS=\iiint _{V}\nabla \cdot F dV
+step: The program takes the side that is easier, and says which theorem it used.
+limit: The field must have derivatives everywhere inside. With a hole or an infinite value there, the other side has to be calculated.
+history: Gauss proved special cases of the one of the volume in 1813, and Mikhail Ostrogradsky the general one in the 1820s. George Green printed his essay in 1828 with his own money, and few people read it until Lord Kelvin found it. Kelvin wrote the one of Stokes in a letter of July 1850, and Stokes asked for its proof in an exam in 1854, so it has his name.
+source: V. J. Katz, "The history of Stokes' theorem", Mathematics Magazine 52, 1979 | https://sites.math.washington.edu/~morrow/335_18/history%20of%20stokes%20thm.pdf
+
+= lagrange | Extremes and the multipliers of Lagrange
+use: extrema(...), lagrange(...), maximums and minimums with and without restrictions.
+code: src/numeric/optimize.cpp
+idea: On the top of a mountain the ground is flat: all the slopes are 0. If one can only walk along a path, the highest place of the path is where it does not go up or down, so the slope of the mountain is at right angles to the path, in the same direction as the slope of the restriction.
+step: Without restrictions, all the partial derivatives are 0.
+$ \nabla f=0
+step: With a restriction g = 0, both gradients are in the same line. The number between them is the multiplier.
+$ \nabla f=\lambda \nabla g,\ \ g=0
+step: That is a system with one equation more for each multiplier. Here it is solved with Newton from hundreds of places.
+step: The second derivatives say what each point is. With two letters:
+$ D=f_{x x}f_{y y}-f_{x y}^{2}
+step: D more than 0 is a maximum if f_xx is less than 0, and a minimum if it is more. D less than 0 is a saddle. With D = 0 they do not decide, and the program compares with the places around.
+step: An inequality counts only when the point is at its border. There its multiplier says how much f would win if the border moved a little.
+$ \lambda =\frac{df}{dc},\ \ g=c
+limit: It finds the places where the slopes agree, and each one can be the best of all or only of its surroundings. The program compares all of them.
+history: Joseph-Louis Lagrange used the multipliers for the equilibrium of bodies that are joined, in his Mecanique analytique of 1788. For inequalities, William Karush had the conditions in his thesis of 1939, which was not known, and Harold Kuhn and Albert Tucker published them in 1951.
+source: T. H. Kjeldsen, "A contextualized historical analysis of the Kuhn-Tucker theorem in nonlinear programming", Historia Mathematica 27, 331-361, 2000 | https://doi.org/10.1006/hmat.2000.2289

@@ -313,6 +313,7 @@ void UI::shortcuts() {
     else if (pressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P)) { settings.performance = !settings.performance; saveSettings_ = true; }
     else if (pressed(ImGuiMod_Ctrl | ImGuiKey_P)) figureOpen = !figureOpen;
     else if (pressed(ImGuiMod_Ctrl | ImGuiKey_E)) exportFigure(false);
+    else if (pressed(ImGuiMod_Ctrl | ImGuiKey_H)) { if (howOpen) howOpen = false; else explainLine(activeId_); }
     else if (pressed(ImGuiKey_F1)) helpOpen = !helpOpen;
 }
 
@@ -452,6 +453,8 @@ void UI::menus() {
     if (ImGui::BeginMenu("Help")) {
         if (ImGui::MenuItem("What you can write", "F1")) { helpOpen = true; helpPage_ = 0; }
         tooltip("Everything that a line can have, with examples. It has a search");
+        if (ImGui::MenuItem("How it works", "Ctrl+H")) explainLine(activeId_);
+        tooltip("The steps of the line that you are writing, with its numbers. And every method of the program, with its history and where it is written");
         if (ImGui::MenuItem("Mouse and keyboard")) { helpOpen = true; helpPage_ = -1; }
         tooltip("How to move, turn and zoom, and all the shortcuts");
         if (ImGui::MenuItem("How to check a result")) { helpOpen = true; helpPage_ = -3; }

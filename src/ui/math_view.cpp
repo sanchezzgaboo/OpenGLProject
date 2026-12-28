@@ -42,7 +42,7 @@ struct WindowPen : formula::Pen {
         for (const glm::vec2& p : points) list->PathLineTo({origin.x + p.x, origin.y + p.y});
         list->PathStroke(faded ? ink(view.theme->text, 0.35f) : ink(piece), 0, width);
     }
-    void empty(glm::vec2 a, glm::vec2 b) override { list->AddRect({origin.x + a.x, origin.y + a.y}, {origin.x + b.x, origin.y + b.y}, ink(view.theme->dimText, 0.6f), 2); }
+    void empty(glm::vec2 a, glm::vec2 b) override { if (view.limits) list->AddRect({origin.x + a.x, origin.y + a.y}, {origin.x + b.x, origin.y + b.y}, ink(view.theme->dimText, 0.6f), 2); }
 };
 
 } // namespace

@@ -635,6 +635,7 @@ Ex Integrator::between(Ex f, const std::string& x, Ex first, Ex last) {
     x_ = x; X_ = symbol(x);
     f = outOfRoots(f, X_);
     needed_.clear();
+    pieces.clear();
     // Places where a jump or a corner divides the integral, when the limits are known
     std::set<std::string> names;
     for (Ex e : {first, last}) collectVariables(toNode(e), names);
@@ -746,17 +747,18 @@ Ex Integrator::between(Ex f, const std::string& x, Ex first, Ex last) {
             g = flat(f);
         }
         if (g->form == Form::Undefined) return nullptr;
-        if (g->is(0)) continue;
+        const auto found = [&](Ex value) { total.push_back(value); pieces.push_back({cuts[i], cuts[i + 1], g, value}); };
+        if (g->is(0)) { found(g); continue; }
         if (endless(cuts[i]) || endless(cuts[i + 1])) {
             const std::vector<Ex> before = needed_;
             const Ex r = improper(g, cuts[i], cuts[i + 1]);
             if (!r) return nullptr;
             for (Ex e : before) if (std::find(needed_.begin(), needed_.end(), e) == needed_.end()) needed_.push_back(e);
-            total.push_back(r);
+            found(r);
             continue;
         }
         // In whole turns, the elliptic and Bessel integrals are shorter than with an antiderivative
-        if (const Ex r = special(g, cuts[i], cuts[i + 1])) { total.push_back(r); continue; }
+        if (const Ex r = special(g, cuts[i], cuts[i + 1])) { found(r); continue; }
         Ex F = tidy(integrate(g));
         if (!F && g->unit) F = tidy(integrate(expand(withoutExponentials(g))));
         if (!F) return nullptr;
@@ -775,7 +777,7 @@ Ex Integrator::between(Ex f, const std::string& x, Ex first, Ex last) {
             }
             return substitute(add(rest), X_, p);
         };
-        total.push_back(minus(at(cuts[i + 1]), at(cuts[i])));
+        found(minus(at(cuts[i + 1]), at(cuts[i])));
     }
     const Ex r = add(total), open = expand(r);
     const Ex best = sizeOf(open) <= sizeOf(r) ? open : r;
@@ -797,3 +799,11 @@ Ex Integrator::between(Ex f, const std::string& x, Ex first, Ex last) {
 }
 
 } // namespace integrals
+
+Ex integralInPieces(Ex f, const std::string& x, Ex first, Ex last, const Values& known, std::vector<IntegralPiece>& pieces) {
+    integrals::Integrator integrator(known);
+    Ex r = nullptr;
+    try { r = integrator.between(f, x, first, last); } catch (const AlgebraError&) {} catch (const ExpressionError&) {}
+    pieces = integrator.pieces;
+    return r;
+}

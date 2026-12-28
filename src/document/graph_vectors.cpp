@@ -131,6 +131,7 @@ void Graph::lowerVectors(std::vector<Statement>& statements, std::map<std::strin
     }
     for (size_t i = 0; i < count; i++) if (!statements[i].defines.empty() && !works(i)) definitions[statements[i].defines] = {};
     for (const auto& [name, node] : tables_) if (!definitions.count(name)) { definitions[name] = {{}, node, {}}; key += "\n" + name + "=" + node->args[0]->name; }
+    definitions_ = definitions;
     std::shared_ptr<const Result> result;
     JobPtr pending;
     std::vector<char> fields(count);

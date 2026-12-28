@@ -1,0 +1,104 @@
+# Air, solids and quantum
+
+= flow | Slow air and its heat
+use: The study Smoke in its slow form: rooms, fans, a processor with its cooler.
+code: src/physics/air/flow.cpp
+idea: Air cannot be stored: what enters in a small box has to leave it. The pressure is what makes that true. So first the air is moved without knowing the pressure, and then the pressure that repairs the error is found.
+step: Newton for each piece of air: what it carries, the pressure, the friction, and its weight when it is warm.
+$ \rho \left(\frac{\partial u}{\partial t}+u\cdot \nabla u\right)=-\nabla p+\nabla \cdot (\mu \nabla u)-\rho g b(T-T_{0})
+step: Nothing is stored.
+$ \nabla \cdot u=0
+step: Put the pressure at the center of the boxes and the speeds at their faces, so each difference of pressure pushes exactly the speed between both.
+step: Solve the speeds with the last pressure. They leave an excess in each box, and it says how the pressure has to change.
+$ \nabla \cdot (d \nabla p')=\nabla \cdot u,\ \ u\to u-d \nabla p'
+step: Repeat with the heat and the turbulence until nothing changes.
+limit: The small swirls are not seen by the boxes, and a model adds their mixing as if the air were thicker. That is the largest error, of 10 or 20 % in a room.
+history: Claude-Louis Navier in 1822 and George Gabriel Stokes in 1845 wrote the equations. F. H. Harlow and J. E. Welch, in Los Alamos, put the pressure and the speeds in different places in 1965. S. V. Patankar and D. B. Spalding published SIMPLE in 1972 in London, and J. P. Van Doormaal and G. D. Raithby the version SIMPLEC, which is used here, in 1984. The idea that the warm air only changes its weight is of A. Oberbeck and J. Boussinesq.
+source: J. P. Van Doormaal and G. D. Raithby, "Enhancements of the SIMPLE method for predicting incompressible fluid flows", Numerical Heat Transfer 7, 147-163, 1984 | https://doi.org/10.1080/01495728408961817
+source: F. H. Harlow and J. E. Welch, "Numerical calculation of time-dependent viscous incompressible flow of fluid with free surface", Physics of Fluids 8, 2182-2189, 1965 | https://doi.org/10.1063/1.1761178
+
+= gas | Gas with shock waves
+use: The study Smoke as a film: smoke, sound, explosions, a wing.
+code: src/physics/air/gas.cpp, src/physics/air/gas_kernel.cpp
+idea: Mass, momentum and energy are never lost: they only go from one box to the next one. So what is calculated is what crosses each face, and what leaves a box is exactly what enters in the other.
+step: Three quantities for each box, and what goes through its faces.
+$ \frac{d U_{i}}{dt}=-\frac{F_{i+1/2}-F_{i-1/2}}{h}
+step: From the mean values of the boxes, find the values at each side of a face. TENO looks at some groups of boxes, and leaves out the ones that have a jump, so it does not invent waves next to a shock.
+step: At the face there are two different gases, one against the other. The answer is known: a wave to each side and a contact between them. HLLC uses those three waves with simple speeds.
+$ S_{*}=\frac{p_{R}-p_{L}+\rho _{L}u_{L}(S_{L}-u_{L})-\rho _{R}u_{R}(S_{R}-u_{R})}{\rho _{L}(S_{L}-u_{L})-\rho _{R}(S_{R}-u_{R})}
+step: Advance in time with a method of four parts, where each one is a mean of simple steps. So if a simple step does not invent waves, neither does it.
+step: Friction and heat are added at the faces, with central differences.
+limit: The step is limited by the speed of sound, so a minute of slow air needs many of them. In slow air the program can use a sound that is slower than the real one.
+history: S. K. Godunov had the idea in 1959: to solve the exact problem of two gases at each face. A. Harten, P. Lax and B. van Leer made it cheaper in 1983 with two waves, and E. F. Toro, M. Spruce and W. Speares put back the contact in 1994. The rule in time comes from C.-W. Shu and S. Osher, 1988, and TENO is of L. Fu, X. Y. Hu and N. A. Adams, 2016.
+source: E. F. Toro, M. Spruce and W. Speares, "Restoration of the contact surface in the HLL-Riemann solver", Shock Waves 4, 25-34, 1994 | https://doi.org/10.1007/BF01414629
+source: L. Fu, X. Y. Hu and N. A. Adams, "A family of high-order targeted ENO schemes for compressible-fluid simulations", Journal of Computational Physics 305, 333-359, 2016 | https://doi.org/10.1016/j.jcp.2015.10.037
+source: S. Gottlieb, C.-W. Shu and E. Tadmor, "Strong stability-preserving high-order time discretization methods", SIAM Review 43, 89-112, 2001 | https://www.cfm.brown.edu/people/sg/SSPsiamreview.pdf
+
+= radiation | Heat as light
+use: The surfaces in the studies of heat and air, and the sun.
+code: src/physics/air/radiation.cpp
+idea: Every surface gives light, that is not seen when it is not very hot. How much of it arrives to another surface only depends on the geometry, and it can be measured by throwing rays.
+step: What a black surface gives, with its temperature in kelvin.
+$ q=\sigma T^{4},\ \ \sigma =5.67\cdot 10^{-8}
+step: From each face go many rays, more of them straight up than to the sides, as the light does. The part of them that finds the other face is the view factor.
+$ F_{1 2}\approx \frac{n_{2}}{n}
+step: Both directions must agree, so no heat appears from nothing.
+$ A_{1}F_{1 2}=A_{2}F_{2 1}
+step: A gray face takes a part e of what arrives and gives back the rest. That is a system with one equation for each face.
+$ J_{i}=e \sigma T_{i}^{4}+(1-e)\sum _{j=1}^{n}F_{i j}J_{j}
+limit: The surfaces are the same for all the colors, and the air is transparent.
+history: Josef Stefan found the fourth power in 1879 from measures, and Ludwig Boltzmann explained it in 1884. J. R. Howell and M. Perlmutter used random rays for the heat in 1964, at the NASA.
+source: J. R. Howell, "Application of Monte Carlo to heat transfer problems", and the works of NASA | https://ntrs.nasa.gov/citations/19660025144
+
+= bending | Solids that bend
+use: The study Solids: stresses, vibrations, and pieces that fall, turn and bend.
+code: src/physics/fem/bend.cpp
+idea: A solid is a spring in all its points. Each triangle knows how much energy it needs to change its shape, and the solid stops where the energy of all of them and of the weights is the least one.
+step: How much each small line inside becomes longer. This measure does not change when the piece only turns.
+$ E=\frac{1}{2}(F^{T}F-I)
+step: The energy of a piece, with its two numbers of Lame. For small movements it is the law of Hooke. For large ones the energy is the one of rubber, that becomes infinite before the piece is pressed to nothing.
+$ W=\frac{\lambda }{2}(E_{x x}+E_{y y})^{2}+\mu (E_{x x}^{2}+E_{y y}^{2}+2E_{x y}^{2})
+step: The forces are the slope of the energy with the movement of each point, and with Newton-Raphson all of them are balanced.
+$ f_{i n}(u)=f_{o u t}
+step: Its ways to vibrate are the movements that keep their shape.
+$ K v=w^{2}M v
+step: In time, each step uses the mean stress of its start and its end. So the energy and the turn do not change, also with large movements.
+limit: It is in the plane, for something that is long or thin along z. It does not break and it does not flow.
+history: Robert Hooke published his law in 1678: the force is as the extension. R. S. Rivlin gave the law of rubber in 1948. J. C. Simo and N. Tarnow found in 1992 the step in time that keeps the energy. The ways to vibrate are found with the method of K.-J. Bathe, 1971, that improves all of them at the same time.
+source: J. C. Simo and N. Tarnow, "The discrete energy-momentum method. Conserving algorithms for nonlinear elastodynamics", ZAMP 43, 757-792, 1992 | https://doi.org/10.1007/BF00913408
+source: K.-J. Bathe and E. L. Wilson, "Solution methods for eigenvalue problems in structural mechanics", International Journal for Numerical Methods in Engineering 6, 1973 | https://web.mit.edu/kjb/www/Publications_Prior_to_1998/Solution_Methods_for_Eigenvalue_Problems_in_Structural_Mechanics.pdf
+
+= schrodinger | The equation of Schrodinger
+use: The study Quantum: energies and states in a line, a square or an atom.
+code: src/physics/quantum/quantum.cpp
+idea: A particle in a hole is like a string that is fixed at its ends: only some waves fit. Each one has its energy. On a grid, those waves are the eigenvectors of a matrix.
+step: The equation, where E is not known.
+$ -\frac{h^{2}}{2m}\nabla ^{2}u+V u=E u
+step: Divide the line in pieces. Each point is only joined with its two neighbours, so the matrix has three diagonals.
+$ \begin{bmatrix}d_{1}&e_{1}&0\\e_{1}&d_{2}&e_{2}\\0&e_{2}&d_{3}\end{bmatrix}u=E u
+step: For any number E, elimination says how many energies are below it: as many as pivots less than 0. So each energy is found by dividing an interval in two.
+step: The state comes from solving the system with a number very near to the energy, two or three times.
+step: In a square the matrix is large. The method of Lanczos finds only the lowest states, with a few products by its inverse.
+step: Anything that moves is a sum of states, where each one turns with its own speed.
+$ u(x,t)=\sum _{n=1}^{N}c_{n}u_{n}(x)e^{-j E_{n}t/h}
+limit: Here h is the constant of Planck divided by 2 pi. It is only one particle, without relativity.
+history: Erwin Schrodinger found the equation in the winter of 1925 to 1926 and published it in 1926 in four articles, whose title says that the quantum is a problem of eigenvalues. Cornelius Lanczos published his method in 1950.
+source: N. Straumann, "Schrodinger's entdeckung der Wellenmechanik", 2001 | https://arxiv.org/abs/quant-ph/0110097
+source: C. Lanczos, "An iteration method for the solution of the eigenvalue problem of linear differential and integral operators", Journal of Research of the NBS 45, 255-282, 1950 | https://doi.org/10.6028/jres.045.026
+
+= packet | A packet that moves
+use: A particle that goes against a wall, two slits or a hole, in a square.
+code: src/physics/quantum/packet.cpp
+idea: The total probability is always 1. So each step should be like a rotation, that never changes a length. A step that is a mean of the start and the end has that property.
+step: The equation, with what moves (K) and what pushes (V).
+$ j\frac{\partial u}{\partial t}=(K_{x}+K_{y}+V)u
+step: The potential alone only turns the phase of each point. Half of it goes before, and half after.
+$ u\to e^{-j V \Delta t/2}u
+step: The movement along x, and then along y. Each one is a system with three diagonals for each row, which is solved very quickly.
+$ \left(1+\frac{j \Delta t}{2}K_{x}\right)u_{1}=\left(1-\frac{j \Delta t}{2}K_{x}\right)u_{0}
+step: Its size is always 1, whatever the step is, because above and below there is the same number with its angle changed.
+$ \left|\frac{1-j a}{1+j a}\right|=1
+limit: The probability is exact. The speed is not: a packet that moves too much in each step goes slower than the real one, so the program needs about 12 points in each wave.
+history: John Crank and Phyllis Nicolson published the step that is a mean in 1947, for the heat. D. W. Peaceman and H. H. Rachford divided it by directions in 1955, to calculate how oil moves in the ground.
+source: Wikipedia, "Crank-Nicolson method" | https://en.wikipedia.org/wiki/Crank%E2%80%93Nicolson_method
+source: Wikipedia, "Alternating-direction implicit method" | https://en.wikipedia.org/wiki/Alternating-direction_implicit_method
