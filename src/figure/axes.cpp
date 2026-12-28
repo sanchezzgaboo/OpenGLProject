@@ -107,11 +107,14 @@ Ticks ticksOf(const Axis& a, double low, double high, double length, double room
             if (a.format == Axis::Pi) for (const double part : {1 / 12.0, 1 / 6.0, 0.25, 1 / 3.0, 0.5, 1.0}) if (part >= least * (1 - 1e-9)) { step = part; divisions = 2; break; }
             step *= unit / std::fabs(factor);
         }
-        for (double k = std::ceil(low / step - 1e-6); k * step <= high + 1e-6 * step; k++) places.push_back(k * step);
+        // Very far from 0 the numbers have no digits left for the step, so the next place can be the same one
+        int turns = 0;
+        for (double k = std::ceil(low / step - 1e-6); k * step <= high + 1e-6 * step && turns < 1000; k++, turns++) places.push_back(k * step);
     }
     if (a.minor > 0) divisions = a.minor + 1;
     if (!a.log && a.minor != 0) {
-        if (step > 0) for (double k = std::ceil(low / step * divisions - 1e-6); k * step / divisions <= high + 1e-6 * step; k++) { if (std::fmod(std::fabs(k), divisions) > 0.5) small.push_back(k * step / divisions); }
+        int turns = 0;
+        if (step > 0) for (double k = std::ceil(low / step * divisions - 1e-6); k * step / divisions <= high + 1e-6 * step && turns < 10000; k++, turns++) { if (std::fmod(std::fabs(k), divisions) > 0.5) small.push_back(k * step / divisions); }
         else if (a.minor > 0) for (size_t i = 1; i < places.size(); i++) for (int k = 1; k < divisions; k++) small.push_back(places[i - 1] + (places[i] - places[i - 1]) * k / divisions);
     }
 

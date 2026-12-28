@@ -135,8 +135,10 @@ void drawSpace(Page& page, const Options& o, const Data& d, glm::dvec2 low, glm:
     const auto line = [&](glm::vec3 a, glm::vec3 b, glm::vec3 color, double width) { Path p; p.move(place(a)); p.line(place(b)); page.stroke(p, color, width); };
     // Numbers that do not touch, also when the figure is small
     const double side = std::min(glm::distance(place({-1, -far.y, far.z}), place({1, -far.y, far.z})), glm::distance(place({-far.x, -1, far.z}), place({-far.x, 1, far.z})));
-    double step = 1;
-    for (double power = std::pow(10.0, std::floor(std::log10(d.range)) - 1), done = 0; !done; power *= 10) for (const double m : {1.0, 2.0, 2.5, 5.0}) if (m * power / d.range * side / 2 >= 1.2 * o.letters) { step = m * power; done = 1; break; }
+    // When an axis goes away from the eye its side can measure 0, and then no step is enough: only the 0 is written
+    const double power = std::pow(10.0, std::floor(std::log10(d.range)) - 1);
+    double step = 1000 * power;
+    for (const double m : {1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0}) if (m * power / d.range * side / 2 >= 1.2 * o.letters) { step = m * power; break; }
     if (behind) {
         if (!o.box) return;
         if (o.grid) for (int i = -(int)(d.range / step); i * step <= d.range * (1 + 1e-9); i++) {
@@ -170,9 +172,10 @@ void drawSpace(Page& page, const Options& o, const Data& d, glm::dvec2 low, glm:
         centered({c, (1 + 1.6 * away) * y, z}, t.text, o.letters); centered({(1 + 1.6 * away) * x, d.upright ? -c : c, z}, t.text, o.letters);
         centered({(1 + 1.1 * away) * zx, (1 + 1.1 * away) * zy, c}, t.text, o.letters);
     }
-    centered({0, (1 + 4.2 * away) * y, z}, o.x.label.empty() ? "$x$" : o.x.label, o.letters * 1.1);
-    centered({(1 + 4.2 * away) * x, 0, z}, o.y[0].label.empty() ? d.upright ? "$z$" : "$y$" : o.y[0].label, o.letters * 1.1);
-    centered({(1 + 0.8 * away) * zx, (1 + 0.8 * away) * zy, 1.0f + 1.6f * (float)away}, o.y[1].label.empty() ? d.upright ? "$y$" : "$z$" : o.y[1].label, o.letters * 1.1);
+    const std::string unit = d.x.compare(0, 3, "$x$") == 0 ? d.x.substr(3) : "";       // the same one in the three axes: $x$ (cm)
+    centered({0, (1 + 4.2 * away) * y, z}, o.x.label.empty() ? "$x$" + unit : o.x.label, o.letters * 1.1);
+    centered({(1 + 4.2 * away) * x, 0, z}, o.y[0].label.empty() ? (d.upright ? "$z$" : "$y$") + unit : o.y[0].label, o.letters * 1.1);
+    centered({(1 + 0.8 * away) * zx, (1 + 0.8 * away) * zy, 1.0f + 1.6f * (float)away}, o.y[1].label.empty() ? (d.upright ? "$y$" : "$z$") + unit : o.y[1].label, o.letters * 1.1);
 }
 
 } // namespace

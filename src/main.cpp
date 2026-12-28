@@ -499,9 +499,12 @@ int main(int count, char** given) {
             const bool code = path.size() > 8 && path.substr(path.size() - 8) == ".pgf.tex";
             app.ui.askFigure(path, kind == ".svg" ? figure::Options::Svg : kind == ".png" ? figure::Options::Png : code ? figure::Options::Code : kind == ".tex" ? figure::Options::Texts : figure::Options::Pdf);
             app.drawAll();
+            // Something that moves does not stop the drawing, but the file still needs its picture
+            while (app.ui.figureWaits()) { app.draw(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
             std::cout << app.ui.figureNote() << std::endl;
+            if (app.ui.figureFailed()) result = 1;
         }
-        if (capturePath.empty()) { finish(app); return 0; }
+        if (capturePath.empty()) { finish(app); return result; }
         glFinish();
         const double first = glfwGetTime();
         for (int i = 0; i < 20; i++) { app.draw(); glFinish(); }

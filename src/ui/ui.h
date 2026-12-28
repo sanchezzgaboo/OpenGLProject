@@ -93,6 +93,8 @@ public:
     // The figure for a document, in figure_window.cpp
     bool figureOpen = false;
     void askFigure(const std::string& path, int kind = -1);          // writes it when everything is calculated. kind: see figure::Options::Output
+    bool figureWaits() const { return !figureAsked_.path.empty(); }  // it is not written yet
+    bool figureFailed() const { return figureFailed_; }
     bool figureBusy() const;              // it does not show the last changes yet
     const std::string& figureNote() const { return figureNote_; }    // what happened with the last file
     struct Picture { std::string key; View2D flat; View3D space; int width = 0, height = 0; float scale = 1; Settings settings; };

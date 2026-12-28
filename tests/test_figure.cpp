@@ -74,6 +74,16 @@ int main(int argc, char** argv) {
     a = {}; a.format = Axis::Prefix;
     check("prefixes", textsOf(ticksOf(a, 0, 2000, 200, 40, none)) == "$0$ $500$ $1$ k $1.5$ k $2$ k", textsOf(ticksOf(a, 0, 2000, 200, 40, none)));
 
+    // These two never ended: a view where an axis goes away from the eye, and numbers with no digits left for the step
+    for (const bool upright : {false, true}) for (const float range : {10.0f, 0.004f, 3e6f}) {
+        Options o;
+        Data d;
+        d.space = true; d.upright = upright; d.range = range; d.eye = {3, 2, 4};
+        d.matrix = glm::mat4(1);
+        check("the box of a view along an axis", layout(o, d).panels.size() == 1);
+    }
+    check("numbers very far from 0", ticksOf({}, 1e17, 1e17 + 64, 200, 40, none).all.size() < 20000);
+
     // The options go to the file and come back
     {
         Options o;
