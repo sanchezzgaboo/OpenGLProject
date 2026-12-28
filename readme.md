@@ -103,11 +103,13 @@ A new file or folder there appears in the menu the next time that the program st
 
 ## The steps of an answer
 
-An answer without its steps does not teach much. Write `solve(x^2 + y^2 = 4, y = x^2)` and click **Steps** next to the answer, or press **Ctrl + H**. The window **How it works** shows:
+An answer without its steps does not teach much. Write `solve(cos(x) = x)` and click **Steps** next to the answer, or press **Ctrl + H**. The window **How it works** shows:
 
-- **What was done with your numbers**: here, the matrix of derivatives, and a table with each guess of Newton-Raphson until its digits do not change. For a matrix, the elimination row by row. For an integral, each substitution. For equations in time, one step with its slopes.
+- **What was done with your numbers**: here, the slope of the function, and a table with each guess of Newton-Raphson until its digits do not change. For a system, one letter less each time. For a matrix, the elimination row by row. For an integral, each substitution. For equations in time, one step with its slopes.
 - **The method**: its idea, its steps for any problem, and what it cannot do.
 - **Where it comes from**: who invented it and when, the paper or the book that says it, and the file of the code that does it.
+
+![The steps of cos(x) = x with Newton-Raphson, with its table of guesses](docs/steps.png)
 
 **Copy all as LaTeX** puts the steps in a document. In a simulation, the button **How?** shows the methods that it uses, from the finite elements of a magnet to the grid of Yee of an antenna. All of them, also the ones that have no steps to show, are in [their page](docs/METHODS.md).
 
