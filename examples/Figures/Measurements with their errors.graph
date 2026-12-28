@@ -1,0 +1,6 @@
+OpenGLGrapher 3
+# A figure for a report of the laboratory: the points of a table with their errors, and the line that is nearest to them. Press Ctrl + P to see it. In the page Lines, the row Error of the table has 2% of the value and 0.05 V more, as in the datasheet of a multimeter.
+# How to check it: the slope is the resistance. The points were made with 47 ohms, and the line crosses almost all the bars.
+2D view=0.055,2.4,6,0.02 figure.scale=2 figure.legend=2 figure.x.label=Current%20(mA) figure.x.factor=1000 figure.x.low=0 figure.x.high=0.11 figure.y0.label=Voltage%20(V) figure.y0.low=0 figure.y0.high=5.5
+color=0 at_table=1 at_data=0.01,0.38;0.02,0.93;0.03,1.45;0.04,1.87;0.05,2.36;0.06,2.74;0.07,3.28;0.08,3.74;0.09,4.28;0.1,4.71 at_f_name=Measured at_f_error=0.02~y~+~0.05 : T
+color=1 at_f_name=$V~=~R\,I~+~V_0$ : fit(T, a x + b)

@@ -1,0 +1,9 @@
+OpenGLGrapher 3
+# The gain and the phase of a low pass filter of second order against the frequency, with a logarithmic axis. Press Ctrl + P to see it. Move Q: over 0.7 the gain has a maximum before the frequency f_0.
+# How to check it: far over f_0 the gain falls 40 dB in each decade. At f_0 it is 20 log(Q), and the phase is -90 degrees.
+2D view=5000,-20,120,120 figure.width=12 figure.height=9 figure.grow=0 figure.scale=2 figure.grid=2 figure.legend=8 figure.x.label=Frequency%20(Hz) figure.x.low=10 figure.x.high=10^5 figure.x.log=1 figure.y0.label=Gain%20(dB) figure.y0.low=-80 figure.y0.high=20 figure.y0.step=20 figure.y1.label=Phase%20(degrees) figure.y1.low=-180 figure.y1.high=0 figure.y1.step=45 figure.note=f_0|20%20log(Q)|$20\log%20Q$|4|||0
+color=0 : g(x) = 20 log(|H(x)|) {x > 0}
+color=1 at_f_panel=2 : p(x) = \frac{180}{pi} arg(H(x)) {x > 0}
+color=5 hidden=1 : H(x) = \frac{1}{1 + j x/(Q f_0) - (x/f_0)^2}
+color=2 : Q = 2 {0.2 <= Q <= 10}
+color=3 : f_0 = 1000 {100 <= f_0 <= 10000}

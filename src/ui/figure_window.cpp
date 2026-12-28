@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 using figure::Options;
 namespace fs = std::filesystem;
@@ -456,6 +457,22 @@ void UI::figureOptions(float width) {
         }
         if (made && made->data.image) { double dots = o.dots; number("Dots per inch", dots, 50, 50, 1200, "%.0f"); o.dots = (int)std::lround(dots); }
         else if (o.output == Options::Png) { double dots = o.dots; number("Dots per inch", dots, 50, 50, 1200, "%.0f"); o.dots = (int)std::lround(dots); }
+        // For all the figures of a document. It stays while the program is open
+        static std::optional<Options> look;
+        ImGui::Dummy({1, 8 * scale_});
+        ImGui::SetCursorPosX(pad);
+        if (ImGui::Button("Copy the look")) look = o;
+        tooltip("What is in this page, to use it in the figure of another graph. All the figures of a document look equal");
+        ImGui::SameLine(0, 6 * scale_);
+        ImGui::BeginDisabled(!look);
+        if (ImGui::Button("Paste the look") && look) {
+            const std::string ending = KINDS[std::clamp(look->output, 0, 4)].ending;
+            if (o.output != look->output && !o.file.empty()) o.file = fs::u8path(o.file).replace_extension(ending).u8string();
+            o.takeLook(*look);
+            saveRequest_ = true;
+        }
+        ImGui::EndDisabled();
+        tooltip("The names, the limits, the lines and the notes of this graph do not change");
         close();
     }
     if (tab(1, "Axes")) {
@@ -537,6 +554,11 @@ void UI::figureOptions(float width) {
                 value("Thickness", "f_width", s->width, 0.2, 0, 20, "%.3g pt");
                 list("Marks", "f_mark", figure::MARKS, 9, 0);
                 if (s->mark || s->plot == 4 || s->plot == 3) { value("Their size", "f_size", s->size, 0.5, 0.2, 20, "%.3g pt"); value("One of each", "f_each", s->each, 1, 1, 10000, "%.0f"); }
+                if (s->data && !s->ends) {
+                    std::string spread = text("f_error");
+                    write("Error", spread, "none", "What goes over and under each point: 0.1, 5% of its value, or a formula with x and y", (s->key + "error").c_str());
+                    if (spread != text("f_error")) set("f_error", spread);
+                }
                 row("Color");
                 float c[3] = {s->color.r, s->color.g, s->color.b};
                 if (ImGui::ColorEdit3("##color", c, ImGuiColorEditFlags_NoInputs)) { char t[8]; std::snprintf(t, sizeof t, "%06X", toHex({c[0], c[1], c[2]})); set("f_color", t); }

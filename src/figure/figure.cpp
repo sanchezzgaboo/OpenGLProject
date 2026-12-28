@@ -87,6 +87,13 @@ void Options::set(const std::string& name, const std::string& value) {
                  [&](const std::string& n, bool& x) { if (n == name) x = value == "1"; }, [&](const std::string& n, std::string& x) { if (n == name) x = unpacked(value); }});
 }
 
+void Options::takeLook(const Options& f) {
+    width = f.width; height = f.height; grow = f.grow; letters = f.letters; thick = f.thick;
+    frame = f.frame; grid = f.grid; marks = f.marks; colors = f.colors; background = f.background; dots = f.dots;
+    legend = f.legend; columns = f.columns; legendFrame = f.legendFrame; scale = f.scale;
+    box = f.box; numbers = f.numbers; output = f.output;
+}
+
 double numberOf(const std::string& text, const Values& constants) {
     if (text.find_first_not_of(' ') == std::string::npos) return NAN;
     // 3e-6 is a number here, although in a formula it is 3 times e minus 6

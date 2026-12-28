@@ -71,8 +71,10 @@ struct Options {
 
     std::string text() const;                  // only what is not normal: name=value name=value
     void set(const std::string& name, const std::string& value);
+    void takeLook(const Options& from);        // its size, letters, frame, colors... but not what is of its graph: names, limits, notes and file
 };
-// What can be chosen for each line: f_name (of the legend), f_panel, f_plot, f_mark, f_size, f_each, f_dash, f_width, f_color, f_hide
+// What can be chosen for each line: f_name (of the legend), f_panel, f_plot, f_mark, f_size, f_each, f_dash, f_width, f_color, f_hide, and
+// f_error: what goes over and under each point of data, such as 0.1, 5% or 0.02 y + 0.1
 extern const char* const PLOTS[6];             // Line, Steps, Bars, Stems, Marks, Filled
 extern const char* const MARKS[9];             // None, Dot, Circle, Square...
 extern const char* const DASHES[7];            // As in the graph, Solid, Dashed, Dotted, Dash and dot...
@@ -91,6 +93,7 @@ struct Series {
     int panel = 0;
     std::vector<std::vector<glm::dvec2>> lines;    // cut where there is no value
     std::vector<std::vector<glm::dvec2>> region;   // closed. One inside of another one is a hole
+    std::string spread;                        // f_error, and with it:
     std::vector<double> errors;                // of the points of data, or empty
 };
 

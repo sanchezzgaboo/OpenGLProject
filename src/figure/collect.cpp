@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace figure {
 
@@ -45,6 +46,7 @@ void applyLook(Series& s, const std::map<std::string, std::string>& values, cons
     s.each = (int)number("f_each", s.each, 1, 10000);
     s.width = number("f_width", s.width, 0, 20);
     if (const int dash = (int)number("f_dash", 0, 0, 6)) s.dash = dash;
+    s.spread = text("f_error");
     if (const std::string c = text("f_color"); c.size() == 6) s.color = fromHex((int)std::strtol(c.c_str(), nullptr, 16));
 }
 
@@ -80,7 +82,7 @@ Request requestOf(const Graph& graph, const Theme& theme, const Settings& settin
         for (const auto& [place, area] : e.impulses) i.arrows.push_back(e.kind == Kind::CurveY ? std::pair{glm::dvec2(place, 0), glm::dvec2(place, area)} : std::pair{glm::dvec2(0, place), glm::dvec2(area, place)});
         s.data = !i.points.empty();
         applyLook(s, e.start, legendName(e));
-        key += s.key + ' ' + s.name + ' ' + std::to_string(s.panel) + ' ' + std::to_string(s.plot) + ' ' + std::to_string(s.mark) + ' ' + std::to_string(s.size) + ' ' + std::to_string(s.each) + ' ' + std::to_string(s.width) + ' ' + std::to_string(s.dash) + ' ' + std::to_string(toHex(s.color)) + ' ' + std::to_string(s.opacity) + ' ' + std::to_string(s.fill) + ' ' + std::to_string(i.line) + ';';
+        key += s.key + ' ' + s.name + ' ' + std::to_string(s.panel) + ' ' + std::to_string(s.plot) + ' ' + std::to_string(s.mark) + ' ' + std::to_string(s.size) + ' ' + std::to_string(s.each) + ' ' + std::to_string(s.width) + ' ' + std::to_string(s.dash) + ' ' + std::to_string(toHex(s.color)) + ' ' + std::to_string(s.opacity) + ' ' + std::to_string(s.fill) + ' ' + std::to_string(i.line) + ' ' + s.spread + ';';
         r.items.push_back(std::move(i));
     }
     // The size of the axes: the same layout, without the points
@@ -104,7 +106,7 @@ Request requestOf(const Graph& graph, const Theme& theme, const Settings& settin
         size_t count = 0;
         for (const auto& l : s.lines) for (const glm::dvec2& v : l) { count++; if (std::isfinite(v.x + v.y)) sum += v.x * 1.7 + v.y * (1 + 1e-3 * (double)(count % 997)); }
         std::snprintf(text, sizeof text, "%zu %.12g %d %d %d %g %g %d %g %d %g %d;", count, sum, s.panel, s.plot, s.mark, s.size, s.width, s.dash, s.opacity, toHex(s.color), s.fill, s.each);
-        r.content += s.name + text;
+        r.content += s.name + text + s.spread;
     }
     std::snprintf(text, sizeof text, "%p %g %g %g %g %g", (const void*)base.image.get(), base.imageLow.x, base.imageHigh.x, base.imageHigh.y, base.bar.low, base.bar.high);
     r.content += text + base.bar.title + base.x + base.y[0];
@@ -169,6 +171,26 @@ std::vector<std::vector<glm::dvec2>> outlines(const std::vector<double>& grid, i
 }
 
 } // namespace
+
+// The error of each point, from what the user wrote: a number, a percentage of the value, or a formula with x and y
+static std::vector<double> errorsOf(const Series& s, const Request& r) {
+    std::string text = s.spread;
+    while (!text.empty() && text.back() == ' ') text.pop_back();
+    const bool percent = !text.empty() && text.back() == '%';
+    if (percent) text.pop_back();
+    std::set<std::string> names;
+    for (const auto& f : r.functions) names.insert(f.first);
+    const Statement formula = parseStatement(text, names);
+    if (!formula.lhs || !formula.relation.empty() || !formula.defines.empty()) throw ExpressionError("The error of a line is a number, a percentage such as 5%, or a formula with x and y");
+    std::vector<double> out;
+    Values values = r.constants;
+    for (const auto& l : s.lines) for (const glm::dvec2& v : l) {
+        values["x"] = v.x; values["y"] = v.y;
+        const Value e = compute(formula.lhs, values, r.functions);
+        out.push_back(percent ? std::fabs(e.re * v.y) / 100 : std::fabs(e.re));
+    }
+    return out;
+}
 
 void collect(const Request& r, const Newest<Request, Data>::Send& send) {
     Data d = r.base;
@@ -288,6 +310,9 @@ void collect(const Request& r, const Newest<Request, Data>::Send& send) {
             d.series.push_back(std::move(arrows));
         }
         if (!s.lines.empty() || !s.region.empty()) d.series.push_back(std::move(s));
+    }
+    for (Series& s : d.series) if (s.data && !s.ends && !s.spread.empty()) {
+        try { s.errors = errorsOf(s, r); } catch (const ExpressionError& e) { if (d.problem.empty()) d.problem = e.what(); }
     }
     send(std::move(d));
 }

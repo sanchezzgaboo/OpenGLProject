@@ -1,0 +1,13 @@
+OpenGLGrapher 3
+# The signals of a buck converter in one figure: one graph under the other with the same time, as in a book. Press Ctrl + P to see it. The numbers of the time are DT and T, and they follow the slider of D. Time in us, L in uH.
+# How to check it: in each period, the area of the voltage of the inductor over 0 is the one under 0, because its current is the same at the start and at the end. The current is around D V/R = 3 A, and it changes D (1 - D) V T/L = 1.2 A.
+2D view=12.5,6,16,1.4 figure.width=12 figure.height=9 figure.grow=0 figure.frame=1 figure.legend=8 figure.x.label=Time figure.x.low=0 figure.x.high=2.4%20T figure.x.ticks=0,%20D%20T,%20T,%20T%20+%20D%20T,%202%20T figure.x.names=$0$,%20$DT$,%20$T$,%20$(1+D)T$,%20$2T$ figure.y0.label=$v_s$%20(V) figure.y0.low=0 figure.y0.high=1.25%20V figure.y1.label=$v_L$%20(V) figure.y1.low=-1.3%20D%20V figure.y1.high=1.3%20(1-D)%20V figure.y2.label=$i_L$%20(A) figure.y2.low=0 figure.y2.high=1.5%20D%20V/R figure.note=T%20+%20D%20T/2|V|$V$|2|||0
+color=1 : v_s(x) = {mod(x, T) < D T: V, 0}
+color=0 at_f_panel=2 : v_L(x) = {mod(x, T) < D T: V - D V, -D V}
+color=2 at_f_panel=3 : i_L(x) = D V/R + {mod(x, T) < D T: \frac{(V - D V)(mod(x, T) - D T/2)}{L}, \frac{D V((1 + D) T/2 - mod(x, T))}{L}}
+color=4 dash=2 at_f_panel=3 : y = D V/R {x > 0}
+color=0 : D = 0.5 {0.05 <= D <= 0.95}
+color=1 : V = 12 {5 <= V <= 48}
+color=2 : R = 2 {0.5 <= R <= 10}
+color=3 : L = 25 {5 <= L <= 100}
+color=4 : T = 10

@@ -1,6 +1,8 @@
 #ifndef WRITE_H
 #define WRITE_H
 
+// The files of a figure: PDF, SVG, PNG, and the ones of LaTeX
+
 #include "figure/page.h"
 
 namespace figure {

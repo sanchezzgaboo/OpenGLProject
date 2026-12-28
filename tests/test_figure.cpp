@@ -184,6 +184,22 @@ int main(int argc, char** argv) {
         files("measured", m, e);
     }
     {
+        // What the user writes in Error, for the points of a table
+        const auto errors = [](const std::string& text) {
+            return dataOf({"k = 2"}, {}, {0, -8}, {4, 8}, [&](Graph& g) { g.expressions[g.addTable("1,2;2,-4;3,6")].start["f_error"] = text; });
+        };
+        const auto same = [](const Data& d, std::vector<double> right) { return d.series.size() == 1 && d.series[0].errors.size() == right.size() && std::equal(right.begin(), right.end(), d.series[0].errors.begin(), [](double a, double b) { return near(a, b, 1e-12); }); };
+        check("without errors", same(errors(""), {}));
+        check("the same error for all", same(errors("0.1"), {0.1, 0.1, 0.1}));
+        check("a percentage", same(errors("5%"), {0.1, 0.2, 0.3}));
+        check("a formula with a slider", same(errors("0.1 k + 0.01 x"), {0.21, 0.22, 0.23}));
+        check("an error that is wrong", !errors("0.1 +").problem.empty() && !errors("y = 2").problem.empty());
+        Options a, b;
+        a.width = 17; a.frame = Options::Left; a.title = "One"; a.x.low = "2"; b.title = "Two"; b.file = "two.pdf";
+        b.takeLook(a);
+        check("the look of another figure", b.width == 17 && b.frame == Options::Left && b.title == "Two" && b.file == "two.pdf" && b.x.low.empty());
+    }
+    {
         // Letters and files
         check("escaped for LaTeX", forLatex("5% of R_1 & $x_1$") == "5\\% of R\\_1 \\& $x_1$", forLatex("5% of R_1 & $x_1$"));
         check("size of a text", write("AV", 10).width > 5 && near(write("AV", 20).width, 2 * write("AV", 10).width, 1e-6));

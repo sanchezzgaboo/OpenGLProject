@@ -1,3 +1,4 @@
+// The texts of the tooltips and of the window Help. Each one is one line of this file, because docs/make.py reads it
 #include "document/help.h"
 
 #include <cstring>
@@ -158,6 +159,7 @@ const std::vector<RowHelp>& rowHelps() {
         {"Figure", "Marks", "A symbol at the points of the line, so it is recognized without colors."},
         {"Figure", "Their size", "The width of each mark."},
         {"Figure", "One of each", "With 10, only one of each ten points has a mark."},
+        {"Figure", "Error", "Bars over and under each point of a table: a number such as 0.1, a percentage of its value such as 5%, or a formula such as 0.02 y + 0.1."},
         {"Figure", "Color", "Of this line, only in the figure."},
         {"Figure", "Text", "What the note says. Formulas go between $."},
         {"Figure", "Its place", "The values of the graph where the note is. They can be formulas, so the note follows a slider. You can also drag it in the figure."},
