@@ -1,6 +1,6 @@
 // Formula against numbers: integrals of physics and engineering, calculated in both ways at the same places.
 // cmake --build build --target benchmarks. A word after the name of the program shows only the problems that have it.
-#include "symbolic.h"
+#include "algebra/symbolic.h"
 
 #include <algorithm>
 #include <chrono>

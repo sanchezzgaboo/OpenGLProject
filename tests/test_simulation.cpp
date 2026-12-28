@@ -1,6 +1,6 @@
 // The equations that evolve in time, against exact solutions.
 // cmake --build build --target tests_simulation
-#include "graph.h"
+#include "document/graph.h"
 
 #include <chrono>
 #include <cmath>

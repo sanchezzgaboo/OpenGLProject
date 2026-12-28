@@ -2,10 +2,10 @@
 // the one of the gradient. Each one with numbers and with its formula. Then the derivatives, and the matrices.
 // cmake --build build --target benchmarks_vectors. A word after the name of the program shows only one part:
 // integrals, derivatives, matrices or transforms
-#include "background.h"
-#include "matrices.h"
-#include "tape.h"
-#include "vectors.h"
+#include "base/background.h"
+#include "numeric/matrices.h"
+#include "language/tape.h"
+#include "algebra/vectors.h"
 
 #include <algorithm>
 #include <chrono>

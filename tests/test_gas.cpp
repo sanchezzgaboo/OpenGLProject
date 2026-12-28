@@ -1,6 +1,6 @@
 // A gas that is compressed, against exact solutions and well known results
 //   tests_gas [group]
-#include "../include/gas_heat.h"
+#include "physics/air/gas_heat.h"
 
 #include <algorithm>
 #include <chrono>

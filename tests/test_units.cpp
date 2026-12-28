@@ -1,7 +1,7 @@
 // Units: known conversions (NIST Special Publication 811, and the exact definitions), sums and products with units, laws of physics,
 // errors when the units do not fit, and lists where a letter is a unit in one line and a number in another
-#include "graph.h"
-#include "units.h"
+#include "document/graph.h"
+#include "language/units.h"
 
 #include <cmath>
 #include <cstdio>

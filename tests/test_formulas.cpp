@@ -1,8 +1,8 @@
 // What the program knows of the letters: assume(n, integer), simplify, and the formulas that need them.
 // Every formula is also compared with its numbers, with random letters that obey
-#include "answers.h"
-#include "facts.h"
-#include "graph.h"
+#include "algebra/answers.h"
+#include "algebra/facts.h"
+#include "document/graph.h"
 
 #include <algorithm>
 #include <cmath>

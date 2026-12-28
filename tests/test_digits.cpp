@@ -1,7 +1,7 @@
 // digits: values with 50 digits from another program (the module decimal of Python, with other formulas), and published constants.
 // Also equalities that are true for every number, with 200 digits
-#include "answers.h"
-#include "graph.h"
+#include "algebra/answers.h"
+#include "document/graph.h"
 
 #include <chrono>
 #include <cmath>

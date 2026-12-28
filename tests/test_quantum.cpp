@@ -1,6 +1,6 @@
 // Energies and functions of the equation of Schrodinger, compared with exact solutions
-#include "expression.h"
-#include "quantum.h"
+#include "language/expression.h"
+#include "physics/quantum/quantum.h"
 
 #include <chrono>
 #include <cmath>

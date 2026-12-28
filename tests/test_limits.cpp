@@ -1,8 +1,8 @@
 // Limits, and sums and products without an end or with letters in their ends: the exact answer, its value, and whether they converge
-#include "graph.h"
-#include "limit.h"
-#include "sums.h"
-#include "background.h"
+#include "document/graph.h"
+#include "algebra/limit.h"
+#include "algebra/sums.h"
+#include "base/background.h"
 
 #include <chrono>
 #include <cmath>

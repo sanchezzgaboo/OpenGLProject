@@ -1,6 +1,6 @@
 // The study of the air of the program: from the parts to the results. The solver has its own tests in test_flow.cpp
-#include "flow.h"
-#include "solid.h"
+#include "physics/air/flow.h"
+#include "physics/solid/solid.h"
 
 #include <algorithm>
 #include <chrono>

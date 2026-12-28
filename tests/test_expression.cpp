@@ -1,12 +1,12 @@
 // Tests of the parser and of the analysis of the list. They do not open a window.
-#include "dashes.h"
-#include "graph.h"
-#include "series.h"
+#include "drawing/dashes.h"
+#include "document/graph.h"
+#include "algebra/series.h"
 #include <fstream>
-#include "regions.h"
+#include "drawing/regions.h"
 
-#include "points.h"
-#include "tape.h"
+#include "document/points.h"
+#include "language/tape.h"
 #include <algorithm>
 #include <chrono>
 #include <thread>

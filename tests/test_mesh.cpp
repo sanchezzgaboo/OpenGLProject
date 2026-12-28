@@ -1,6 +1,6 @@
 // The triangles of any shape: areas, angles, and borders that touch.
 // cmake --build build --target tests_mesh
-#include "mesh.h"
+#include "physics/fem/mesh.h"
 
 #include <chrono>
 #include <cmath>

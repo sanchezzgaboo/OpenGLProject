@@ -1,8 +1,8 @@
 // The films of a gas: how they are saved, how a calculation stops and continues, and the walls that the pieces of a graph make
 //   tests_smoke [group], or tests_smoke file.graph [sizes | look] to calculate it, or only to know how long it takes, or the largest values of what is saved
 //   tests_smoke file.film [all] for its numbers: temperatures, forces, and how many times the force goes up and down each second
-#include "gas_room.h"
-#include "graph.h"
+#include "physics/air/gas_room.h"
+#include "document/graph.h"
 
 #include <algorithm>
 #include <chrono>

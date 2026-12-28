@@ -1,9 +1,9 @@
 // The files: every example must open without errors, and saving a list and opening it again must give the same one
-#include "gas_room.h"
-#include "graph.h"
-#include "help.h"
-#include "solid.h"
-#include "tape.h"
+#include "physics/air/gas_room.h"
+#include "document/graph.h"
+#include "document/help.h"
+#include "physics/solid/solid.h"
+#include "language/tape.h"
 
 #include <cmath>
 #include <cstdio>

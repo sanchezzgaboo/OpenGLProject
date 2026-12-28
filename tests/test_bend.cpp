@@ -1,7 +1,7 @@
 // Solids that bend, against formulas. With a word only that part is done: still, large, vibrates, time, field
-#include "bend.h"
-#include "materials.h"
-#include "background.h"
+#include "physics/fem/bend.h"
+#include "physics/fem/materials.h"
+#include "base/background.h"
 
 #include <algorithm>
 #include <chrono>

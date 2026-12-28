@@ -4,7 +4,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
-#include "ui.h"
+#include "ui/ui.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"

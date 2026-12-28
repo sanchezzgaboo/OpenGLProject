@@ -1,7 +1,7 @@
 // Tests of the formula editor. The expected results of the first part were read from the Desmos
 // calculator, by typing the same keys in it.
-#include "expression.h"
-#include "mathfield.h"
+#include "language/expression.h"
+#include "document/mathfield.h"
 
 #include <cmath>
 #include <cstring>

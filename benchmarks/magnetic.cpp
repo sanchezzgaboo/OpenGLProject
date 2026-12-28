@@ -2,8 +2,8 @@
 // benchmarks_magnetic unit radius < file, where the unit is in metres and each line of the file is one of these:
 //   wire 10 (3cos(t), 3sin(t), 0)        point 0 0 1
 // It writes the three parts of B in each point, and "time": segments, milliseconds to make the wires and for each point
-#include "graph.h"
-#include "magnetic.h"
+#include "document/graph.h"
+#include "physics/fields/magnetic.h"
 
 #include <chrono>
 #include <cstdio>

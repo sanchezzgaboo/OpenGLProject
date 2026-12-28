@@ -1,7 +1,7 @@
 // Finite elements against exact solutions.
 // cmake --build build --target tests_fem
-#include "antenna.h"
-#include "fem.h"
+#include "physics/fields/antenna.h"
+#include "physics/fem/fem.h"
 
 #include <chrono>
 #include <cmath>

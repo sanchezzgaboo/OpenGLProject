@@ -1,6 +1,6 @@
 // Air that moves and heat, against exact solutions and well known results
 //   tests_flow [group] [bricks along each side]
-#include "../include/flow.h"
+#include "physics/air/flow.h"
 
 #include <algorithm>
 #include <chrono>

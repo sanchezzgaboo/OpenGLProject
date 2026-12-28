@@ -2,7 +2,7 @@
 # And the graphs of the road, in readme.md and in docs/road.html, from docs/road.txt
 #   python docs/make.py            writes them
 #   python docs/make.py --check    only says if they are not up to date, for the tests
-# The texts are in src/help.cpp, and in the lines with # of each example. Change them there, and not in these three pages
+# The texts are in src/document/help.cpp, and in the lines with # of each example. Change them there, and not in these three pages
 import json
 import re
 import subprocess
@@ -18,7 +18,7 @@ def unescape(s):
 
 
 def tables():
-    source = (ROOT / "src/help.cpp").read_text(encoding="utf-8")
+    source = (ROOT / "src/document/help.cpp").read_text(encoding="utf-8")
     parts = source.split("functionHelps() {", 1)
     text = r'"((?:[^"\\]|\\.)*)"'
     rows = [[unescape(x) for x in m] for m in re.findall(r"^\s*\{" + r",\s*".join([text] * 3) + r"\},", parts[0], re.M)]
@@ -58,7 +58,7 @@ PANELS = {
 
 
 def options(rows):
-    out = "# All the options of the simulations\n\n" + NOTE.format("src/help.cpp")
+    out = "# All the options of the simulations\n\n" + NOTE.format("src/document/help.cpp")
     out += "The program shows the same texts: leave the mouse for a moment over the name of a row. The buttons and the boxes of each row have their own text too.\n\n"
     names = groups(rows, lambda r: r[0])
     out += "\n".join(f"- [{n}](#{anchor(n)})" for n in names) + "\n"
@@ -72,7 +72,7 @@ KEYS = {"\\frac{d}{dx}": "d/dx", "\\frac{\\partial}{\\partial x}": "d/dx, partia
 
 
 def functions_page(functions):
-    out = "# All the functions and symbols\n\n" + NOTE.format("src/help.cpp")
+    out = "# All the functions and symbols\n\n" + NOTE.format("src/document/help.cpp")
     out += "Write them with the keyboard, or click them in **Functions** or in the menu **Insert**. In the program, the same text appears when the mouse is over each button, and **Help** has a search.\n\n"
     names = groups(functions, lambda f: f[1])
     out += "\n".join(f"- [{n}](#{anchor(n)})" for n in names) + "\n"
@@ -205,7 +205,7 @@ def between(text, start, end, inside):
 
 def main():
     rows, functions = tables()
-    assert len(rows) > 80 and len(functions) > 100, "the texts of src/help.cpp were not found"
+    assert len(rows) > 80 and len(functions) > 100, "the texts of src/document/help.cpp were not found"
     pages = {"OPTIONS.md": options(rows), "FUNCTIONS.md": functions_page(functions), "EXAMPLES.md": examples_page()}
     branches, steps = road()
     pages["../readme.md"] = between((ROOT / "readme.md").read_text(encoding="utf-8"), "<!-- The road. docs/make.py writes it from docs/road.txt -->\n\n", "<!-- End of the road -->", road_section(branches, steps) + "\n")

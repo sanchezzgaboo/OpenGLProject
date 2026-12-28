@@ -1,6 +1,6 @@
 // Transmission lines against exact results.
 // cmake --build build --target tests_line
-#include "line.h"
+#include "physics/fields/line.h"
 
 #include <cmath>
 #include <cstdio>

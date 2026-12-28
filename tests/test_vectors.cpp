@@ -1,7 +1,7 @@
 // Tests of the vectors, the matrices and calculus with several variables.
 // With the name of a file it shows the results of its lines instead: "3d" starts a list in 3D, and an empty line a new one.
-#include "graph.h"
-#include "intersections.h"
+#include "document/graph.h"
+#include "drawing/intersections.h"
 
 #include <algorithm>
 #include <cmath>

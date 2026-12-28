@@ -1,7 +1,7 @@
 // Solid regions of the 3D graph, F(x, y, z) < 0: their volume and their centre against exact formulas and against the integrals that
 // the program calculates with another method. Then stems in 3D
-#include "graph.h"
-#include "region3d.h"
+#include "document/graph.h"
+#include "numeric/region3d.h"
 
 #include <chrono>
 #include <cmath>

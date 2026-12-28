@@ -1,7 +1,7 @@
 // Tables and the nearest formula. The certified values are of the Statistical Reference Datasets of NIST (nonlinear regression), which
 // are of public use. Then data made with a known formula and noise: the letters must come back within what the errors say
-#include "fit.h"
-#include "graph.h"
+#include "numeric/fit.h"
+#include "document/graph.h"
 
 #include <chrono>
 #include <cmath>

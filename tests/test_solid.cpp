@@ -1,7 +1,7 @@
 // Induced currents and heat in 3D, against measurements, against the elements in 2D and against formulas.
 // cmake --build build --target tests_solid
-#include "graph.h"
-#include "solid.h"
+#include "document/graph.h"
+#include "physics/solid/solid.h"
 
 #include <algorithm>
 #include <chrono>

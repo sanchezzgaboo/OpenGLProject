@@ -1,0 +1,614 @@
+#ifndef FEM_SOLVER_H
+#define FEM_SOLVER_H
+
+// The equations of a mesh for magnetic fields, electric fields and heat. fem.cpp uses it for results that do not change, or that
+// have one frequency, and fem_time.cpp for the ones that change with time
+#include "physics/fem/fem_parts.h"
+
+#include <limits>
+#include <map>
+#include <set>
+
+namespace fem {
+inline const double PI = 3.14159265358979323846, MU0 = 4e-7 * PI, EPS0 = 8.8541878128e-12;
+
+// The same curve in a table, because each step needs it a hundred thousand times
+struct Curve {
+    double nu = 1 / MU0, top = 0, step = 1;
+    std::vector<std::array<double, 2>> table;    // H and its slope
+    explicit Curve(const FemMaterial& m) {
+        nu = 1 / (MU0 * m.mu);
+        if (!(m.saturation > 0) || m.mu <= 1) return;
+        const int N = 1500;
+        top = 2.5 * m.saturation;
+        step = top / N;
+        table.resize(N + 1);
+        for (int i = 0; i <= N; i++) magnetize(m, i * step, table[i][0], table[i][1]);
+    }
+    void operator()(double b, double& h, double& slope) const {
+        if (table.empty()) { h = nu * b; slope = nu; return; }
+        if (b >= top) { slope = table.back()[1]; h = table.back()[0] + (b - top) * slope; return; }
+        const int i = std::min((int)(b / step), (int)table.size() - 2);
+        const double t = b / step - i, d = step;
+        const auto &p = table[i], &q = table[i + 1];
+        const double t2 = t * t, t3 = t2 * t;
+        h = (2 * t3 - 3 * t2 + 1) * p[0] + (t3 - 2 * t2 + t) * d * p[1] + (3 * t2 - 2 * t3) * q[0] + (t3 - t2) * d * q[1];
+        slope = ((6 * t2 - 6 * t) * (p[0] - q[0])) / d + (3 * t2 - 4 * t + 1) * p[1] + (3 * t2 - 2 * t) * q[1];
+    }
+};
+
+inline double re(double v) { return v; }
+inline double re(const Complex& v) { return v.real(); }
+
+// ---- One problem in one mesh. T: double, or complex for alternating fields
+template <class T> struct Solver {
+    const FemProblem& p;
+    const Mesh& mesh;
+    FemSolution& out;
+    const bool axial, magnetic, electric, heat;
+    const double omega;
+    std::vector<dvec2> points;                   // in metres
+    std::vector<Spot> spots;                     // 7 of each triangle
+    std::vector<double> size;                    // volume of each spot: depth or 2 pi r times its area
+    std::vector<int> number;                     // unknown of each point, or -1
+    std::vector<T> known;                        // value of the points that are not unknowns
+    std::vector<char> active;                    // triangles of the problem
+    int n = 0;
+    // Metals with an unknown voltage, or solid conductors: one unknown more
+    std::vector<int> extra;
+    Symmetric<T> matrix;
+    std::vector<std::array<int, 36>> positions;
+    std::vector<T> right;
+    std::vector<int> group;                      // of each point, the floating metal that has it
+    struct Harmonic { double weight; std::vector<double> b; };
+    std::vector<int> rimPoints;
+    std::vector<Harmonic> harmonics;
+    std::vector<double> dense;                   // the matrix that all of them give for the points of the rim
+    std::vector<Curve> curves;
+    bool saturates = false;
+    const FemSolution* before = nullptr;         // of another mesh, to start from it
+    // Steps in time: the derivative of each point is (rise x - past) / step
+    bool stepping = false;
+    double rise = 1, step = 1;
+    std::vector<double> past;
+    std::vector<double> voltages;                // of each solid conductor
+
+    Solver(const FemProblem& problem, const Mesh& m, FemSolution& o) : p(problem), mesh(m), out(o), axial(problem.axial), magnetic(problem.kind == FemProblem::Magnetic),
+        electric(problem.kind == FemProblem::Electric), heat(problem.kind == FemProblem::Heat), omega(magnetic ? 2 * PI * problem.frequency : 0) {}
+
+    const FemPart* part(int triangle) const { const int r = mesh.triangles[triangle].region; return r < 0 ? nullptr : &p.parts[r]; }
+    bool eddy(const FemPart* q) const { return (omega > 0 || (stepping && magnetic)) && q && q->solid && q->material.conductivity > 0; }
+
+    // Of the wires of a coil together: 1 / (mu0 mu), complex when they lose energy
+    static Complex reluctance(const FemPart& q) { return q.wound.mu == 1.0 ? Complex(1 / (MU0 * q.material.mu)) : 1.0 / (MU0 * q.wound.mu); }
+
+    // d/dx and d/dy of A, or of r A divided by r
+    dvec2 slope(const Spot& s, int i) const { return magnetic && axial ? dvec2(s.g[i].x + s.n[i] / s.p.x, s.g[i].y) : s.g[i]; }
+
+    void geometry() {
+        points.resize(mesh.points.size());
+        for (size_t i = 0; i < points.size(); i++) points[i] = mesh.points[i] * p.unit;
+        const int count = (int)mesh.triangles.size();
+        spots.resize((size_t)count * 7); size.resize((size_t)count * 7);
+        parallelFor((count + 511) / 512, [&](int block) {
+            for (int t = block * 512; t < std::min(count, (block + 1) * 512); t++) {
+                dvec2 c[6];
+                for (int i = 0; i < 6; i++) c[i] = points[mesh.triangles[t].v[i]];
+                for (int k = 0; k < 7; k++) {
+                    Spot& s = spots[(size_t)t * 7 + k] = spot(c, QUAD[k][0], QUAD[k][1], QUAD[k][2]);
+                    size[(size_t)t * 7 + k] = s.w * (axial ? 2 * PI * s.p.x : p.depth);
+                }
+            }
+        });
+        active.assign(count, 1);
+        if (heat) for (int t = 0; t < count; t++) active[t] = mesh.triangles[t].region >= 0;
+    }
+
+    void unknowns() {
+        const size_t count = points.size();
+        std::vector<char> used(count, 0);
+        known.assign(count, T(0));
+        group.assign(count, -1);
+        std::vector<char> fixed(count, 0);
+        extra.assign(p.parts.size(), -1);
+        for (size_t t = 0; t < mesh.triangles.size(); t++) if (active[t]) {
+            const FemPart* q = part((int)t);
+            for (const int v : mesh.triangles[t].v) {
+                used[v] = 1;
+                if (electric && q && q->metal) { if (q->floating) group[v] = mesh.triangles[t].region; else { fixed[v] = 1; known[v] = T(q->volts); } }
+                if (heat && q && q->fixed) { fixed[v] = 1; known[v] = T(q->temperature); }
+            }
+        }
+        if (magnetic && axial) for (const int v : mesh.axis) fixed[v] = 1;
+        number.assign(count, -1);
+        n = 0;
+        for (size_t r = 0; r < p.parts.size(); r++) {
+            if (electric && p.parts[r].metal && p.parts[r].floating && !mesh.empty[r]) extra[r] = n++;
+            // In a section, the current of a piece that is not connected is 0. Around the axis it is a closed ring
+            if (!stepping && eddy(&p.parts[r]) && !mesh.empty[r] && (p.parts[r].driven || !axial)) extra[r] = n++;
+        }
+        for (size_t i = 0; i < count; i++) if (used[i] && !fixed[i]) number[i] = group[i] >= 0 ? extra[group[i]] : n++;
+        out.unknowns = n;
+    }
+
+    // The space without end, see fem.h
+    void farAway() {
+        if (heat) return;
+        const double R = mesh.radius * p.unit;
+        const dvec2 center = mesh.center * p.unit;
+        std::vector<int> index(points.size(), -1);
+        for (const Mesh::Side& s : mesh.rim) for (const int v : {s.a, s.b, s.middle}) if (index[v] < 0) { index[v] = (int)rimPoints.size(); rimPoints.push_back(v); }
+        const int most = std::clamp((int)mesh.rim.size() * 2 / 3, 4, 40), count = axial ? most : 2 * most + 1;
+        const double inside = magnetic ? 1 / MU0 : EPS0;
+        harmonics.resize(count);
+        for (Harmonic& h : harmonics) h.b.assign(rimPoints.size(), 0);
+        static const double G[4][2] = {{0.0694318442029737, 0.1739274225687269}, {0.3300094782075719, 0.3260725774312731}, {0.6699905217924281, 0.3260725774312731}, {0.9305681557970263, 0.1739274225687269}};
+        for (const Mesh::Side& s : mesh.rim) for (const auto& [t, w] : G) {
+            const double shape[3] = {(1 - t) * (1 - 2 * t), t * (2 * t - 1), 4 * t * (1 - t)}, d[3] = {4 * t - 3, 4 * t - 1, 4 - 8 * t};
+            const int v[3] = {s.a, s.b, s.middle};
+            dvec2 q(0), along(0);
+            for (int i = 0; i < 3; i++) { q += points[v[i]] * shape[i]; along += points[v[i]] * d[i]; }
+            q -= center;
+            const double length = glm::length(along) * w;
+            std::vector<double> f(count);
+            if (!axial) {
+                const double a = std::atan2(q.y, q.x);
+                f[0] = 1;
+                for (int k = 1; k <= most; k++) { f[2 * k - 1] = std::cos(k * a); f[2 * k] = std::sin(k * a); }
+            } else {
+                // Legendre: P for the voltage and P1 for the potential of the magnetic field
+                const double c = std::clamp(q.y / R, -1.0, 1.0), sine = std::sqrt(1 - c * c);
+                double before = magnetic ? 0 : 1, now = magnetic ? sine : c;
+                if (magnetic) for (int k = 1; k <= most; k++) { f[k - 1] = now; const double next = ((2 * k + 1) * c * now - (k + 1) * before) / k; before = now; now = next; }
+                else { f[0] = 1; for (int k = 1; k < most; k++) { f[k] = now; const double next = ((2 * k + 1) * c * now - k * before) / (k + 1); before = now; now = next; } }
+            }
+            const double volume = length * (axial ? 2 * PI * (q.x + center.x) : p.depth);
+            for (int h = 0; h < count; h++) for (int i = 0; i < 3; i++) harmonics[h].b[index[v[i]]] += f[h] * shape[i] * volume;
+        }
+        for (int h = 0; h < count; h++) {
+            if (!axial) {
+                const int k = (h + 1) / 2;
+                // With k = 0 the field does not depend on the constant of A, so any value fixes it. For V it is the charge, which has to be 0
+                harmonics[h].weight = k ? k / R / (PI * R * p.depth) * inside : magnetic ? 1 / R / (2 * PI * R * p.depth) * inside : 0;
+            } else if (magnetic) { const int k = h + 1; harmonics[h].weight = inside * k / R / (2 * PI * R * R * 2 * k * (k + 1) / (2.0 * k + 1)); }
+            else harmonics[h].weight = inside * (h + 1) / R / (2 * PI * R * R * 2 / (2.0 * h + 1));
+        }
+    }
+
+    double alone(const dvec2& q) const {         // potential of the field that already existed
+        return magnetic ? axial ? p.outside.y * q.x / 2 : p.outside.x * q.y - p.outside.y * q.x : axial ? -p.outside.y * q.y : -glm::dot(p.outside, q);
+    }
+
+    void prepare() {
+        std::vector<std::pair<int, int>> places;
+        for (size_t t = 0; t < mesh.triangles.size(); t++) if (active[t]) {
+            const auto& v = mesh.triangles[t].v;
+            for (int i = 0; i < 6; i++) for (int j = 0; j <= i; j++) if (number[v[i]] >= 0 && number[v[j]] >= 0) places.push_back({number[v[i]], number[v[j]]});
+            const int r = mesh.triangles[t].region;
+            if (magnetic && r >= 0 && extra[r] >= 0) for (int i = 0; i < 6; i++) if (number[v[i]] >= 0) places.push_back({number[v[i]], extra[r]});
+        }
+        if (!harmonics.empty()) for (const int a : rimPoints) for (const int b : rimPoints) if (a >= b && number[a] >= 0 && number[b] >= 0) places.push_back({number[a], number[b]});
+        matrix.pattern(n, places);
+        positions.resize(mesh.triangles.size());
+        for (size_t t = 0; t < mesh.triangles.size(); t++) if (active[t]) {
+            const auto& v = mesh.triangles[t].v;
+            for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) positions[t][i * 6 + j] = number[v[i]] >= 0 && number[v[j]] >= 0 ? matrix.position(number[v[i]], number[v[j]]) : -1;
+        }
+        for (const FemPart& q : p.parts) { curves.emplace_back(q.material); saturates = saturates || (magnetic && omega == 0 && !curves.back().table.empty()); }
+    }
+
+    dvec2 gradient(int t, int k, const std::vector<T>& x) const {      // real part, see slope
+        const Spot& s = spots[(size_t)t * 7 + k];
+        dvec2 g(0);
+        for (int i = 0; i < 6; i++) g += slope(s, i) * re(x[mesh.triangles[t].v[i]]);
+        return g;
+    }
+
+    // Matrix and right side. x: the last values, for Newton. Then "right" is what is missing
+    void assemble(const std::vector<T>* x) {
+        const int count = (int)mesh.triangles.size();
+        struct Local { T k[36]; T f[6]; };
+        std::vector<Local> local(count);
+        parallelFor((count + 255) / 256, [&](int block) {
+            for (int t = block * 256; t < std::min(count, (block + 1) * 256); t++) {
+                Local& l = local[t];
+                std::fill(l.k, l.k + 36, T(0)); std::fill(l.f, l.f + 6, T(0));
+                if (!active[t]) continue;
+                const FemPart* q = part(t);
+                const int region = mesh.triangles[t].region;
+                const FemMaterial air, &m = q ? q->material : air;
+                const double area = q ? areas[region] : 1;
+                for (int k = 0; k < 7; k++) {
+                    const Spot& s = spots[(size_t)t * 7 + k];
+                    const double w = size[(size_t)t * 7 + k];
+                    dvec2 g[6];
+                    for (int i = 0; i < 6; i++) g[i] = slope(s, i);
+                    double c = heat ? m.heat : electric ? EPS0 * m.epsilon : q ? reluctance(*q).real() : 1 / MU0, bend = 0;
+                    dvec2 now(0);
+                    if (x) {
+                        now = gradient(t, k, *x);
+                        if (q && saturates && !curves[region].table.empty()) {
+                            const double b = std::max(glm::length(now), 1e-9);
+                            double h, grow;
+                            curves[region](b, h, grow);
+                            c = h / b;
+                            bend = (grow - c) / (b * b);
+                        }
+                    }
+                    for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) l.k[i * 6 + j] += T(w * (c * glm::dot(g[i], g[j]) + bend * glm::dot(now, g[i]) * glm::dot(now, g[j])));
+                    if constexpr (std::is_same_v<T, Complex>) if (magnetic && q) if (const double lag = reluctance(*q).imag(); lag != 0) for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) l.k[i * 6 + j] += Complex(0, w * lag * glm::dot(g[i], g[j]));
+                    if constexpr (std::is_same_v<T, Complex>) if (eddy(q)) for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) l.k[i * 6 + j] += Complex(0, w * omega * m.conductivity * s.n[i] * s.n[j]);
+                    const double keeps = !stepping ? 0 : heat ? m.capacity : eddy(q) ? m.conductivity : 0;       // what does not let it change at once
+                    if constexpr (std::is_same_v<T, double>) if (keeps > 0) {
+                        double change = 0;
+                        for (int i = 0; i < 6; i++) { const int v = mesh.triangles[t].v[i]; change += s.n[i] * ((x ? rise * (*x)[v] : 0) - past[v]) / step; }
+                        for (int i = 0; i < 6; i++) { l.f[i] -= w * keeps * change * s.n[i]; for (int j = 0; j < 6; j++) l.k[i * 6 + j] += w * keeps * rise / step * s.n[i] * s.n[j]; }
+                    }
+                    // What produces the field
+                    T source(0);
+                    if (magnetic && q && !eddy(q)) { if constexpr (std::is_same_v<T, Complex>) source = q->all(true) / area; else source = q->amperes / area; }
+                    if (heat && q) source = q->watts / volumes[region];
+                    const dvec2 magnet = magnetic && q ? m.remanence * c : dvec2(0);
+                    for (int i = 0; i < 6; i++) l.f[i] += T(w * (source * s.n[i] + (axial ? -1 : 1) * (magnet.x * g[i].y - magnet.y * g[i].x) - (x ? c * glm::dot(now, g[i]) : 0)));
+                }
+            }
+        });
+        matrix.clear();
+        right.assign(n, T(0));
+        for (int t = 0; t < count; t++) if (active[t]) {
+            const auto& v = mesh.triangles[t].v;
+            for (int i = 0; i < 6; i++) if (const int a = number[v[i]]; a >= 0) {
+                right[a] += local[t].f[i];
+                for (int j = 0; j < 6; j++) {
+                    const int b = number[v[j]];
+                    // Each pair is stored once, but two points of a floating metal are the same unknown
+                    if (b >= 0) { if (a >= b) matrix.add(positions[t][i * 6 + j], local[t].k[i * 6 + j]); }
+                    else if (!x) right[a] -= local[t].k[i * 6 + j] * known[v[j]];
+                }
+            }
+        }
+        if (!harmonics.empty()) edge(x);
+        if (heat) surfaces(x);
+        extras();
+    }
+
+    void edge(const std::vector<T>* x) {
+        const int m = (int)rimPoints.size();
+        if (dense.empty()) dense.assign((size_t)m * m, 0), std::for_each(harmonics.begin(), harmonics.end(), [&](const Harmonic& h) { if (h.weight) for (int i = 0; i < m; i++) { const double f = h.weight * h.b[i]; for (int j = 0; j < m; j++) dense[(size_t)i * m + j] += f * h.b[j]; } });
+        // The field that already existed grows with the distance, and only what the materials add vanishes. See the text of docs/FEM.md
+        std::vector<T> before(m, T(0));
+        const dvec2 center = mesh.center * p.unit;
+        if (p.outside != dvec2(0)) for (int i = 0; i < m; i++) {
+            const dvec2 q = points[rimPoints[i]] - center;
+            const double f = magnetic ? axial ? 3 * p.outside.y * q.x / 2 : 2 * (p.outside.x * q.y - p.outside.y * q.x) : axial ? -1.5 * p.outside.y * q.y : -2 * glm::dot(p.outside, q);
+            before[i] = T(f);
+        }
+        for (int i = 0; i < m; i++) if (const int a = number[rimPoints[i]]; a >= 0) {
+            T sum(0);
+            for (int j = 0; j < m; j++) {
+                const T k(dense[(size_t)i * m + j]);
+                const int b = number[rimPoints[j]];
+                sum += k * before[j];
+                if (x) sum -= k * (*x)[rimPoints[j]];
+                else if (b < 0) sum -= k * known[rimPoints[j]];
+                if (b >= 0 && a >= b) matrix.add(matrix.position(a, b), k);
+            }
+            right[a] += sum;
+        }
+        // All the current leaves through the circle
+        if (magnetic && !axial) {
+            T total(0);
+            for (size_t r = 0; r < p.parts.size(); r++) if (!mesh.empty[r]) { if constexpr (std::is_same_v<T, Complex>) total += p.parts[r].all(true); else total += p.parts[r].amperes; }
+            for (int i = 0; i < m; i++) if (const int a = number[rimPoints[i]]; a >= 0) right[a] -= T(total / (2 * PI * mesh.radius * p.unit) * harmonics[0].b[i]);
+        }
+    }
+
+    // Air that cools the borders
+    template <class F> void surface(F f) const {
+        static const double G[3][2] = {{0.1127016653792583, 5 / 18.0}, {0.5, 8 / 18.0}, {0.8872983346207417, 5 / 18.0}};
+        const auto one = [&](const Mesh::Side& s, int region) {
+            for (const auto& [t, w] : G) {
+                const double shape[3] = {(1 - t) * (1 - 2 * t), t * (2 * t - 1), 4 * t * (1 - t)}, d[3] = {4 * t - 3, 4 * t - 1, 4 - 8 * t};
+                const int v[3] = {s.a, s.b, s.middle};
+                dvec2 q(0), along(0);
+                for (int i = 0; i < 3; i++) { q += points[v[i]] * shape[i]; along += points[v[i]] * d[i]; }
+                f(v, shape, glm::length(along) * w * (axial ? 2 * PI * q.x : p.depth), region);
+            }
+        };
+        for (const Mesh::Border& b : mesh.borders) if (b.left < 0 || b.right < 0) one(b.side, std::max(b.left, b.right));
+        std::vector<int> owner(points.size(), -1);
+        for (const auto& t : mesh.triangles) for (int i = 3; i < 6; i++) owner[t.v[i]] = t.region;
+        for (const Mesh::Side& s : mesh.rim) if (owner[s.middle] >= 0) one(s, owner[s.middle]);
+    }
+    void surfaces(const std::vector<T>* x) {
+        surface([&](const int* v, const double* shape, double w, int) {
+            for (int i = 0; i < 3; i++) if (const int a = number[v[i]]; a >= 0) {
+                right[a] += T(p.exchange * p.air * w * shape[i]);
+                for (int j = 0; j < 3; j++) {
+                    const int b = number[v[j]];
+                    const double k = p.exchange * w * shape[i] * shape[j];
+                    if (x) right[a] -= T(k) * (*x)[v[j]]; else if (b < 0) right[a] -= T(k) * known[v[j]];
+                    if (b >= 0 && a >= b) matrix.add(matrix.position(a, b), T(k));
+                }
+            }
+        });
+    }
+
+    void extras() {
+        if (electric) for (size_t r = 0; r < p.parts.size(); r++) if (extra[r] >= 0) right[extra[r]] += T(p.parts[r].charge);
+        if constexpr (std::is_same_v<T, Complex>) {
+            // J = sigma (V - j w A), where V is the voltage for each metre, and the sum of J is the current
+            for (size_t r = 0; r < p.parts.size(); r++) if (magnetic && extra[r] >= 0) right[extra[r]] += p.parts[r].all(true) / Complex(0, omega);
+            for (size_t t = 0; t < mesh.triangles.size(); t++) {
+                const int r = mesh.triangles[t].region;
+                if (!magnetic || r < 0 || extra[r] < 0) continue;
+                const auto& v = mesh.triangles[t].v;
+                for (int k = 0; k < 7; k++) {
+                    const Spot& s = spots[t * 7 + k];
+                    const double w = s.w * p.parts[r].material.conductivity;        // without the depth: V is of all of it, or of the turn
+                    const double each = axial ? 1 / (2 * PI * s.p.x) : 1 / p.depth;
+                    matrix.add(matrix.position(extra[r], extra[r]), w * each / Complex(0, omega));
+                    for (int i = 0; i < 6; i++) if (number[v[i]] >= 0) matrix.add(matrix.position(number[v[i]], extra[r]), Complex(-w * s.n[i]));
+                }
+            }
+        }
+    }
+
+    std::vector<double> areas, volumes;
+    std::vector<T> x;                            // of each point
+
+    void spread(const std::vector<T>& solved) { x = known; for (size_t i = 0; i < x.size(); i++) if (number[i] >= 0) x[i] = solved[number[i]]; }
+
+    double energyDensity(const FemPart* q, int region, double b) const {     // of iron: the integral of H dB
+        if (!q) return b * b / (2 * MU0);
+        if (!saturates || curves[region].table.empty()) return b * b / (2 * MU0 * q->material.mu);
+        double sum = 0, h, g;
+        static const double G[5][2] = {{0.0469100770306680, 0.1184634425280945}, {0.2307653449471585, 0.2393143352496832}, {0.5, 0.2844444444444444}, {0.7692346550528415, 0.2393143352496832}, {0.9530899229693320, 0.1184634425280945}};
+        const int parts = 6;
+        for (int k = 0; k < parts; k++) for (const auto& [t, w] : G) { curves[region]((k + t) * b / parts, h, g); sum += h * w * b / parts; }
+        return sum;
+    }
+
+    bool run() {
+        geometry();
+        areas.assign(p.parts.size(), 0); volumes.assign(p.parts.size(), 0);
+        for (size_t t = 0; t < mesh.triangles.size(); t++) if (const int r = mesh.triangles[t].region; r >= 0) for (int k = 0; k < 7; k++) { areas[r] += spots[t * 7 + k].w; volumes[r] += size[t * 7 + k]; }
+        unknowns();
+        if (!n && !heat) { out.error = "There is nothing to calculate"; return false; }
+        farAway();
+        prepare();
+        std::vector<T> solved(n, T(0));
+        if (n) {
+            assemble(nullptr);
+            if (!matrix.factor()) { out.error = heat ? "Some piece cannot lose its heat" : "This problem has no single solution"; return false; }
+            solved = matrix.solve(right);
+        }
+        spread(solved);
+        if (saturates) newton(solved);
+        results(solved);
+        return true;
+    }
+
+    // Iron that saturates. The energy is a convex function of A, so there is only one solution, and going down always arrives.
+    // Each step of Newton goes until the energy stops going down in its direction
+    void newton(std::vector<T>& solved) {
+        const auto norm = [&] { double s = 0; for (const T& v : right) s += std::norm(v); return std::sqrt(s); };
+        std::vector<T> zero(n, T(0)), start = zero;
+        spread(zero); assemble(&x);
+        const double whole = norm();
+        if (before && before->value.size() == before->mesh->points.size()) {     // the solution of the last mesh
+            for (size_t i = 0; i < points.size(); i++) if (number[i] >= 0) {
+                Complex v; FemSolution::Field f; int region;
+                if (before->at(mesh.points[i], v, f, region)) start[number[i]] = T(v.real());
+            }
+        } else start = solved;
+        solved = start;
+        spread(solved); assemble(&x);
+        double wrong = norm();
+        for (out.steps = 0; out.steps < 80 && wrong > 1e-8 * whole; out.steps++) {
+            if (!matrix.factor()) break;
+            const std::vector<T> step = matrix.solve(right);
+            const auto slope = [&] { double s = 0; for (int i = 0; i < n; i++) s += re(step[i]) * re(right[i]); return s; };       // positive: the energy goes down
+            const double first = slope();
+            if (!(first > 0)) break;
+            std::vector<T> trial(n);
+            const auto go = [&](double part) { for (int i = 0; i < n; i++) trial[i] = solved[i] + step[i] * part; spread(trial); assemble(&x); return slope(); };
+            double part = 1, now = go(1);
+            if (now < -0.3 * first) {
+                double low = 0, high = 1, atLow = first, atHigh = now;
+                for (int k = 0; k < 30 && std::fabs(now) > 0.3 * first; k++) {
+                    part = std::clamp(low + (high - low) * atLow / (atLow - atHigh), low + 0.1 * (high - low), high - 0.1 * (high - low));
+                    now = go(part);
+                    if (now > 0) { low = part; atLow = now; } else { high = part; atHigh = now; }
+                }
+            }
+            solved = trial;
+            const double next = norm();
+            if (next < 1e-6 * whole && next > 0.5 * wrong) { wrong = next; break; }      // only rounding is left
+            wrong = next;
+        }
+        if (wrong > 1e-5 * whole) out.warning = "The iron saturates too much, and the result is not precise";
+    }
+
+    void results(const std::vector<T>& solved) {
+        const int count = (int)mesh.triangles.size();
+        out.value.assign(points.size(), 0);
+        for (size_t i = 0; i < points.size(); i++) out.value[i] = x[i];
+        if (heat) {                              // the air is not calculated
+            std::vector<char> used(points.size(), 0);
+            for (int t = 0; t < count; t++) if (active[t]) for (const int v : mesh.triangles[t].v) used[v] = 1;
+            for (size_t i = 0; i < points.size(); i++) if (!used[i]) out.value[i] = p.air;
+        }
+        out.flux = out.value;
+        if (magnetic && axial) for (size_t i = 0; i < points.size(); i++) out.flux[i] *= 2 * PI * points[i].x;
+
+        const auto fieldOf = [&](const Spot& s, int t) {
+            Complex gx(0), gy(0);
+            for (int i = 0; i < 6; i++) { const dvec2 g = magnetic && axial && s.p.x < 1e-12 * mesh.radius * p.unit ? dvec2(2 * s.g[i].x, s.g[i].y) : slope(s, i); const Complex v = x[mesh.triangles[t].v[i]]; gx += g.x * v; gy += g.y * v; }
+            if (magnetic) return axial ? FemSolution::Field{-gy, gx} : FemSolution::Field{gy, -gx};
+            const double k = heat ? part(t) ? part(t)->material.heat : 0 : 1;
+            return FemSolution::Field{-k * gx, -k * gy};
+        };
+        const auto strength = [&](const FemSolution::Field& f) { return std::sqrt(std::norm(f.x) + std::norm(f.y)); };
+
+        smoothField(out, points, spots, fieldOf);
+
+        // Energy, error, losses and flux
+        out.parts.assign(p.parts.size(), {});
+        out.wrong.assign(count, 0);
+        double all = 0, sumWrong = 0;
+        const double half = omega > 0 ? 0.5 : 1;
+        for (size_t r = 0; r < p.parts.size(); r++) { out.parts[r].area = areas[r]; out.parts[r].volume = volumes[r]; out.parts[r].coldest = 1e300; out.parts[r].hottest = -1e300; }
+        for (size_t r = 0; r < p.parts.size(); r++) if (magnetic) {
+            if (extra[r] >= 0) out.parts[r].volts = solved[extra[r]];
+            else if (stepping) out.parts[r].volts = voltages[r];
+            out.parts[r].amperes = p.parts[r].all(omega > 0);
+        }
+        std::vector<Complex> through(p.parts.size(), 0);
+        const auto change = [&](int v) -> Complex { if constexpr (std::is_same_v<T, double>) return stepping ? (rise * x[v] - past[v]) / step : 0; else return Complex(0, omega) * x[v]; };
+        if (stepping) { out.rate.resize(points.size()); for (size_t i = 0; i < points.size(); i++) out.rate[i] = change((int)i); }
+        for (int t = 0; t < count; t++) if (active[t]) {
+            const FemPart* q = part(t);
+            const int r = mesh.triangles[t].region;
+            FemSolution::Part none, &sum = q ? out.parts[r] : none;
+            const FemMaterial air, &m = q ? q->material : air;
+            if (magnetic && eddy(q)) {           // a current that changes inside of the triangle: it is larger than the skin depth
+                Complex mean(0);
+                double squares = 0, area = 0, volume = 0;
+                for (int k = 0; k < 7; k++) {
+                    const Spot& s = spots[(size_t)t * 7 + k];
+                    Complex a(0);
+                    for (int i = 0; i < 6; i++) a += s.n[i] * change(mesh.triangles[t].v[i]);
+                    const Complex j = m.conductivity * (sum.volts * (axial ? 1 / (2 * PI * s.p.x) : 1 / p.depth) - a);
+                    mean += j * s.w; squares += std::norm(j) * s.w; area += s.w; volume += size[(size_t)t * 7 + k];
+                }
+                const double e = 0.02 * MU0 * m.mu * area * std::max(squares / area - std::norm(mean / area), 0.0) * volume;
+                sumWrong += e; out.wrong[t] += e;
+            }
+            for (int k = 0; k < 7; k++) {
+                const Spot& s = spots[(size_t)t * 7 + k];
+                const double w = size[(size_t)t * 7 + k];
+                const FemSolution::Field f = fieldOf(s, t);
+                FemSolution::Field g{0, 0};
+                Complex a(0), da(0);
+                for (int i = 0; i < 6; i++) { const auto& e = out.field[out.smooth[(size_t)t * 6 + i]]; g.x += s.n[i] * e.x; g.y += s.n[i] * e.y; a += s.n[i] * Complex(x[mesh.triangles[t].v[i]]); if (omega > 0 || stepping) da += s.n[i] * change(mesh.triangles[t].v[i]); }
+                const double b = strength(f), c = heat ? 1 / m.heat : electric ? EPS0 * m.epsilon : q ? reluctance(*q).real() : 1 / MU0;
+                const double d = std::norm(f.x - g.x) + std::norm(f.y - g.y);
+                sumWrong += w * c * d; all += w * c * b * b;
+                // Near the axis there is little volume, but the field has to be good there too
+                out.wrong[t] += w * c * d * (axial ? std::max(1.0, 0.3 * mesh.radius * p.unit / s.p.x) : 1);
+                sum.highest = std::max(sum.highest, b); sum.mean += b * w;
+                if (magnetic) {
+                    if (m.remanence != dvec2(0)) out.energy += w * c * 0.5 * (std::norm(f.x - m.remanence.x) + std::norm(f.y - m.remanence.y));
+                    else {
+                        const double e = half * energyDensity(q, r, b);
+                        out.energy += w * e;
+                        if (q && saturates && !curves[r].table.empty()) { double h, grow; curves[r](b, h, grow); out.coenergy += w * (h * b - e); } else out.coenergy += w * e;
+                    }
+                    if (!q) continue;
+                    if (omega > 0 && m.lossK > 0) {                  // of the sheets or grains, that are not drawn one by one
+                        const double top = std::sqrt((std::norm(f.x) + std::norm(f.y) + std::abs(f.x * f.x + f.y * f.y)) / 2);
+                        const double heat = m.lossK * std::pow(p.frequency, m.lossF) * std::pow(top, m.lossB) * w;
+                        sum.core += heat; sum.lost += heat;
+                    }
+                    if (const double lag = reluctance(*q).imag(); omega > 0 && lag > 0) { const double heat = omega / 2 * lag * b * b * w; sum.near += heat; sum.lost += heat; }
+                    Complex j = q->all(omega > 0) / areas[r];
+                    if (eddy(q)) {
+                        j = m.conductivity * (sum.volts * (axial ? 1 / (2 * PI * s.p.x) : 1 / p.depth) - da);
+                        sum.lost += half * std::norm(j) / m.conductivity * w;
+                        through[r] += j * s.w;
+                    } else if (m.conductivity > 0) sum.lost += half * std::norm(j) / m.conductivity * w;
+                    sum.linkage += q->turns * a * w / areas[r];          // each turn has the same area
+                    sum.push += dvec2(-(j * std::conj(f.y)).real(), (j * std::conj(f.x)).real()) * (axial ? dvec2(-1, -1) : dvec2(1, 1)) * (half * w);
+                } else if (electric) out.energy += 0.5 * w * c * b * b;
+            }
+        }
+        for (size_t r = 0; r < p.parts.size(); r++) {
+            auto& q = out.parts[r];
+            if (q.volume > 0) q.mean /= q.volume;
+            if (eddy(&p.parts[r])) q.amperes = through[r];
+            out.lost += q.lost; out.core += q.core;
+        }
+        // And outside of the circle
+        if (p.outside == dvec2(0)) for (size_t h = 0; h < harmonics.size(); h++) if (h || axial || electric) {
+            Complex c(0);
+            for (size_t i = 0; i < rimPoints.size(); i++) c += harmonics[h].b[i] * Complex(x[rimPoints[i]]);
+            const double e = 0.5 * half * harmonics[h].weight * std::norm(c);
+            out.energy += e; out.coenergy += magnetic ? e : 0;
+        }
+        for (double& w : out.wrong) w /= std::max(all, 1e-300);
+        out.error2 = sumWrong / std::max(all, 1e-300);
+        for (const auto& f : out.field) out.highest = std::max(out.highest, strength(f));
+        if (axial) for (auto& q : out.parts) q.push.x = 0;
+        // For the places outside of the mesh
+        for (size_t h = 0; h < harmonics.size(); h++) {
+            const double R = mesh.radius * p.unit, k = axial ? magnetic ? h + 1 : h : (h + 1) / 2;
+            const double size = axial ? 2 * PI * R * R * (magnetic ? 2 * k * (k + 1) : 2) / (2 * k + 1) : (h ? PI : 2 * PI) * R * p.depth;
+            Complex c(0);
+            for (size_t i = 0; i < rimPoints.size(); i++) c += harmonics[h].b[i] * (Complex(x[rimPoints[i]]) - alone(points[rimPoints[i]] - mesh.center * p.unit));
+            out.far.push_back(c / size);
+        }
+        if (magnetic && !axial) { Complex total(0); for (size_t r = 0; r < p.parts.size(); r++) if (!mesh.empty[r]) total += p.parts[r].all(omega > 0); out.net = total; }
+        if (electric) charges();
+        if (heat) for (int t = 0; t < count; t++) if (const int r = mesh.triangles[t].region; r >= 0) for (const int v : mesh.triangles[t].v) { out.parts[r].coldest = std::min(out.parts[r].coldest, re(x[v])); out.parts[r].hottest = std::max(out.parts[r].hottest, re(x[v])); }
+        if (heat) { for (int r = 0; r < (int)p.parts.size(); r++) out.parts[r].mean = 0; for (int t = 0; t < count; t++) if (active[t]) for (int k = 0; k < 7; k++) { double v = 0; for (int i = 0; i < 6; i++) v += spots[(size_t)t * 7 + k].n[i] * re(x[mesh.triangles[t].v[i]]); const int r = mesh.triangles[t].region; out.parts[r].mean += v * size[(size_t)t * 7 + k] / volumes[r]; } }
+        else forces(fieldOf);
+        locate(out);
+    }
+
+    void charges() {                             // what is missing at the points of each metal
+        std::vector<double> q(points.size(), 0);
+        for (size_t t = 0; t < mesh.triangles.size(); t++) {
+            const FemPart* a = part((int)t);
+            if (a && a->metal) continue;
+            const double c = EPS0 * (a ? a->material.epsilon : 1);
+            for (int k = 0; k < 7; k++) {
+                const Spot& s = spots[t * 7 + k];
+                const dvec2 g = gradient((int)t, k, x);
+                for (int i = 0; i < 6; i++) q[mesh.triangles[t].v[i]] += c * size[t * 7 + k] * glm::dot(g, s.g[i]);
+            }
+        }
+        std::vector<int> owner(points.size(), -1);
+        for (size_t t = 0; t < mesh.triangles.size(); t++) if (const FemPart* a = part((int)t); a && a->metal) for (const int v : mesh.triangles[t].v) owner[v] = mesh.triangles[t].region;
+        for (size_t i = 0; i < points.size(); i++) if (owner[i] >= 0) out.parts[owner[i]].charge += q[i];
+    }
+
+    // The tension of the field in the layer of air around each body, which is the same as moving it a little (Coulomb, 1983)
+    template <class F> void forces(const F& fieldOf) {
+        const int parts = (int)p.parts.size();
+        std::vector<int> root(parts);
+        std::iota(root.begin(), root.end(), 0);
+        const std::function<int(int)> find = [&](int a) { return root[a] == a ? a : root[a] = find(root[a]); };
+        std::vector<int> owner(points.size(), -1);
+        // A piece of air between two others is only air: it does not join them
+        std::vector<char> nothing(parts);
+        for (int r = 0; r < parts; r++) { const FemPart& q = p.parts[r]; nothing[r] = !q.solid && !q.driven && !q.metal && !q.floating && q.amperes == 0 && (electric ? q.material.epsilon == 1 && q.charge == 0 : q.material.mu == 1 && q.material.saturation == 0 && q.material.remanence == dvec2(0)); }
+        const auto air = [&](int region) { return region < 0 || nothing[region]; };
+        for (const auto& t : mesh.triangles) if (!air(t.region)) for (const int v : t.v) { if (owner[v] >= 0 && find(owner[v]) != find(t.region)) root[find(owner[v])] = find(t.region); owner[v] = t.region; }
+        for (int r = 0; r < parts; r++) { out.parts[r].body = find(r); }
+        for (int r = 0; r < parts; r++) for (int s = 0; s < r; s++) if (!mesh.empty[r] && !mesh.empty[s] && find(r) == find(s)) out.parts[r].alone = out.parts[s].alone = false;
+        std::vector<dvec2> force(parts, dvec2(0));
+        std::vector<double> torque(parts, 0);
+        const double c = (electric ? EPS0 : 1 / MU0) * (omega > 0 ? 0.5 : 1);
+        for (size_t t = 0; t < mesh.triangles.size(); t++) if (air(mesh.triangles[t].region)) {
+            std::set<int> bodies;
+            for (const int v : mesh.triangles[t].v) if (owner[v] >= 0) bodies.insert(find(owner[v]));
+            for (const int body : bodies) for (int k = 0; k < 7; k++) {
+                const Spot& s = spots[t * 7 + k];
+                dvec2 g(0);
+                double inside = 0;
+                for (int i = 0; i < 6; i++) if (const int o = owner[mesh.triangles[t].v[i]]; o >= 0 && find(o) == body) { g += s.g[i]; inside += s.n[i]; }
+                const FemSolution::Field f = fieldOf(s, (int)t);
+                const double xx = std::norm(f.x), yy = std::norm(f.y), xy = (f.x * std::conj(f.y)).real(), half = 0.5 * (xx + yy), w = size[t * 7 + k] * c;
+                const dvec2 one = -w * dvec2((xx - half) * g.x + xy * g.y, xy * g.x + (yy - half) * g.y);
+                force[body] += one;
+                torque[body] += s.p.x * one.y - s.p.y * one.x;
+            }
+        }
+        for (int r = 0; r < parts; r++) if (!nothing[r]) { out.parts[r].force = axial ? dvec2(0, force[find(r)].y) : force[find(r)]; out.parts[r].torque = axial ? 0 : torque[find(r)]; }
+    }
+};
+
+} // namespace fem
+
+#endif // FEM_SOLVER_H

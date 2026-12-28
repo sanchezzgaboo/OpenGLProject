@@ -1,9 +1,9 @@
 // Transformers and inductors: against measured cores, against other programs and against formulas.
 // cmake --build build --target tests_design
-#include "design.h"
-#include "fem.h"
-#include "graph.h"
-#include "solid.h"
+#include "physics/solid/design.h"
+#include "physics/fem/fem.h"
+#include "document/graph.h"
+#include "physics/solid/solid.h"
 
 #include <algorithm>
 #include <chrono>

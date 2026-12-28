@@ -1,8 +1,8 @@
 // The magnetic field of wires, against the formulas of books and against an integral with many points.
 // cmake --build build --target tests_magnetic
-#include "background.h"
-#include "graph.h"
-#include "magnetic.h"
+#include "base/background.h"
+#include "document/graph.h"
+#include "physics/fields/magnetic.h"
 
 #include <chrono>
 #include <cmath>

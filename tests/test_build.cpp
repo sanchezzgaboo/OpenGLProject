@@ -1,7 +1,7 @@
 // The parts that are built with their sizes, and the magnetic field in 3D, against formulas, against the wires and against the elements in 2D.
 // cmake --build build --target tests_build
-#include "graph.h"
-#include "solid.h"
+#include "document/graph.h"
+#include "physics/solid/solid.h"
 
 #include <chrono>
 #include <cmath>

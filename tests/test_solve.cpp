@@ -1,7 +1,7 @@
 // solve: the answers of equations, systems and inequalities. Each answer is put back in its equation, with random letters,
 // and the number of answers and their values are compared with the ones that are known
-#include "answers.h"
-#include "graph.h"
+#include "algebra/answers.h"
+#include "document/graph.h"
 
 #include <algorithm>
 #include <chrono>

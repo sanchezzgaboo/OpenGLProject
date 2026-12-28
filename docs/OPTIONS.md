@@ -1,6 +1,6 @@
 # All the options of the simulations
 
-<!-- Written by docs/make.py. Do not change it here: change src/help.cpp and run it again -->
+<!-- Written by docs/make.py. Do not change it here: change src/document/help.cpp and run it again -->
 
 The program shows the same texts: leave the mouse for a moment over the name of a row. The buttons and the boxes of each row have their own text too.
 

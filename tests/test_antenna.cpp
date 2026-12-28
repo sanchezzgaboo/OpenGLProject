@@ -1,6 +1,6 @@
 // Antennas of thin wires, against the values of books and the conservation of the energy.
 // cmake --build build --target tests_antenna
-#include "antenna.h"
+#include "physics/fields/antenna.h"
 
 #include <chrono>
 #include <cmath>

@@ -1,6 +1,6 @@
 // dsolve: each answer is put back in its equation, and it is also compared with the equation solved in small steps of time
-#include "graph.h"
-#include "answers.h"
+#include "document/graph.h"
+#include "algebra/answers.h"
 
 #include <chrono>
 #include <cmath>

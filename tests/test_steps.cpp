@@ -1,9 +1,9 @@
 // steps: the derivative of each line of an integral, with the integrals that are still open, must be the function.
 // It is calculated with numbers at many places, and each integral must be done with the rules
-#include "answers.h"
-#include "facts.h"
-#include "graph.h"
-#include "steps.h"
+#include "algebra/answers.h"
+#include "algebra/facts.h"
+#include "document/graph.h"
+#include "algebra/steps.h"
 
 #include <chrono>
 #include <cmath>

@@ -1,5 +1,5 @@
 // Waves of one frequency compared with exact solutions: a wire, cylinders of metal and glass (series of Bessel functions), and the power
-#include "fem.h"
+#include "physics/fem/fem.h"
 
 #include <algorithm>
 #include <chrono>

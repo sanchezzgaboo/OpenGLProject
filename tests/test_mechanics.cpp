@@ -1,6 +1,6 @@
 // The movement from a Lagrangian or a Hamiltonian, against exact solutions and against the same movement written in another way.
 // cmake --build build --target tests_mechanics
-#include "graph.h"
+#include "document/graph.h"
 
 #include <chrono>
 #include <cmath>

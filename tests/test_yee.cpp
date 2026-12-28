@@ -1,8 +1,8 @@
 // Waves in 3D against exact results. Arguments: which ones, to run them at the same time
-#include "background.h"
-#include "antenna.h"
-#include "solid.h"
-#include "yee.h"
+#include "base/background.h"
+#include "physics/fields/antenna.h"
+#include "physics/solid/solid.h"
+#include "physics/fields/yee.h"
 
 #include <chrono>
 #include <algorithm>

@@ -1,6 +1,6 @@
 # All the functions and symbols
 
-<!-- Written by docs/make.py. Do not change it here: change src/help.cpp and run it again -->
+<!-- Written by docs/make.py. Do not change it here: change src/document/help.cpp and run it again -->
 
 Write them with the keyboard, or click them in **Functions** or in the menu **Insert**. In the program, the same text appears when the mouse is over each button, and **Help** has a search.
 

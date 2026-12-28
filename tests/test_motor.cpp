@@ -1,8 +1,8 @@
 // The hybrid stepper motor: its teeth, its magnetic network and its movement, against exact formulas, against the finite elements of a
 // complete section, and against what the maker measured.
 // cmake --build build --target tests_motor. "tests_motor table" writes src/tooth_table.h
-#include "graph.h"
-#include "../src/tooth_table.h"
+#include "document/graph.h"
+#include "physics/motor/tooth_table.h"
 
 #include <algorithm>
 #include <chrono>
