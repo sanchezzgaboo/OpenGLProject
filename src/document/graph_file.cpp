@@ -35,6 +35,7 @@ void Graph::write(std::ostream& file, Written what) const {
     if (cutPart) file << " cutpart=" << cutPart;
     if (cutLog) file << " cutlog=1";
     if (what == Everything && !view.empty()) file << " view=" << view;
+    if (what != Lines) { std::istringstream all(figure.text()); for (std::string word; all >> word;) file << " figure." << word; }
     file << '\n';
     file.precision(17);
     const auto text = [&](const char* name, std::string value) {
@@ -110,6 +111,7 @@ bool Graph::read(std::istream& file) {
     if (!file) return false;
     notes = text;
     view.clear();
+    figure = ::figure::Options{};
     magnetic = line.rfind("Magnetic", 0) == 0;
     antenna = line.rfind("Antenna", 0) == 0;
     materials = line.rfind("Materials", 0) == 0;
@@ -130,6 +132,7 @@ bool Graph::read(std::istream& file) {
         std::istringstream in(line);
         for (std::string word; in >> word;) if (const size_t equal = word.find('='); equal != std::string::npos) {
             if (word.rfind("view=", 0) == 0) view = word.substr(5);
+            else if (word.rfind("figure.", 0) == 0) figure.set(word.substr(7, equal - 7), word.substr(equal + 1));
             else if (word.rfind("cutpart=", 0) == 0) cutPart = std::clamp(std::atoi(word.c_str() + 8), 0, 3);
             else if (word.rfind("cutlog=", 0) == 0) cutLog = word[7] == '1';
             else if (motor) mot.set(word.substr(0, equal), word.substr(equal + 1));

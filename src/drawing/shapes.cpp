@@ -32,11 +32,14 @@ std::vector<glm::dvec3> Shape::run(const double* const* values, size_t count, do
 // ---------------------------------------------------------------- Curves
 
 std::vector<Path> followShape(const Shape& shape, const Sight& sight, bool sketch) {
+    const auto run = [&](const std::vector<double>& t) { const double* values[] = {t.data()}; return shape.run(values, t.size()); };
+    return followPoints(run, shape.parameters[0].from(sight.reach), shape.parameters[0].to(sight.reach), sight, sketch);
+}
+
+std::vector<Path> followPoints(const Pointer& calculate, double low, double high, const Sight& sight, bool sketch) {
     struct Sample { double t; glm::dvec3 p; bool open; };           // open: the piece after it can need more points
-    const double low = shape.parameters[0].from(sight.reach), high = shape.parameters[0].to(sight.reach);
     const int first = sketch ? 200 : 1024, levels = sketch ? 0 : 24;
     const size_t most = 150000;
-    const auto calculate = [&](const std::vector<double>& t) { const double* values[] = {t.data()}; return shape.run(values, t.size()); };
     std::vector<double> t(first + 1);
     for (int i = 0; i <= first; i++) t[i] = i == first ? high : low + (high - low) * i / first;
     std::vector<glm::dvec3> p = calculate(t);

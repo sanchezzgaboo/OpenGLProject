@@ -588,24 +588,8 @@ void UI::drawSimulation() {
 
 void UI::colorBar(const Simulation& s) {
     if (!(simHigh_ > 0)) return;
-    ImDrawList* list = ImGui::GetBackgroundDrawList();
-    const Theme& t = theme_;
-    const float margin = 16 * scale_, line = ImGui::GetTextLineHeight(), pad = 8 * scale_, height = 12 * scale_;
-    const float width = std::min(220 * scale_, area_.width * 0.5f);
-    const ImVec2 a = {area_.x + area_.width - margin - width, bottomEdge() - margin - line - height - 4 * scale_};
-    list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + width + pad, a.y + height + line + 4 * scale_ + pad}, color(t.panel, 0.85f), 6 * scale_);
     std::string title = s.series[simShown_].name;
     if (title.empty()) title = "Value";
     if (s.request.dimensions == 2 && simHeight_ != 1) title += "   (height: " + shortText(simHeight_) + " " + title + ")";
-    list->AddText({a.x, a.y - line - 4 * scale_}, color(t.text), title.c_str());
-    for (int i = 0; i < 32; i++) {
-        const auto at = [&](int k) { return color(simColor(k / 32.0)); };
-        list->AddRectFilledMultiColor({a.x + width * i / 32, a.y}, {a.x + width * (i + 1) / 32, a.y + height}, at(i), at(i + 1), at(i + 1), at(i));
-    }
-    const std::string low = shortText(simSigned_ ? -simHigh_ : 0), middle = shortText(simSigned_ ? 0 : simHigh_ / 2), high = shortText(simHigh_);
-    const float y = a.y + height + 3 * scale_;
-    const auto wide = [](const std::string& x) { return ImGui::CalcTextSize(x.c_str()).x; };
-    list->AddText({a.x, y}, color(t.text, 0.8f), low.c_str());
-    list->AddText({a.x + (width - wide(middle)) / 2, y}, color(t.text, 0.8f), middle.c_str());
-    list->AddText({a.x + width - wide(high), y}, color(t.text, 0.8f), high.c_str());
+    legend(bottomEdge() - 16 * scale_, {title, "", simSigned_ ? -simHigh_ : 0, simHigh_, [](double v) { return shortText(v); }, [this](double part) { return simColor(part); }});
 }

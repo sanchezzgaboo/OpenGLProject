@@ -11,7 +11,7 @@ static const double PI = 3.14159265358979323846;
 static std::string text(const char* format, double v) { char t[60]; std::snprintf(t, sizeof t, format, v); return t; }
 
 // The phase as a color, all with the same light
-static glm::vec3 phaseColor(double angle) {
+glm::vec3 phaseColor(double angle) {
     const auto part = [&](double turn) { return (float)(0.62 + 0.33 * std::cos(angle - turn * 2 * PI / 3)); };
     return {part(0), part(1), part(2)};
 }

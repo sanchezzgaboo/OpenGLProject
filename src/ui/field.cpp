@@ -305,28 +305,8 @@ void UI::measureRow(const Expression& e, float width) {
 void UI::fieldLabels() {
     const auto picture = solver_.now();
     if (!picture) return;
-    ImDrawList* list = ImGui::GetBackgroundDrawList();
-    const Theme& t = theme_;
-    const float margin = 16 * scale_, line = ImGui::GetTextLineHeight();
-    const float width = std::min(220 * scale_, area_.width * 0.5f), height = 12 * scale_;
-    const ImVec2 a = {area_.x + area_.width - margin - width, bottomEdge() - margin - line - height - 4 * scale_};
     const JobPtr job = solver_.job();
-    if (scale3D_.high > 0) {
-        const float pad = 8 * scale_;
-        list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + width + pad, a.y + height + line + 4 * scale_ + pad}, color(t.panel, 0.85f), 6 * scale_);
-        list->AddText({a.x, a.y - line - 4 * scale_}, color(t.text), job && job->seconds() > 0.4 ? "Calculating..." : "Magnetic field |B|");
-        const auto text = [](double b) { return teslas(b, 3); };
-        for (int i = 0; i < 32; i++) {
-            const ImU32 c = color(strengthColor(i / 32.0)), d = color(strengthColor((i + 1) / 32.0));
-            list->AddRectFilledMultiColor({a.x + width * i / 32, a.y}, {a.x + width * (i + 1) / 32, a.y + height}, c, d, d, c);
-        }
-        const std::string low = text(scale3D_.low), high = text(scale3D_.high), middle = text(std::sqrt(scale3D_.low * scale3D_.high));
-        const float y = a.y + height + 3 * scale_;
-        const auto wide = [](const std::string& s) { return ImGui::CalcTextSize(s.c_str()).x; };
-        list->AddText({a.x, y}, color(t.text, 0.8f), low.c_str());
-        if (width > wide(low) + wide(middle) + wide(high) + 40 * scale_) list->AddText({a.x + (width - wide(middle)) / 2, y}, color(t.text, 0.8f), middle.c_str());
-        list->AddText({a.x + width - wide(high), y}, color(t.text, 0.8f), high.c_str());
-    }
+    if (scale3D_.high > 0) legend(bottomEdge() - 16 * scale_, {"Magnetic field |B|", "T", scale3D_.low, scale3D_.high, [](double b) { return teslas(b, 3); }, strengthColor, true}, job && job->seconds() > 0.4);
     // The point of the plane under the mouse
     const ImGuiIO& io = ImGui::GetIO();
     const FieldOptions& o = picture->options;

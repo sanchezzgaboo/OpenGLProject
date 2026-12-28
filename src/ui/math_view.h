@@ -22,11 +22,6 @@ struct MathView {
     // Place of the cursor for a click, relative to the same position
     static MathCursor hit(MathField& field, ImVec2 point);
     static float cursorX(const MathCursor& cursor);
-
-private:
-    void measure(MathBlock& block, float size) const;
-    void place(MathBlock& block, float x, float y) const;
-    void paint(ImDrawList* list, const MathBlock& block, ImVec2 origin, float alpha) const;
 };
 
 #endif // MATH_VIEW_H

@@ -126,6 +126,7 @@ bool UI::saveTo(std::string path) {
     settled_ = document_;
     modified_ = false;
     addRecent(path);
+    if (graph.figure.follow && !graph.figure.file.empty()) exportFigure(false);
     return true;
 }
 
@@ -191,7 +192,8 @@ void UI::carryOut() {
 void UI::runDialog(void* window) {
     const Dialog d = dialog_;
     if (d == Dialog::None) return;
-    if (d == Dialog::Open) {
+    if (d == Dialog::Figure) saveFigureAs(window);
+    else if (d == Dialog::Open) {
         if (const std::string path = files::askOpen(window); !path.empty()) open(path);
     } else {
         const Document& now = document();
@@ -308,7 +310,9 @@ void UI::shortcuts() {
     else if (pressed(ImGuiMod_Ctrl | ImGuiKey_S)) save(false);
     else if (pressed(ImGuiMod_Ctrl | ImGuiKey_Comma)) settingsOpen = !settingsOpen;
     else if (pressed(ImGuiMod_Ctrl | ImGuiKey_M)) { settings.mesh = !settings.mesh; saveSettings_ = true; }
-    else if (pressed(ImGuiMod_Ctrl | ImGuiKey_P)) { settings.performance = !settings.performance; saveSettings_ = true; }
+    else if (pressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P)) { settings.performance = !settings.performance; saveSettings_ = true; }
+    else if (pressed(ImGuiMod_Ctrl | ImGuiKey_P)) figureOpen = !figureOpen;
+    else if (pressed(ImGuiMod_Ctrl | ImGuiKey_E)) exportFigure(false);
     else if (pressed(ImGuiKey_F1)) helpOpen = !helpOpen;
 }
 
@@ -352,6 +356,11 @@ void UI::menus() {
         if (ImGui::MenuItem("Save", "Ctrl+S")) save(false);
         if (ImGui::MenuItem("Save as...", "Ctrl+Shift+S")) save(true);
         tooltip("Another file with all of this: the lines, the view, the options and the notes");
+        ImGui::Separator();
+        if (ImGui::MenuItem("Figure for a document...", "Ctrl+P", figureOpen)) figureOpen = !figureOpen;
+        tooltip("The graph as it will be in an article or a report, with the letters of LaTeX. It is saved as PDF, LaTeX, PGFPlots, SVG or PNG");
+        if (ImGui::MenuItem("Save the figure again", "Ctrl+E", false, !graph.figure.file.empty())) exportFigure(false);
+        tooltip(figurePath().empty() ? "First choose its file, in the window of above" : figurePath().c_str());
         ImGui::Separator();
         if (ImGui::MenuItem("Exit")) start(Todo::Quit);
         ImGui::EndMenu();
@@ -401,7 +410,7 @@ void UI::menus() {
             option("Graph of the cuts", settings.showCuts, "Values along the lines that you draw over a field");
             option("Graph in time", settings.showTime, "Values of the parts while time passes: temperatures, currents or voltages");
             option("Circuit of a transformer", settings.showCircuit, "Its resistances, inductances and losses, with a drawing. It appears when there is a core with coils");
-            option("Performance", settings.performance, "How long each part of the drawing takes", "Ctrl+P");
+            option("Performance", settings.performance, "How long each part of the drawing takes", "Ctrl+Shift+P");
             option("Scale of colors", settings.showLegend, "What value each color of a field has");
             option("Buttons of the view", settings.showButtons, "The ones at the right side: zoom, start, settings and notes");
             option("About this graph", settings.showNotes, "What the graph shows and how to check it, when its file has notes. All the examples have them");
@@ -615,8 +624,15 @@ void UI::helpWindow() {
         {"Lines of the list", {
             {"Click its icon", "Show or hide it"}, {"Hold its icon, or right click it", "Color, opacity, width, dashes"}, {"Drag its icon", "Move it to another place"},
             {"Click a limit of a slider", "Change its limits and its step"}, {"C = rgb(86, 101, 179)", "A color. Also hsv, okhsv, oklab, oklch"}, {"C = hsv(40 x, 1, 1)", "A color that changes with x"}}},
+        {"Figures for a document", {
+            {"Ctrl + P", "The graph as it will be on paper. Change its size, axes, names, lines and notes at the right"}, {"PDF", "Lines and letters without pixels. In LaTeX: \\includegraphics{name.pdf}, without a width, so it keeps its size"},
+            {"PDF and LaTeX texts", "The lines in a PDF, and a .tex that writes the texts with the font of your document. In LaTeX: \\input{name.tex}"},
+            {"PGFPlots code", "To change it by hand. In LaTeX: \\usepackage{pgfplots} and \\input{name.tex}. LaTeX draws it again each time, so it is slower than a PDF"},
+            {"Copy LaTeX", "What you paste in the document: the figure with its caption and its label"}, {"Ctrl + E", "Write the same file again after a change"},
+            {"Save it each time", "Then Ctrl + S writes the graph and its figure, and LaTeX finds the new one"}, {"Two graphs, one under the other", "In the page Lines, give the number 2 to Graph"},
+            {"$v_C$ (V)", "A formula in a name goes between $"}}},
         {"Mouse and keyboard", {{"Drag", "Move in 2D, turn in 3D"}, {"Shift + drag an axis", "Change the scale of that axis"}, {"Shift + drag", "Change both scales"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}, {"Click a curve", "Select it, to see its points of interest"}, {"Click a point", "Keep its coordinates"},
-            {"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + P", "Speed, and use of the computer"}, {"Ctrl + N, O, S", "New, open and save"}, {"Ctrl + M", "Show the mesh of the calculation"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}}},
+            {"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + P", "The figure for a document"}, {"Ctrl + E", "Save that figure again"}, {"Ctrl + Shift + P", "Speed, and use of the computer"}, {"Ctrl + N, O, S", "New, open and save"}, {"Ctrl + M", "Show the mesh of the calculation"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}}},
     };
     static const char* const ABOUT = "About";
     // All the functions and the options, as in their tooltips
@@ -625,7 +641,7 @@ void UI::helpWindow() {
         Rows functions;
         for (const FunctionHelp& h : functionHelps()) functions.push_back({h.example, h.text});
         all.push_back({"Every function", functions});
-        for (const auto& [panel, name] : {std::pair<const char*, const char*>{"Materials", "Options: Materials"}, {"Smoke film", "Options: Films of smoke"}, {"Wires", "Options: Wires"}, {"Antennas", "Options: Antennas"}, {"Equations", "Options: Equations"}, {"Quantum", "Options: Quantum"}, {"Lines", "Options: Lines"}, {"Motor", "Options: Motor"}}) {
+        for (const auto& [panel, name] : {std::pair<const char*, const char*>{"Materials", "Options: Materials"}, {"Smoke film", "Options: Films of smoke"}, {"Wires", "Options: Wires"}, {"Antennas", "Options: Antennas"}, {"Equations", "Options: Equations"}, {"Quantum", "Options: Quantum"}, {"Lines", "Options: Lines"}, {"Motor", "Options: Motor"}, {"Figure", "Options: Figures"}}) {
             Rows rows;
             for (const RowHelp& h : rowHelps()) if (!std::strcmp(h.panel, panel)) rows.push_back({h.row, h.text});
             all.push_back({name, rows});

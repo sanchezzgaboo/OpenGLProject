@@ -809,24 +809,14 @@ void UI::gasLabels() {
     if (!g.view || !g.view->a) return;
     const char* const titles[] = {"", g.view->heats ? "Temperature" : "Hotter than the air outside", "Speed", "Whirls", "Pressure over the one outside", "Change of the density"}, * const units[] = {"", " \xC2\xB0""C", "m/s", " 1/s", "Pa", " 1/m"};
     const int show = g.view->show;
-    if (show != GasView::Dye && settings.showLegend) {
-        const float margin = 16 * scale_, line = ImGui::GetTextLineHeight(), pad = 8 * scale_, height = 12 * scale_, w = std::min(220 * scale_, area_.width * 0.5f);
-        const ImVec2 a = {area_.x + area_.width - margin - w, bottomEdge() - 16 * scale_ - line - height - 4 * scale_};
-        list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + w + pad, a.y + height + line + 4 * scale_ + pad}, color(theme_.panel, 0.85f), 6 * scale_);
-        list->AddText({a.x, a.y - line - 4 * scale_}, color(theme_.text), titles[show]);
+    if (show != GasView::Dye) {
         float coldest;
         { std::lock_guard<std::mutex> lock(g.shared->mutex); coldest = g.shared->coldest; }
         const bool two = gasSigned(show) && !(show == GasView::Swirls && o.space) && !(show == GasView::Heat && coldest < 0.04f * g.view->most);
-        for (int i = 0; i < 32; i++) {
-            const auto at = [&](int k) { const double x = k / 32.0; return color(gasColor(show, gasSigned(show) && !two ? 0.5 + 0.5 * x : show == GasView::Shocks ? 1 - std::exp(-3.2 * x) : x)); };
-            list->AddRectFilledMultiColor({a.x + w * i / 32, a.y}, {a.x + w * (i + 1) / 32, a.y + height}, at(i), at(i + 1), at(i + 1), at(i));
-        }
+        const auto ink = [show, two](double x) { return gasColor(show, gasSigned(show) && !two ? 0.5 + 0.5 * x : show == GasView::Shocks ? 1 - std::exp(-3.2 * x) : x); };
         const auto value = [&](double v) { return show == GasView::Speed || show == GasView::Pressure ? withUnit(v, units[show], 3) : text("%.4g", v) + units[show]; };
         const double middle = show == GasView::Heat && g.view->heats ? g.view->kelvin - 273.15 : 0;
-        const std::string low = value(middle + (two ? -g.view->most : 0)), high = value(middle + g.view->most);
-        const float y = a.y + height + 3 * scale_;
-        list->AddText({a.x, y}, color(theme_.text, 0.8f), low.c_str());
-        list->AddText({a.x + w - ImGui::CalcTextSize(high.c_str()).x, y}, color(theme_.text, 0.8f), high.c_str());
+        legend(bottomEdge() - 16 * scale_, {titles[show], units[show][0] == ' ' ? units[show] + 1 : units[show], middle + (two ? -g.view->most : 0), middle + g.view->most, value, ink});
     }
     // The values under the mouse
     const ImGuiIO& io = ImGui::GetIO();

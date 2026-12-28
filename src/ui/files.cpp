@@ -106,17 +106,20 @@ std::vector<Topic> readExamples(const std::string& folder) {
 }
 
 #ifdef _WIN32
-static std::string ask(void* window, bool save, const std::string& name) {
+static std::string ask(void* window, bool save, const std::string& name, const std::string& extension = EXTENSION, const std::string& kind = "Graphs") {
     wchar_t path[4096] = L"";
     const std::wstring first = fs::u8path(name).wstring();
     if (first.size() < 4000) std::copy(first.begin(), first.end(), path);
     OPENFILENAMEW o = {};
     o.lStructSize = sizeof o;
     o.hwndOwner = window ? glfwGetWin32Window((GLFWwindow*)window) : nullptr;
-    o.lpstrFilter = L"Graphs (*.graph)\0*.graph\0All the files\0*.*\0";
+    std::string filter = kind + " (*" + extension + ")";
+    filter += '\0'; filter += "*" + extension; filter += '\0'; filter += "All the files"; filter += '\0'; filter += "*.*"; filter += '\0';
+    const std::wstring filters(filter.begin(), filter.end()), ending(extension.begin() + 1, extension.end());      // both only have ASCII
+    o.lpstrFilter = filters.c_str();
     o.lpstrFile = path;
     o.nMaxFile = 4096;
-    o.lpstrDefExt = L"graph";
+    o.lpstrDefExt = ending.c_str();
     o.lpstrTitle = save ? L"Save as" : L"Open";
     o.Flags = OFN_NOCHANGEDIR | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     return (save ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o)) ? fs::path(path).u8string() : "";
@@ -129,17 +132,17 @@ static std::string quoted(const std::string& s) {
     return out + "'";
 }
 // The window of GNOME, or the one of KDE
-static std::string ask(void*, bool save, const std::string& name) {
+static std::string ask(void*, bool save, const std::string& name, const std::string& extension = EXTENSION, const std::string& kind = "Graphs") {
     const std::string first = quoted(name.empty() ? "." : name);
-    for (const std::string& command : {std::string("zenity --file-selection --file-filter='Graphs | *.graph' ") + (save ? "--save --confirm-overwrite --filename=" + first : "") + " 2>/dev/null",
-                                       std::string("kdialog ") + (save ? "--getsavefilename " : "--getopenfilename ") + first + " '*.graph' 2>/dev/null"}) {
+    for (const std::string& command : {std::string("zenity --file-selection --file-filter='" + kind + " | *" + extension + "' ") + (save ? "--save --confirm-overwrite --filename=" + first : "") + " 2>/dev/null",
+                                       std::string("kdialog ") + (save ? "--getsavefilename " : "--getopenfilename ") + first + " '*" + extension + "' 2>/dev/null"}) {
         FILE* pipe = popen(command.c_str(), "r");
         if (!pipe) continue;
         std::string path;
         for (int c; (c = std::fgetc(pipe)) != EOF;) if (c != '\n') path += (char)c;
         const int status = pclose(pipe);
         if (status >> 8 == 127) continue;                        // it is not installed
-        if (save && !path.empty() && fs::u8path(path).extension().empty()) path += EXTENSION;
+        if (save && !path.empty() && fs::u8path(path).extension().empty()) path += extension;
         return path;
     }
     return "";
@@ -148,6 +151,6 @@ void showFolder(const std::string& path) { if (std::system(("xdg-open " + quoted
 #endif
 
 std::string askOpen(void* window) { return ask(window, false, ""); }
-std::string askSave(void* window, const std::string& name) { return ask(window, true, name); }
+std::string askSave(void* window, const std::string& name, const std::string& extension, const std::string& kind) { return ask(window, true, name, extension, kind); }
 
 } // namespace files

@@ -727,7 +727,9 @@ void UI::materialLabels() {
     materialGraph();
     const auto value = [&](double v, int digits) { return bends ? o.vibrates ? text("%.2g", v) : withUnit(v, o.show == 1 ? "m" : "Pa", digits) : f.kind == FemProblem::Heat && o.show == 0 ? degrees(v) : withUnit(v, units[f.kind][o.show], digits); };
     const auto job = materials_.job();
-    if (o.show < 2 || (bends && (o.show == 3 || o.vibrates))) legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.8 ? "Calculating..." : title, painting_->both, value(painting_->low, 3), value((painting_->low + painting_->high) / 2, 3), value(painting_->high, 3));
+    if (o.show < 2 || (bends && (o.show == 3 || o.vibrates))) 
+        legend(bottomEdge() - 16 * scale_, {title, bends ? o.vibrates ? "" : o.show == 1 ? "m" : "Pa" : f.kind == FemProblem::Heat && o.show == 0 ? "\xC2\xB0""C" : units[f.kind][o.show], painting_->low, painting_->high, [&](double v) { return value(v, 3); },
+               painting_->both ? signedColor : strengthColor}, job && job->seconds() > 0.8);
 
     const ImGuiIO& io = ImGui::GetIO();
     if (io.WantCaptureMouse || dragging_ || drawingCut_ || movingPoint_ || io.MousePos.x < area_.x || io.MousePos.y < area_.y) return;
@@ -760,21 +762,26 @@ void UI::materialLabels() {
 // Lines against time, with the place of the moment that is seen
 float UI::timeHeight() const { return std::clamp((bottomEdge() - area_.y) * 0.4f, 110 * scale_, 180 * scale_); }
 
-void UI::materialGraph() {
+// Currents, forces, temperatures... of all the calculated moments. Without curves when there is nothing
+UI::TimeGraph UI::timeGraph() const {
+    TimeGraph out;
+    if (!graph.materials) return out;
     const MaterialOptions& o = graph.mat;
     const auto film = smoky() && gas_.film && gas_.film->info.heats && gas_.film->count() > 1 ? gas_.film : nullptr;
     const auto p = o.space || film ? nullptr : materialNow_;
     const auto solid = o.space && !film ? solidNow_ : nullptr;
-    if (!settings.showTime || !o.plot || !(film ? true : solid ? solid->movie && solid->movie->frames.size() > 1 : p && p->bending ? p->bending->times.size() > 1 : p && !o.bends() && p->movie && p->solution && p->movie->frames.size() > 1)) return;
+    if (!o.plot || !(film ? true : solid ? solid->movie && solid->movie->frames.size() > 1 : p && p->bending ? p->bending->times.size() > 1 : p && !o.bends() && p->movie && p->solution && p->movie->frames.size() > 1)) return out;
     const MaterialRequest& request = film ? gas_.request : solid ? solid->solution->request : p->request;
     const auto bent = !film && !solid ? p->bending : nullptr;
     const bool heat = film || request.options.study == FemProblem::Heat || request.options.study == FemProblem::Air;
-    const double seconds = film ? film->info.span : solid ? solid->movie->seconds : bent ? bent->seconds : p->movie->seconds;
-    struct Curve { std::string name; glm::vec3 ink; std::vector<double> t, v; };
-    std::vector<Curve> curves;
+    out.any = true;
+    out.heat = heat;
+    out.seconds = film ? film->info.span : solid ? solid->movie->seconds : bent ? bent->seconds : p->movie->seconds;
+    using Curve = TimeGraph::Curve;
+    std::vector<Curve>& curves = out.curves;
     const auto inkOf = [&](size_t part) { for (const Expression& e : graph.expressions) if (e.id == request.pieces[part].id) return colorOf(e, theme_); return theme_.text; };
     const char* unit = bent ? o.plot >= 3 ? "J" : "m" : heat ? "" : o.plot == 1 ? "A" : o.plot == 2 ? "V" : o.plot == 3 ? "J" : "N";
-    const std::string title = bent ? o.plot >= 3 ? "Energy" : o.plot == 2 ? "Moved upwards" : "Moved to the right" : heat ? "Mean temperature" : o.plot == 1 ? "Current" : o.plot == 2 ? "Voltage" : o.plot == 3 ? "Energy" : "Force";
+    out.title = bent ? o.plot >= 3 ? "Energy" : o.plot == 2 ? "Moved upwards" : "Moved to the right" : heat ? "Mean temperature" : o.plot == 1 ? "Current" : o.plot == 2 ? "Voltage" : o.plot == 3 ? "Energy" : "Force";
     std::string per;
     const auto collect = [&](const auto& m, const std::string& name, const glm::vec3& ink, const auto& value) { Curve c{name, ink, {}, {}}; for (const auto& q : m.frames) { c.t.push_back(q->time); c.v.push_back(value(*q)); } curves.push_back(std::move(c)); };
     if (film) {
@@ -829,10 +836,22 @@ void UI::materialGraph() {
         } else if (o.plot == 3) frames("", theme_.palette[settings.accent], [](const FemFrame& q) { return q.energy; });
         else for (size_t i = 0; i < f.parts.size(); i++) if (!m.base->mesh->empty[i] && (f.parts[i].material.mu != 1 || f.parts[i].material.remanence != glm::dvec2(0))) frames("", inkOf(i), [i](const FemFrame& q) { return glm::length(q.parts[i].force); });
     }
-    const std::string units = std::string(unit) + ((o.plot >= 2 || bent) && !heat ? per : "");
+    out.unit = heat ? "\xC2\xB0""C" : std::string(unit) + (o.plot >= 2 || bent ? per : "");
+    out.faster = film && film->info.faster > 1 ? film->info.faster : 1;
+    return out;
+}
+
+void UI::materialGraph() {
+    if (!settings.showTime) return;
+    const TimeGraph all = timeGraph();
+    if (!all.any) return;
+    using Curve = TimeGraph::Curve;
+    const std::vector<Curve>& curves = all.curves;
+    const bool heat = all.heat;
+    const double seconds = all.seconds;
     const float margin = 16 * scale_, pad = 8 * scale_, line = ImGui::GetTextLineHeight();
     const Theme& t = theme_;
-    if (!beginFloating("###time", title, settings.showTime, {area_.x + margin, bottomEdge() - margin}, {std::min(520 * scale_, std::max(area_.width - 290 * scale_, 200 * scale_)), timeHeight()})) { ImGui::End(); return; }
+    if (!beginFloating("###time", all.title, settings.showTime, {area_.x + margin, bottomEdge() - margin}, {std::min(520 * scale_, std::max(area_.width - 290 * scale_, 200 * scale_)), timeHeight()})) { ImGui::End(); return; }
     const ImVec2 a = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail(), b = {a.x + room.x, a.y + room.y};
     if (room.x < 160 * scale_ || room.y < 60 * scale_) { ImGui::End(); return; }
     ImDrawList* list = ImGui::GetWindowDrawList();
@@ -841,7 +860,7 @@ void UI::materialGraph() {
     for (const Curve& c : curves) for (const double v : c.v) if (std::isfinite(v)) { low = std::min(low, v); high = std::max(high, v); }
     if (curves.empty()) { list->AddText({a.x + pad, a.y + pad * 0.6f}, color(t.text), "Nothing here has one"); ImGui::End(); return; }
     if (!(high > low)) { high = low + 1; }
-    const auto name = [&](double v) { return heat ? degrees(v) : withUnit(v, units.c_str(), 3); };
+    const auto name = [&](double v) { return heat ? degrees(v) : withUnit(v, all.unit.c_str(), 3); };
     const std::string top = name(high), bottom = name(low);
     const float wide = std::max(ImGui::CalcTextSize(top.c_str()).x, ImGui::CalcTextSize(bottom.c_str()).x);
     const ImVec2 c = {a.x + 2 * pad + wide, a.y + pad + line + 4 * scale_}, d = {b.x - pad, b.y - pad - line};
@@ -851,7 +870,7 @@ void UI::materialGraph() {
     const auto y = [&](double v) { return d.y - (float)((v - low) / (high - low)) * (d.y - c.y); };
     if (low < 0 && high > 0) list->AddLine({c.x, y(0)}, {d.x, y(0)}, color(t.text, 0.25f), scale_);
     list->AddLine({c.x, d.y}, {d.x, d.y}, color(t.text, 0.25f), scale_);
-    const std::string end = withUnit(seconds, "s", 3) + (film && film->info.faster > 1 ? ", and " + lasting(seconds * film->info.faster) + " of the solids" : "");
+    const std::string end = withUnit(seconds, "s", 3) + (all.faster > 1 ? ", and " + lasting(seconds * all.faster) + " of the solids" : "");
     list->AddText({c.x, d.y + 3 * scale_}, color(t.dimText), "0");
     list->AddText({d.x - ImGui::CalcTextSize(end.c_str()).x, d.y + 3 * scale_}, color(t.dimText), end.c_str());
     const float now = x(simTime_);

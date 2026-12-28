@@ -919,7 +919,9 @@ void UI::solidLabels() {
     materialGraph();
     // Without anything colder than the air outside, half of the colors would never be seen
     const double middle = (solidScale_.low + solidScale_.high) / 2, least = p->movie ? p->movie->least(what) : s.least(what), from = solidScale_.colors == GasView::Heat && least > middle - 0.04 * (solidScale_.high - middle) ? middle : solidScale_.low;
-    legend(bottomEdge() - 16 * scale_, job && job->seconds() > 0.5 ? "Calculating..." : title, false, written(from, 3), written((from + solidScale_.high) / 2, 3), written(solidScale_.high, 3), solidScale_.colors, from == middle ? 0.5 : 0);
+    const char* const unit = what == SolidSolution::Age ? "s" : what == SolidSolution::Heat ? "\xC2\xB0""C" : what == SolidSolution::Pressure ? "Pa" : s.air ? "m/s" : s.wave ? "V/m" : what == SolidSolution::Current ? "A/m\xC2\xB2" : "T";
+    legend(bottomEdge() - 16 * scale_, {title, unit, from, solidScale_.high, [&](double v) { return written(v, 3); }, [colors = solidScale_.colors, start = from == middle ? 0.5 : 0.0](double part) { return colors < 0 ? strengthColor(part) : gasColor(colors, start + (1 - start) * part); }},
+           job && job->seconds() > 0.5);
     const ImGuiIO& io = ImGui::GetIO();
     glm::dvec3 place;
     if (!graph.mat.look.slice || io.WantCaptureMouse || dragging_ || drawingCut_ || io.MousePos.x < area_.x || !onPlane(graph.mat.look, place)) return;

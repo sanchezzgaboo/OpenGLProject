@@ -3,6 +3,7 @@
 
 #include "language/tape.h"
 
+#include <functional>
 #include <glm/glm.hpp>
 
 // Points, curves and surfaces that are written with their coordinates, such as (cos(t), sin(t)), r = 1 + cos(theta)
@@ -44,6 +45,9 @@ struct Sight { glm::dvec3 low, high, pixel; double reach; };
 // Points of a curve, with more of them where it turns. It is cut where it jumps or has no value.
 // sketch: only some points, for a function that takes long
 std::vector<Path> followShape(const Shape& shape, const Sight& sight, bool sketch = false);
+// The same for any function that gives the points at some values of its parameter, which goes from low to high
+using Pointer = std::function<std::vector<glm::dvec3>(const std::vector<double>&)>;
+std::vector<Path> followPoints(const Pointer& run, double low, double high, const Sight& sight, bool sketch = false);
 // The part of the lines that is inside of a box
 std::vector<Path> clipPaths(const std::vector<Path>& paths, glm::dvec3 low, glm::dvec3 high);
 

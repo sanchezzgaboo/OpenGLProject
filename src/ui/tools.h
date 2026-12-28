@@ -23,6 +23,8 @@ void rowName(const char* panel, const char* name);
 
 // Blue for negative values, red for positive ones, and gray in the middle. In ui_simulation.cpp
 glm::vec3 signedColor(double part);
+// Of a wave, by its angle in radians. In quantum.cpp
+glm::vec3 phaseColor(double angle);
 // Such as 12.6 mV, with a prefix for its size
 std::string withUnit(double v, const char* unit, int digits);
 

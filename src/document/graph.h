@@ -3,6 +3,7 @@
 
 #include "numeric/optimize.h"
 #include "document/settings.h"
+#include "figure/figure.h"
 #include "drawing/shapes.h"
 #include "physics/equations/simulation.h"
 #include "algebra/symbolic.h"
@@ -226,6 +227,7 @@ public:
     bool load(const std::string& path);
     bool read(std::istream& file);
     std::string notes;                   // the lines that start with # in the file, after the first one
+    figure::Options figure;              // how it is drawn in a document. See figure/figure.h
     std::string view;                    // part of the graph that was visible. The interface writes it and reads it
     static void setProperty(Expression& e, const std::string& name, const std::string& value);   // the ones of the file
 

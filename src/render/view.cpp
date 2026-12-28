@@ -42,5 +42,7 @@ glm::mat4 View3D::matrix(const Viewport& v, float fieldOfView) const {
     // In a narrow window the angle grows, so the cube always fits
     const float fov = 2 * std::atan(std::tan(glm::radians(fieldOfView * 0.5f)) / std::min(aspect, 1.0f));
     const glm::mat4 turn = upright ? glm::mat4(glm::vec4(1, 0, 0, 0), glm::vec4(0, 0, 1, 0), glm::vec4(0, -1, 0, 0), glm::vec4(0, 0, 0, 1)) : glm::mat4(1);
-    return glm::perspective(fov, aspect, 0.5f, 40.0f) * glm::lookAt(turnedEye(*this), glm::vec3(0), glm::vec3(0, 0, 1)) * turn * glm::translate(glm::scale(glm::mat4(1), glm::vec3((float)nearer)), glm::vec3(-center / range));
+    const float by = (float)enlarge;
+    const glm::mat4 place = glm::scale(glm::mat4(1), glm::vec3(by, by, 1)) * glm::translate(glm::mat4(1), glm::vec3(glm::vec2(shift), 0));      // of what is already on the image
+    return place * glm::perspective(fov, aspect, 0.5f, 40.0f) * glm::lookAt(turnedEye(*this), glm::vec3(0), glm::vec3(0, 0, 1)) * turn * glm::translate(glm::scale(glm::mat4(1), glm::vec3((float)nearer)), glm::vec3(-center / range));
 }

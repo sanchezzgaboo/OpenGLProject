@@ -56,7 +56,8 @@ static void setTitleBar(GLFWwindow* window, bool dark) {
 struct App {
     GLFWwindow* window = nullptr;
     UI ui;
-    Renderer renderer;
+    Renderer renderer, paper;                    // paper: for the figures, so the image of the window stays
+    bool paperReady = false;
     double lastTime = 0;
     bool capturing = false, saying = false;      // saying: all that the windows say is also written as text
     static constexpr int QUERIES = 4;
@@ -97,14 +98,7 @@ struct App {
         if (saying) ImGui::LogToTTY(0);
         ui.frame(seconds);
         if (saying) ImGui::LogFinish();
-        renderer.field = ui.fieldPicture();
-        renderer.fieldScale = ui.fieldScale();
-        renderer.sheet = ui.sheet();
-        renderer.block = ui.block();
-        renderer.model = ui.model();
-        renderer.painting = ui.painting();
-        renderer.gas = ui.gas();
-        renderer.paintingTurn = ui.paintingTurn();
+        connect(renderer);
         ImGui::Render();
 
         // Window units to pixels: they are different on some screens
@@ -121,14 +115,34 @@ struct App {
             view.unitsPerPixel /= ratio;
             ui.shaderError = renderer.draw(ui.graph, view, v, height, dpi, ui.settings);
         }
+        if (const UI::Picture* p = ui.pictureWanted()) {
+            std::string error;
+            if (!paperReady) paperReady = paper.create(error);
+            connect(paper);
+            const auto image = !paperReady ? nullptr : ui.graph.is3D ? paper.picture(ui.graph, p->space, p->width, p->height, p->scale, p->settings) : paper.picture(ui.graph, p->flat, p->width, p->height, p->scale, p->settings);
+            if (image) ui.takePicture(p->key, image);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        }
         glViewport(0, 0, width, height);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         if (measure) { glQueryCounter(queries_[2 * slot + 1], GL_TIMESTAMP); frames_++; }
         ui.frameDone((glfwGetTime() - now) * 1000, graphics_, renderer.pending() || working());
     }
 
+    // What the simulations have
+    void connect(Renderer& r) const {
+        r.field = ui.fieldPicture();
+        r.fieldScale = ui.fieldScale();
+        r.sheet = ui.sheet();
+        r.block = ui.block();
+        r.model = ui.model();
+        r.painting = ui.painting();
+        r.gas = ui.gas();
+        r.paintingTurn = ui.paintingTurn();
+    }
+
     // Long calculations continue in other threads
-    bool working() const { return ui.graph.loading() || ui.searching() || !renderer.jobs().empty(); }
+    bool working() const { return ui.graph.loading() || ui.searching() || !renderer.jobs().empty() || ui.figureBusy(); }
     void drawAll() {
         // The end of a calculation can start another one in the next frame
         const double start = glfwGetTime();
@@ -153,6 +167,17 @@ struct App {
         return file.good();
     }
 };
+
+static void finish(App& app) {
+    Background::finish();
+    app.renderer.destroy();
+    if (app.paperReady) app.paper.destroy();
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+    glfwDestroyWindow(app.window);
+    glfwTerminate();
+}
 
 // Times on this computer, in milliseconds: grapher --bench [--3d] "z = x y" ...
 static void benchmark(App& app) {
@@ -319,12 +344,13 @@ int main(int count, char** given) {
     std::string capturePath;
     bool bench = false;
     std::string example, file;
+    std::vector<std::string> figures;
     std::string input, layoutFile;
     std::vector<std::string> texts;
     std::vector<std::pair<int, std::string>> styles;
     std::vector<std::pair<std::string, std::string>> simulation;   // options of the equations in time
     std::vector<std::pair<std::string, std::string>> field;    // options of the magnetic field
-    std::vector<std::pair<std::string, std::string>> antenna, materials, quantum, wave, motor;
+    std::vector<std::pair<std::string, std::string>> antenna, materials, quantum, wave, motor, look;
     int width = 1280, height = 800;
     double unitsPerPixel = 0, unitsPerPixelY = 0;
     glm::dvec2 center(NAN);
@@ -359,6 +385,8 @@ int main(int count, char** given) {
         else if (!std::strcmp(argv[i], "--notes")) notes = true;      // the window About this graph, that is not in the other captures
         else if (!std::strcmp(argv[i], "--text")) words = true;      // also writes what the windows say
         else if (!std::strcmp(argv[i], "--film")) app.ui.calculateNow = true;      // of the smoke, before the capture
+        else if (!std::strcmp(argv[i], "--fig") && i + 2 < argc) { look.push_back({argv[i + 1], argv[i + 2]}); i += 2; }      // an option of the figure, with the name that it has in the file
+        else if (!std::strcmp(argv[i], "--figure") && i + 1 < argc) figures.push_back(argv[++i]);      // writes it: file.pdf, .svg, .png, .tex, or .pgf.tex with the code of PGFPlots
         else if (!std::strcmp(argv[i], "--no-menu")) app.ui.menuOpen = false;
         else if (!std::strcmp(argv[i], "--help")) app.ui.helpOpen = true;
         else if (!std::strcmp(argv[i], "--style") && i + 1 < argc) styles.push_back({(int)texts.size() - 1, argv[++i]});    // of the expression before it: name=value
@@ -368,7 +396,7 @@ int main(int count, char** given) {
         else texts.push_back(argv[i]);
     }
 
-    app.capturing = bench || !capturePath.empty();
+    app.capturing = bench || !capturePath.empty() || !figures.empty();
     if (app.capturing) app.ui.settings.showNotes = notes;
     const std::string settingsPath = app.capturing ? "" : files::dataPath("settings.txt");
     if (!settingsPath.empty()) app.ui.settings.load(settingsPath);
@@ -451,18 +479,27 @@ int main(int count, char** given) {
     for (const auto& [name, value] : motor) app.ui.graph.mot.set(name, value);
     for (const auto& [name, value] : quantum) app.ui.graph.quant.set(name, value);
     for (const auto& [name, value] : antenna) app.ui.graph.ant.set(name, value);
+    for (const auto& [name, value] : look) app.ui.graph.figure.set(name, value);
 
     if (bench) {
         if (std::isfinite(center.x)) app.ui.view2D.center = center;
         if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = {unitsPerPixel, unitsPerPixelY}; app.ui.view3D.range = unitsPerPixel; }
         benchmark(app);
-    } else if (!capturePath.empty()) {
+    } else if (app.capturing) {
         app.draw();
         if (std::isfinite(center.x)) app.ui.view2D.center = center;
         if (unitsPerPixel > 0) { app.ui.view2D.unitsPerPixel = {unitsPerPixel, unitsPerPixelY}; app.ui.view3D.range = unitsPerPixel; }
         const double start = glfwGetTime();
         app.drawAll();
         if (!input.empty()) play(app, input);
+        for (const std::string& path : figures) {
+            const std::string kind = std::filesystem::u8path(path).extension().string();
+            const bool code = path.size() > 8 && path.substr(path.size() - 8) == ".pgf.tex";
+            app.ui.askFigure(path, kind == ".svg" ? figure::Options::Svg : kind == ".png" ? figure::Options::Png : code ? figure::Options::Code : kind == ".tex" ? figure::Options::Texts : figure::Options::Pdf);
+            app.drawAll();
+            std::cout << app.ui.figureNote() << std::endl;
+        }
+        if (capturePath.empty()) { finish(app); return 0; }
         glFinish();
         const double first = glfwGetTime();
         for (int i = 0; i < 20; i++) { app.draw(); glFinish(); }
@@ -519,12 +556,6 @@ int main(int count, char** given) {
         saveSession();
     }
 
-    Background::finish();
-    app.renderer.destroy();
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplGlfw_Shutdown();
-    ImGui::DestroyContext();
-    glfwDestroyWindow(app.window);
-    glfwTerminate();
+    finish(app);
     return result;
 }

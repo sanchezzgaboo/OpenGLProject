@@ -63,7 +63,7 @@ void Renderer::drawPainting(const View2D& view, const Viewport& v, float scale, 
 
 void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v, float scale, const Settings& settings) {
     const Theme t = currentTheme(settings);
-    begin(v, t.background());
+    begin(v, paper_ ? *paper_ : t.background());
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -95,6 +95,7 @@ void Renderer::draw2D(const Graph& graph, const View2D& view, const Viewport& v,
     if (graph.motor) return;                         // all its drawing is of the interface
     if (painting) drawPainting(view, v, scale, settings, t);
     if (gas && gas->c[2] == 1) drawGas(view, v);
+    if (paper_) return;                              // the curves of a figure are lines, and not pixels
     glBindVertexArray(quadVao_);
 
     for (const Expression& item : graph.expressions) {

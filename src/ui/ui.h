@@ -7,6 +7,7 @@
 #include "ui/math_view.h"
 #include "ui/monitor.h"
 #include "document/points.h"
+#include "figure/collect.h"
 #include "render/renderer.h"
 #include "physics/solid/design.h"
 #include "physics/solid/solid.h"
@@ -85,12 +86,56 @@ public:
     void runDialog(void* window);         // between two frames, because it waits for the user
     bool quitting() const { return quitting_; }
     std::string title() const;            // name of the file, with * after a change
+    // The figure for a document, in figure_window.cpp
+    bool figureOpen = false;
+    void askFigure(const std::string& path, int kind = -1);          // writes it when everything is calculated. kind: see figure::Options::Output
+    bool figureBusy() const;              // it does not show the last changes yet
+    const std::string& figureNote() const { return figureNote_; }    // what happened with the last file
+    struct Picture { std::string key; View2D flat; View3D space; int width = 0, height = 0; float scale = 1; Settings settings; };
+    const Picture* pictureWanted() const { return picture_ && !pictureTaken_ ? &*picture_ : nullptr; }      // the part that is not lines: the renderer draws it
+    void takePicture(const std::string& key, const std::shared_ptr<const figure::Image>& image) { if (picture_ && picture_->key == key) pictureTaken_ = image; }
     void openSession(const std::string& session, const std::string& list);
     void saveSession(const std::string& session, const std::string& list);
     bool takeFilesRequest() { const bool request = filesChanged_; filesChanged_ = false; return request; }
 
 private:
-    // Performance, in ui_performance.cpp
+    // The figure: its data are in figure_data.cpp
+    struct FigureSource { std::string id, name; };
+    struct FigureRequest { figure::Request data; figure::Options options; double scale; std::string content; const std::string& key() const { return content; } };
+    struct FigureResult { std::string key; figure::Data data; figure::Drawing drawing; figure::Image preview; };
+    static void makeFigure(const FigureRequest& request, const std::function<void(FigureResult)>& send);
+    Newest<FigureRequest, FigureResult> figures_{makeFigure};
+    std::string figureState_, figureNext_, figureMade_, figureKey_;  // what is being drawn, what will be drawn, and what is already on the paper
+    double figureChanged_ = 0, figureStarted_ = 0, figureSaved_ = -100, figureScale_ = 2;       // scale: pixels of the preview for each point
+    std::optional<figure::Data> figureBase_;
+    std::optional<FigureRequest> figureWanted_;
+    std::optional<Picture> picture_;
+    std::shared_ptr<const figure::Image> pictureTaken_;
+    struct { std::string path; int kind = 0; bool started = false; } figureAsked_;
+    std::string figureNote_, figureLine_;  // the message, and the line whose options are open
+    bool figureFailed_ = false, figureFresh_ = false, figurePlacing_ = false, grabbedTip_ = false;
+    int figureTab_ = 0, figureGoTo_ = -1, figureNoteAt_ = -1, grabbedNote_ = -1;
+    unsigned int figureTexture_ = 0;
+    Settings paperSettings() const;
+    std::vector<FigureSource> figureSources() const;
+    figure::Data figureData(const std::string& source);
+    using FigureLine = std::function<figure::Series&(const std::string&, const std::string&, glm::vec3, int)>;      // adds one: key, name, color and panel
+    void simulationFigure(figure::Data& d, const FigureLine& line) const;
+    void quantumFigure(figure::Data& d, const FigureLine& line) const;
+    void smithFigure(figure::Data& d, const LinePicture& p, const FigureLine& line) const;
+    std::string figureState() const;
+    void figureStep();
+    void figureWindow();
+    void figurePreview(ImVec2 size);
+    void figureFiles(float width);
+    void figureOptions(float width);
+    static const char* figureEnding(int kind);
+    std::string writeFigure(const std::string& path, int kind) const;
+    std::string figurePath() const;
+    std::string figureLatex() const;
+    void exportFigure(bool as);
+    void saveFigureAs(void* window);
+    // Performance, in performance.cpp
     static constexpr double TEST_SECONDS = 4;
     struct Frame { double time, milliseconds, graphics; };
     struct Test { bool running = false, moved = false; int slider = 0, step = 0, skip = 0; std::string text; double start = 0, asked = 0, last = 0; std::vector<double> frames, curves; } test_;
@@ -173,7 +218,7 @@ private:
     } sweep_;
     struct Edge { char text[300] = {}; bool active = false; };
     std::map<std::pair<int, std::string>, Edge> edges_;   // what is written in the boxes of the field, 0, and of the wires
-    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; QuantumOptions quant; LineOptions tl; MotorOptions mot; int cutPart = 0; bool cutLog = false; int active = 0; std::vector<int> place; };
+    struct Moment { std::string key; std::vector<Expression> lines; int mode = 0, document = 0; FieldOptions field; SimulationOptions sim; AntennaOptions ant; MaterialOptions mat; QuantumOptions quant; LineOptions tl; MotorOptions mot; int cutPart = 0; bool cutLog = false; figure::Options figure; int active = 0; std::vector<int> place; };
     std::vector<Moment> undo_, redo_;
     Moment now_;
     Moment moment() const;
@@ -187,7 +232,7 @@ private:
     const Document& document() const { return documents_.at(document_); }
     std::vector<files::Topic> topics_;
     std::vector<std::string> recent_;
-    enum class Dialog { None, Open, Save } dialog_ = Dialog::None;
+    enum class Dialog { None, Open, Save, Figure } dialog_ = Dialog::None;
     struct { Todo what = Todo::None; std::string path; } asked_;    // it waits until the changes are saved or not
     bool question_ = false, quitting_ = false, discarded_ = false, filesChanged_ = false;
     std::string problem_;                 // of a file
@@ -323,6 +368,14 @@ private:
     void materialLabels();
     float timeHeight() const;             // of its window, before it is changed
     void materialGraph();                 // of what changes with time, over the bottom of the drawing
+    struct TimeGraph {
+        struct Curve { std::string name; glm::vec3 ink; std::vector<double> t, v; };
+        std::string title, unit;
+        std::vector<Curve> curves;
+        bool any = false, heat = false;
+        double seconds = 0, faster = 1;   // faster: how many times more the solids have advanced
+    };
+    TimeGraph timeGraph() const;
     void airResults(float width);
     // Smoke, in ui_gas.cpp
     struct GasNow {
@@ -410,6 +463,8 @@ private:
     // The straight cuts, in ui_cuts.cpp
     struct CutCurve { std::string look; glm::dvec3 from{0}, to{0}; std::vector<double> value, formula; };
     std::map<int, CutCurve> cuts_;        // by the id of the expression
+    struct CutGraph { struct Line { const Expression* cut; std::vector<double> x, value, formula; }; std::string name, unit; int axis = -1; std::vector<Line> lines; };
+    CutGraph cutGraph() const;            // what is seen in their graph
     int drawingCut_ = 0;                  // 1: it waits for the mouse. 2: its start is already there
     glm::dvec3 cutStart_{0}, cutEnd_{0};
     double cutHover_ = NAN;
@@ -473,7 +528,9 @@ private:
     void drawTeeth(const MotorPicture& p, const MotorNetwork::State& s, double electric, int pole, int wheel, ImVec2 a, ImVec2 b);
     void motorGraphs(const MotorPicture& p, ImVec2 a, ImVec2 b, std::vector<std::string>& under);
     void motorCurves(const MotorPicture& p, ImVec2 a, ImVec2 b, std::vector<std::string>& under);
-    float legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high, int colors = -1, double from = 0);    // colors: see FieldScale. from: the first one that is there. Returns where the next one goes
+    struct ColorScale { std::string title, unit; double low, high; std::function<std::string(double)> written; std::function<glm::vec3(double)> ink; bool log = false; };     // ink: of 0 (low) to 1 (high)
+    float legend(float bottom, const ColorScale& scale, bool busy = false);
+    std::vector<figure::ColorBar> bars_;  // the ones of this frame
     void fieldLabels();                   // the colors, and the field under the mouse
     bool textBox(int id, const char* name, std::string& text, const char* hint, float width, const char* help, bool wrong = false);
     void insert(const std::string& keys);

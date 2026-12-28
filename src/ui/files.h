@@ -27,7 +27,7 @@ std::vector<Topic> readExamples(const std::string& folder);
 
 // They wait until the user chooses. "" when it is closed. window: a GLFWwindow, or null
 std::string askOpen(void* window);
-std::string askSave(void* window, const std::string& name);
+std::string askSave(void* window, const std::string& name, const std::string& extension = EXTENSION, const std::string& kind = "Graphs");
 void showFolder(const std::string& path);
 
 } // namespace files

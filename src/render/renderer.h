@@ -6,6 +6,7 @@
 #include "physics/air/gas_view.h"
 #include "document/graph.h"
 #include "document/theme.h"
+#include "figure/page.h"
 
 #include <glm/glm.hpp>
 #include <functional>
@@ -32,6 +33,8 @@ struct View3D {
     bool upright = false;                          // y goes up, as in the drawings in 2D, and z comes to the viewer
     glm::dvec3 center{0};                          // what is in the middle, and how many times larger it is
     double nearer = 1;
+    glm::dvec2 shift{0};                           // of the image, and how many times larger it is, so a figure has no empty paper
+    double enlarge = 1;
 
     glm::vec3 eye() const;
     glm::mat4 matrix(const Viewport& v, float fieldOfView) const;  // from the cube [-1, 1] to the screen
@@ -97,7 +100,14 @@ public:
     std::string draw(const Graph& graph, const View2D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings);
     std::string draw(const Graph& graph, const View3D& view, const Viewport& v, int windowHeight, float scale, const Settings& settings);
 
+    // The same without the screen, for a figure: only what is not a curve of the plane, and with the background transparent. Null while
+    // something is still being calculated. Another Renderer does it, so the image of the window stays
+    std::shared_ptr<const figure::Image> picture(const Graph& graph, const View2D& view, int width, int height, float scale, const Settings& settings);
+    std::shared_ptr<const figure::Image> picture(const Graph& graph, const View3D& view, int width, int height, float scale, const Settings& settings);
+
 private:
+    const glm::vec3* paper_ = nullptr;             // the color behind a picture
+    std::shared_ptr<const figure::Image> twice(int width, int height, const std::function<unsigned int()>& draw);
     struct Program { unsigned int id = 0; std::string error; bool used = false, compiling = false; };
     struct Stored { unsigned int texture = 0; int size = 0; unsigned long long key = 0; bool used = false; };
     // Values of a LongFunction. The Job fills "values", and the frame after it copies them to the texture

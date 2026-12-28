@@ -205,6 +205,7 @@ UI::Moment UI::moment() const {
     m.tl = graph.tl;
     m.mot = graph.mot;
     m.cutPart = graph.cutPart; m.cutLog = graph.cutLog;
+    m.figure = graph.figure;
     m.active = activeId_;
     for (const Expression& e : graph.expressions) {                // only what the user edits
         Expression c;
@@ -255,6 +256,7 @@ void UI::restore(const Moment& m) {
     graph.ant = m.ant;
     graph.mat = m.mat;
     graph.cutPart = m.cutPart; graph.cutLog = m.cutLog;
+    graph.figure = m.figure;
     graph.expressions = m.lines;
     if (m.document != document_) { document_ = settled_ = m.document; graph.notes = document().notes; }    // before it was opened
     now_ = m;
@@ -303,6 +305,7 @@ void UI::insert(const std::string& keys) {
 }
 
 void UI::frame(double seconds) {
+    bars_.clear();
     space();
     // The windows have their final size after some frames
     if (starting_ < 4) {
@@ -364,6 +367,8 @@ void UI::frame(double seconds) {
     performanceWindow();
     questions();
     remember(false);
+    figureStep();
+    if (figureOpen) figureWindow();
     if (changed_) { graph.analyze(); changed_ = false; saveRequest_ = true; }
 }
 

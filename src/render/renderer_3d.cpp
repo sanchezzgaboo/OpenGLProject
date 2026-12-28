@@ -387,7 +387,7 @@ void Renderer::drawField(const View3D& view, const glm::mat4& mvp, const Viewpor
 
 void Renderer::draw3D(const Graph& graph, const View3D& view, const Viewport& v, float scale, const Settings& settings) {
     const Theme t = currentTheme(settings);
-    begin(v, t.background());
+    begin(v, paper_ ? *paper_ : t.background());
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

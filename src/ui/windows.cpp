@@ -109,6 +109,31 @@ bool UI::beginFloating(const char* name, const std::string& title, bool& open, I
     return seen;
 }
 
+// What the colors mean, in the lower right corner of the graph. Returns where another one can be, above it
+float UI::legend(float bottom, const ColorScale& s, bool busy) {
+    figure::ColorBar bar{s.title + (s.unit.empty() ? "" : " (" + s.unit + ")"), s.low, s.high, {}, s.log};
+    for (int i = 0; i <= 64; i++) bar.colors.push_back(s.ink(i / 64.0));
+    bars_.push_back(std::move(bar));                                  // for the figures
+    if (!settings.showLegend) return bottom;
+    ImDrawList* list = ImGui::GetBackgroundDrawList();
+    const Theme& t = theme_;
+    const float margin = 16 * scale_, line = ImGui::GetTextLineHeight(), pad = 8 * scale_, height = 12 * scale_, width = std::min(220 * scale_, area_.width * 0.5f);
+    const ImVec2 a = {area_.x + area_.width - margin - width, bottom - line - height - 4 * scale_};
+    list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + width + pad, a.y + height + line + 4 * scale_ + pad}, color(t.panel, 0.85f), 6 * scale_);
+    list->AddText({a.x, a.y - line - 4 * scale_}, color(t.text), busy ? "Calculating..." : s.title.c_str());
+    for (int i = 0; i < 32; i++) {
+        const auto at = [&](int k) { return color(s.ink(k / 32.0)); };
+        list->AddRectFilledMultiColor({a.x + width * i / 32, a.y}, {a.x + width * (i + 1) / 32, a.y + height}, at(i), at(i + 1), at(i + 1), at(i));
+    }
+    const std::string low = s.written(s.low), high = s.written(s.high), middle = s.written(s.log ? std::sqrt(s.low * s.high) : (s.low + s.high) / 2);
+    const float y = a.y + height + 3 * scale_;
+    const auto wide = [](const std::string& x) { return ImGui::CalcTextSize(x.c_str()).x; };
+    list->AddText({a.x, y}, color(t.text, 0.8f), low.c_str());
+    if (width > wide(low) + wide(middle) + wide(high) + 30 * scale_) list->AddText({a.x + (width - wide(middle)) / 2, y}, color(t.text, 0.8f), middle.c_str());
+    list->AddText({a.x + width - wide(high), y}, color(t.text, 0.8f), high.c_str());
+    return a.y - line - 4 * scale_ - 2 * pad - 6 * scale_;
+}
+
 void rowName(const char* panel, const char* name) {
     const char* const help = rowHelp(panel, name);
     const ImVec2 p = ImGui::GetCursorScreenPos();

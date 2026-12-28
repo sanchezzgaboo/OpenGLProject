@@ -653,3 +653,53 @@ std::string Renderer::draw(const Graph& graph, const View3D& view, const Viewpor
     show(v, windowHeight);
     return error_;
 }
+
+// Over white and over black: the difference between both says how transparent each point is
+std::shared_ptr<const figure::Image> Renderer::twice(int width, int height, const std::function<unsigned int()>& draw) {
+    static const glm::vec3 colors[2] = {glm::vec3(1), glm::vec3(0)};
+    std::vector<unsigned char> seen[2];
+    receive();
+    for (int k = 0; k < 2; k++) {
+        paper_ = &colors[k];
+        pending_ = compiled_ = false;
+        error_.clear();
+        const unsigned int target = draw();
+        paper_ = nullptr;
+        ready_ = false;
+        if (pending_ || !jobs().empty()) { glBindFramebuffer(GL_FRAMEBUFFER, 0); return nullptr; }
+        seen[k].resize((size_t)width * height * 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, target);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        GLCall(glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, seen[k].data()));
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    auto image = std::make_shared<figure::Image>();
+    image->width = width; image->height = height;
+    image->pixels.resize(seen[0].size());
+    for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+        const unsigned char *white = &seen[0][((size_t)(height - 1 - y) * width + x) * 4], *black = &seen[1][((size_t)(height - 1 - y) * width + x) * 4];
+        unsigned char* out = &image->pixels[((size_t)y * width + x) * 4];
+        int least = 255;
+        for (int c = 0; c < 3; c++) least = std::min(least, white[c] - black[c]);
+        const int opacity = std::clamp(255 - least, 0, 255);
+        for (int c = 0; c < 3; c++) out[c] = opacity ? (unsigned char)std::min(255, (black[c] * 255 + opacity / 2) / opacity) : 0;
+        out[3] = (unsigned char)opacity;
+    }
+    return image;
+}
+
+std::shared_ptr<const figure::Image> Renderer::picture(const Graph& graph, const View2D& view, int width, int height, float scale, const Settings& settings) {
+    return twice(width, height, [&] { prepare(image_, width, height, 0); draw2D(graph, view, {0, 0, width, height}, scale, settings); removeUnused(); return image_.target; });
+}
+
+std::shared_ptr<const figure::Image> Renderer::picture(const Graph& graph, const View3D& view, int width, int height, float scale, const Settings& settings) {
+    return twice(width, height, [&] {
+        prepare(smooth_, width, height, 4);
+        draw3D(graph, view, {0, 0, width, height}, scale, settings);
+        removeUnused();
+        prepare(image_, width, height, 0);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, smooth_.target);
+        GLCall(glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST));
+        return image_.target;
+    });
+}

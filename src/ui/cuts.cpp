@@ -188,6 +188,33 @@ void UI::cutRow(Expression& e, float width) {
 }
 
 // The cuts over the drawing, and their graph
+// Along one of the axes the graph has the coordinate, and if not (-1) the distance from the start
+static int axisOf(const std::vector<const Expression*>& cuts) {
+    int axis = -1;
+    for (int k = 0; k < 3; k++) if (std::all_of(cuts.begin(), cuts.end(), [&](const Expression* e) { const glm::dvec3 d = e->cut->to - e->cut->from; return std::fabs(d[(k + 1) % 3]) + std::fabs(d[(k + 2) % 3]) < 1e-9 * std::fabs(d[k]); })) axis = k;
+    return axis;
+}
+static double acrossOf(const Expression* e, int axis, double s) { return axis < 0 ? s * glm::distance(e->cut->from, e->cut->to) : glm::mix(e->cut->from[axis], e->cut->to[axis], s); }
+
+UI::CutGraph UI::cutGraph() const {
+    CutGraph out;
+    std::vector<const Expression*> cuts;
+    for (const Expression& e : graph.expressions) if (e.cut && e.visible && cuts_.count(e.id)) cuts.push_back(&e);
+    if (cuts.empty()) return out;
+    const char* unit;
+    const std::vector<const char*> names = cutNames(unit);
+    out.name = names[std::clamp(graph.cutPart, 0, (int)names.size() - 1)]; out.unit = unit;
+    out.axis = axisOf(cuts);
+    for (const Expression* e : cuts) {
+        const CutCurve& c = cuts_.at(e->id);
+        CutGraph::Line l{e, {}, c.value, c.formula};
+        for (int i = 0; i < SAMPLES; i++) l.x.push_back(acrossOf(e, out.axis, (double)i / (SAMPLES - 1)));
+        if (graph.cutLog) for (auto* v : {&l.value, &l.formula}) for (double& q : *v) q = std::fabs(q);
+        out.lines.push_back(std::move(l));
+    }
+    return out;
+}
+
 void UI::drawCuts() {
     ImDrawList* scene = ImGui::GetBackgroundDrawList();
     const Theme& t = theme_;
@@ -269,10 +296,8 @@ void UI::drawCuts() {
         }
     }
 
-    // Along one of the axes the graph has the coordinate, and if not the distance from the start
-    int axis = -1;
-    for (int k = 0; k < 3; k++) if (std::all_of(cuts.begin(), cuts.end(), [&](const Expression* e) { const glm::dvec3 d = e->cut->to - e->cut->from; return std::fabs(d[(k + 1) % 3]) + std::fabs(d[(k + 2) % 3]) < 1e-9 * std::fabs(d[k]); })) axis = k;
-    const auto across = [&](const Expression* e, double s) { return axis < 0 ? s * glm::distance(e->cut->from, e->cut->to) : glm::mix(e->cut->from[axis], e->cut->to[axis], s); };
+    const int axis = axisOf(cuts);
+    const auto across = [&](const Expression* e, double s) { return acrossOf(e, axis, s); };
     double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300, least = 1e300;
     for (const Expression* e : cuts) {
         for (const double s : {0.0, 1.0}) { x0 = std::min(x0, across(e, s)); x1 = std::max(x1, across(e, s)); }

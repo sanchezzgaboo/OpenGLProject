@@ -287,43 +287,23 @@ void UI::antennaResults(const Expression& e, float width) {
     ImGui::Dummy({1, 4 * scale_});
 }
 
-float UI::legend(float bottom, const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high, int colors, double from) {
-    if (!settings.showLegend) return bottom;
-    ImDrawList* list = ImGui::GetBackgroundDrawList();
-    const Theme& t = theme_;
-    const float margin = 16 * scale_, line = ImGui::GetTextLineHeight(), pad = 8 * scale_, height = 12 * scale_, width = std::min(220 * scale_, area_.width * 0.5f);
-    const ImVec2 a = {area_.x + area_.width - margin - width, bottom - line - height - 4 * scale_};
-    list->AddRectFilled({a.x - pad, a.y - line - 4 * scale_ - pad}, {a.x + width + pad, a.y + height + line + 4 * scale_ + pad}, color(t.panel, 0.85f), 6 * scale_);
-    list->AddText({a.x, a.y - line - 4 * scale_}, color(t.text), title.c_str());
-    for (int i = 0; i < 32; i++) {
-        const auto at = [&](int k) { return color(colors >= 0 ? gasColor(colors, from + (1 - from) * k / 32.0) : two ? signedColor(k / 32.0) : strengthColor(k / 32.0)); };
-        list->AddRectFilledMultiColor({a.x + width * i / 32, a.y}, {a.x + width * (i + 1) / 32, a.y + height}, at(i), at(i + 1), at(i + 1), at(i));
-    }
-    const float y = a.y + height + 3 * scale_;
-    const auto wide = [](const std::string& x) { return ImGui::CalcTextSize(x.c_str()).x; };
-    list->AddText({a.x, y}, color(t.text, 0.8f), low.c_str());
-    if (width > wide(low) + wide(middle) + wide(high) + 30 * scale_) list->AddText({a.x + (width - wide(middle)) / 2, y}, color(t.text, 0.8f), middle.c_str());
-    list->AddText({a.x + width - wide(high), y}, color(t.text, 0.8f), high.c_str());
-    return a.y - line - 4 * scale_ - 2 * pad - 6 * scale_;
-}
-
 // The colors of what is drawn
 void UI::antennaLabels() {
     const auto p = antennas_.now();
     if (!p || !p->error.empty()) return;
     float bottom = bottomEdge() - 16 * scale_;
-    const auto bar = [&](const std::string& title, bool two, const std::string& low, const std::string& middle, const std::string& high) { bottom = legend(bottom, title, two, low, middle, high); };
     const auto job = antennas_.job();
     const double best = 10 * std::log10(std::max(p->pattern.highest, 1e-30));
     if (graph.ant.pattern && p->pattern.highest > 0) {
         const bool db = graph.ant.decibels;
-        bar(job && p->sweep.empty() && job->seconds() > 0.6 ? "Calculating..." : db ? "Gain, in dBi" : "Gain, not in dB", false, db ? text("%.1f", best - FLOOR) : "0", db ? text("%.1f", best - FLOOR / 2) : text("%.3g", p->pattern.highest / 2), db ? text("%.1f", best) : text("%.3g", p->pattern.highest));
+        bottom = legend(bottom, {"Gain", db ? "dBi" : "", db ? best - FLOOR : 0, db ? best : p->pattern.highest, [db](double v) { return text(db ? "%.1f" : "%.3g", v); }, strengthColor}, job && p->sweep.empty() && job->seconds() > 0.6);
     }
     if (graph.ant.field && p->size) {
         const bool wave = graph.ant.field == 2;
         const double low = p->typical * std::pow(10, -0.75);
         const std::string name = wave ? std::string("Electric field along ") + "xyz"[p->axis] : "Electric field |E|";
-        if (wave) bar(name, true, withUnit(-2.5 * p->typical, "V/m", 2), "0", withUnit(2.5 * p->typical, "V/m", 2));
-        else bar(name, false, withUnit(low, "V/m", 2), withUnit(low * 10, "V/m", 2), withUnit(low * 100, "V/m", 2));
+        const auto written = [](double v) { return withUnit(v, "V/m", 2); };
+        if (wave) legend(bottom, {name, "V/m", -2.5 * p->typical, 2.5 * p->typical, written, signedColor});
+        else legend(bottom, {name, "V/m", low, low * 100, written, strengthColor, true});
     }
 }
