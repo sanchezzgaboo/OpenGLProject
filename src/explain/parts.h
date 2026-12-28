@@ -1,6 +1,8 @@
 #ifndef EXPLAIN_PARTS_H
 #define EXPLAIN_PARTS_H
 
+// The explanations of each subject. Only for the files of explain/
+
 #include "explain/tools.h"
 
 struct SimulationRequest;

@@ -1,6 +1,8 @@
 #ifndef SETTINGS_H
 #define SETTINGS_H
 
+// What the user chooses in the window Settings, and the last place of the windows. It is saved in a text file
+
 #include "language/expression.h"
 
 #include <string>

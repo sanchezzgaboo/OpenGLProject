@@ -1,3 +1,4 @@
+// One frame of the interface: the mouse over the graph, the numbers of the axes, the points of interest, undo and redo
 #include "ui/ui.h"
 #include "document/help.h"
 #include "ui/tools.h"

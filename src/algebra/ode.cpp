@@ -1,3 +1,4 @@
+// Differential equations: each kind has its method, and every answer is put back in its equation before it is given. See ode.h
 #include "algebra/ode.h"
 #include "base/background.h"
 #include "algebra/facts.h"

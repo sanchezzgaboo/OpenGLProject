@@ -1,3 +1,4 @@
+// A transmission line at one frequency, against the frequency, and in time. See line.h
 #include "physics/fields/line.h"
 
 #include <algorithm>

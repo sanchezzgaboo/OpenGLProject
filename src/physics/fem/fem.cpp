@@ -1,3 +1,4 @@
+// A field that does not change, or that alternates: iron that saturates, forces, inductances and heat. See fem.h
 #include "physics/fem/fem_solver.h"
 
 using glm::dvec2;

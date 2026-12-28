@@ -1,3 +1,4 @@
+// Cores, coils, blocks and cylinders: their shapes, their sections, and what is written in their line. See build.h
 #include "physics/solid/build.h"
 
 #include <algorithm>

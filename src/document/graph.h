@@ -1,6 +1,8 @@
 #ifndef GRAPH_H
 #define GRAPH_H
 
+// The graph: the list of lines, what each one is, and the options of the simulations. It does not know the window or the graphics card
+
 #include "numeric/optimize.h"
 #include "document/settings.h"
 #include "figure/figure.h"

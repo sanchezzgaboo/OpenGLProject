@@ -1,3 +1,4 @@
+// Equations and inequalities with one letter, first with formulas and then with numbers, and systems of them. See solve.h
 #include "algebra/solve.h"
 #include "algebra/facts.h"
 #include "base/background.h"

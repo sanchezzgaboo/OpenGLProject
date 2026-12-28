@@ -1,6 +1,8 @@
 #ifndef SHADER_H
 #define SHADER_H
 
+// The programs of the graphics card, from the files of res/shaders
+
 #include <string>
 
 // Simple struct to hold vertex + fragment shader source

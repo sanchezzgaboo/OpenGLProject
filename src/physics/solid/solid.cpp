@@ -1,3 +1,4 @@
+// The magnetic field of the parts in 3D: its grid, its equations and its drawing. See solid.h
 #include "physics/solid/solid_solver.h"
 
 #include <algorithm>

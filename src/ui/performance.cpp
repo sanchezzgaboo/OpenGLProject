@@ -1,3 +1,4 @@
+// Speed of the program, what it uses, and a test that moves a slider to compare two versions of a graph
 #include "ui/ui.h"
 #include "ui/tools.h"
 
@@ -7,8 +8,6 @@
 #include <cmath>
 #include <cstdio>
 #include <numeric>
-
-// Speed of the program, what it uses, and a test that moves a slider to compare two versions of a graph
 
 static std::string written(const char* format, double v) {
     char text[64];

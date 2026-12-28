@@ -26,7 +26,7 @@ struct GasView {
     std::shared_ptr<const std::vector<unsigned char>> cover;          // how much of each brick is solid
     bool same(const GasView& o) const { return a == o.a && b == o.b && part == o.part && show == o.show && heats == o.heats && most == o.most && rest == o.rest && light == o.light && cover == o.cover && low == o.low && high == o.high && cut == o.cut && open == o.open && axis == o.axis && place == o.place && walls == o.walls && ink == o.ink; }
 };
-glm::vec3 gasColor(int show, double part);       // of 9 of them, that the shaders mix. In ui_gas.cpp
+glm::vec3 gasColor(int show, double part);       // of 9 of them, that the shaders mix. In gas.cpp
 bool gasSigned(int show);                        // its colors have two sides
 struct FieldScale;
 glm::vec3 scaleColor(const FieldScale& scale, double part);        // the ones of the film, or strengthColor

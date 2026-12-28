@@ -1,3 +1,4 @@
+// The steps of the fields E and H, the materials, and the borders that absorb. See yee.h
 #include "physics/fields/yee.h"
 
 #include "base/background.h"

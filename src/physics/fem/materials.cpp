@@ -1,3 +1,4 @@
+// The table of materials, and the pieces of the plane as a problem for fem.h. See materials.h
 #include "physics/fem/materials.h"
 
 #include <algorithm>

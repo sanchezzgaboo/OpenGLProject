@@ -1,3 +1,4 @@
+// The threads that calculate, their queues, and the budget of the window. See background.h
 #include "base/background.h"
 
 #include <algorithm>

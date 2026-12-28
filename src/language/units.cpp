@@ -1,3 +1,4 @@
+// The table of the units, the dimension of a formula, and with which unit a result is written. See units.h
 #include "language/units.h"
 
 #include <algorithm>

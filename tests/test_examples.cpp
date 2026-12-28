@@ -25,7 +25,9 @@ static std::string text(const Graph& g, Graph::Written what = Graph::Everything)
 
 int main(int argc, char** argv) {
     namespace fs = std::filesystem;
+    // Without an argument, all of them. With the folder of a topic only that one, and with "others" only what is not in a file
     const fs::path folder = argc > 1 ? argv[1] : "examples";
+    const bool all = argc < 2, others = all || folder == "others";
     std::set<std::string> topics;
     int files = 0;
     std::error_code error;
@@ -116,25 +118,26 @@ int main(int argc, char** argv) {
         const std::string bytes((std::istreambuf_iterator<char>(original)), {});
         check(bytes.find('\r') == std::string::npos || bytes.find("\r\n") != std::string::npos, name + " has normal ends of line");
     }
-    check(files > 100, "there are more than 100 examples, in " + folder.u8string());
-    for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Motors", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke", "Solids", "Exact answers", "Data and units", "Solids in space", "Limits and sums"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
+    if (all) check(files > 100, "there are more than 100 examples, in " + folder.u8string());
+    else if (!others) check(files > 0, "there are examples in " + folder.u8string());
+    if (all) for (const char* topic : {"Laplace", "Fourier", "Vector calculus", "Optics", "Waves", "Mechanics", "Motors", "Heat", "Circuits", "Magnetism", "Antennas", "Magnetic materials", "Induced currents", "Electric fields", "Electromagnetic waves", "Transmission lines", "Smoke", "Solids", "Exact answers", "Data and units", "Solids in space", "Limits and sums"}) check(topics.count(topic) == 1, std::string("topic ") + topic);
 
-    // The examples of the tooltips of the functions can be written as they are. With some topics alone they are not repeated
-    if (files == 0 || files > 100) for (const FunctionHelp& h : functionHelps()) {
-        const std::string all = h.example;
-        const size_t equal = all.find(" = ");
+    // The examples of the tooltips of the functions can be written as they are
+    if (others) for (const FunctionHelp& h : functionHelps()) {
+        const std::string line = h.example;
+        const size_t equal = line.find(" = ");
         // The ones as "abs(3 + 4j) = 5" say their result
-        const bool result = equal != std::string::npos && equal > 1 && all.find('(') < equal && all.find_first_of("xyz") > equal && all.compare(0, 2, "e^") != 0;
+        const bool result = equal != std::string::npos && equal > 1 && line.find('(') < equal && line.find_first_of("xyz") > equal && line.compare(0, 2, "e^") != 0;
         for (const bool space : {false, true}) {
             Graph g;
             g.is3D = space;
             g.simulate = std::strcmp(h.group, "Movement") == 0;
-            for (const std::string line : {"A = [2, 1; 1, 3]", "a = (1, 2, 0)", all.find("solve") == 0 ? "b = [3; 1]" : g.simulate ? "b = 1" : "b = (3, 1, 2)", "f(x) = x^2"}) g.add(line);
-            if (all.find('F') != std::string::npos) g.add("F(x, y, z) = (x, y, z)");
-            if (all.find("_C") != std::string::npos) g.add("C = (cos(t), sin(t), 0)");
-            if (all.find("_S") != std::string::npos) g.add("S = (sin(v)cos(u), sin(v)sin(u), cos(v)) {0 < u < 2pi, 0 < v < pi}");
+            for (const std::string first : {"A = [2, 1; 1, 3]", "a = (1, 2, 0)", line.find("solve") == 0 ? "b = [3; 1]" : g.simulate ? "b = 1" : "b = (3, 1, 2)", "f(x) = x^2"}) g.add(first);
+            if (line.find('F') != std::string::npos) g.add("F(x, y, z) = (x, y, z)");
+            if (line.find("_C") != std::string::npos) g.add("C = (cos(t), sin(t), 0)");
+            if (line.find("_S") != std::string::npos) g.add("S = (sin(v)cos(u), sin(v)sin(u), cos(v)) {0 < u < 2pi, 0 < v < pi}");
             if (!std::strcmp(h.keys, "D = ")) g.add("L = 1/2 x'^2 - x^2");      // a friction is of a movement
-            const int at = g.add(result ? all.substr(0, equal) : all);
+            const int at = g.add(result ? line.substr(0, equal) : line);
             for (int turn = 0; turn < 6; turn++) {
                 g.analyze(); g.wait(); g.analyze();
                 if (g.expressions[at].missing.empty()) break;

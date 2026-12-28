@@ -1,3 +1,4 @@
+// Series around a point, with operations of polynomials, and until where they converge. See power_series.h
 #include "algebra/power_series.h"
 #include "base/background.h"
 #include "algebra/facts.h"

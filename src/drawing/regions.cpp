@@ -1,3 +1,4 @@
+// Divides the screen, or the space, and leaves out the pieces where an equation cannot be true. See regions.h
 #include "drawing/regions.h"
 
 #include <algorithm>

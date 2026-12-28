@@ -1,3 +1,4 @@
+// The rays that say how much each face sees of the others, and the heat that goes between them. See radiation.h
 #include "physics/air/radiation.h"
 #include "base/background.h"
 

@@ -1,6 +1,8 @@
 #ifndef THEME_H
 #define THEME_H
 
+// The colors of the interface, of the graph and of the formulas
+
 #include "document/settings.h"
 
 #include <glm/glm.hpp>

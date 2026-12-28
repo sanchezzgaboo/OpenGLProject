@@ -1,3 +1,4 @@
+// Where two surfaces cross, for each pair of kinds. See intersections.h
 #include "drawing/intersections.h"
 
 #include <algorithm>

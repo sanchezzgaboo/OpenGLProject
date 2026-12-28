@@ -319,7 +319,15 @@ static bool radical(Worked& out, Ex f, const std::string& x, const Values& value
 
 void newtonSteps(Worked& out, Ex f, const std::string& x, double answer, const Values& values) {
     const Ex slope = differentiate(f, x);
-    const auto at = [&](Ex e, double v) { return numberOf(e, with(values, {x}, {v})); };
+    const auto at = [&](double v) { return numberOf(f, with(values, {x}, {v})); };
+    // The slope of a long sum has too many letters to read them, and each value takes as long as many ones of f
+    const bool readable = sizeOf(slope) < 300;
+    const auto slopeAt = [&](double v) {
+        if (readable) return numberOf(slope, with(values, {x}, {v}));
+        // The side with more slope, because |x| has a corner at its answer
+        const double h = 1e-7 * (1 + std::fabs(v)), here = at(v), right = (at(v + h) - here) / h, left = (here - at(v - h)) / h;
+        return std::fabs(left) > std::fabs(right) ? left : right;
+    };
     // A rounded place near the answer, from which it arrives
     double start = NAN;
     const double unit = std::pow(10.0, std::floor(std::log10(std::max(std::fabs(answer), 1e-3))));
@@ -328,22 +336,23 @@ void newtonSteps(Worked& out, Ex f, const std::string& x, double answer, const V
         const double x0 = (std::round(answer / u) + s) * u;
         if (std::fabs(x0 - answer) < 0.01 * u) continue;
         double v = x0;
-        for (int i = 0; i < 12 && std::isfinite(v); i++) v -= at(f, v) / at(slope, v);
-        if (std::fabs(v - answer) < 1e-9 * (1 + std::fabs(answer)) && std::fabs(at(slope, x0)) > 1e-9) start = x0;
+        for (int i = 0; i < 12 && std::isfinite(v); i++) v -= at(v) / slopeAt(v);
+        if (std::fabs(v - answer) < 1e-9 * (1 + std::fabs(answer)) && std::fabs(slopeAt(x0)) > 1e-9) start = x0;
     }
     if (std::isnan(start)) return;
     const std::string X = letter(x);
     Writer w(out, "newton", "The answer, step by step, with Newton-Raphson");
-    w.say("Write the equation with 0 at one side, and find its slope.", {"f(" + X + ")=" + termText(f), "f'(" + X + ")=" + termText(slope)});
-    const double f0 = at(f, start), s0 = at(slope, start), x1 = start - f0 / s0;
+    if (readable) w.say("Write the equation with 0 at one side, and find its slope.", {"f(" + X + ")=" + termText(f), "f'(" + X + ")=" + termText(slope)});
+    else w.say("Write the equation with 0 at one side. The formula of its slope is too long to read it, so here it comes from two places that are near.", {"f(" + X + ")=" + termText(f), "f'(" + X + ")\\approx\\frac{f(" + X + "+h)-f(" + X + ")}{h}"});
+    const double f0 = at(start), s0 = slopeAt(start), x1 = start - f0 / s0;
     w.say("Start at a rounded place near the answer. There the function is not 0 yet.", {X + "_{0}=" + real(start) + ",\\ \\ f(" + X + "_{0})=" + real(f0) + ",\\ \\ f'(" + X + "_{0})=" + real(s0)});
     w.say("The tangent at that place is 0 here:", {X + "_{1}=" + X + "_{0}-\\frac{f(" + X + "_{0})}{f'(" + X + "_{0})}=" + real(start) + "-\\frac{" + real(f0) + "}{" + real(s0) + "}=" + real(x1, 10)});
     auto& step = w.say("Repeat it from the new place, until the step is as small as the digits of the computer. The last columns say how far each one is from 0, and how much it moved.");
     step.table = {{"n", X + "_{n}", "f(" + X + "_{n})", "f'(" + X + "_{n})", words("step")}};
     double v = start, before = NAN;
     for (int i = 0; i < 25; i++) {
-        const double fv = at(f, v), sv = at(slope, v), move = -fv / sv;
-        step.table.push_back({std::to_string(i), real(v, 15), real(fv, 3), real(sv, 6), real(move, 3)});
+        const double fv = at(v), sv = slopeAt(v), move = fv == 0 ? 0 : -fv / sv;
+        step.table.push_back({std::to_string(i), real(v, 15), real(fv, 3), std::isfinite(sv) ? real(sv, 6) : "", real(move, 3)});
         if (!std::isfinite(move) || std::fabs(move) <= 1e-15 * std::fabs(v) || move == 0 || (std::fabs(move) < 1e-12 * (1 + std::fabs(v)) && std::fabs(move) >= std::fabs(before))) break;
         before = move;
         v += move;
@@ -373,8 +382,8 @@ void bracketSteps(Worked& out, Ex f, const std::string& x, double answer, const 
     for (int turn = 0; turn <= 12; turn++) {
         if (turn < 6 || turn == 12) step.table.push_back({std::to_string(turn), real(a, 15), real(b, 15), real(at(a), 3), real(at(b), 3), real(b - a, 2)});
         if (turn == 12) break;
-        const double h = (b - a) / 32;
-        for (int i = 1; i <= 32; i++) { const double c = i == 32 ? b : a + i * h, fc = at(c); if (fc == 0 || (fa < 0) != (fc < 0)) { b = c; break; } fa = fc; a = c; }
+        const double from = a, h = (b - a) / 32;
+        for (int i = 1; i <= 32; i++) { const double c = i == 32 ? b : from + i * h, fc = at(c); if (fc == 0 || (fa < 0) != (fc < 0)) { b = c; break; } fa = fc; a = c; }
         if (b - a <= 1e-15 * std::fabs(a)) { step.table.push_back({std::to_string(turn + 1), real(a, 15), real(b, 15), real(at(a), 3), real(at(b), 3), real(b - a, 2)}); break; }
     }
     w.say("Near the answer the function goes to 0, and it does not grow as it does at a pole. So it is a true one.", {X + "\\approx " + real((a + b) / 2, 15)});

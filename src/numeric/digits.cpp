@@ -1,3 +1,4 @@
+// Numbers with many digits: the four operations, the usual functions, and the value of an expression. See digits.h
 #include "numeric/digits.h"
 #include "base/background.h"
 

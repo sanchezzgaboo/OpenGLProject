@@ -1,3 +1,4 @@
+// The steps of the gas: what goes through each face, its walls, its temperature and its smoke. See gas.h and docs/GAS.md
 #include "physics/air/gas.h"
 #include "base/background.h"
 #include "physics/air/gas_heat.h"

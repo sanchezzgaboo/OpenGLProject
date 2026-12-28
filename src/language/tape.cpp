@@ -1,3 +1,4 @@
+// A list of steps instead of a tree: many points at the same time, and intervals. Also the sums with many terms. See tape.h
 #include "language/tape.h"
 
 #include <algorithm>

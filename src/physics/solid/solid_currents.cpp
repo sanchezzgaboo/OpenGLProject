@@ -1,3 +1,4 @@
+// The equations of the induced currents in 3D, and their preconditioner. See solid_currents.h
 #include "physics/solid/solid_currents.h"
 
 #include "base/background.h"

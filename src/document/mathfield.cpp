@@ -1,3 +1,4 @@
+// The editor of one formula: its tree, the cursor, undo, and what each key does. See mathfield.h
 #include "document/mathfield.h"
 #include "language/expression.h"
 

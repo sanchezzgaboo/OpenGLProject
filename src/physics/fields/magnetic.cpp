@@ -1,3 +1,4 @@
+// The field of the wires: their pieces, the field, resistance and inductance, and the lines that follow it. See magnetic.h
 #include "physics/fields/magnetic.h"
 #include "physics/fields/antenna.h"
 

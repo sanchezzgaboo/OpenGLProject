@@ -1,3 +1,4 @@
+// Follows the lines of a graph to know their length, so the dashes are equal. See dashes.h
 #include "drawing/dashes.h"
 
 #include <algorithm>

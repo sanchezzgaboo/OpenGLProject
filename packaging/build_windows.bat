@@ -1,6 +1,7 @@
 @echo off
 rem Builds the program, runs the tests and creates the installer in the folder "dist".
 rem Double click it, or run it from a terminal. Add "nopause" to close it at the end.
+rem It runs the quick tests. For all of them: ctest --test-dir build-windows -C Release -j 4
 setlocal
 cd /d "%~dp0.."
 
@@ -30,10 +31,8 @@ cmake --build build-windows --config Release --target OpenGLGrapher checks --par
 if errorlevel 1 goto failed
 echo.
 echo [3/4] Testing...
-for %%t in (tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_build tests_yee tests_examples) do (
-    build-windows\Release\%%t.exe
-    if errorlevel 1 goto failed
-)
+ctest --test-dir build-windows -C Release -j 4 -L quick --output-on-failure
+if errorlevel 1 goto failed
 
 if not exist dist mkdir dist
 copy /y build-windows\Release\OpenGLGrapher.exe dist\ >nul

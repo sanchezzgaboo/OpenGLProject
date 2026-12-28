@@ -1,6 +1,8 @@
 #ifndef RENDERER_H
 #define RENDERER_H
 
+// Draws the graph with the graphics card. The interface is drawn over it, and it is not here
+
 #include "physics/solid/build.h"
 #include "drawing/dashes.h"
 #include "physics/air/gas_view.h"

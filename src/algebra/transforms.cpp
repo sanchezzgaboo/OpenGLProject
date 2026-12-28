@@ -1,3 +1,4 @@
+// The tables and the rules of the transforms, the residues, and the inverses with numbers. See transforms.h
 #include "algebra/transforms.h"
 #include "algebra/impulses.h"
 

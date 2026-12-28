@@ -1,3 +1,4 @@
+// The operations whose answer has several rows: how each one is read, who solves it, and how its rows are written. See answers.h
 #include "algebra/answers.h"
 #include "algebra/solve.h"
 #include "algebra/power_series.h"

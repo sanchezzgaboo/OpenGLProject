@@ -1,3 +1,4 @@
+// Limits of one letter: the algorithm of Gruntz, and with numbers when it cannot do it. See limit.h
 #include "algebra/limit.h"
 #include "base/background.h"
 #include "algebra/facts.h"

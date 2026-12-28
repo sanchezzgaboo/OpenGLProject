@@ -1,3 +1,4 @@
+// The method of moments: the integrals between the pieces of the wires, their currents, and their field. See antenna.h
 #include "physics/fields/antenna.h"
 #include "language/expression.h"
 

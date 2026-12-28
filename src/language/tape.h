@@ -1,6 +1,8 @@
 #ifndef TAPE_H
 #define TAPE_H
 
+// An expression as a list of steps, for many points at the same time. It also gives all the values between two places (Interval)
+
 #include "base/background.h"
 #include "language/expression.h"
 

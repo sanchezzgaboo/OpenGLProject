@@ -1,3 +1,4 @@
+// From L or H to the equations of the movement, and its steps that keep the energy. See mechanics.h
 #include "physics/equations/mechanics.h"
 #include "algebra/algebra.h"
 #include "base/background.h"

@@ -1,3 +1,4 @@
+// The triangles of Delaunay with exact numbers, and more of them where the shapes are small. See mesh.h
 #include "physics/fem/mesh.h"
 #include "base/background.h"
 

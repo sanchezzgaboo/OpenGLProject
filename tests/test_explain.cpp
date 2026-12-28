@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <thread>
@@ -62,7 +63,61 @@ static std::string strange(const std::string& latex) {
     return field.empty() ? "empty" : "";
 }
 
-// Everything that the window needs: a method that exists, and formulas that can be read
+// The parts of a formula between some signs, outside of its braces and parentheses
+static std::vector<std::string> partsOf(const std::string& latex, const std::vector<std::string>& signs) {
+    std::vector<std::string> out(1);
+    int depth = 0;
+    for (size_t i = 0; i < latex.size();) {
+        if (latex.compare(i, 5, "\\left") == 0) { depth++; out.back() += latex.substr(i, 6); i += 6; continue; }
+        if (latex.compare(i, 6, "\\right") == 0 && !std::isalpha((unsigned char)latex[i + 6])) { depth--; out.back() += latex.substr(i, 7); i += 7; continue; }
+        if (latex.compare(i, 6, "\\begin") == 0) depth++;
+        if (latex.compare(i, 4, "\\end") == 0) depth--;
+        if (latex[i] == '{' || latex[i] == '(' || latex[i] == '[') depth++;
+        if (latex[i] == '}' || latex[i] == ')' || latex[i] == ']') depth--;
+        const auto sign = depth ? signs.end() : std::find_if(signs.begin(), signs.end(), [&](const std::string& s) { return latex.compare(i, s.size(), s) == 0; });
+        if (sign != signs.end()) { out.emplace_back(); i += sign->size(); } else out.back() += latex[i++];
+    }
+    return out;
+}
+// Both sides of each = that have only numbers must be equal, as they are rounded: 0.7-\frac{0.0648422}{-1.64422}=0.7394364978
+static int sums = 0;
+static std::string unequal(const std::string& latex) {
+    const auto read = [](const std::string& text) -> NodePtr {
+        try { const Statement s = parseStatement(text, {}); return s.lhs && s.relation.empty() && s.point.empty() && s.defines.empty() ? s.lhs : nullptr; }
+        catch (const ExpressionError&) { return nullptr; }
+    };
+    const auto value = [](const NodePtr& e, const Values& letters) -> std::optional<Value> {
+        try {
+            if (!e) return {};
+            const Value v = compute(e, letters, {});
+            return std::isfinite(v.re + v.im) ? std::optional<Value>(v) : std::nullopt;
+        } catch (const ExpressionError&) { return {}; }
+    };
+    // The largest number that is written, because a difference of two of them has fewer good digits
+    const auto largest = [](const std::string& text) { double most = 0; for (size_t i = 0; i < text.size();) { if (!std::isdigit((unsigned char)text[i])) { i++; continue; } size_t n = 0; most = std::max(most, std::stod(text.substr(i, 30), &n)); i += n; } return most; };
+    for (const std::string& piece : partsOf(latex, {",", "\\to", ";"})) {
+        const std::vector<std::string> sides = partsOf(piece, {"=", "\\approx"});
+        for (size_t i = 1; i < sides.size(); i++) {
+            // The first = of a formula can be an equation. After it, a side with letters is the same thing written in another way
+            const NodePtr left = read(sides[i - 1]), right = read(sides[i]);
+            if (!left || !right) continue;
+            std::set<std::string> letters, others;
+            collectVariables(left, letters); collectVariables(right, others);
+            if (letters != others || (!letters.empty() && i < 2)) continue;
+            Values some;
+            double number = 0.61;
+            for (const std::string& name : letters) { some[name] = number; number += 0.37; }
+            const auto a = value(left, some), b = value(right, some);
+            if (!a || !b) continue;
+            sums++;
+            const double size = std::max({std::hypot(a->re, a->im), std::hypot(b->re, b->im), 0.02 * std::min(largest(sides[i - 1]), 1e3)});
+            if (std::hypot(a->re - b->re, a->im - b->im) > 2e-3 * size) return sides[i - 1] + " is not " + sides[i] + " in " + latex;
+        }
+    }
+    return "";
+}
+
+// Everything that the window needs: a method that exists, formulas that can be read, and numbers that agree
 static std::string wrong(const Worked& w) {
     for (const std::string& p : w.problems) return "a part failed: " + p;
     for (const Worked::Part& p : w.parts) {
@@ -70,6 +125,7 @@ static std::string wrong(const Worked& w) {
         for (const Worked::Step& s : p.steps) {
             if (s.text.empty() && s.formulas.empty() && s.table.empty()) return p.title + " has an empty step";
             for (const std::string& f : s.formulas) if (const std::string x = strange(f); !x.empty()) return x + " in " + f;
+            for (const std::string& f : s.formulas) if (const std::string x = unequal(f); !x.empty()) return x;
             for (const auto& row : s.table) {
                 if (row.size() != s.table[0].size()) return p.title + ": a table has rows of different lengths";
                 for (const std::string& c : row) if (!c.empty() && c[0] != '"') if (const std::string x = strange(c); !x.empty()) return x + " in a table: " + c;
@@ -118,7 +174,44 @@ static void examples(const std::string& folder, const std::string& text, bool pr
             if (print && (seconds > 0.5 || w.parts.empty())) std::printf("%5.1f s, %zu parts: %s: %s\n", seconds, w.parts.size(), name.c_str(), e.text.c_str());
         }
     }
-    if (print) std::cout << lines << " lines, " << parts << " parts" << std::endl;
+    if (print) std::cout << lines << " lines, " << parts << " parts, " << sums << " numbers compared" << std::endl;
+}
+
+// The rows of a table, as numbers: 6\cdot10^{-5}
+static std::vector<std::vector<double>> tableOf(const std::vector<std::string>& lines, const std::string& method) {
+    std::vector<std::vector<double>> out;
+    for (const Worked::Part& p : explain(lines).parts) if (p.method == method) for (const Worked::Step& s : p.steps) for (size_t i = 1; i < s.table.size(); i++) {
+        out.emplace_back();
+        for (const std::string& c : s.table[i]) { double v = NAN; try { v = compute(parseStatement(c, {}).lhs, {}, {}).re; } catch (const ExpressionError&) {} out.back().push_back(v); }
+    }
+    return out;
+}
+static void tables() {
+    // The comparison itself: it sees a wrong number, and it accepts the rounded ones
+    check("a wrong number is seen", !unequal("x_{1}=0.7-\\frac{0.0648422}{-1.64422}=0.7494364978").empty());
+    check("a wrong formula is seen", !unequal("\\left(x+1\\right)^{2}=x^{2}+2x+1=x^{2}+x+1").empty());
+    check("a good number is accepted", unequal("x_{1}=0.7-\\frac{0.0648422}{-1.64422}=0.7394364978").empty());
+    check("an equation is not a mistake", unequal("x^{2}=4x-4").empty());
+    // Each turn has a thirty-second part of the interval before, and the sign changes in it
+    const auto b = tableOf({"solve(cos(x) = x)"}, "bracket");
+    bool good = b.size() > 5;
+    for (size_t i = 0; i < b.size(); i++) {
+        good = good && b[i][1] <= 0.7390851332151607 + 1e-15 && b[i][2] >= 0.7390851332151607 - 1e-15 && b[i][3] * b[i][4] <= 0;
+        if (i && b[i][0] == b[i - 1][0] + 1 && b[i - 1][2] - b[i - 1][1] > 1e-9) good = good && std::fabs((b[i - 1][2] - b[i - 1][1]) / (b[i][2] - b[i][1]) - 32) < 0.1;
+    }
+    check("the intervals are 32 times smaller each turn", good, std::to_string(b.size()) + " rows");
+    // A sum with many terms: it must not take minutes, although then only the method in general is shown
+    const auto start = std::chrono::steady_clock::now();
+    const Worked sum = explain(std::vector<std::string>{"f(x) = abs(sum_(n=1)^1000 abs(sin(2n)/n + j cos(n)/n) cos(n x + arg(sin(2n)/n + j cos(n)/n)))"});
+    check("the steps of a long sum", (!sum.parts.empty() || !sum.method.empty()) && wrong(sum).empty() && std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 20, wrong(sum));
+    // Each guess is the one before and its step
+    const auto n = tableOf({"solve(cos(x) = x)"}, "newton");
+    good = n.size() > 3;
+    for (size_t i = 0; i < n.size(); i++) {
+        good = good && std::fabs(n[i][2] - (std::cos(n[i][1]) - n[i][1])) < 1e-3 * std::fabs(n[i][2]) + 2e-15 && std::fabs(n[i][3] + 1 + std::sin(n[i][1])) < 1e-4;
+        if (i) good = good && std::fabs(n[i - 1][1] + n[i - 1][4] - n[i][1]) < 1e-4;
+    }
+    check("the guesses of Newton-Raphson follow their steps", good, std::to_string(n.size()) + " rows");
 }
 
 static void methodsAreGood() {
@@ -156,6 +249,7 @@ int main(int argc, char** argv) {
     if (argc > 2 && std::string(argv[1]) == "-l") { std::cout << latexOf(explain(std::vector<std::string>(argv + 2, argv + argc))); Background::finish(); return 0; }
     if (argc > 1) { const Worked w = explain(std::vector<std::string>(argv + 1, argv + argc)); write(w); if (!wrong(w).empty()) std::cout << "WRONG " << wrong(w) << "\n"; Background::finish(); return 0; }
     methodsAreGood();
+    tables();
 
     const double pi = 3.14159265358979323846, e = 2.71828182845904523536;
     // Equations
@@ -209,6 +303,7 @@ int main(int argc, char** argv) {
     // The lines of the examples that are fast; tests_explain -e examples does all of them
     for (const char* topic : {"Linear algebra/", "Vector calculus/", "Exact answers/", "Dynamical systems/", "Limits and sums/Li"}) examples("examples", topic, false);
     Background::finish();
+    check("the numbers of the steps are compared", sums > 70, std::to_string(sums));
     std::cout << passed << "/" << total << " tests passed" << std::endl;
     return passed == total ? 0 : 1;
 }

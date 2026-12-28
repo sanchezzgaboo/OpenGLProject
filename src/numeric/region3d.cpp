@@ -1,3 +1,4 @@
+// Volume and centre of a solid: boxes that are completely inside or outside, and the others are divided. See region3d.h
 #include "numeric/region3d.h"
 #include "base/background.h"
 

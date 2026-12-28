@@ -1,6 +1,8 @@
 #ifndef SOLID_H
 #define SOLID_H
 
+// The parts in 3D: their magnetic field, and what is drawn of any study of them
+
 #include "physics/fields/magnetic.h"
 #include "physics/fem/materials.h"
 

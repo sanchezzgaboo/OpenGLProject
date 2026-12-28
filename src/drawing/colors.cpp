@@ -1,3 +1,4 @@
+// From rgb, hsv, okhsv, oklab and oklch to the numbers of the screen
 #include "drawing/colors.h"
 
 #include <algorithm>

@@ -1,3 +1,4 @@
+// The table of gauges, the layers of a coil, and its resistance at high frequency. See wire.h
 #include "physics/solid/wire.h"
 
 #include <algorithm>

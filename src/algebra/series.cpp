@@ -1,3 +1,4 @@
+// Sums of waves and exponentials as geometric series. See series.h
 #include "algebra/series.h"
 
 #include <algorithm>

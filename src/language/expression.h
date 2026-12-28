@@ -107,9 +107,9 @@ bool sliderLimits(NodePtr& value, const std::string& name, NodePtr& low, NodePtr
 using Values = std::map<std::string, Value>;
 using Functions = std::map<std::string, UserFunction>;
 
+bool isEndless(const NodePtr& n);                      // infty or -infty
 // Names without a value inside the expression. The index of a sum is not one of them.
 // With functions, it also looks inside the functions that it calls.
-bool isEndless(const NodePtr& n);                      // infty or -infty
 void collectVariables(const NodePtr& node, std::set<std::string>& variables, const Functions* functions = nullptr);
 
 // Throws ExpressionError. Integrals are remembered, because the same ones are needed many times.

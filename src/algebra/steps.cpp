@@ -1,3 +1,4 @@
+// The rules of an integral by hand, and how each line is written. See steps.h
 #include "algebra/steps.h"
 #include "base/background.h"
 #include "algebra/facts.h"

@@ -145,7 +145,10 @@ Worked explained(const Graph::Asked& line) {
     careful(out, [&] {
         Question q;
         q.what = "solve"; q.nodes = {f}; q.names = {"x"};
-        question(out, q, c);
+        try {
+            Budget budget(200000000);                          // about two seconds. A sum of a thousand terms would need many minutes
+            question(out, q, c);
+        } catch (const TooHeavy&) { out.parts.clear(); out.method = "bracket"; }
         for (Worked::Part& p : out.parts) p.title = "Where the curve crosses the axis: " + std::string(1, (char)std::tolower(p.title[0])) + p.title.substr(1);
     });
     return out;

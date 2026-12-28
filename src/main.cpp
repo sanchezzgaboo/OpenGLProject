@@ -1,3 +1,4 @@
+// Opens the window and repeats: read the mouse and the keyboard, draw the graph, and draw the interface. Also the options of the command line
 #define GLAD_GL_IMPLEMENTATION
 #include <sstream>
 #include <glad/gl.h>

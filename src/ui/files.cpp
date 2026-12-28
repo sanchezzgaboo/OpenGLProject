@@ -1,3 +1,4 @@
+// Folders, recent files, and the windows of Windows to open and save. See files.h
 #include "ui/files.h"
 #include "examples_embedded.h"
 

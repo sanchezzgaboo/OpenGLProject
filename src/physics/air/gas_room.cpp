@@ -1,3 +1,4 @@
+// The pieces of the graph become the walls, the winds and the hot places of a gas, in bricks. See gas_room.h
 #include "physics/air/gas_room.h"
 
 #include <algorithm>

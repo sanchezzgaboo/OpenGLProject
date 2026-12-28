@@ -59,7 +59,8 @@ add_custom_command(OUTPUT ${METHODS_SOURCE}
 
 # The code is in layers, one folder for each subject. A folder only uses the ones above it. See docs/ARCHITECTURE.md
 #   calculator   base, language, algebra, numeric, drawing and physics: everything that calculates, without a window
-#   document     document: the list of expressions and what each line means, and figure: the drawings for a document
+#   document     document: the list of expressions and what each line means, figure: the drawings for a document, and explain:
+#                the steps of each answer
 #   the program  render and ui, with OpenGL and Dear ImGui
 set(SRC ${CMAKE_SOURCE_DIR}/src)
 function(sources_of result)
@@ -127,25 +128,15 @@ if(WIN32)
 endif()
 target_compile_definitions(OpenGLGrapher PRIVATE GRAPHER_VERSION="${PROJECT_VERSION}")
 
-# Each one is a program that is only built when it is asked for. "checks" builds all the tests.
-# tests/test_solve.cpp is tests_solve, and only test_expression.cpp has a shorter name, tests
-set(TESTS expression limits solve formulas steps ode digits units fit region3d mechanics vectors magnetic simulation antenna mesh quantum waves line
-    motor bend fem build solid design flow gas smoke air yee examples mathfield figure explain)
-add_custom_target(checks)
-foreach(subject ${TESTS})
-    set(name tests_${subject})
-    if(subject STREQUAL expression)
-        set(name tests)
-    endif()
-    add_executable(${name} EXCLUDE_FROM_ALL tests/test_${subject}.cpp)
-    add_dependencies(checks ${name})
-    list(APPEND PROGRAMS ${name})
-endforeach()
-target_compile_definitions(tests_simulation PRIVATE TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
+# See tests/CMakeLists.txt
+enable_testing()
+add_subdirectory(tests)
+
+# How long it takes, and against other programs. They are only built when they are asked for
 add_executable(benchmarks EXCLUDE_FROM_ALL benchmarks/integrals.cpp)
 add_executable(benchmarks_magnetic EXCLUDE_FROM_ALL benchmarks/magnetic.cpp)
 add_executable(benchmarks_vectors EXCLUDE_FROM_ALL benchmarks/vectors.cpp)
-foreach(name ${PROGRAMS} benchmarks benchmarks_magnetic benchmarks_vectors)
+foreach(name benchmarks benchmarks_magnetic benchmarks_vectors)
     target_link_libraries(${name} PRIVATE document)
     target_precompile_headers(${name} REUSE_FROM calculator)
 endforeach()

@@ -1,3 +1,4 @@
+// The colors of each theme
 #include "document/theme.h"
 
 #include <algorithm>

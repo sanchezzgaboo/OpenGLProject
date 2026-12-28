@@ -1,3 +1,4 @@
+// The search of the points of interest, in a line and in the plane, in another thread. See points.h
 #include "document/points.h"
 
 #include <algorithm>

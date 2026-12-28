@@ -1,3 +1,4 @@
+// The delta of Dirac: where it is, how it is taken out of a formula, and its integrals. See impulses.h
 #include "algebra/impulses.h"
 
 #include <algorithm>

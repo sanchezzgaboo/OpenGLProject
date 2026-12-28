@@ -1,3 +1,4 @@
+// The equations in time: the grid, the steps, and the frames that are kept. See simulation.h
 #include "physics/equations/simulation.h"
 #include "language/tape.h"
 

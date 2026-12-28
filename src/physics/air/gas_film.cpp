@@ -1,3 +1,4 @@
+// The film of a gas: its numbers with few bits, the file, its folder, and the calculation that adds pictures. See gas_film.h
 #include "physics/air/gas_film.h"
 
 #include <algorithm>

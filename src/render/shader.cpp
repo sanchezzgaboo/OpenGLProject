@@ -1,3 +1,4 @@
+// Reads a file with #shader sections, compiles it, and sends it its values
 #include "render/shader.h"
 
 #include <glad/gl.h>

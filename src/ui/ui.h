@@ -1,6 +1,8 @@
 #ifndef UI_H
 #define UI_H
 
+// The interface. Its functions are in the other files of this folder, one for each window or study
+
 #include "ui/files.h"
 #include "physics/air/gas_room.h"
 #include "physics/air/gas_view.h"
@@ -32,7 +34,7 @@ SolidLooks makeSolidLooks();
 
 // Interface: list of expressions, switch between 2D and 3D, and mouse on the graph.
 // All positions are in window units; main converts them to framebuffer pixels.
-std::string lasting(double seconds);           // with the unit that is easy to read. In ui_build.cpp
+std::string lasting(double seconds);           // with the unit that is easy to read. In build.cpp
 
 class UI {
 public:
@@ -77,7 +79,7 @@ public:
     int mode() const { return graph.motor ? Motor : graph.wave ? Cable : graph.quantum ? Quantum : graph.materials ? Materials : graph.simulate ? Equations : graph.antenna ? Antennas : graph.magnetic ? Magnetic : graph.is3D ? Space : Flat; }
     void setMode(int mode);
 
-    // The files, in ui_files.cpp
+    // The files, in file_menu.cpp
     static constexpr const char* FIRST_EXAMPLE = "Functions/Parabola with sliders";
     enum class Todo { None, New, Open, Example, Film, Quit };      // Film: the graph that made it
     void start(Todo what, const std::string& path = "");    // asks before losing changes. Without a path, Open shows the window of the system
@@ -175,7 +177,7 @@ private:
     void performanceWindow();
     std::string name_() const;
 
-    // The windows, in ui_windows.cpp
+    // The windows, in windows.cpp
     struct Floating { bool known = false, moved = false; ImVec2 at, size; };     // moved: by the user, so it does not follow its corner
     std::map<std::string, Floating> floating_;
     bool layoutAsked_ = false;            // the first layout again
@@ -333,7 +335,7 @@ private:
     void fieldPanel(float width);         // options of the magnetic field
     void wireRow(Expression& e, float width);
     void measureRow(const Expression& e, float width);
-    // The equations that evolve in time, in ui_simulation.cpp
+    // The equations that evolve in time, in simulation.cpp
     Simulator simulator_;
     double simTime_ = 0;
     bool simPlaying_ = true, simStill_ = false;
@@ -360,7 +362,7 @@ private:
     void simulationRow(const Expression& e);
     void drawSimulation();
     void colorBar(const Simulation& s);
-    // The antennas, in ui_antenna.cpp
+    // The antennas, in antenna.cpp
     AntennaSolver antennas_;
     std::shared_ptr<const Sheet> antennaSheet_;
     std::string antennaLook_;             // the options of the last drawing
@@ -372,7 +374,7 @@ private:
     void antennaRow(Expression& e, float width);
     void antennaResults(const Expression& e, float width);
     void antennaLabels();
-    // Pieces of a material, in ui_materials.cpp
+    // Pieces of a material, in materials.cpp
     MaterialSolver materials_{solveMaterials};
     std::shared_ptr<const Painting> painting_;
     std::string paintingLook_;
@@ -383,7 +385,7 @@ private:
     void materialsPanel(float width);
     void materialRow(Expression& e, float width);
     void materialResults(const Expression& e, float width);
-    // Solids that bend, see ui_bend.cpp
+    // Solids that bend, see bend.cpp
     bool bendingNow(double seconds, bool fresh);
     void bendingRows(float width);
     void bendingLook(float width);
@@ -404,7 +406,7 @@ private:
     };
     TimeGraph timeGraph() const;
     void airResults(float width);
-    // Smoke, in ui_gas.cpp
+    // Smoke, in gas.cpp
     struct GasNow {
         struct Shared { std::mutex mutex; std::map<int, std::shared_ptr<const GasFrame>> frames; float most[GasView::SHOWS] = {1, 1, 1, 1, 1, 1}, coldest = 1; };
         struct Shape { std::shared_ptr<const std::vector<unsigned char>> cover; std::vector<GasRoom::Outline> lines; int c[3] = {0, 0, 0}; };
@@ -450,12 +452,12 @@ private:
     void gasProgress();                  // over the drawing, when its panel is not seen
     void gasModel();                     // the parts in 3D
     void leaveGas();                     // its memory. A calculation goes on
-    void solidPanel(float width);         // the same in 3D, in ui_build.cpp
+    void solidPanel(float width);         // the same in 3D, in build.cpp
     void solidResults(const Expression& e, float width);
     void solidLabels();
-    // The parts that are built, in ui_build.cpp
+    // The parts that are built, in build.cpp
     SolidSolver solids_{solveSolids};
-    DesignSolver designs_{solveDesign};   // the circuit, in ui_design.cpp
+    DesignSolver designs_{solveDesign};   // the circuit, in design.cpp
     void askDesign();
     void designPanel(float width);
     void designWindow();
@@ -487,7 +489,7 @@ private:
     void makeCloud();
     void lookRows(FieldOptions& o, float width, float after);
     void mouseLabel(const std::vector<std::string>& texts);
-    // The straight cuts, in ui_cuts.cpp
+    // The straight cuts, in cuts.cpp
     struct CutCurve { std::string look; glm::dvec3 from{0}, to{0}; std::vector<double> value, formula; };
     std::map<int, CutCurve> cuts_;        // by the id of the expression
     struct CutGraph { struct Line { const Expression* cut; std::vector<double> x, value, formula; }; std::string name, unit; int axis = -1; std::vector<Line> lines; };
@@ -502,7 +504,7 @@ private:
     bool onPlane(const FieldOptions& o, glm::dvec3& place) const;
     void cutPanel(float width);
     void cutRow(Expression& e, float width);
-    void openRow(Expression& e, float width);                // in ui_table.cpp
+    void openRow(Expression& e, float width);                // in table.cpp
     void tableRow(Expression& e, int index, float width);
     static bool tableIn(const std::string& text);            // numbers of a spreadsheet
     double graph3DRange() const { return view3D.range; }
@@ -518,7 +520,7 @@ private:
     std::string materialMovie_;           // the problem of the time that is seen
     int materialFrame_ = -1;
     double materialSpacing_ = 0;          // between the lines, equal in all the frames
-    // A quantum particle, in ui_quantum.cpp
+    // A quantum particle, in quantum.cpp
     QuantumSolver quantum_{solveQuantum};
     std::shared_ptr<const Painting> quantumPainting_;
     std::shared_ptr<const Block> quantumBlock_;
@@ -535,14 +537,14 @@ private:
     void quantumLabels();
     void drawPacket(const QuantumPicture& p);                 // in a square
     const QuantumPicture::Frame& quantumFrame(const QuantumPicture& p) const;     // of this moment
-    // A transmission line, in ui_line.cpp
+    // A transmission line, in line.cpp
     LineSolver lines_{solveLine};
     double lineHigh_ = 0;                 // largest voltage
     float lineStrip() const;
     void askLine(double seconds);
     void linePanel(float width);
     void drawLine();
-    // A stepper motor, in ui_motor.cpp
+    // A stepper motor, in motor.cpp
     MotorSolver motors_{solveMotor};
     struct Teeth { std::mutex mutex; std::map<std::pair<int, int>, std::vector<glm::vec2>> fields; std::string key; JobPtr job; };
     std::shared_ptr<Teeth> teeth_ = std::make_shared<Teeth>();       // the finite elements that were already drawn

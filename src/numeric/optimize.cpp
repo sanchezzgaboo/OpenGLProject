@@ -1,3 +1,4 @@
+// Newton from many places at the same time, and what each answer is: maximum, minimum or saddle. See optimize.h
 #include "numeric/optimize.h"
 
 #include "base/background.h"

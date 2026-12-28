@@ -1,3 +1,4 @@
+// Reads the use of the processor, the memory and the graphics card. See monitor.h
 #include "ui/monitor.h"
 
 #include <chrono>

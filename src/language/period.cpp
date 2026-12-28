@@ -1,11 +1,10 @@
+// The period of functions such as a Fourier series. A graph far from the origin can then be calculated in the period near 0,
+// where the numbers of the graphics card have more digits.
 #include "language/expression.h"
 
 #include <algorithm>
 #include <cmath>
 #include <complex>
-
-// Finds the period of functions such as a Fourier series. A graph far from the origin can then be
-// calculated in the period near 0, where the numbers of the graphics card have more digits.
 
 namespace {
 

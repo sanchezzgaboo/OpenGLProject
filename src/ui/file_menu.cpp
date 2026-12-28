@@ -627,15 +627,22 @@ void UI::helpWindow() {
         {"Lines of the list", {
             {"Click its icon", "Show or hide it"}, {"Hold its icon, or right click it", "Color, opacity, width, dashes"}, {"Drag its icon", "Move it to another place"},
             {"Click a limit of a slider", "Change its limits and its step"}, {"C = rgb(86, 101, 179)", "A color. Also hsv, okhsv, oklab, oklch"}, {"C = hsv(40 x, 1, 1)", "A color that changes with x"}}},
+        {"How an answer is found", {
+            {"Steps", "The button next to an answer. It shows what was done with your numbers: each row of an elimination, each guess of Newton-Raphson, each substitution of an integral"},
+            {"Ctrl + H", "The same for the line where the cursor is. In a simulation, the methods that it uses"}, {"How?", "The same button in a simulation: finite elements, steps in time, the grid of the waves..."},
+            {"The method", "Below the steps: its idea, what it cannot do, who invented it and when, and the paper or the book that says it"},
+            {"The list at the left", "All the methods of the program by subject, with a search. Such as fourier, 1890 or matrix"}, {"Copy all as LaTeX", "The steps for your document, with their formulas and their tables"},
+            {"steps(int x e^x dx)", "Only for integrals: the steps as rows of the list, which stay in the graph"}}},
         {"Figures for a document", {
             {"Ctrl + P", "The graph as it will be on paper. Change its size, axes, names, lines and notes at the right"}, {"PDF", "Lines and letters without pixels. In LaTeX: \\includegraphics{name.pdf}, without a width, so it keeps its size"},
             {"PDF and LaTeX texts", "The lines in a PDF, and a .tex that writes the texts with the font of your document. In LaTeX: \\input{name.tex}"},
             {"PGFPlots code", "To change it by hand. In LaTeX: \\usepackage{pgfplots} and \\input{name.tex}. LaTeX draws it again each time, so it is slower than a PDF"},
             {"Copy LaTeX", "What you paste in the document: the figure with its caption and its label"}, {"Ctrl + E", "Write the same file again after a change"},
             {"Save it each time", "Then Ctrl + S writes the graph and its figure, and LaTeX finds the new one"}, {"Two graphs, one under the other", "In the page Lines, give the number 2 to Graph"},
+            {"5%", "In the page Lines, the row Error of a table draws a bar over and under each point"}, {"Copy the look", "Then Paste the look in another graph, so all the figures of a document are equal"},
             {"$v_C$ (V)", "A formula in a name goes between $"}}},
         {"Mouse and keyboard", {{"Drag", "Move in 2D, turn in 3D"}, {"Shift + drag an axis", "Change the scale of that axis"}, {"Shift + drag", "Change both scales"}, {"Wheel", "Zoom"}, {"Point at a curve", "See its coordinates"}, {"Click a curve", "Select it, to see its points of interest"}, {"Click a point", "Keep its coordinates"},
-            {"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + P", "The figure for a document"}, {"Ctrl + E", "Save that figure again"}, {"Ctrl + Shift + P", "Speed, and use of the computer"}, {"Ctrl + N, O, S", "New, open and save"}, {"Ctrl + M", "Show the mesh of the calculation"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}}},
+            {"Enter", "New expression"}, {"Ctrl + Z, Ctrl + Y", "Undo and redo any change of the list"}, {"Ctrl + P", "The figure for a document"}, {"Ctrl + E", "Save that figure again"}, {"Ctrl + H", "The steps of a line, and the methods of the program"}, {"Ctrl + Shift + P", "Speed, and use of the computer"}, {"Ctrl + N, O, S", "New, open and save"}, {"Ctrl + M", "Show the mesh of the calculation"}, {"Ctrl + C, X, V", "Clipboard. It copies LaTeX"}, {"Backspace", "Delete an empty line"}}},
     };
     static const char* const ABOUT = "About";
     // All the functions and the options, as in their tooltips

@@ -1,3 +1,4 @@
+// From the field to the circuit: inductances, resistances, losses, and the text for SPICE. See design.h
 #include "physics/solid/design.h"
 #include "physics/solid/solid_solver.h"
 

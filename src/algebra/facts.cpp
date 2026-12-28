@@ -1,3 +1,4 @@
+// What assume(...) says about the letters, and what follows from it: signs, whole numbers, and between which numbers an expression is. See facts.h
 #include "algebra/facts.h"
 #include "algebra/algebra.h"
 #include "base/background.h"

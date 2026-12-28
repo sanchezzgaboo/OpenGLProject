@@ -1,3 +1,4 @@
+// The operations of matrices.h with real numbers
 #include "numeric/matrices_parts.h"
 
 bool resultSize(const std::string& f, int rows, int cols, int& outRows, int& outCols) {

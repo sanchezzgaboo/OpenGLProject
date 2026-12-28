@@ -1,6 +1,8 @@
 #ifndef GL_DEBUG_H
 #define GL_DEBUG_H
 
+// Checks each call to OpenGL when the program is built as Debug
+
 #include <cstdlib>
 #include <iostream>
 #include <glad/gl.h>

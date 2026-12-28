@@ -1,3 +1,4 @@
+// The points of the curves and the surfaces with parameters: more of them where they turn. See shapes.h
 #include "drawing/shapes.h"
 
 #include <algorithm>

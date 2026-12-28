@@ -1,3 +1,4 @@
+// Energies and states in a line, in a square and in an atom. See quantum.h
 #include "physics/quantum/quantum.h"
 
 #ifdef _MSC_VER

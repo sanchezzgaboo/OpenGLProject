@@ -1,3 +1,4 @@
+// The errors of OpenGL, that nobody says until they are asked. See gl_debug.h
 #include "render/gl_debug.h"
 
 // Clears all previous OpenGL errors

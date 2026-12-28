@@ -1,17 +1,21 @@
-# Shortcut for Linux. The build is described in CMakeLists.txt
+# Shortcut for Linux. The build is described in CMakeLists.txt, and the tests in tests/CMakeLists.txt
 all:
 	cmake -S . -B build
 	cmake --build build --parallel
 
-TESTS = tests tests_mathfield tests_vectors tests_magnetic tests_simulation tests_antenna tests_mesh tests_fem tests_waves tests_line tests_quantum tests_build tests_solid tests_design tests_flow tests_gas tests_smoke tests_air tests_yee tests_examples
-
-test:
-	cmake -S . -B build
-	cmake --build build --target checks
-	for t in $(TESTS); do ./build/$$t || exit 1; done
+# All of them take from 10 to 30 minutes. "make quick" is for the ones that take some seconds
+test: checks
+	ctest --test-dir build -j 4 --output-on-failure
 	python3 docs/make.py --check
+
+quick: checks
+	ctest --test-dir build -j 4 -L quick --output-on-failure
+
+checks:
+	cmake -S . -B build
+	cmake --build build --parallel --target checks
 
 clean:
 	rm -rf build
 
-.PHONY: all test clean
+.PHONY: all test quick checks clean

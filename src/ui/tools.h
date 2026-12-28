@@ -1,6 +1,8 @@
 #ifndef UI_TOOLS_H
 #define UI_TOOLS_H
 
+// What the files of the interface share: colors, tooltips and texts
+
 #include "imgui.h"
 
 #include <glm/glm.hpp>
@@ -18,17 +20,17 @@ inline void tooltip(const char* text) {
     ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
 }
-// The name of a row of the options, in gray. With the mouse over it, what it is for: see help.h. In ui_windows.cpp
+// The name of a row of the options, in gray. With the mouse over it, what it is for: see help.h. In windows.cpp
 void rowName(const char* panel, const char* name);
 
-// Blue for negative values, red for positive ones, and gray in the middle. In ui_simulation.cpp
+// Blue for negative values, red for positive ones, and gray in the middle. In simulation.cpp
 glm::vec3 signedColor(double part);
 // Of a wave, by its angle in radians. In quantum.cpp
 glm::vec3 phaseColor(double angle);
 // Such as 12.6 mV, with a prefix for its size
 std::string withUnit(double v, const char* unit, int digits);
 
-// Solid, dashed or dotted, see Style::Dash. In ui_list.cpp
+// Solid, dashed or dotted, see Style::Dash. In list.cpp
 void styledLine(ImDrawList* list, const std::vector<ImVec2>& points, ImU32 color, float width, int dash);
 
 #endif // UI_TOOLS_H

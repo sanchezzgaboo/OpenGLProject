@@ -1,4 +1,4 @@
-// Loops of Tape. This file is compiled twice: for any processor, and for the ones with AVX2
+// The loops that calculate a list of steps, see tape.h. This file is compiled twice: for any processor, and for the ones with AVX2
 // (KERNELS_AVX2), which do four operations at a time. It must not include C++ headers with
 // functions, because the linker could use their AVX2 version in an old processor.
 #include <math.h>

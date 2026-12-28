@@ -1,3 +1,4 @@
+// Tables that are pasted, and fits: linear ones with QR, and the others with Levenberg and Marquardt. See fit.h
 #include "numeric/fit.h"
 #include "base/background.h"
 #include "language/tape.h"

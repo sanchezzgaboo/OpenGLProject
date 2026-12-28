@@ -1,3 +1,4 @@
+// Reads and writes the file of the settings. See settings.h
 #include "document/settings.h"
 #include "document/theme.h"
 
