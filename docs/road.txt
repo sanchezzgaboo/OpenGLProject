@@ -144,7 +144,7 @@ todo | sweep | ui | M | Find the best value | export | Change some sliders until
 # ---- Tests
 done | suites | test | 2026-12-24 | Tests with exact answers | cas | Each study is compared with formulas, and with other programs | docs/FEM.md#tests
 done | allexamples | test | 2026-12-26 | All the examples are opened | suites,files | None has an error, and each one is the same after saving it | docs/EXAMPLES.md
-todo | ci | test | S | Tests in each change | suites | GitHub builds it in Windows and Linux and runs the short tests | A mistake on purpose is found
+done | ci | test | 2026-12-28 | Tests in each change | suites | GitHub builds it in Windows, runs the quick tests, and publishes each version | readme.md#tests
 todo | linux | test | S | Linux, and later macOS | ci | The build exists, but nobody tried it there | The same tests
 todo | pictures | test | S | Pictures that must not change | allexamples | Each example is drawn and compared with the one of before | A line that is one pixel wider is found
 todo | random | test | M | Someone who clicks everywhere | allexamples | Random use of all the buttons for hours, to find crashes | The crashes that were already fixed appear again in the old version

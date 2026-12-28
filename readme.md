@@ -1253,12 +1253,13 @@ It started as a window with one curve, that had to be written inside of the shad
 | 25 December | Converters compared with SPICE, cables, and cores, coils, waves and heat in 3D | A transformer from its core and its gauge |
 | 26 December | Air, fans, houses, smoke, flames and shocks, and help in each button | Heat and air in the same study |
 | 27 December | Limits and sums without an end, movements from their energies, a NEMA 17 with its drive, and solids that bend | Field, circuit, force and movement in one drawing |
+| 27 December, night | The steps of each answer with the history of its method, figures for LaTeX, the code in folders by subject, and version 1.0.0 | An answer that can be checked by hand |
 
 From here there are many ways. In [the page of the road](docs/road.html) you can click a step to see what it needs and what it opens, suppose that one is done, and play all the way from the first curve. GitHub only shows its code, so download the repository and open the file in your browser. The details of the older plans are in [their document](docs/ROADMAP.md).
 
 <!-- The road. docs/make.py writes it from docs/road.txt -->
 
-**50** steps are done, **50** can start now, and **21** wait for another one.
+**51** steps are done, **50** can start now, and **20** wait for another one.
 
 ### How it grew
 
@@ -1320,6 +1321,7 @@ flowchart LR
     figures_["Figures for a<br/>document"]:::done
     suites_["Tests with exact<br/>answers"]:::done
     allexamples_["All the examples are<br/>opened"]:::done
+    ci_["Tests in each change"]:::done
     shader_ --> list_
     list_ --> complex_
     list_ --> coords_
@@ -1394,6 +1396,7 @@ flowchart LR
     cas_ --> suites_
     suites_ --> allexamples_
     files_ --> allexamples_
+    suites_ --> ci_
 ```
 
 ### What comes next
@@ -1901,7 +1904,7 @@ Done: [Settings and themes](#settings), [Files, and examples by topic](#files-an
 </details>
 
 <details>
-<summary><b>Tests</b>: how to know that all of it is right. 2 done, 9 can start, 2 wait</summary>
+<summary><b>Tests</b>: how to know that all of it is right. 3 done, 9 can start, 1 wait</summary>
 
 ```mermaid
 flowchart LR
@@ -1911,8 +1914,8 @@ flowchart LR
     classDef other fill:#8a8f98,stroke:#8a8f98,color:#111111
     suites_["Tests with exact<br/>answers"]:::done
     allexamples_["All the examples are<br/>opened"]:::done
-    ci_(["Tests in each change"]):::open
-    linux_{{"Linux, and later<br/>macOS"}}:::waits
+    ci_["Tests in each change"]:::done
+    linux_(["Linux, and later<br/>macOS"]):::open
     pictures_(["Pictures that must<br/>not change"]):::open
     random_(["Someone who clicks<br/>everywhere"]):::open
     manycases_(["Thousands of random<br/>formulas"]):::open
@@ -1931,7 +1934,7 @@ flowchart LR
     cas_ --> suites_
     suites_ --> allexamples_
     files_ --> allexamples_
-    suites_ -.-> ci_
+    suites_ --> ci_
     ci_ -.-> linux_
     allexamples_ -.-> pictures_
     allexamples_ -.-> random_
@@ -1947,12 +1950,11 @@ flowchart LR
     femm_ -.-> real_
 ```
 
-Done: [Tests with exact answers](docs/FEM.md#tests), [All the examples are opened](docs/EXAMPLES.md).
+Done: [Tests with exact answers](docs/FEM.md#tests), [All the examples are opened](docs/EXAMPLES.md), [Tests in each change](#tests).
 
 | Missing | What it gives | How to know that it is right | Needs | Size |
 |---|---|---|---|---|
-| **Tests in each change** | GitHub builds it in Windows and Linux and runs the short tests | A mistake on purpose is found | Nothing, it can start | S |
-| **Linux, and later macOS** | The build exists, but nobody tried it there | The same tests | Tests in each change | S |
+| **Linux, and later macOS** | The build exists, but nobody tried it there | The same tests | Nothing, it can start | S |
 | **Pictures that must not change** | Each example is drawn and compared with the one of before | A line that is one pixel wider is found | Nothing, it can start | S |
 | **Someone who clicks everywhere** | Random use of all the buttons for hours, to find crashes | The crashes that were already fixed appear again in the old version | Nothing, it can start | M |
 | **Thousands of random formulas** | Integrals, limits, sums and transforms against numbers with 50 digits | mpmath | Nothing, it can start | M |
