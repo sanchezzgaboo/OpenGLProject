@@ -2,7 +2,7 @@
 
 This is about two of the three results of the study **Smoke**, in the part **Materials**: **Final state** and **Hours**. The other one, **Film**, has each moment with its whirls and its sound, and it is [another method](GAS.md). Use this one for the final numbers of a heat sink or a house: a film has some seconds, and they need hours. Before, it was a study with the name **Air**, and the graphs of then open here.
 
-It calculates how air moves around and inside of solid bodies, how much heat it takes from them, and the force that it makes on them. `src/flow.cpp` has the method, and it knows nothing about the drawing. `src/solid_air.cpp` makes the problem from the parts.
+It calculates how air moves around and inside of solid bodies, how much heat it takes from them, and the force that it makes on them. `src/physics/air/flow.cpp` has the method, and it knows nothing about the drawing. `src/physics/solid/solid_air.cpp` makes the problem from the parts.
 
 ## What it can answer
 

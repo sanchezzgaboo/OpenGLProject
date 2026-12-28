@@ -251,7 +251,7 @@ With FEMM only the [wires of a coil](#the-circuit-of-a-transformer) have been co
 
 # Waves in 3D
 
-`src/yee.cpp` does not use finite elements. It is the method of K. Yee (1966), also called FDTD:
+`src/physics/fields/yee.cpp` does not use finite elements. It is the method of K. Yee (1966), also called FDTD:
 
 - **Grid**: cubes. The electric field is at the sides of the cubes, and the magnetic one at the centers of their faces. So each curl is only a difference of four numbers, and `div B = 0` always.
 - **Time**: H changes with the curl of E, half a step later E changes with the curl of H, and so on. It is stable when `c dt < h / sqrt(3)`. A turn has a whole number of steps, and the sources start slowly during two turns.

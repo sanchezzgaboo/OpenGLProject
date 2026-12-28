@@ -37,6 +37,7 @@ done | digits | calc | 2026-12-27 | Numbers with 50 digits | cas | Check a formu
 done | units | calc | 2026-12-27 | Numbers with units | list | 5 mm + 2 cm, and an error when metres are added to volts | docs/FORMULAS.md#units
 done | tables | calc | 2026-12-27 | Tables of data, and curves that fit them | list | Paste a measurement, draw it, and find the formula that is nearest, with the error of each letter | docs/FORMULAS.md#tables-and-curves-that-fit-them
 done | space | calc | 2026-12-27 | Solids and stems in 3D | coords | Solid regions with their volume, cut open | docs/FORMULAS.md#solids-in-3d
+done | how | calc | 2026-12-27 | The steps of each answer | solve,odes,tables,severlimits | What was done with your numbers, the method, who invented it, and where that is written | docs/METHODS.md
 todo | recur | calc | M | Sums that need more than the one before | severlimits | The sums with cubes of binomials, whose equation joins n, n + 1 and n + 2, and a formula when there is one (Petkovsek) | Tables of known sums, and the sum of Dixon
 todo | errorbars | calc | S | Measurements with their errors | tables,units | Bars of error, points that weigh more than others, errors of x, and the units of a column | The problems of NIST with weights, and data made with a known noise
 todo | allunits | calc | M | Units everywhere | units,vectors | Vectors, curves and the boxes of the simulations with units: a wire of 0.5 mm and a current of 2 A | The same results as without them
@@ -121,6 +122,7 @@ done | themes | ui | 2026-12-23 | Settings and themes | list | Colors, sizes, nu
 done | files | ui | 2026-12-24 | Files, and examples by topic | list | Save, open, undo, and learn from a graph | readme.md#files-and-examples
 done | windows | ui | 2026-12-25 | Windows that move and join | themes | Each part of the program in its place | readme.md#windows
 done | help | ui | 2026-12-26 | Help in each name and button | files | What each option does, and how to check each example | docs/GUIDE.md
+done | figures | ui | 2026-12-27 | Figures for a document | help,tables | Any plot as a PDF for LaTeX, with the options of PGFPlots | docs/FIGURES.md
 todo | mythemes | ui | S | Your own themes | themes | Save all the colors with a name, and share them as a file | A theme that is saved, sent and opened is the same one
 todo | scales | ui | S | Your own scales of colors | themes | Choose the one of each study, also for people who do not see some colors | A test that simulates how they are seen
 todo | keys | ui | M | Your own shortcuts, and a search of commands | windows | Press a key, write "wind", and arrive there | All the commands can be found
@@ -130,8 +132,10 @@ todo | mine | ui | M | Your own materials and motors | library,files | Write a d
 todo | functions | ui | S | Your own functions in all the graphs | files | A library that is always there | An old graph does not change when the library does
 todo | parts | ui | M | Your own parts | mine,space3 | A motor or a heat sink as one piece with its sizes, made from others | The same field as with its pieces
 todo | dashboard | ui | M | Your own panel | layouts | Choose which sliders and results are seen, with your names, for a class or a report | It has the same numbers
-todo | export | ui | M | Pictures, films and data | files | PNG, SVG, video and CSV of what is seen | The CSV has the values of the graph
+todo | export | ui | M | Films and tables of results | figures | Video, and a file with the values of what is seen | The file has the values of the graph
+todo | axes | ui | S | More axes in the figures | figures | Polar, with two scales, and backwards | The same figure made with PGFPlots
 todo | compare | ui | M | Two graphs, side by side | windows | The same colors and the same moment: before and after, or 2D and 3D | The difference of a graph with itself is zero
+todo | exercises | ui | M | Exercises that correct your steps | how | Write each step, and see which one is wrong | The exercises of a book with their answers
 todo | tours | ui | M | Lessons inside the program | help | Three minutes for each study, where you do each step | Someone who never used it can finish them
 todo | spanish | ui | M | The program in Spanish | help | All the texts in one file for each language | No text is missing, and all of them fit
 todo | scripts | ui | L | Scripts and extensions | functions,export | Python that changes a graph, runs it a thousand times, and adds studies | The same results as by hand

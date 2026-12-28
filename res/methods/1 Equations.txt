@@ -44,7 +44,7 @@ step: When a piece such as e^x or sin(x) appears several times, call it u and so
 $ e^{2x}-3e^{x}+2=0\ \ \to \ \ u^{2}-3u+2=0
 step: Squaring both sides can invent answers, so each one is put back in the first equation.
 limit: It cannot start when the letter is in two different places, such as x + cos(x) = 2.
-history: Muhammad ibn Musa al-Khwarizmi wrote in Baghdad, around 820, a book about moving and cancelling the terms of both sides of an equation. One of the words of its title, al-jabr, became the word algebra, and his name became the word algorithm.
+history: Muhammad ibn Musa al-Khwarizmi (about 780 to about 850) wrote a book about this in Baghdad, for the caliph al-Mamun, who began to rule in 813. Two words of its title are operations that are still done today: al-jabr, completing, removes the negative terms, and al-muqabala, balancing, the ones that are at both sides. The first one became the word algebra, and his name became the word algorithm.
 source: MacTutor, "Abu Ja'far Muhammad ibn Musa Al-Khwarizmi" | https://mathshistory.st-andrews.ac.uk/Biographies/Al-Khwarizmi/
 
 = quadratic | The formula of the second degree

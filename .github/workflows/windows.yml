@@ -1,0 +1,47 @@
+# Builds the program in Windows and runs the quick tests after each change of master.
+# A tag such as v1.0.0 also publishes a release with the installer and the program alone.
+name: Windows
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    permissions:
+      contents: write        # only to create the release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Inno Setup, for the installer
+        shell: cmd
+        run: if not exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" choco install innosetup --no-progress -y
+
+      - name: Build, test and create the installer
+        shell: cmd
+        run: packaging\build_windows.bat nopause
+
+      - name: The pages of the docs are up to date
+        run: python docs/make.py --check
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenGLGrapher
+          path: dist/OpenGLGrapher*.exe
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test -f "dist/OpenGLGrapher-Setup-$version.exe"     # the version of the tag is the one of the program
+          (cd dist && sha256sum OpenGLGrapher*.exe > SHA256.txt)
+          awk -v v="## $version" 'index($0, "## ") == 1 { on = index($0, v) == 1; next } on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/OpenGLGrapher-Setup-"$version".exe dist/OpenGLGrapher.exe dist/SHA256.txt --title "OpenGL Grapher $version" --notes-file notes.md

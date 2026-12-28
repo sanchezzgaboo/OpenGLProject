@@ -2,9 +2,9 @@
 
 <!-- Written by docs/make.py. Do not change it here: change the lines with # of the file of the example and run it again -->
 
-There are 300. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
+There are 303. Open them in the menu **Examples**. The same text is in the program, in the window **About this graph**: the button **i** at the right side shows it and hides it.
 
-[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Data and units](#data-and-units) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Exact answers](#exact-answers) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Limits and sums](#limits-and-sums) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Motors](#motors) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Solids](#solids) | [Solids in space](#solids-in-space) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
+[Antennas](#antennas) | [Calculus](#calculus) | [Circuits](#circuits) | [Complex numbers](#complex-numbers) | [Data and units](#data-and-units) | [Dynamical systems](#dynamical-systems) | [Electric fields](#electric-fields) | [Electromagnetic waves](#electromagnetic-waves) | [Exact answers](#exact-answers) | [Figures](#figures) | [Fourier](#fourier) | [Functions](#functions) | [Heat](#heat) | [Induced currents](#induced-currents) | [Laplace](#laplace) | [Limits and sums](#limits-and-sums) | [Linear algebra](#linear-algebra) | [Magnetic materials](#magnetic-materials) | [Magnetism](#magnetism) | [Mechanics](#mechanics) | [Motors](#motors) | [Optics](#optics) | [Probability](#probability) | [Quantum mechanics](#quantum-mechanics) | [Signals](#signals) | [Smoke](#smoke) | [Solids](#solids) | [Solids in space](#solids-in-space) | [Special functions](#special-functions) | [Surfaces](#surfaces) | [Transmission lines](#transmission-lines) | [Vector calculus](#vector-calculus) | [Waves](#waves)
 
 ## Antennas
 
@@ -113,6 +113,14 @@ More about it: [the method and its tests](FEM.md).
 - **Solve an equation with letters**. All the answers of an equation, with its letters. The points are the places where the parabola crosses the x axis. How to check it: move a, b and c. The two points stay on the parabola, and with b^2 < 4 a c the answers have j and the points are gone.
 - **Sums with binomials**. Sums where n is a letter have a formula too. Each stem is the sum, and the curve is the formula. How to check it: the curve goes through the points. The sum of a whole row of the triangle of Pascal is 2^n.
 - **What a letter is**. assume says what a letter is, and the formulas of the other lines are shorter then. How to check it: hide or delete the line with assume. The square root is then |a| |b|, and the integral asks for the value of a, because with a < 0 it has no end.
+
+## Figures
+
+More about it: [figures for a document](FIGURES.md).
+
+- **Bode diagram of a filter**. The gain and the phase of a low pass filter of second order against the frequency, with a logarithmic axis. Press Ctrl + P to see it. Move Q: over 0.7 the gain has a maximum before the frequency f_0. How to check it: far over f_0 the gain falls 40 dB in each decade. At f_0 it is 20 log(Q), and the phase is -90 degrees.
+- **Measurements with their errors**. A figure for a report of the laboratory: the points of a table with their errors, and the line that is nearest to them. Press Ctrl + P to see it. In the page Lines, the row Error of the table has 2% of the value and 0.05 V more, as in the datasheet of a multimeter. How to check it: the slope is the resistance. The points were made with 47 ohms, and the line crosses almost all the bars.
+- **Signals of a converter**. The signals of a buck converter in one figure: one graph under the other with the same time, as in a book. Press Ctrl + P to see it. The numbers of the time are DT and T, and they follow the slider of D. Time in us, L in uH. How to check it: in each period, the area of the voltage of the inductor over 0 is the one under 0, because its current is the same at the start and at the end. The current is around D V/R = 3 A, and it changes D (1 - D) V T/L = 1.2 A.
 
 ## Fourier
 

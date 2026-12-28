@@ -106,7 +106,7 @@ aside a { color: var(--open2); }
 "needs": [],
 "gives": "A window with a curve that was written inside of the shader, after the OpenGL series of The Cherno",
 "page": "",
-"opens": 116
+"opens": 120
 },
 "list": {
 "branch": "calc",
@@ -118,7 +118,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Write functions, equations and inequalities in 2D and 3D, with sliders",
 "page": "readme.md#what-you-can-write",
-"opens": 115
+"opens": 119
 },
 "complex": {
 "branch": "calc",
@@ -130,7 +130,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Fourier series, integrals that follow the mouse, and j",
 "page": "readme.md#complex-numbers",
-"opens": 87
+"opens": 89
 },
 "coords": {
 "branch": "calc",
@@ -142,7 +142,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Curves and surfaces with parameters",
 "page": "readme.md#polar-cylindrical-and-spherical-coordinates-and-parameters",
-"opens": 39
+"opens": 41
 },
 "cas": {
 "branch": "calc",
@@ -154,7 +154,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "The formula of an integral, and not only its number",
 "page": "readme.md#integrals-and-derivatives",
-"opens": 74
+"opens": 76
 },
 "special": {
 "branch": "calc",
@@ -166,7 +166,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "The functions that other studies need to be compared with something exact",
 "page": "docs/FUNCTIONS.md",
-"opens": 62
+"opens": 64
 },
 "transforms": {
 "branch": "calc",
@@ -179,7 +179,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Transforms, inverses, residues, and the delta of Dirac",
 "page": "readme.md#transforms-and-residues",
-"opens": 8
+"opens": 10
 },
 "vectors": {
 "branch": "calc",
@@ -192,7 +192,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Gradient, curl, flux, theorems, and Lagrange multipliers",
 "page": "readme.md#vectors-and-matrices",
-"opens": 37
+"opens": 39
 },
 "limits": {
 "branch": "calc",
@@ -205,7 +205,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Limits from each side, if a sum converges, and its exact value",
 "page": "docs/LIMITS.md",
-"opens": 5
+"opens": 7
 },
 "solve": {
 "branch": "calc",
@@ -217,7 +217,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Every answer with its letters, also of systems and inequalities",
 "page": "docs/FORMULAS.md#solve-an-equation",
-"opens": 2
+"opens": 4
 },
 "steps": {
 "branch": "calc",
@@ -266,7 +266,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "The formula of a circuit or a spring, beside the numbers of Equations",
 "page": "docs/FORMULAS.md#differential-equations",
-"opens": 1
+"opens": 3
 },
 "severlimits": {
 "branch": "calc",
@@ -279,7 +279,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "If a limit depends on the way to arrive, and the method of Zeilberger for sums with binomials",
 "page": "docs/LIMITS.md#limits-of-two-and-more-variables",
-"opens": 1
+"opens": 3
 },
 "digits": {
 "branch": "calc",
@@ -315,7 +315,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Paste a measurement, draw it, and find the formula that is nearest, with the error of each letter",
 "page": "docs/FORMULAS.md#tables-and-curves-that-fit-them",
-"opens": 1
+"opens": 8
 },
 "space": {
 "branch": "calc",
@@ -328,6 +328,21 @@ aside a { color: var(--open2); }
 "gives": "Solid regions with their volume, cut open",
 "page": "docs/FORMULAS.md#solids-in-3d",
 "opens": 0
+},
+"how": {
+"branch": "calc",
+"state": "done",
+"day": "2026-12-27",
+"name": "The steps of each answer",
+"needs": [
+"solve",
+"odes",
+"tables",
+"severlimits"
+],
+"gives": "What was done with your numbers, the method, who invented it, and where that is written",
+"page": "docs/METHODS.md",
+"opens": 1
 },
 "recur": {
 "branch": "calc",
@@ -1176,7 +1191,7 @@ aside a { color: var(--open2); }
 ],
 "gives": "Save, open, undo, and learn from a graph",
 "page": "readme.md#files-and-examples",
-"opens": 14
+"opens": 16
 },
 "windows": {
 "branch": "ui",
@@ -1200,7 +1215,20 @@ aside a { color: var(--open2); }
 ],
 "gives": "What each option does, and how to check each example",
 "page": "docs/GUIDE.md",
-"opens": 2
+"opens": 7
+},
+"figures": {
+"branch": "ui",
+"state": "done",
+"day": "2026-12-27",
+"name": "Figures for a document",
+"needs": [
+"help",
+"tables"
+],
+"gives": "Any plot as a PDF for LaTeX, with the options of PGFPlots",
+"page": "docs/FIGURES.md",
+"opens": 4
 },
 "mythemes": {
 "branch": "ui",
@@ -1316,13 +1344,25 @@ aside a { color: var(--open2); }
 "branch": "ui",
 "state": "open",
 "size": "M",
-"name": "Pictures, films and data",
+"name": "Films and tables of results",
 "needs": [
-"files"
+"figures"
 ],
-"gives": "PNG, SVG, video and CSV of what is seen",
-"check": "The CSV has the values of the graph",
+"gives": "Video, and a file with the values of what is seen",
+"check": "The file has the values of the graph",
 "opens": 2
+},
+"axes": {
+"branch": "ui",
+"state": "open",
+"size": "S",
+"name": "More axes in the figures",
+"needs": [
+"figures"
+],
+"gives": "Polar, with two scales, and backwards",
+"check": "The same figure made with PGFPlots",
+"opens": 0
 },
 "compare": {
 "branch": "ui",
@@ -1334,6 +1374,18 @@ aside a { color: var(--open2); }
 ],
 "gives": "The same colors and the same moment: before and after, or 2D and 3D",
 "check": "The difference of a graph with itself is zero",
+"opens": 0
+},
+"exercises": {
+"branch": "ui",
+"state": "open",
+"size": "M",
+"name": "Exercises that correct your steps",
+"needs": [
+"how"
+],
+"gives": "Write each step, and see which one is wrong",
+"check": "The exercises of a book with their answers",
 "opens": 0
 },
 "tours": {

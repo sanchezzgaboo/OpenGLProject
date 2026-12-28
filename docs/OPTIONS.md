@@ -12,6 +12,7 @@ The program shows the same texts: leave the mouse for a moment over the name of 
 - [Equations](#equations)
 - [Motor](#motor)
 - [Lines](#lines)
+- [Figure](#figure)
 
 ## Materials
 
@@ -174,3 +175,57 @@ Simulate, Lines: a cable or a track, with a source and a load.
 | **Load** | What is at the end of the line. When it has the same impedance as the line, all the power arrives and nothing returns. |
 | **Stub** | Another piece of line that is joined to this one, to cancel what returns from the load. |
 | **Show** | The current together with the voltage, the chart of Smith, and how well it is joined at each frequency. |
+
+## Figure
+
+File, Figure for a document (Ctrl + P). How to use it in LaTeX is in [the page of the figures](FIGURES.md).
+
+| Row | What it is |
+|---|---|
+| **Plot** | What the figure has: the graph, or one of the other plots that the program is showing, such as the values along a cut or the signals of the motor. |
+| **For** | Sizes that journals and slides use. In a document the figure keeps its size, so all of them have equal letters and equal lines. |
+| **Width** | Of everything, with the names and the numbers. In LaTeX, \the\linewidth divided by 28.45 is the width of your column in centimetres. |
+| **Height** | Of everything, with the names and the numbers. |
+| **Grows** | With several graphs, one under the other, the figure is taller, so each one keeps space for its names. Without it, all of them share the height of above. |
+| **Letters** | Their size in the document. An article usually has 10 pt, and its captions 8 or 9. |
+| **Lines** | Thickness of the lines of the graph. The axes are always thinner. |
+| **Title** | Text over the graph. In a document, the caption usually has it. |
+| **Frame** | The lines of the axes: a box, only the left and the lower side, two arrows that cross at the origin, or nothing. |
+| **Grid** | Gray lines at the numbers, and also at the small marks if you want them. |
+| **Ticks** | The small lines of the axes next to the numbers. |
+| **Scale** | As on the screen keeps the proportion of the window. Equal makes a circle look round. Free uses all the space, with the limits of the page Axes. |
+| **Box** | The edges of the cube around a drawing in space. |
+| **Numbers** | The values along the edges of a drawing in space. |
+| **Colors** | For paper makes dark the colors that would not be seen over white. Only black draws each line with another kind of dashes, for a journal without colors. |
+| **Background** | White behind the figure. Without it the color of the page is seen, as in a slide. |
+| **Place** | Where the names of the lines are. Automatic looks for the corner where they cover less, and with only one line it writes nothing. |
+| **Columns** | How many names are in each row of the legend. In a graph that is not tall the program can use more. |
+| **Border** | A thin line around the legend. |
+| **Scale of colors** | What each color means, at the right of the drawing. |
+| **Its name** | The text next to the scale of the colors, with its unit. |
+| **Dots per inch** | Only for what is an image: fields, smoke, drawings in space, and the files PNG. 300 is enough for paper, and more makes a larger file. |
+| **Name** | The text of an axis or of a line. Write formulas between $, as in LaTeX: Voltage $v_C$ (V). In gray is the one that the program writes if you do not. |
+| **Limits** | The first and the last value. They can be formulas or sliders, such as -2pi or T. Empty: the program decides. |
+| **Logarithmic** | Each step multiplies the value by 10. The values must be more than 0. |
+| **Format** | How the numbers are written: with a power of ten apart, with prefixes such as k and m, as parts of pi, or all their digits. |
+| **Each** | The distance between two numbers, such as 0.5 or pi/4. |
+| **Only at** | The only places with a number, separated by commas: 0, D T, T. Write none to have no numbers. |
+| **Written as** | What is written at the places of Only at, separated by commas: $0$, $DT$, $T$. |
+| **Multiplied by** | For another unit: with 1000, a time in seconds has numbers in milliseconds. Write also the new unit in the name. |
+| **Small marks** | How many are between two numbers. With -1 the program decides. |
+| **Turned** | The angle of the numbers, for names that are long. |
+| **Part of the height** | With several graphs, how tall this one is, compared with the others. |
+| **In the legend** | Shows or hides its name. The line stays. |
+| **Graph** | The number of the graph where this line is. With 2 or more, the figure has one graph under the other with the same horizontal axis, as an oscilloscope. |
+| **Drawn as** | A line, steps, bars, stems, only marks, or an area until 0. |
+| **Line** | Its dashes. As in the graph uses the one of the list. |
+| **Thickness** | Of this line only. With 0 only its marks are drawn. |
+| **Marks** | A symbol at the points of the line, so it is recognized without colors. |
+| **Their size** | The width of each mark. |
+| **One of each** | With 10, only one of each ten points has a mark. |
+| **Error** | Bars over and under each point of a table: a number such as 0.1, a percentage of its value such as 5%, or a formula such as 0.02 y + 0.1. |
+| **Color** | Of this line, only in the figure. |
+| **Text** | What the note says. Formulas go between $. |
+| **Its place** | The values of the graph where the note is. They can be formulas, so the note follows a slider. You can also drag it in the figure. |
+| **Side** | Where the text is from that point. |
+| **Arrow to** | The values of the end of an arrow that starts at the text. Empty: without an arrow. |

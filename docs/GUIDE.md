@@ -55,12 +55,30 @@ You do not have to remember any of this:
 
 [The page of the exact answers](FORMULAS.md) has the rest, with what each one cannot do.
 
+### The steps of an answer
+
+1. Write `solve(cos(x) = x)`. The answer is a number, because this equation has no formula.
+2. Click **Steps** next to it, or press **Ctrl + H**. A window shows each guess of the method of Newton-Raphson, and how the number of good digits grows about two times in each one.
+3. Below there is the method for any function, who invented it, and the paper where that is written.
+4. Try the same with `det(A)`, with `int x e^x dx`, with a `dsolve(...)` and with the line of a table that was fitted.
+
+[How the answers are calculated](METHODS.md) has all the methods in one page.
+
 ### A measurement
 
 1. Copy two columns of numbers in a spreadsheet, x and y.
 2. Click an empty line of the list and press Ctrl+V. There is a table, and its points are drawn. Without a spreadsheet, use **Edit**, **Add a table of data**, and write one row for each point.
 3. Press **Find a curve** below the table and choose **A line**. The new line has the formula and each letter with its error.
 4. Compare the row Distance to the points with the error of your instrument. If it is much larger, the formula is not the right one. If it is much smaller, the formula has too many letters.
+
+### A figure for a report
+
+1. With any graph, press **Ctrl + P**. That is how it will be on paper.
+2. In **For**, choose the width of your column. In the page **Axes** write the names, such as `Voltage $v_C$ (V)`.
+3. Click **Save as...** and save the PDF next to your document. Click **Copy LaTeX** and paste it where the figure goes.
+4. After a change in the graph, **Ctrl + E** writes the same file again.
+
+The topic **Figures** of the examples has the signals of a converter, some measurements with their errors, and a diagram of Bode. [Their page](FIGURES.md) has the rest.
 
 ### A solid
 
@@ -234,4 +252,4 @@ What the program was compared with, and how much it differs, is in [the method o
 
 **I closed a window.** **View**, **Windows** has all of them, and **Restore the layout** puts everything back.
 
-**Everything is slow.** Hide the lines that you do not need with a click on their icon, or use a smaller window. **Ctrl + P** shows what takes the time. While a film is calculated the processor is busy: **Pause** it.
+**Everything is slow.** Hide the lines that you do not need with a click on their icon, or use a smaller window. **Ctrl + Shift + P** shows what takes the time. While a film is calculated the processor is busy: **Pause** it.

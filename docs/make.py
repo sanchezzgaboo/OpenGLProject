@@ -1,8 +1,13 @@
-# Writes the pages of the docs that repeat what the program says: docs/OPTIONS.md, docs/FUNCTIONS.md and docs/EXAMPLES.md.
-# And the graphs of the road, in readme.md and in docs/road.html, from docs/road.txt
+# Writes the pages of the docs that repeat what is in other files:
+#   OPTIONS.md, FUNCTIONS.md      the texts of the tooltips, src/document/help.cpp
+#   EXAMPLES.md                   the lines with # of each example
+#   METHODS.md                    the methods of the window "How it works", res/methods
+#   ARCHITECTURE.md               only its list of files, with the comment at the start of each one
+#   readme.md, docs/road.html     only the graphs of the road, from docs/road.txt
+#
 #   python docs/make.py            writes them
 #   python docs/make.py --check    only says if they are not up to date, for the tests
-# The texts are in src/document/help.cpp, and in the lines with # of each example. Change them there, and not in these three pages
+# Change the texts in those files, and not in the pages
 import json
 import re
 import subprocess
@@ -54,6 +59,7 @@ PANELS = {
     "Quantum": "Simulate, Quantum: one particle in a potential.",
     "Lines": "Simulate, Lines: a cable or a track, with a source and a load.",
     "Motor": "Simulate, Motor: a stepper motor with its drive. How it works is in [the page of the motor](MOTOR.md).",
+    "Figure": "File, Figure for a document (Ctrl + P). How to use it in LaTeX is in [the page of the figures](FIGURES.md).",
 }
 
 
@@ -86,7 +92,7 @@ def functions_page(functions):
 
 CHECK = "How to check:"
 # Where each topic is explained
-MORE = {"Motors": "[the motor and its drive](MOTOR.md)", "Solids": "[how solids bend and move](SOLIDS.md)", "Smoke": "[the film](GAS.md) and [the final state](FLOW.md)", "Magnetic materials": "[the method and its tests](FEM.md)", "Electric fields": "[the method and its tests](FEM.md)", "Induced currents": "[the method and its tests](FEM.md)", "Electromagnetic waves": "[the method and its tests](FEM.md)"}
+MORE = {"Figures": "[figures for a document](FIGURES.md)", "Motors": "[the motor and its drive](MOTOR.md)", "Solids": "[how solids bend and move](SOLIDS.md)", "Smoke": "[the film](GAS.md) and [the final state](FLOW.md)", "Magnetic materials": "[the method and its tests](FEM.md)", "Electric fields": "[the method and its tests](FEM.md)", "Induced currents": "[the method and its tests](FEM.md)", "Electromagnetic waves": "[the method and its tests](FEM.md)"}
 
 
 def example_files():
@@ -117,6 +123,115 @@ def examples_page():
             checks = [n[len(CHECK):].strip() for n in notes if n.startswith(CHECK)]
             out += f"- **{name}**. " + " ".join(text) + "".join(f"\n  - *How to check it*: {c}" for c in checks) + "\n"
     return out
+
+
+def methods():
+    """The files of res/methods, as src/explain/methods.cpp reads them: [(subject, [method])]. Its parts are [(name, text)] in order"""
+    out = []
+    for file in sorted((ROOT / "res/methods").glob("*.txt")):
+        for line in file.read_text(encoding="utf-8").splitlines():
+            if line.startswith("# "):
+                out.append((line[2:].strip(), []))
+            elif line.startswith("= "):
+                key, name = (x.strip() for x in line[2:].split("|", 1))
+                out[-1][1].append({"key": key, "name": name, "parts": []})
+            elif line.startswith("$"):
+                out[-1][1][-1]["parts"].append(("$", line[1:].strip()))
+            elif line.strip():
+                name, text = line.split(":", 1)
+                out[-1][1][-1]["parts"].append((name, text.strip()))
+    return out
+
+
+def methods_page():
+    subjects = methods()
+    out = "# How the answers are calculated\n\n" + NOTE.format("the files of res/methods")
+    out += f"The {sum(len(m) for _, m in subjects)} methods of the program: the idea of each one, its steps, what it cannot do, who invented it, and where that is written. "
+    out += "The window **How it works** (Ctrl + H) has the same texts, and it also does the steps **with your own numbers**: write `solve(x^2 + y^2 = 4, y = x^2)` and click **Steps** next to the answer.\n\n"
+    out += "The history is short, and it comes from the sources that are written there. The code was written for this project from the descriptions of the methods, except where the credits of the [README](../readme.md#credits) say something else.\n\n"
+    for subject, some in subjects:
+        out += f"- **{subject}**: " + ", ".join(f"[{m['name']}](#{anchor(m['name'])})" for m in some) + "\n"
+    for subject, some in subjects:
+        out += f"\n## {subject}\n"
+        for m in some:
+            of = {name: text for name, text in m["parts"]}
+            out += f"\n### {m['name']}\n\n{of['idea']}\n\n**Where it is used.** {of['use']}\n\n"
+            number = 0
+            for name, text in m["parts"]:
+                if name == "step":
+                    number += 1
+                    out += f"{number}. {text}\n"
+                elif name == "$":
+                    out += "\n   ```math\n   " + text.replace("\\oiint", "\\iint") + "\n   ```\n\n"
+            out += f"\n**What it cannot do.** {of['limit']}\n\n**History.** {of['history']}\n\n"
+            for name, text in m["parts"]:
+                if name == "source":
+                    what, _, link = (x.strip() for x in text.partition("|"))
+                    out += f"- Source: {what}" + (f" [Link]({link})" if link else "") + "\n"
+            files = re.sub(r"src/[\w/]+\.(?:cpp|h)", lambda f: f"[`{f.group(0)}`](../{f.group(0)})", of["code"])
+            out += f"- Code: {files}\n"
+    return out.replace("\n\n\n", "\n\n")
+
+
+# The folders of src, from the ones that everybody uses to the ones that nobody else uses
+FOLDERS = {
+    "base": "What has nothing to do with mathematics",
+    "language": "The text that the user writes becomes a tree, and the tree becomes a value or code for the graphics card",
+    "algebra": "Exact mathematics, with letters: derivatives, integrals, limits, sums, equations, transforms and vectors",
+    "numeric": "Mathematics with numbers",
+    "drawing": "What the graphs need to know before they are drawn",
+    "physics/equations": "Equations that evolve in time, and movements from their energies",
+    "physics/fields": "Wires, antennas, lines of transmission, and waves in the space",
+    "physics/fem": "The pieces of the plane: magnetic and electric fields, heat, waves, and solids that bend",
+    "physics/solid": "The parts in the space: cores, coils and magnets, their circuit, and what heats them",
+    "physics/air": "Air that moves: the final state, and the films of smoke",
+    "physics/quantum": "One particle",
+    "physics/motor": "A stepper motor and its drive",
+    "document": "The graph: a list of lines, what each one means, and the file where it is saved",
+    "figure": "The graph on paper: PDF, SVG, PNG, and LaTeX",
+    "explain": "The steps of an answer with its own numbers, and the texts about the methods",
+    "render": "The graph on the screen, with OpenGL",
+    "ui": "The windows, with Dear ImGui",
+}
+
+
+def opening(file):
+    """The comment at the start of a file: its first sentence, or two of them if it is very short"""
+    some = []
+    for line in file.read_text(encoding="utf-8").splitlines():
+        if line.startswith("//") and not line.startswith("// ---"):
+            if not line[2:].strip() or line.startswith("//   "):       # a list of files, or of options
+                break
+            some.append(line[2:].strip())
+        elif some:
+            break
+        elif not line.startswith("#") and line.strip():
+            break
+    text = ""
+    for sentence in re.split(r"(?<!\W[A-Z]\.)(?<=[.:])\s+(?=[A-Z])", re.sub(r"\s+", " ", " ".join(some))):
+        if len(text) > 32 or re.match(r"See [\w/.]+\.(h|md)", sentence):
+            break
+        text = (text + " " + sentence).strip()
+    assert len(text) > 15, f"{file} does not say what it is in its first line"
+    return text if text.endswith("...") else text.rstrip(".:")
+
+
+def files_section():
+    folders = groups(sorted(f for f in (ROOT / "src").rglob("*") if f.suffix in (".h", ".cpp")), lambda f: f.parent.relative_to(ROOT / "src").as_posix())
+    assert set(folders) - {"."} == set(FOLDERS), "FOLDERS of docs/make.py does not have the folders of src"
+    out = ""
+    for folder, about in FOLDERS.items():
+        out += f"### {folder}\n\n{about}.\n\n| File | What it does |\n|---|---|\n"
+        for name, some in groups(folders[folder], lambda f: f.stem).items():
+            # A header and its code are one thing. The header says what it is for the others
+            best = sorted(some, key=lambda f: f.suffix != ".h")[0]
+            links = ", ".join(f"[{f.name}](../src/{folder}/{f.name})" for f in some)
+            out += f"| {links} | {cell(opening(best))} |\n"
+        out += "\n"
+    out += "### tests\n\nEach one is a program that compares the results with something that is known. [CMakeLists.txt](../tests/CMakeLists.txt) says how to run them.\n\n| File | What it does |\n|---|---|\n"
+    for f in sorted((ROOT / "tests").glob("*.cpp")):
+        out += f"| [{f.name}](../tests/{f.name}) | {cell(opening(f))} |\n"
+    return out + "\n"
 
 
 SIZES = {"S": "some hours", "M": "some days", "L": "some weeks", "XL": "more"}
@@ -206,7 +321,8 @@ def between(text, start, end, inside):
 def main():
     rows, functions = tables()
     assert len(rows) > 80 and len(functions) > 100, "the texts of src/document/help.cpp were not found"
-    pages = {"OPTIONS.md": options(rows), "FUNCTIONS.md": functions_page(functions), "EXAMPLES.md": examples_page()}
+    pages = {"OPTIONS.md": options(rows), "FUNCTIONS.md": functions_page(functions), "EXAMPLES.md": examples_page(), "METHODS.md": methods_page()}
+    pages["ARCHITECTURE.md"] = between((ROOT / "docs/ARCHITECTURE.md").read_text(encoding="utf-8"), "<!-- The files. docs/make.py writes them from the first comment of each one -->\n\n", "<!-- End of the files -->", files_section())
     branches, steps = road()
     pages["../readme.md"] = between((ROOT / "readme.md").read_text(encoding="utf-8"), "<!-- The road. docs/make.py writes it from docs/road.txt -->\n\n", "<!-- End of the road -->", road_section(branches, steps) + "\n")
     data = json.dumps({"branches": branches, "steps": steps}, ensure_ascii=False, indent=0).replace("</", "<\\/")

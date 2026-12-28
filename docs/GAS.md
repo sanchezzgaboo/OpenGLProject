@@ -81,14 +81,14 @@ In 2D the value under the mouse is written, and under the bar there is a graph w
 
 ## The method
 
-`src/gas_kernel.cpp` has the formulas for one row of bricks, `src/gas.cpp` the steps, the walls and the sides, `src/gas_room.cpp` makes the problem from the pieces of the graph, and `src/gas_film.cpp` is the file and the calculation in its own thread.
+`src/physics/air/gas_kernel.cpp` has the formulas for one row of bricks, `src/physics/air/gas.cpp` the steps, the walls and the sides, `src/physics/air/gas_room.cpp` makes the problem from the pieces of the graph, and `src/physics/air/gas_film.cpp` is the file and the calculation in its own thread.
 
 - **Unknowns**: density, momentum, energy and three colors of smoke in each brick. What a brick loses its neighbour wins, so nothing is lost.
 - **Between the bricks**: the values at each face come from a formula of fifth order that looks at three groups of bricks and leaves out the ones that cross a shock wave (TENO5, Fu, Hu and Adams, 2016). So shocks take two or three bricks, and small whirls are not blurred. Inside of a strong shock it goes half of the way to the mean of each brick: without it, a shock that moves slowly leaves waves behind it that are not real, and they were 8 times larger.
 - **What goes through each face**: the waves of the air at both sides (HLLC, Toro, Spruce and Speares, 1994). Next to a strong shock it changes to a more stable formula. With slow air the difference of speeds is made smaller, or the method itself would stop the whirls (Thornber and others, 2008). Only where a speed goes up and down from each brick to the next one it is left as it was, because that is not air.
 - **Friction and heat** with the viscosity of the air, that grows with the temperature.
 - **Air with a slower sound** (see the limits): with it, the pressure of the wind would heat and cool the air many times more than it really does. In a first version the centers of the whirls went to 40 degrees under zero in a house with a heater. So there the temperature only goes with the air or through it, and it is never hotter or colder than what is around it. With the real sound it is the complete equation of the energy.
-- **Heat of the solids**: `src/gas_heat.cpp`. Conduction inside of them, with steps that can be long (implicit, with conjugate gradients), eight steps of the air for each one. At the surface the temperature is between the one of the solid and the one of the air, by how much each one conducts, and what one of them loses the other one wins, exactly.
+- **Heat of the solids**: `src/physics/air/gas_heat.cpp`. Conduction inside of them, with steps that can be long (implicit, with conjugate gradients), eight steps of the air for each one. At the surface the temperature is between the one of the solid and the one of the air, by how much each one conducts, and what one of them loses the other one wins, exactly.
 - **Radiation and sun**: the same method as in [the final state](FLOW.md#the-method): rays from each face, and what two faces exchange is the same in both directions.
 - **Fans** with a pressure: `P (1 - v / V)`, that pushes the air in all the thickness of the fan.
 - **Steps**: four parts for each one, of third order, that never make a new maximum (SSPRK(4,3), Spiteri and Ruuth, 2002).

@@ -23,12 +23,15 @@ Windows can show the message "Windows protected your PC", because the installer 
 | [Options](docs/OPTIONS.md) | Every option of the simulations |
 | [Examples](docs/EXAMPLES.md) | What each example shows, and the numbers that you should find in it |
 | [Windows](docs/WINDOWS.md) | Install, uninstall, and what to do if it does not open |
+| [How the answers are calculated](docs/METHODS.md) | All the methods of the program: their steps, what they cannot do, who invented them, and where that is written |
+| [Figures for a document](docs/FIGURES.md) | Any plot as a PDF for LaTeX, with the options that PGFPlots has |
 | [Limits and sums](docs/LIMITS.md) | How they are calculated, the tests of convergence, and the papers that were read |
 | [Exact answers, units, tables and solids](docs/FORMULAS.md) | Equations and differential equations with their formula, integrals step by step, series, 50 digits, units, curves that fit a table, and solids that are cut open |
 | [Things that move](docs/MECHANICS.md) | Movements from their energies: Lagrangians, Hamiltonians, restrictions, and how they are calculated |
 | [Stepper motor](docs/MOTOR.md) | A NEMA 17 with its drive: how it moves, which current it needs, what was compared with its maker, and what is only estimated |
 | [Solids](docs/SOLIDS.md) | Pieces that bend, vibrate and move with forces, heat, magnets, voltages and wind |
 | [Films of smoke](docs/GAS.md), [final state of the air](docs/FLOW.md), [finite elements](docs/FEM.md) | How the simulations work, what they were compared with, and their limits |
+| [How the code is organized](docs/ARCHITECTURE.md) | For the ones that want to read it or change it: the folders, what each file does, and where to add something |
 | [The long way, and what comes next](#the-long-way-and-what-comes-next) | How the program grew, and a graph of what is missing with what each step needs. The [detailed plans](docs/ROADMAP.md) are in their own page |
 
 The program has the same help inside: leave the mouse over any name or button to see what it does, press F1 to search in all the pages, and press **i** at the right side to see what an example shows and how to check it.
@@ -97,6 +100,26 @@ The examples are files too, in the folder [examples](examples), with one folder 
 When an example opens, the window **About this graph** says what it shows and what to move. Many of them, and all the ones of **Smoke**, also say how to check them: which number should come out, and with which formula or method it was compared. [Here they are together](docs/EXAMPLES.md). Your own files can have these notes too: **Help**, **Write notes about this graph**. In the file they are the lines that start with `#`.
 
 A new file or folder there appears in the menu the next time that the program starts. **Examples**, **Open their folder** shows where it is. Saving an example asks for another name, so the original does not change.
+
+## The steps of an answer
+
+An answer without its steps does not teach much. Write `solve(x^2 + y^2 = 4, y = x^2)` and click **Steps** next to the answer, or press **Ctrl + H**. The window **How it works** shows:
+
+- **What was done with your numbers**: here, the matrix of derivatives, and a table with each guess of Newton-Raphson until its digits do not change. For a matrix, the elimination row by row. For an integral, each substitution. For equations in time, one step with its slopes.
+- **The method**: its idea, its steps for any problem, and what it cannot do.
+- **Where it comes from**: who invented it and when, the paper or the book that says it, and the file of the code that does it.
+
+**Copy all as LaTeX** puts the steps in a document. In a simulation, the button **How?** shows the methods that it uses, from the finite elements of a magnet to the grid of Yee of an antenna. All of them, also the ones that have no steps to show, are in [their page](docs/METHODS.md).
+
+The steps are calculated again, slowly, and the tests check that they end in the same answer and that the two sides of each `=` agree.
+
+## Figures for a document
+
+**Ctrl + P** shows the graph as it will be on paper: with the letters of LaTeX, the size of your column, and the colors that can be seen on white. **Copy LaTeX** gives the lines to paste. It is a finished PDF, so LaTeX puts it in the page as quickly as a photo, while PGFPlots draws all its points again each time.
+
+The names with formulas, the limits, logarithmic axes, several graphs with the same time, marks, bars, bars of error, notes with arrows and the legend are in the pages of the window. It can also write SVG, PNG, a PDF whose texts are written by LaTeX, or the code of PGFPlots to change it by hand. The topic **Figures** of the examples has three, and [its page](docs/FIGURES.md) explains all of it.
+
+![Three figures made by the program](docs/figures.png)
 
 ## Formulas
 
@@ -1002,7 +1025,10 @@ The program remembers where they were. They stay inside of the main window, so t
 | Ctrl + N, Ctrl + O | New file, and open one |
 | Ctrl + S, Ctrl + Shift + S | Save, and save with another name |
 | Ctrl + M | Show or hide the mesh of a simulation |
-| Ctrl + P | Show or hide the performance |
+| Ctrl + P | The figure for a document |
+| Ctrl + E | Write that figure again in the same file |
+| Ctrl + H | How it works: the steps of the line where the cursor is, and all the methods |
+| Ctrl + Shift + P | Show or hide the performance |
 | F1 | Help. It has a search |
 | Ctrl + Z, Ctrl + Y | Undo and redo any change of the list, also **Clear all**, an example or another tab |
 | Enter | New line |
@@ -1025,7 +1051,7 @@ packaging\build_windows.bat
 
 The first build takes some minutes, mostly because of Eigen, which is a library made of templates. After that only the files that changed are compiled: a change in the interface takes some seconds. The target `checks` builds all the tests, which share the compiled files of the program.
 
-The script builds the program, runs the tests and leaves `OpenGLGrapher.exe` in the folder `dist`. With [Inno Setup 6](https://jrsoftware.org/isdl.php) it also creates the installer.
+The script builds the program, runs the quick tests and leaves `OpenGLGrapher.exe` in the folder `dist`. With [Inno Setup 6](https://jrsoftware.org/isdl.php) it also creates the installer.
 
 ### Linux
 
@@ -1038,19 +1064,36 @@ make
 ./build/OpenGLGrapher
 ```
 
-`make test` runs the tests. CMake downloads GLFW, GLM and Eigen.
+CMake downloads GLFW, GLM and Eigen.
+
+### Tests
+
+There are 34 programs of tests, divided in about 150 parts, that compare the results with formulas, tables, measurements and other programs:
+
+```
+cmake --build build --target checks
+ctest --test-dir build -j 4 -L quick
+ctest --test-dir build -j 4
+```
+
+The second line runs the quick ones, in about 10 minutes, and the third one all of them, which can take more than one hour. In Linux, `make quick` and `make test` do the same.
 
 ## How it works
 
-1. `expression.cpp` reads the text and translates it to GLSL, the language of the graphics card.
-2. `graph.cpp` decides what each line is: a curve, a slider, a function or a surface.
-3. `renderer.cpp` puts the GLSL inside a shader and compiles it. Moving a slider only changes a number, so it does not compile again.
-4. In 2D, one shader calculates the curve at four points for each pixel of its axis, and another one draws the line between them. So a sum with many terms is not repeated for every pixel. In 3D, `z = f(x, y)` is a mesh and other equations are found by following a ray from each pixel.
-5. Integrals and sums that do not depend on x, such as Fourier coefficients, are calculated once by the processor and sent to the graphics card in a table.
+The code is in folders by subject. Each one is one part of the way from a text to the screen:
 
-6. Integrals and derivatives are solved with symbols. `algebra.cpp` keeps the expressions simplified, and each different one exists only once in memory, so to compare two of them is to compare two pointers. `symbolic.cpp` first tries the methods of a calculus course (table, fractions, substitution, parts), and then a sum of candidate functions with unknown coefficients.
-7. To draw dashes, `dashes.cpp` follows each line to know its length.
-8. Curves and surfaces with parameters are points that the processor calculates (`shapes.cpp`). A curve starts with 1024 pieces, and the ones that turn or are long on the screen are divided until the error is less than a fifth of a pixel. A surface has 257 by 257 points.
+| Folder of `src` | What it does |
+|---|---|
+| `language` | Reads the text, gives its value, and translates it to the language of the graphics card |
+| `algebra` | Solves derivatives, integrals, limits, sums, equations and transforms with symbols |
+| `numeric` | Does what has no formula, with numbers |
+| `drawing` | Finds which parts of the screen a graph needs |
+| `physics` | The simulations: `equations`, `fields`, `fem`, `solid`, `air`, `quantum` and `motor` |
+| `document` | The list of lines, and what each one means |
+| `figure`, `explain` | The figures for a document, and the steps of the answers |
+| `render`, `ui` | The drawing with OpenGL, and the windows |
+
+[How the code is organized](docs/ARCHITECTURE.md) follows one line from the keyboard to the screen, says what each file does, and where to add something.
 
 ## Performance
 
@@ -1116,7 +1159,7 @@ A short sum is a little slower than before, because the formula is longer than a
 
 ![Performance](docs/performance.png)
 
-**View**, **Performance** (Ctrl + P) shows the images each second, the time of the processor and of the graphics card for each one, and the use of CPU, RAM and GPU, of the program and of all the computer. When nothing moves the program waits, so the FPS are low.
+**View**, **Performance** (Ctrl + Shift + P) shows the images each second, the time of the processor and of the graphics card for each one, and the use of CPU, RAM and GPU, of the program and of all the computer. When nothing moves the program waits, so the FPS are low.
 
 **Test the speed** moves the first slider during 4 seconds without the limit of the screen, and keeps the last 5 results, to compare. Without **Formulas**, sums and integrals are calculated number by number.
 
@@ -1125,54 +1168,6 @@ Windows does not give the temperature of the processor to normal programs. With 
 To save a picture without opening the window, run for example `OpenGLGrapher --capture picture.ppm --size 1300x860 --example "Heat/Cube that cools"`. With `--text` it also writes everything that its windows say, with the results of each line, so another program can read them. With `--film` it first calculates the film of the smoke.
 
 To measure your computer without the window, run for example `OpenGLGrapher --bench --size 1500x900 "y = x^2"`, with `--3d` before the expressions for the 3D view.
-
-| Path | Content |
-|---|---|
-| `src/main.cpp` | Window and main loop |
-| `src/ui.cpp`, `src/ui_list.cpp` | Buttons, mouse and numbers of the axes, and the list of expressions |
-| `src/ui_files.cpp`, `src/files.cpp` | Menus, files, examples and the windows to open and save |
-| `src/ui_simulation.cpp`, `src/ui_field.cpp`, `src/ui_antenna.cpp` | Options of the simulations |
-| `examples/` | One file for each example |
-| `src/help.cpp`, `docs/make.py` | The texts of the tooltips and of the help, and the script that writes three pages of the docs from them and from the examples |
-| `src/mathfield.cpp`, `src/math_view.cpp` | Formula editor and its drawing |
-| `src/settings_window.cpp`, `src/settings.cpp`, `src/theme.cpp` | Settings window, settings file and colors |
-| `src/build.cpp`, `src/solid.cpp`, `src/ui_build.cpp` | Cores, coils and magnets with their sizes, their field in 3D, and their part of the interface |
-| `src/solid_currents.cpp`, `src/solid_heat.cpp`, `src/solid_results.cpp` | Induced currents, heat, and losses and forces in 3D |
-| `src/solid_time.cpp` | The same with time |
-| `src/wire.cpp`, `src/design.cpp`, `src/ui_design.cpp` | Gauges and layers of the wires and what they lose, and the circuit of a transformer or an inductor |
-| `src/flow.cpp`, `src/solid_air.cpp` | The final state and the hours of the air: the method, and the parts in it |
-| `src/gas.cpp`, `src/gas_kernel.cpp`, `src/gas_heat.cpp`, `src/gas_room.cpp` | Smoke: a gas that can be compressed, the temperature of the solids, and the pieces in it |
-| `src/gas_film.cpp`, `src/ui_gas.cpp`, `src/renderer_gas.cpp` | The films of the smoke, their calculation, their panel and their drawing |
-| `src/yee.cpp`, `src/solid_waves.cpp` | Waves in 3D: the method of Yee, and the parts in it |
-| `src/ui_cuts.cpp` | Straight cuts and their graph |
-| `src/ui_windows.cpp` | Windows: where they are, and the space that they leave to the graph |
-| `src/renderer.cpp` | 2D and 3D drawing |
-| `src/graph.cpp` | Meaning of each line, sliders and saved list |
-| `src/expression.cpp` | Parser, evaluation and translation to GLSL |
-| `src/algebra.cpp`, `src/symbolic.cpp` | Symbolic mathematics: derivatives and integrals |
-| `src/vectors.cpp`, `src/matrices.cpp`, `src/matrices_complex.cpp` | Vectors, matrices, and calculus with several variables |
-| `src/optimize.cpp` | Maximums and minimums, with restrictions |
-| `src/intersections.cpp` | Curves where two surfaces cross |
-| `src/impulses.cpp` | The delta of Dirac in integrals and graphs |
-| `src/transforms.cpp` | Laplace, Fourier, residues and contours |
-| `src/series.cpp` | Formula of the sums that are geometric series |
-| `src/monitor.cpp`, `src/ui_performance.cpp` | Use of the computer, and the test of the speed |
-| `src/shapes.cpp` | Points, curves and surfaces with parameters, and the other coordinates |
-| `src/magnetic.cpp`, `src/magnetic_kernel.cpp`, `src/ui_field.cpp` | Magnetic field of wires, its fast sum, and its part of the interface |
-| `src/antenna.cpp`, `src/ui_antenna.cpp` | Antennas: the method of moments, the integrals of the inductance, and their part of the interface |
-| `src/simulation.cpp`, `src/graph_simulation.cpp`, `src/ui_simulation.cpp` | Equations that evolve in time: the methods, how they are read, and their part of the interface |
-| `src/mechanics.cpp` | Movements from a Lagrangian or a Hamiltonian: their equations, what does not change, and the steps |
-| `src/colors.cpp`, `src/dashes.cpp` | Color spaces, and dashed lines |
-| `src/tape.cpp`, `src/kernels.cpp` | Fast evaluation of many points, and of intervals |
-| `src/regions.cpp` | Tiles and cubes where an equation can be true, and curves far from the origin |
-| `src/period.cpp` | Period of a function |
-| `src/points.cpp` | Axis crossings, maximums, minimums and intersections |
-| `src/background.cpp` | Calculations in other threads |
-| `src/shader.cpp`, `src/gl_debug.cpp` | Shader compilation and OpenGL error checking |
-| `res/shaders/` | Shaders, included in the program when it is built |
-| `tests/` | Tests of the parser, the list, the formula editor, vectors, the magnetic field, the equations in time, the antennas, the circuits of transformers and the air |
-| `benchmarks/` | Integrals with their formula, with numbers and with the theorems, matrices and transforms, finite elements, air in SU2, and converters in QSPICE |
-| `packaging/` | Windows script, installer and icon |
 
 ## Credits
 
@@ -1210,6 +1205,11 @@ To measure your computer without the window, run for example `OpenGLGrapher --be
   - G. H. Golub and V. Pereyra, The differentiation of pseudo-inverses and nonlinear least squares problems whose variables separate, SIAM Journal on Numerical Analysis 10, 1973, and D. Marquardt, An algorithm for least-squares estimation of nonlinear parameters, Journal of SIAM 11, 1963.
   - R. E. Moore, Interval Analysis, 1966: the boxes of a solid that are completely inside or outside.
   - The fits are compared with the [Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/) of NIST.
+- The figures for a document:
+  - Their options follow the ones of [PGFPlots](https://ctan.org/pkg/pgfplots) by Christian Feuersänger, so who knows it finds the same ones. There is no code from it.
+  - Their letters are [Latin Modern](https://www.gust.org.pl/projects/e-foundry/latin-modern) and [Latin Modern Math](https://www.gust.org.pl/projects/e-foundry/lm-math), by Bogusław Jackowski, Janusz M. Nowacki and Piotr Strzelczyk of the GUST e-foundry, after the Computer Modern of Donald Knuth. They have the [GUST Font License](res/fonts/GUST-FONT-LICENSE.txt).
+  - `stb_truetype` by Sean Barrett, that comes with Dear ImGui, reads their shapes.
+- Each method that the program uses has its own source and its history in [How the answers are calculated](docs/METHODS.md).
 - The conversions of `okhsv` and `oklab` come from B. Ottosson, [Okhsv and Okhsl](https://bottosson.github.io/posts/colorpicker/), with the MIT license.
 - Libraries: [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org) with its glad loader, [GLM](https://github.com/g-truc/glm) and [Eigen](https://eigen.tuxfamily.org), with the MPL 2.0 license.
 
@@ -1256,7 +1256,7 @@ From here there are many ways. In [the page of the road](docs/road.html) you can
 
 <!-- The road. docs/make.py writes it from docs/road.txt -->
 
-**48** steps are done, **48** can start now, and **21** wait for another one.
+**50** steps are done, **50** can start now, and **21** wait for another one.
 
 ### How it grew
 
@@ -1287,6 +1287,7 @@ flowchart LR
     units_["Numbers with units"]:::done
     tables_["Tables of data, and<br/>curves that fit them"]:::done
     space_["Solids and stems in<br/>3D"]:::done
+    how_["The steps of each<br/>answer"]:::done
     ode_["Any equation that<br/>evolves in time"]:::done
     buck_["Converters, by<br/>formula and by<br/>equations"]:::done
     lagrange_["Movements from their<br/>energies"]:::done
@@ -1314,6 +1315,7 @@ flowchart LR
     files_["Files, and examples<br/>by topic"]:::done
     windows_["Windows that move<br/>and join"]:::done
     help_["Help in each name<br/>and button"]:::done
+    figures_["Figures for a<br/>document"]:::done
     suites_["Tests with exact<br/>answers"]:::done
     allexamples_["All the examples are<br/>opened"]:::done
     shader_ --> list_
@@ -1339,6 +1341,10 @@ flowchart LR
     list_ --> units_
     list_ --> tables_
     coords_ --> space_
+    solve_ --> how_
+    odes_ --> how_
+    tables_ --> how_
+    severlimits_ --> how_
     list_ --> ode_
     ode_ --> buck_
     transforms_ --> buck_
@@ -1381,6 +1387,8 @@ flowchart LR
     list_ --> files_
     themes_ --> windows_
     files_ --> help_
+    help_ --> figures_
+    tables_ --> figures_
     cas_ --> suites_
     suites_ --> allexamples_
     files_ --> allexamples_
@@ -1391,7 +1399,7 @@ flowchart LR
 Open a branch to walk through it. A box is done, a round one can start now, and one with a dashed border waits for the ones before it. The gray boxes are from other branches.
 
 <details>
-<summary><b>Formulas</b>: everything that is written in the list. 19 done, 4 can start, 0 wait</summary>
+<summary><b>Formulas</b>: everything that is written in the list. 20 done, 4 can start, 0 wait</summary>
 
 ```mermaid
 flowchart LR
@@ -1418,6 +1426,7 @@ flowchart LR
     units_["Numbers with units"]:::done
     tables_["Tables of data, and<br/>curves that fit them"]:::done
     space_["Solids and stems in<br/>3D"]:::done
+    how_["The steps of each<br/>answer"]:::done
     recur_(["Sums that need more<br/>than the one before"]):::open
     errorbars_(["Measurements with<br/>their errors"]):::open
     allunits_(["Units everywhere"]):::open
@@ -1445,6 +1454,10 @@ flowchart LR
     list_ --> units_
     list_ --> tables_
     coords_ --> space_
+    solve_ --> how_
+    odes_ --> how_
+    tables_ --> how_
+    severlimits_ --> how_
     severlimits_ -.-> recur_
     tables_ -.-> errorbars_
     units_ -.-> errorbars_
@@ -1454,7 +1467,7 @@ flowchart LR
     series_ -.-> moreodes_
 ```
 
-Done: A formula in the graphics card, [A list of lines, as in Desmos](#what-you-can-write), [Sums, integrals and complex numbers](#complex-numbers), [Polar, cylindrical and spherical](#polar-cylindrical-and-spherical-coordinates-and-parameters), [Exact derivatives and integrals](#integrals-and-derivatives), [Bessel, Legendre and elliptic functions](docs/FUNCTIONS.md), [Laplace and Fourier transforms](#transforms-and-residues), [Vectors, matrices and vector calculus](#vectors-and-matrices), [Limits, and sums without an end](docs/LIMITS.md), [Solve an equation with a formula](docs/FORMULAS.md#solve-an-equation), [An integral step by step](docs/FORMULAS.md#an-integral-step-by-step), [Say what a letter is](docs/FORMULAS.md#what-a-letter-is), [Series of Taylor and of Laurent](docs/FORMULAS.md#series), [Differential equations with a formula](docs/FORMULAS.md#differential-equations), [Limits of two variables, and sums with letters](docs/LIMITS.md#limits-of-two-and-more-variables), [Numbers with 50 digits](docs/FORMULAS.md#numbers-with-many-digits), [Numbers with units](docs/FORMULAS.md#units), [Tables of data, and curves that fit them](docs/FORMULAS.md#tables-and-curves-that-fit-them), [Solids and stems in 3D](docs/FORMULAS.md#solids-in-3d).
+Done: A formula in the graphics card, [A list of lines, as in Desmos](#what-you-can-write), [Sums, integrals and complex numbers](#complex-numbers), [Polar, cylindrical and spherical](#polar-cylindrical-and-spherical-coordinates-and-parameters), [Exact derivatives and integrals](#integrals-and-derivatives), [Bessel, Legendre and elliptic functions](docs/FUNCTIONS.md), [Laplace and Fourier transforms](#transforms-and-residues), [Vectors, matrices and vector calculus](#vectors-and-matrices), [Limits, and sums without an end](docs/LIMITS.md), [Solve an equation with a formula](docs/FORMULAS.md#solve-an-equation), [An integral step by step](docs/FORMULAS.md#an-integral-step-by-step), [Say what a letter is](docs/FORMULAS.md#what-a-letter-is), [Series of Taylor and of Laurent](docs/FORMULAS.md#series), [Differential equations with a formula](docs/FORMULAS.md#differential-equations), [Limits of two variables, and sums with letters](docs/LIMITS.md#limits-of-two-and-more-variables), [Numbers with 50 digits](docs/FORMULAS.md#numbers-with-many-digits), [Numbers with units](docs/FORMULAS.md#units), [Tables of data, and curves that fit them](docs/FORMULAS.md#tables-and-curves-that-fit-them), [Solids and stems in 3D](docs/FORMULAS.md#solids-in-3d), [The steps of each answer](docs/METHODS.md).
 
 | Missing | What it gives | How to know that it is right | Needs | Size |
 |---|---|---|---|---|
@@ -1798,7 +1811,7 @@ Done: [Levels, packets and orbitals](#quantum-particles), [Packets in a plane](#
 </details>
 
 <details>
-<summary><b>Interface and customization</b>: how the program looks and answers, and how to make it yours. 4 done, 9 can start, 6 wait</summary>
+<summary><b>Interface and customization</b>: how the program looks and answers, and how to make it yours. 5 done, 11 can start, 6 wait</summary>
 
 ```mermaid
 flowchart LR
@@ -1810,6 +1823,7 @@ flowchart LR
     files_["Files, and examples<br/>by topic"]:::done
     windows_["Windows that move<br/>and join"]:::done
     help_["Help in each name<br/>and button"]:::done
+    figures_["Figures for a<br/>document"]:::done
     mythemes_(["Your own themes"]):::open
     scales_(["Your own scales of<br/>colors"]):::open
     keys_(["Your own shortcuts,<br/>and a search of<br/>commands"]):::open
@@ -1819,19 +1833,25 @@ flowchart LR
     functions_(["Your own functions<br/>in all the graphs"]):::open
     parts_{{"Your own parts"}}:::waits
     dashboard_{{"Your own panel"}}:::waits
-    export_(["Pictures, films and<br/>data"]):::open
+    export_(["Films and tables of<br/>results"]):::open
+    axes_(["More axes in the<br/>figures"]):::open
     compare_(["Two graphs, side by<br/>side"]):::open
+    exercises_(["Exercises that<br/>correct your steps"]):::open
     tours_(["Lessons inside the<br/>program"]):::open
     spanish_(["The program in<br/>Spanish"]):::open
     scripts_{{"Scripts and<br/>extensions"}}:::waits
     sweep_{{"Find the best value"}}:::waits
     list_["A list of lines, as<br/>in Desmos"]:::other
+    tables_["Tables of data, and<br/>curves that fit them"]:::other
     library_(["Curves of real<br/>materials"]):::other
     space3_["Cores, coils and<br/>magnets in 3D"]:::other
+    how_["The steps of each<br/>answer"]:::other
     list_ --> themes_
     list_ --> files_
     themes_ --> windows_
     files_ --> help_
+    help_ --> figures_
+    tables_ --> figures_
     themes_ -.-> mythemes_
     themes_ -.-> scales_
     windows_ -.-> keys_
@@ -1843,8 +1863,10 @@ flowchart LR
     mine_ -.-> parts_
     space3_ -.-> parts_
     layouts_ -.-> dashboard_
-    files_ -.-> export_
+    figures_ -.-> export_
+    figures_ -.-> axes_
     windows_ -.-> compare_
+    how_ -.-> exercises_
     help_ -.-> tours_
     help_ -.-> spanish_
     functions_ -.-> scripts_
@@ -1852,7 +1874,7 @@ flowchart LR
     export_ -.-> sweep_
 ```
 
-Done: [Settings and themes](#settings), [Files, and examples by topic](#files-and-examples), [Windows that move and join](#windows), [Help in each name and button](docs/GUIDE.md).
+Done: [Settings and themes](#settings), [Files, and examples by topic](#files-and-examples), [Windows that move and join](#windows), [Help in each name and button](docs/GUIDE.md), [Figures for a document](docs/FIGURES.md).
 
 | Missing | What it gives | How to know that it is right | Needs | Size |
 |---|---|---|---|---|
@@ -1865,12 +1887,14 @@ Done: [Settings and themes](#settings), [Files, and examples by topic](#files-an
 | **Your own functions in all the graphs** | A library that is always there | An old graph does not change when the library does | Nothing, it can start | S |
 | **Your own parts** | A motor or a heat sink as one piece with its sizes, made from others | The same field as with its pieces | Your own materials and motors | M |
 | **Your own panel** | Choose which sliders and results are seen, with your names, for a class or a report | It has the same numbers | A layout for each task | M |
-| **Pictures, films and data** | PNG, SVG, video and CSV of what is seen | The CSV has the values of the graph | Nothing, it can start | M |
+| **Films and tables of results** | Video, and a file with the values of what is seen | The file has the values of the graph | Nothing, it can start | M |
+| **More axes in the figures** | Polar, with two scales, and backwards | The same figure made with PGFPlots | Nothing, it can start | S |
 | **Two graphs, side by side** | The same colors and the same moment: before and after, or 2D and 3D | The difference of a graph with itself is zero | Nothing, it can start | M |
+| **Exercises that correct your steps** | Write each step, and see which one is wrong | The exercises of a book with their answers | Nothing, it can start | M |
 | **Lessons inside the program** | Three minutes for each study, where you do each step | Someone who never used it can finish them | Nothing, it can start | M |
 | **The program in Spanish** | All the texts in one file for each language | No text is missing, and all of them fit | Nothing, it can start | M |
-| **Scripts and extensions** | Python that changes a graph, runs it a thousand times, and adds studies | The same results as by hand | Your own functions in all the graphs, Pictures, films and data | L |
-| **Find the best value** | Change some sliders until something is the least or the largest | A minimum that is known | Pictures, films and data | M |
+| **Scripts and extensions** | Python that changes a graph, runs it a thousand times, and adds studies | The same results as by hand | Your own functions in all the graphs, Films and tables of results | L |
+| **Find the best value** | Change some sliders until something is the least or the largest | A minimum that is known | Films and tables of results | M |
 
 </details>
 
@@ -1950,7 +1974,7 @@ The ones that can start now and that open the most:
 | **A drive that measures the position** | Equations, movement and motors | 2 | M |
 | **Curves of real materials** | Fields and materials | 2 | M |
 | **A particle in a magnetic field** | Quantum physics | 2 | M |
-| **Pictures, films and data** | Interface and customization | 2 | M |
+| **Films and tables of results** | Interface and customization | 2 | M |
 | **Things that hit, roll and slide** | Equations, movement and motors | 2 | L |
 | **Numbers of a real NEMA 17** | Equations, movement and motors | 1 | S |
 | **A house that is measured** | Air, smoke and heat | 1 | S |
