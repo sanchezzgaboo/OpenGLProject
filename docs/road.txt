@@ -39,7 +39,7 @@ done | tables | calc | 2026-12-27 | Tables of data, and curves that fit them | l
 done | space | calc | 2026-12-27 | Solids and stems in 3D | coords | Solid regions with their volume, cut open | docs/FORMULAS.md#solids-in-3d
 done | how | calc | 2026-12-27 | The steps of each answer | solve,odes,tables,severlimits | What was done with your numbers, the method, who invented it, and where that is written | docs/METHODS.md
 todo | recur | calc | M | Sums that need more than the one before | severlimits | The sums with cubes of binomials, whose equation joins n, n + 1 and n + 2, and a formula when there is one (Petkovsek) | Tables of known sums, and the sum of Dixon
-todo | errorbars | calc | S | Measurements with their errors | tables,units | Bars of error, points that weigh more than others, errors of x, and the units of a column | The problems of NIST with weights, and data made with a known noise
+todo | errorbars | calc | S | Measurements with their errors | tables,units | Points that weigh more than others, errors of x, and the units of a column. The figures already draw the bars | The problems of NIST with weights, and data made with a known noise
 todo | allunits | calc | M | Units everywhere | units,vectors | Vectors, curves and the boxes of the simulations with units: a wire of 0.5 mm and a current of 2 A | The same results as without them
 todo | moreodes | calc | L | More equations with a formula | odes,series | Second order with functions of x: Airy, Legendre and Hermite, and a series when there is no formula | Put them back in the equation, and compare with the steps in time
 

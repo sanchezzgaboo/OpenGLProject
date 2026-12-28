@@ -1474,7 +1474,7 @@ Done: A formula in the graphics card, [A list of lines, as in Desmos](#what-you-
 | Missing | What it gives | How to know that it is right | Needs | Size |
 |---|---|---|---|---|
 | **Sums that need more than the one before** | The sums with cubes of binomials, whose equation joins n, n + 1 and n + 2, and a formula when there is one (Petkovsek) | Tables of known sums, and the sum of Dixon | Nothing, it can start | M |
-| **Measurements with their errors** | Bars of error, points that weigh more than others, errors of x, and the units of a column | The problems of NIST with weights, and data made with a known noise | Nothing, it can start | S |
+| **Measurements with their errors** | Points that weigh more than others, errors of x, and the units of a column. The figures already draw the bars | The problems of NIST with weights, and data made with a known noise | Nothing, it can start | S |
 | **Units everywhere** | Vectors, curves and the boxes of the simulations with units: a wire of 0.5 mm and a current of 2 A | The same results as without them | Nothing, it can start | M |
 | **More equations with a formula** | Second order with functions of x: Airy, Legendre and Hermite, and a series when there is no formula | Put them back in the equation, and compare with the steps in time | Nothing, it can start | L |
 
