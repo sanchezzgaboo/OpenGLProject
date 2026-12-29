@@ -1,6 +1,7 @@
 // One frame of the interface: the mouse over the graph, the numbers of the axes, the points of interest, undo and redo
 #include "ui/ui.h"
 #include "document/help.h"
+#include "figure/fonts.h"
 #include "ui/tools.h"
 
 #include "imgui.h"
@@ -32,18 +33,29 @@ void label(ImDrawList* list, ImVec2 p, const std::string& text, const Theme& t) 
 } // namespace
 
 void UI::loadFonts() {
+    // In Linux the font can be one without the signs of mathematics, so they come from Latin Modern, which is inside of the program
+    auto addSigns = [](ImFont* font) {
+#ifndef _WIN32
+        ImFontConfig config;
+        config.MergeMode = true;                      // only the letters that the font before it does not have
+        config.DstFont = font;
+        config.FontDataOwnedByAtlas = false;
+        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(fonts::math), (int)fonts::mathSize, 14, &config);
+#endif
+        return font;
+    };
     // Fonts of the operating system. Without them, Dear ImGui uses its own.
-    auto load = [](std::initializer_list<const char*> paths) -> ImFont* {
+    auto load = [&](std::initializer_list<const char*> paths) -> ImFont* {
         for (const char* path : paths) {
             std::error_code ignored;
             if (!std::filesystem::exists(path, ignored)) continue;
-            if (ImFont* font = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 18)) return font;
+            if (ImFont* font = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 18)) return addSigns(font);
         }
         return nullptr;
     };
     if (!load({"C:/Windows/Fonts/segoeui.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
                "/usr/share/fonts/noto/NotoSans-Regular.ttf"}))
-        ImGui::GetIO().Fonts->AddFontDefault();
+        addSigns(ImGui::GetIO().Fonts->AddFontDefault());
     textItalic_ = load({"C:/Windows/Fonts/segoeuii.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf", "/usr/share/fonts/TTF/DejaVuSans-Oblique.ttf"});
     // Formulas: Cambria has the letters and signs of mathematics
     mathFont_ = load({"C:/Windows/Fonts/cambria.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", "/usr/share/fonts/TTF/DejaVuSerif.ttf"});
