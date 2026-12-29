@@ -34,6 +34,8 @@ glm::vec2 pan2D = glm::vec2(0.0f, 0.0f);
 bool panning = false;
 
 bool is2D = false;
+bool playBox = true;
+
 
 double lastX = 0;
 double lastY = 0;
@@ -505,6 +507,8 @@ int main(void){
     ShaderProgramSource source = ParseShader("./res/shaders/Basic.shader");
     
     ShaderProgramSource source2 = ParseShader("./res/shaders/Grid.shader");
+    ShaderProgramSource source3 = ParseShader("./res/shaders/Test.shader");
+
 
     
     /*
@@ -515,6 +519,8 @@ int main(void){
 
     unsigned int shader = CreateShader(source.VertexSource, source.FragmentSource);
     unsigned int gridshader = CreateShader(source2.VertexSource, source2.FragmentSource);
+    unsigned int testshader = CreateShader(source3.VertexSource, source3.FragmentSource);
+
 
     glUseProgram(shader);
 
@@ -543,6 +549,8 @@ int main(void){
         // Example window
         ImGui::Begin("Test Window");
         ImGui::Checkbox("2D Mode", &is2D);
+        ImGui::Checkbox("PlayBox", &playBox);
+
 
         ImGui::SliderFloat("Yaw", &yaw, -180.0f, 180.0f);
         ImGui::SliderFloat("Pitch", &pitch, -89.0f, 89.0f);
@@ -555,6 +563,13 @@ int main(void){
 
         ImGui::End();
 
+        if(is2D){
+            playBox = false;
+        }
+
+        if(playBox){
+            is2D = false;
+        }
         if(is2D != prevIs2D)
         {
             currentVertices = is2D ? &vertices2D : &vertices3D;
@@ -607,6 +622,14 @@ int main(void){
             );
             // No model rotation needed; grid is already in the XY plane.
             model = glm::mat4(1.0f);*/
+        }
+        else if (playBox){
+            glUseProgram(testshader);
+            //GLCall(glUniform4f(axis2DLocation, color2[0], color2[1],color2[2],color2[3])); // AXES
+
+
+            glBindVertexArray(quadVAO);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
         }
         else
         {

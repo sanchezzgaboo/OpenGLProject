@@ -21,6 +21,7 @@ uniform vec2 u_pan;
 uniform float u_zoom;
 uniform vec4 u_Color; //Uniform variable to set the color from the application
 
+const float PI = 3.14159265359;
 
 // anti-aliased grid
 float grid(vec2 p, float scale) {
@@ -32,14 +33,21 @@ float grid(vec2 p, float scale) {
     return 1.0 - clamp(line, 0.0, 1.0);
 }
 float plot(vec2 p) {
-    float y = sin(p.x*p.x);
+    float y = sin(2*PI*p.x - 2*PI/3);
 
     float d = abs(p.y - y);
     float thickness = fwidth(p.y) * 1.0;
 
     return 1.0 - smoothstep(thickness, thickness * 2.0, d);
 }
+float plot2(vec2 p) {
+    float y = sin(2*PI*p.x);
 
+    float d = abs(p.y - y);
+    float thickness = fwidth(p.y) * 1.0;
+
+    return 1.0 - smoothstep(thickness, thickness * 2.0, d);
+}
 void main() {
     // --- world coordinates ---
     vec2 p = (vUV * u_resolution - 0.5 * u_resolution) / u_zoom + u_pan;
@@ -87,6 +95,9 @@ void main() {
 
     float curve = plot(p);
     color += vec3(1.0, 1.0, 0.0) * curve;
+
+    float curve2 = plot2(p);
+    color += vec3(1.0, 0.5, 0.0) * curve2;
 
     FragColor = vec4(color, 1.0);
 }
