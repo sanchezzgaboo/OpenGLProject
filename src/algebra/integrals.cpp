@@ -6,7 +6,9 @@
 #include "algebra/transforms.h"
 #include "base/background.h"
 
+#ifdef _MSC_VER
 #include <intrin.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <complex>

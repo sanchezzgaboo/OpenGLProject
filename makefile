@@ -1,7 +1,10 @@
 # Shortcut for Linux. The build is described in CMakeLists.txt, and the tests in tests/CMakeLists.txt
+# How many files are compiled at the same time. With little memory, use for example "make JOBS=2"
+JOBS ?= $(shell nproc)
+
 all:
 	cmake -S . -B build
-	cmake --build build --parallel
+	cmake --build build --parallel $(JOBS)
 
 # All of them take from 10 to 30 minutes. "make quick" is for the ones that take some seconds
 test: checks
@@ -13,7 +16,7 @@ quick: checks
 
 checks:
 	cmake -S . -B build
-	cmake --build build --parallel --target checks
+	cmake --build build --parallel $(JOBS) --target checks
 
 clean:
 	rm -rf build

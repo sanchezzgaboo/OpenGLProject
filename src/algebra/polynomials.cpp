@@ -2,7 +2,9 @@
 // as one with doubles, and the fractions are found again at the end
 #include "algebra/modular.h"
 
+#ifdef _MSC_VER
 #include <intrin.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <complex>

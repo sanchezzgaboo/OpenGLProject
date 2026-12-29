@@ -1,4 +1,4 @@
-# The tests. Each file test_x.cpp is the program tests_x, and only test_expression.cpp has a shorter name, tests.
+# The tests. Each file test_x.cpp is the program tests_x, and only test_expression.cpp has a shorter name in Windows, tests.
 # They do not open a window, and they are only built when they are asked for: "cmake --build build --target checks".
 #
 #   ctest --test-dir build -j 4             runs all of them, several at the same time. It can take more than one hour
@@ -13,7 +13,7 @@ add_custom_target(checks)
 function(suite subject)                     # suite(gas LONG tube whirl): tests_gas with the parts tube and whirl
     cmake_parse_arguments(S "LONG" "" "" ${ARGN})
     set(name tests_${subject})
-    if(subject STREQUAL expression)
+    if(subject STREQUAL expression AND WIN32)      # in Linux, the folder build/tests already has this name
         set(name tests)
     endif()
     if(NOT TARGET ${name})
