@@ -1057,16 +1057,22 @@ The script builds the program, runs the quick tests and leaves `OpenGLGrapher.ex
 
 ### Linux
 
-This version has not been tested on Linux yet. It needs CMake, a C++17 compiler and the packages that [GLFW needs to compile](https://www.glfw.org/docs/3.4/compile_guide.html#compile_deps).
+The branch `linux` was tested on Arch Linux, with Wayland and the graphics of an AMD processor. In Arch, install first:
 
 ```
-git clone --recursive https://github.com/sanchezzgaboo/OpenGLProject.git
+sudo pacman -S --needed base-devel git cmake mesa wayland wayland-protocols libxkbcommon libxrandr libxinerama libxcursor libxi zenity
+```
+
+`zenity` shows the windows to open and save files. In KDE, `kdialog` also works. Without one of them, those buttons do nothing. In other systems, install CMake, a C++17 compiler and the packages that [GLFW needs to compile](https://www.glfw.org/docs/3.4/compile_guide.html#compile_deps). Then:
+
+```
+git clone --recursive -b linux https://github.com/sanchezzgaboo/OpenGLProject.git
 cd OpenGLProject
 make
 ./build/OpenGLGrapher
 ```
 
-CMake downloads GLFW, GLM and Eigen.
+CMake downloads GLFW, GLM and Eigen. With little memory, `make JOBS=2` compiles fewer files at the same time.
 
 ### Tests
 
